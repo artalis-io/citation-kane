@@ -73,7 +73,17 @@ document text ──► Cite Swayze: find + resolve ──► citations with add
 | szakasz (§) | `12. §`, inserted `12/A. §`, book form `6:519. §` (Ptk.) |
 | bekezdés | `(2) bekezdés` (never abbreviated, Jszr. § 45) |
 | pont | `a) pont`, `3. pont` |
-| alpont | `aa) alpont`, or a letter under a numbered point |
+| alpont | `aa) alpont`, a letter under a numbered point, or a number (`a) pont 24. alpontja`) |
+| cikk | the Alaptörvény and EU acts: `XV. cikk`, `B) cikk`, `6. cikk` |
+| melléklet | annexes: `2. melléklet` |
+
+Real text adds forms the drafting decree does not list: a point directly
+under a section (`116. § d) pontja`), inserted paragraphs (`(6a) bekezdés`),
+and a suffix on a higher unit (`68. §-ának (2) bekezdése`). A paragraph or
+point cited without its section (`a (2) bekezdésben`, `a szerződés 3. pontja`)
+is not reported: it refers to the surrounding section or to the document
+itself. Section headings and paragraph labels at the start of a line in
+statute text are structure, not citations.
 
 **Grammar around units:**
 - Hungarian case and possessive suffixes on the last unit: `§-a`, `§-ának`,
@@ -265,7 +275,7 @@ A wrong but confident answer is worse than `partial`.
 
 | # | Milestone | Done when |
 | --- | --- | --- |
-| C0 | Gold sets and corpus tools | synthetic generator, Magyar Közlöny sample with labelled citations, negatives |
+| C0 | Gold sets and corpus tools | synthetic generator, Magyar Közlöny sample with labelled citations, negatives. In progress: [receipt](../validation/c0-gold-sets-2026-12-13.md) |
 | C1 | Instrument citations | acts, decrees, Alaptörvény, EU forms, with the date part; fuzzed |
 | C2 | Units | §, bekezdés, pont, alpont, book form, `/A`, suffixes, ranges, lists |
 | C3 | Resolution | abbreviation table with dates, document short titles, self-references, context |
