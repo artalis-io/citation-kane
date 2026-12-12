@@ -4,161 +4,541 @@
  "entries": [
   {
    "abbr": "Abtv.",
+   "instrument": "TV/1989/32",
+   "valid_from": "1989-01-01",
+   "valid_to": "2018-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L29817",
+    "mk:2011/163#L31023",
+    "mk:2011/163#L31237"
+   ],
+   "seen": 3,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Abtv.",
    "instrument": "TV/2011/151",
-   "valid_from": null,
+   "valid_from": "2011-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/179#L331",
-    "mk:2026/190#L3480"
+    "mk:2019/206#L3893",
+    "mk:2019/206#L7381",
+    "mk:2019/212#L1003"
    ],
-   "seen": 2
+   "seen": 5,
+   "attested": [
+    2019,
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Air.",
    "instrument": "TV/2017/151",
-   "valid_from": null,
+   "valid_from": "2017-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L1470",
     "mk:2026/183#L6268"
    ],
-   "seen": 2
+   "seen": 2,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ajbt.",
+   "instrument": "TV/2011/111",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L7212"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Aktv.",
    "instrument": "TV/2013/37",
-   "valid_from": null,
+   "valid_from": "2013-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L6941"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ar.",
+   "instrument": "R/2002/IM/20",
+   "valid_from": "2002-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L20834"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Art.",
+   "instrument": "TV/2003/92",
+   "valid_from": "2003-01-01",
+   "valid_to": "2018-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L1623",
+    "mk:2011/148#L3155",
+    "mk:2011/157#L2081"
+   ],
+   "seen": 6,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Art.",
    "instrument": "TV/2017/150",
-   "valid_from": null,
+   "valid_from": "2017-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2019/206#L11076",
     "mk:2026/180#L623",
-    "mk:2026/183#L518",
-    "mk:2026/183#L2067"
+    "mk:2026/183#L518"
    ],
-   "seen": 6
+   "seen": 7,
+   "attested": [
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "At.",
+   "instrument": "TV/1992/84",
+   "valid_from": "1992-01-01",
+   "valid_to": "2017-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L1223"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "At.",
+   "instrument": "TV/2010/1",
+   "valid_from": "2010-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L17246",
+    "mk:2019/206#L10404"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Atr.",
    "instrument": "R/2011/KORM/37",
-   "valid_from": null,
+   "valid_from": "2011-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/181#L436",
     "mk:2026/193#L2517"
    ],
-   "seen": 2
+   "seen": 2,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Avt.",
    "instrument": "TV/2017/153",
-   "valid_from": null,
+   "valid_from": "2017-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L6329"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Avtv.",
+   "instrument": "TV/1992/63",
+   "valid_from": "1992-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L31260"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Bankadó törvény",
    "instrument": "TV/2006/59",
-   "valid_from": null,
+   "valid_from": "2006-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L4473"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Batv.",
+   "instrument": "TV/2011/193",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L12139",
+    "mk:2011/163#L12870",
+    "mk:2011/163#L12912"
+   ],
+   "seen": 4,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Be.",
    "instrument": "TV/2017/90",
-   "valid_from": null,
+   "valid_from": "2017-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2019/212#L3708",
     "mk:2026/187#L3186"
    ],
-   "seen": 1
+   "seen": 2,
+   "attested": [
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Beszk. rend.",
+   "instrument": "R/2000/KORM/215",
+   "valid_from": "2000-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L12867"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "BGA Vhr.",
    "instrument": "R/2010/KORM/367",
-   "valid_from": null,
+   "valid_from": "2010-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/190#L2252"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Bgtv.",
+   "instrument": "TV/1994/66",
+   "valid_from": "1994-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L9111"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Bit.",
+   "instrument": "TV/2003/60",
+   "valid_from": "2003-01-01",
+   "valid_to": "2017-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L6481",
+    "mk:2011/151#L8670",
+    "mk:2011/163#L4783"
+   ],
+   "seen": 3,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Bit.",
    "instrument": "TV/2014/88",
-   "valid_from": null,
+   "valid_from": "2014-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2018/208#L11889",
+    "mk:2018/208#L27457",
     "mk:2026/191#L6048"
    ],
-   "seen": 1
+   "seen": 3,
+   "attested": [
+    2018,
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Bizta. törvény",
    "instrument": "TV/2012/102",
-   "valid_from": null,
+   "valid_from": "2012-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L4541"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Biztkr.",
+   "instrument": "R/2000/KORM/192",
+   "valid_from": "2000-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L7956"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Bjt.",
+   "instrument": "TV/2011/162",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L13975",
+    "mk:2018/208#L14935",
+    "mk:2019/212#L1568"
+   ],
+   "seen": 3,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "BKr.",
+   "instrument": "R/2005/KORM/209",
+   "valid_from": "2005-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L10380"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Bnytv.",
+   "instrument": "TV/2009/47",
+   "valid_from": "2009-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L17219",
+    "mk:2019/206#L10225"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Bortv.",
+   "instrument": "TV/2004/18",
+   "valid_from": "2004-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L4668"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Bszi.",
+   "instrument": "TV/1997/66",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/145#L1276"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Bszi.",
    "instrument": "TV/2011/161",
-   "valid_from": null,
+   "valid_from": "2011-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/187#L3164"
+    "mk:2011/157#L5254",
+    "mk:2018/208#L13607",
+    "mk:2018/208#L14954"
    ],
-   "seen": 1
+   "seen": 5,
+   "attested": [
+    2011,
+    2018,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Bszt.",
    "instrument": "TV/2007/138",
-   "valid_from": null,
+   "valid_from": "2007-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/190#L4448",
-    "mk:2026/191#L5726"
+    "mk:2011/163#L4712",
+    "mk:2011/163#L4990",
+    "mk:2011/163#L6891"
    ],
-   "seen": 2
+   "seen": 8,
+   "attested": [
+    2011,
+    2018,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Bt.",
+   "instrument": "TV/1993/48",
+   "valid_from": "1993-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L4611",
+    "mk:2018/205#L26479",
+    "mk:2019/206#L8986"
+   ],
+   "seen": 4,
+   "attested": [
+    2011,
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Bt. Vhr.",
+   "instrument": "R/1998/KORM/203",
+   "valid_from": "1998-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/142#L1240"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Btk.",
    "instrument": "TV/1978/4",
    "valid_from": null,
    "valid_to": "2013-06-30",
-   "status": "unverified",
-   "sources": [],
-   "seen": 0,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L9015",
+    "mk:2011/151#L12774",
+    "mk:2011/163#L4788"
+   ],
+   "seen": 5,
+   "attested": [
+    2011
+   ],
+   "dates_source": "ends the day before its successor entered into force: mk:2012/92#L7058",
    "note": "1978. évi IV. törvény, the earlier Criminal Code"
   },
   {
@@ -168,341 +548,2442 @@
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/187#L3171"
+    "mk:2018/208#L1827",
+    "mk:2019/206#L589",
+    "mk:2019/206#L12910"
+   ],
+   "seen": 4,
+   "attested": [
+    2018,
+    2019,
+    2026
+   ],
+   "dates_source": "mk:2012/92#L7058 (E törvény 2013. július 1-jén lép hatályba)",
+   "note": "2012. évi C. törvény, the Criminal Code in force from 2013-07-01"
+  },
+  {
+   "abbr": "Bv. tv.",
+   "instrument": "TV/2013/240",
+   "valid_from": "2013-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L17325"
    ],
    "seen": 1,
-   "note": "2012. évi C. törvény, the Criminal Code in force from 2013-07-01"
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Bvszr.",
+   "instrument": "R/2001/IM/16",
+   "valid_from": "2001-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L24588"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Büat.",
+   "instrument": "TV/2010/117",
+   "valid_from": "2010-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L4798"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "CsKr.",
+   "instrument": "R/2002/KORM/94",
+   "valid_from": "2002-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L10321"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Cst.",
    "instrument": "TV/1998/84",
-   "valid_from": null,
+   "valid_from": "1998-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/183#L2809",
-    "mk:2026/183#L3332"
+    "mk:2011/151#L12702",
+    "mk:2018/205#L26257",
+    "mk:2019/206#L9711"
    ],
-   "seen": 2
+   "seen": 5,
+   "attested": [
+    2011,
+    2018,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Cstv.",
+   "instrument": "TV/1991/49",
+   "valid_from": "1991-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L8136",
+    "mk:2011/163#L8493",
+    "mk:2018/205#L28029"
+   ],
+   "seen": 5,
+   "attested": [
+    2011,
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ctv.",
+   "instrument": "TV/2006/5",
+   "valid_from": "2006-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L28035",
+    "mk:2019/212#L61959"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Cvhr.",
+   "instrument": "R/2006/IM/21",
+   "valid_from": "2006-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L15596"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Dtv.",
+   "instrument": "TV/2007/74",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L6961"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Dápvhr.",
    "instrument": "R/2024/KORM/321",
-   "valid_from": null,
+   "valid_from": "2024-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/190#L373"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Díjr.",
+   "instrument": "R/2005/GKM/19",
+   "valid_from": "2005-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L20893"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Díjtv.",
+   "instrument": "TV/1996/85",
+   "valid_from": "1996-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L4595",
+    "mk:2019/206#L9242"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "E-ügyintézési tv.",
+   "instrument": "TV/2015/222",
+   "valid_from": "2015-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L1534",
+    "mk:2019/206#L434",
+    "mk:2019/206#L5587"
+   ],
+   "seen": 3,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ebktv.",
+   "instrument": "TV/2003/125",
+   "valid_from": "2003-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L5556",
+    "mk:2019/206#L6890"
+   ],
+   "seen": 2,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Ebtv.",
    "instrument": "TV/1997/83",
-   "valid_from": null,
+   "valid_from": "1997-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/192#L174"
+    "mk:2011/151#L9920",
+    "mk:2011/157#L2059",
+    "mk:2019/206#L9521"
    ],
-   "seen": 1
+   "seen": 4,
+   "attested": [
+    2011,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Eftv.",
+   "instrument": "TV/1997/124",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L1968"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Eftv.",
+   "instrument": "TV/2006/132",
+   "valid_from": "2006-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L12211"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ehat.",
+   "instrument": "TV/2015/57",
+   "valid_from": "2015-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L10977"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ehi.",
+   "instrument": "TV/1991/11",
+   "valid_from": "1991-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L9632"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Eht.",
+   "instrument": "TV/2003/100",
+   "valid_from": "2003-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/160#L6686",
+    "mk:2011/160#L7676"
+   ],
+   "seen": 2,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ehtv.",
+   "instrument": "TV/2011/100",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L1611"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ehtv.",
+   "instrument": "TV/2011/206",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L15366"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ehtv. vhr.",
+   "instrument": "R/2019/KORM/231",
+   "valid_from": "2019-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/212#L12841"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ekr.",
+   "instrument": "R/2000/KORM/218",
+   "valid_from": "2000-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L7990"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "EKr.",
+   "instrument": "R/2004/KORM/264",
+   "valid_from": "2004-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L10349"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ekt.",
+   "instrument": "TV/2006/97",
+   "valid_from": "2006-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L11461",
+    "mk:2019/206#L6930"
+   ],
+   "seen": 2,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "ElemKr.",
+   "instrument": "R/2008/KORM/181",
+   "valid_from": "2008-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L10399"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "ESZCSMr.",
+   "instrument": "R/2004/ESZCSM/44",
+   "valid_from": "2004-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L29124"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Eszkr.",
+   "instrument": "R/2000/KORM/224",
+   "valid_from": "2000-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L8200"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Eszr.",
+   "instrument": "R/2011/NMHH/6",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/160#L6750"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Evectv.",
    "instrument": "TV/2009/115",
-   "valid_from": null,
+   "valid_from": "2009-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2019/206#L10282",
     "mk:2026/183#L2057"
    ],
-   "seen": 1
+   "seen": 2,
+   "attested": [
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Evt.",
+   "instrument": "TV/2009/37",
+   "valid_from": "2009-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L5375",
+    "mk:2019/206#L10183"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Extraprofitadó törvény",
    "instrument": "TV/2025/54",
-   "valid_from": null,
+   "valid_from": "2025-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L4674"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Eüak.",
+   "instrument": "TV/1997/47",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L9702"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Eüatv.",
+   "instrument": "TV/1997/47",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/142#L648"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Eüavt.",
+   "instrument": "TV/1997/47",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L29123"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "EüMr.",
+   "instrument": "R/2007/EÜM/53",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L29145"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Eütev.",
+   "instrument": "TV/2003/84",
+   "valid_from": "2003-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L10908",
+    "mk:2018/208#L19669"
+   ],
+   "seen": 2,
+   "attested": [
+    2011,
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Eütv.",
+   "instrument": "TV/1997/154",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L512",
+    "mk:2011/151#L10339",
+    "mk:2019/206#L9635"
+   ],
+   "seen": 3,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fbktv.",
+   "instrument": "TV/2006/26",
+   "valid_from": "2006-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L4561"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fbszt.",
+   "instrument": "TV/2013/25",
+   "valid_from": "2013-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L19465"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fbtv.",
+   "instrument": "TV/1997/159",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L2681"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fgytv.",
+   "instrument": "TV/1997/155",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L4906",
+    "mk:2019/206#L9664"
+   ],
+   "seen": 2,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fkbt.",
+   "instrument": "TV/1993/2",
+   "valid_from": "1993-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L8908"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fktv.",
+   "instrument": "TV/2001/101",
+   "valid_from": "2001-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L696"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Flt.",
+   "instrument": "TV/1991/4",
+   "valid_from": "1991-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L917",
+    "mk:2019/206#L8776"
+   ],
+   "seen": 2,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fmhtv.",
+   "instrument": "TV/2009/50",
+   "valid_from": "2009-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L2306"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fmtv.",
+   "instrument": "TV/2001/48",
+   "valid_from": "2001-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L3322"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fnyt.",
+   "instrument": "TV/2007/117",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L5146",
+    "mk:2018/208#L9202"
+   ],
+   "seen": 2,
+   "attested": [
+    2011,
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fnytv.",
+   "instrument": "TV/2007/117",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L4929"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fot.",
+   "instrument": "TV/1998/26",
+   "valid_from": "1998-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L12689",
+    "mk:2018/205#L26567",
+    "mk:2019/212#L60474"
+   ],
+   "seen": 3,
+   "attested": [
+    2011,
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fszkr.",
+   "instrument": "R/2000/KORM/225",
+   "valid_from": "2000-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L8490"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Fttv.",
    "instrument": "TV/2012/46",
-   "valid_from": null,
+   "valid_from": "2012-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2018/205#L5627",
+    "mk:2019/206#L10820",
     "mk:2026/181#L3066"
    ],
-   "seen": 1
+   "seen": 3,
+   "attested": [
+    2018,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fétv.",
+   "instrument": "TV/2013/212",
+   "valid_from": "2013-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L10962"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Fétám. tv.",
+   "instrument": "TV/2005/174",
+   "valid_from": "2005-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L26516"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Földforgalmi tv.",
+   "instrument": "TV/2013/122",
+   "valid_from": "2013-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L10893"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "GET",
+   "instrument": "TV/2008/40",
+   "valid_from": "2008-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L27003"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "GET Vhr.",
+   "instrument": "R/2009/KORM/19",
+   "valid_from": "2009-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L12822"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Get.",
    "instrument": "TV/2008/40",
-   "valid_from": null,
+   "valid_from": "2008-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2011/157#L4371",
+    "mk:2011/160#L1971",
     "mk:2026/188#L401"
    ],
-   "seen": 1
+   "seen": 3,
+   "attested": [
+    2011,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Get. Vhr.",
+   "instrument": "R/2009/KORM/19",
+   "valid_from": "2009-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L12702"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Gfbt.",
+   "instrument": "TV/2009/62",
+   "valid_from": "2009-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L1116",
+    "mk:2018/208#L10501"
+   ],
+   "seen": 2,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Gjt.",
    "instrument": "TV/1991/82",
-   "valid_from": null,
+   "valid_from": "1991-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2019/206#L18663",
     "mk:2026/183#L5964"
    ],
-   "seen": 1
+   "seen": 2,
+   "attested": [
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Gst.",
+   "instrument": "TV/2011/194",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L27238",
+    "mk:2019/206#L10655",
+    "mk:2019/212#L61096"
+   ],
+   "seen": 3,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Gyer.",
+   "instrument": "R/1997/KORM/149",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L26432",
+    "mk:2018/208#L24288",
+    "mk:2019/212#L60333"
+   ],
+   "seen": 3,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Gyftv.",
+   "instrument": "TV/2006/98",
+   "valid_from": "2006-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L801",
+    "mk:2011/151#L11517",
+    "mk:2011/163#L29334"
+   ],
+   "seen": 4,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Gytv.",
+   "instrument": "TV/2005/95",
+   "valid_from": "2005-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L10976"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Gyvt.",
+   "instrument": "TV/1997/31",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L1916",
+    "mk:2018/208#L19447",
+    "mk:2019/206#L9278"
+   ],
+   "seen": 3,
+   "attested": [
+    2011,
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Haj.",
+   "instrument": "TV/2018/114",
+   "valid_from": "2018-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L19436"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Haj.tv.",
+   "instrument": "TV/2018/114",
+   "valid_from": "2018-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L8247"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Haktv.",
+   "instrument": "TV/2013/97",
+   "valid_from": "2013-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L2307"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Harmtv.",
+   "instrument": "TV/2007/2",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L16474",
+    "mk:2018/208#L16508"
+   ],
+   "seen": 2,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Harmvhr.",
+   "instrument": "R/2007/KORM/114",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L24415"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Hdt.",
+   "instrument": "TV/1994/45",
+   "valid_from": "1994-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L9100"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Hgt.",
+   "instrument": "TV/2000/43",
+   "valid_from": "2000-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L4710",
+    "mk:2011/163#L9649"
+   ],
+   "seen": 2,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Hhvtv.",
+   "instrument": "TV/2013/102",
+   "valid_from": "2013-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L5067",
+    "mk:2018/205#L5831"
+   ],
+   "seen": 2,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Hitkr.",
+   "instrument": "R/2000/KORM/250",
+   "valid_from": "2000-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L8516"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Hjt.",
+   "instrument": "TV/2001/95",
+   "valid_from": "2001-01-01",
+   "valid_to": "2017-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L4390"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Hjt.",
+   "instrument": "TV/2012/205",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L1405",
+    "mk:2018/205#L2568",
+    "mk:2018/205#L26582"
+   ],
+   "seen": 6,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Hktv.",
+   "instrument": "TV/2012/219",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L5690"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Hmtv.",
+   "instrument": "TV/1991/38",
+   "valid_from": "1991-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L2376"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Hpt.",
+   "instrument": "TV/1996/112",
+   "valid_from": "1996-01-01",
+   "valid_to": "2017-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L3818",
+    "mk:2011/163#L4708"
+   ],
+   "seen": 2,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Hpt.",
    "instrument": "TV/2013/237",
-   "valid_from": null,
+   "valid_from": "2013-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2018/208#L10973",
+    "mk:2018/208#L27453",
     "mk:2026/191#L5364"
    ],
-   "seen": 1
+   "seen": 3,
+   "attested": [
+    2018,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Hszt.",
+   "instrument": "TV/1996/43",
+   "valid_from": "1996-01-01",
+   "valid_to": "2017-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L4389",
+    "mk:2011/160#L237"
+   ],
+   "seen": 2,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Hszt.",
    "instrument": "TV/2015/42",
-   "valid_from": null,
+   "valid_from": "2015-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/193#L4836"
+    "mk:2018/208#L19431",
+    "mk:2019/206#L7888",
+    "mk:2019/206#L8086"
    ],
-   "seen": 1
+   "seen": 5,
+   "attested": [
+    2018,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Ht.",
    "instrument": "TV/2012/185",
-   "valid_from": null,
+   "valid_from": "2012-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L9186"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Httv.",
+   "instrument": "TV/2005/109",
+   "valid_from": "2005-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L2309"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Htv.",
    "instrument": "TV/1990/100",
-   "valid_from": null,
+   "valid_from": "1990-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2011/151#L9448",
     "mk:2026/183#L2622"
    ],
-   "seen": 1
+   "seen": 2,
+   "attested": [
+    2011,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Htv.",
+   "instrument": "TV/2012/30",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L5482"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Hvt.",
+   "instrument": "TV/2004/105",
+   "valid_from": "2004-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L8743",
+    "mk:2011/157#L8803"
+   ],
+   "seen": 2,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Hvt.",
+   "instrument": "TV/2011/113",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L13200",
+    "mk:2011/157#L8806",
+    "mk:2011/160#L5997"
+   ],
+   "seen": 6,
+   "attested": [
+    2011,
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Hvt.vhr.",
+   "instrument": "R/2011/KORM/290",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L26203"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Iasz.",
+   "instrument": "TV/1997/68",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L15026",
+    "mk:2018/208#L19439",
+    "mk:2019/212#L653"
+   ],
+   "seen": 3,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Infotv.",
    "instrument": "TV/2011/112",
-   "valid_from": null,
+   "valid_from": "2011-01-01",
    "valid_to": null,
-   "status": "unverified",
-   "sources": [],
-   "seen": 0,
-   "note": "2011. évi CXII. törvény on informational self-determination"
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L2315",
+    "mk:2019/206#L7352",
+    "mk:2019/206#L10923"
+   ],
+   "seen": 3,
+   "attested": [
+    2018,
+    2019
+   ],
+   "note": "2011. évi CXII. törvény on informational self-determination",
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Innovációs tv.",
+   "instrument": "TV/2004/134",
+   "valid_from": "2004-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L2079"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Inytv.",
+   "instrument": "TV/1997/141",
+   "valid_from": "1997-01-01",
+   "valid_to": "2025-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L4643",
+    "mk:2019/206#L9576",
+    "mk:2019/206#L17559"
+   ],
+   "seen": 3,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Inytv.",
    "instrument": "TV/2021/100",
-   "valid_from": null,
+   "valid_from": "2021-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/186#L1779"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Inytv. vhr.",
    "instrument": "R/2023/KORM/179",
-   "valid_from": null,
+   "valid_from": "2023-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/186#L1790"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Itv.",
    "instrument": "TV/1990/93",
-   "valid_from": null,
+   "valid_from": "1990-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2011/157#L2030",
+    "mk:2019/212#L441",
     "mk:2026/183#L276"
    ],
-   "seen": 1
+   "seen": 3,
+   "attested": [
+    2011,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Jat.",
    "instrument": "TV/2010/130",
-   "valid_from": null,
+   "valid_from": "2010-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2011/163#L30785",
     "mk:2026/186#L1785"
    ],
-   "seen": 1
+   "seen": 2,
+   "attested": [
+    2011,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Jr.",
+   "instrument": "R/1987/MT/83",
+   "valid_from": "1987-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L30506"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Jszr.",
    "instrument": "R/2009/IRM/61",
-   "valid_from": null,
+   "valid_from": "2009-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/186#L1787"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Jöt.",
+   "instrument": "TV/2003/127",
+   "valid_from": "2003-01-01",
+   "valid_to": "2025-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L9467"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Jöt.",
    "instrument": "TV/2016/68",
-   "valid_from": null,
+   "valid_from": "2016-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L5725"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kat.",
+   "instrument": "TV/2011/128",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L14490",
+    "mk:2019/212#L967"
+   ],
+   "seen": 2,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Kata tv.",
    "instrument": "TV/2022/13",
-   "valid_from": null,
+   "valid_from": "2022-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L2512"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Kbftv.",
    "instrument": "TV/2014/16",
-   "valid_from": null,
+   "valid_from": "2014-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2018/208#L11301",
     "mk:2026/190#L3358",
-    "mk:2026/190#L3616",
-    "mk:2026/191#L5779"
+    "mk:2026/190#L3616"
    ],
-   "seen": 3
+   "seen": 4,
+   "attested": [
+    2018,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kbt.",
+   "instrument": "TV/2003/129",
+   "valid_from": "2003-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/145#L1265"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kbt.",
+   "instrument": "TV/2011/108",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L4890",
+    "mk:2011/157#L6378",
+    "mk:2011/157#L6543"
+   ],
+   "seen": 3,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kbtv.",
+   "instrument": "TV/2000/25",
+   "valid_from": "2000-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L9809"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kbvt.",
+   "instrument": "TV/2005/184",
+   "valid_from": "2005-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L19494"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ket-módtv.",
+   "instrument": "TV/2011/174",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L3775",
+    "mk:2011/151#L3985"
+   ],
+   "seen": 2,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ket.",
+   "instrument": "TV/2004/140",
+   "valid_from": "2004-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/145#L1267",
+    "mk:2011/148#L2850",
+    "mk:2011/148#L6950"
+   ],
+   "seen": 7,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Kevta tv.",
    "instrument": "TV/2026/76",
-   "valid_from": null,
+   "valid_from": "2026-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L2761"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "KFI tv.",
    "instrument": "TV/2014/76",
-   "valid_from": null,
+   "valid_from": "2014-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/190#L2934"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "KFI törvény",
    "instrument": "TV/2014/76",
-   "valid_from": null,
+   "valid_from": "2014-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L4450"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kftv.",
+   "instrument": "TV/1999/63",
+   "valid_from": "1999-01-01",
+   "valid_to": "2018-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2012/002#L7645"
+   ],
+   "seen": 1,
+   "attested": [
+    2012
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kftv.",
+   "instrument": "TV/2011/106",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L10532"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kgfbtv.",
+   "instrument": "TV/2009/62",
+   "valid_from": "2009-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L10247"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Khtv.",
+   "instrument": "TV/2010/126",
+   "valid_from": "2010-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L7139",
+    "mk:2018/208#L7678"
+   ],
+   "seen": 2,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Kiskeradó tv.",
    "instrument": "TV/2020/45",
-   "valid_from": null,
+   "valid_from": "2020-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L2742"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Kiskeradó törvény",
    "instrument": "TV/2020/45",
-   "valid_from": null,
+   "valid_from": "2020-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L4649"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Kit.",
    "instrument": "TV/2018/125",
-   "valid_from": null,
+   "valid_from": "2018-01-01",
    "valid_to": null,
-   "status": "unverified",
-   "sources": [],
-   "seen": 0,
-   "note": "2018. évi CXXV. törvény on government administration; cited in the corpus without a definition"
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L8011",
+    "mk:2018/208#L19426",
+    "mk:2019/206#L1102"
+   ],
+   "seen": 14,
+   "attested": [
+    2018,
+    2019
+   ],
+   "note": "2018. évi CXXV. törvény on government administration",
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kjt.",
+   "instrument": "TV/1992/33",
+   "valid_from": "1992-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/160#L2248",
+    "mk:2018/208#L7710",
+    "mk:2018/208#L19422"
+   ],
+   "seen": 5,
+   "attested": [
+    2011,
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kknyt.",
+   "instrument": "TV/1999/84",
+   "valid_from": "1999-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L9768",
+    "mk:2019/206#L18745"
+   ],
+   "seen": 2,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kkt.",
+   "instrument": "TV/1988/1",
+   "valid_from": "1988-01-01",
+   "valid_to": "2025-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L150",
+    "mk:2012/002#L7592",
+    "mk:2012/002#L7646"
+   ],
+   "seen": 6,
+   "attested": [
+    2011,
+    2012,
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Kkt.",
    "instrument": "TV/2007/75",
-   "valid_from": null,
+   "valid_from": "2007-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L6704"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "KKVtv.",
+   "instrument": "TV/2004/34",
+   "valid_from": "2004-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L5049"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Konztv.",
+   "instrument": "TV/2001/46",
+   "valid_from": "2001-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L7885"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Korm.r.",
+   "instrument": "R/1999/KORM/43",
+   "valid_from": "1999-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L29126"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Kp.",
    "instrument": "TV/2017/1",
-   "valid_from": null,
+   "valid_from": "2017-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2019/212#L3129",
     "mk:2026/186#L1772"
    ],
-   "seen": 1
+   "seen": 2,
+   "attested": [
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kr.",
+   "instrument": "R/1995/KORM/38",
+   "valid_from": "1995-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L30656"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kr.",
+   "instrument": "R/1999/KORM/43",
+   "valid_from": "1999-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L6954"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kr.",
+   "instrument": "R/2010/KORM/212",
+   "valid_from": "2010-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L19246"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Krt.",
+   "instrument": "TV/2008/101",
+   "valid_from": "2008-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L6435"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kstv.",
+   "instrument": "TV/2007/123",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L10014"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ksztv.",
+   "instrument": "TV/2010/43",
+   "valid_from": "2010-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L7274",
+    "mk:2018/208#L774"
+   ],
+   "seen": 2,
+   "attested": [
+    2011,
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kt.",
+   "instrument": "TV/1993/79",
+   "valid_from": "1993-01-01",
+   "valid_to": "2018-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L1342",
+    "mk:2011/160#L4782"
+   ],
+   "seen": 2,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kt.",
+   "instrument": "TV/1995/53",
+   "valid_from": "1995-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L9124"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kt.",
+   "instrument": "TV/1995/56",
+   "valid_from": "1995-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L3606"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ktdt.",
+   "instrument": "TV/2011/85",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L3098",
+    "mk:2011/163#L9597",
+    "mk:2011/163#L10323"
+   ],
+   "seen": 6,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Ktfr.",
    "instrument": "R/2026/KORM/90",
-   "valid_from": null,
+   "valid_from": "2026-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L8915"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ktjv.",
+   "instrument": "TV/2010/58",
+   "valid_from": "2010-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/160#L1193",
+    "mk:2011/160#L2232",
+    "mk:2011/160#L2286"
+   ],
+   "seen": 5,
+   "attested": [
+    2011,
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kttv.",
+   "instrument": "TV/2011/199",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L2883",
+    "mk:2018/208#L7966",
+    "mk:2018/208#L19424"
+   ],
+   "seen": 9,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ktv.",
+   "instrument": "TV/1992/23",
+   "valid_from": "1992-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/154#L2760",
+    "mk:2011/160#L1123",
+    "mk:2018/208#L8009"
+   ],
+   "seen": 4,
+   "attested": [
+    2011,
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kultv.",
+   "instrument": "TV/1997/140",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L9550"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kvt.",
+   "instrument": "TV/1995/53",
+   "valid_from": "1995-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L19039",
+    "mk:2018/205#L4556"
+   ],
+   "seen": 2,
+   "attested": [
+    2011,
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kvt.",
+   "instrument": "TV/2010/169",
+   "valid_from": "2010-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/142#L2668",
+    "mk:2011/160#L8143",
+    "mk:2011/163#L32409"
+   ],
+   "seen": 3,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kvtv.",
+   "instrument": "TV/2010/169",
+   "valid_from": "2011-01-01",
+   "valid_to": "2011-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L5705",
+    "mk:2011/163#L31480"
+   ],
+   "seen": 2,
+   "attested": [
+    2011
+   ],
+   "dates": "budget year"
+  },
+  {
+   "abbr": "Kvtv.",
+   "instrument": "TV/2017/100",
+   "valid_from": "2018-01-01",
+   "valid_to": "2018-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2018/211#L79",
+    "mk:2018/211#L4278",
+    "mk:2018/214#L207"
+   ],
+   "seen": 4,
+   "attested": [
+    2018
+   ],
+   "dates": "budget year"
+  },
+  {
+   "abbr": "Kvtv.",
+   "instrument": "TV/2018/50",
+   "valid_from": "2019-01-01",
+   "valid_to": "2019-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L24781",
+    "mk:2018/214#L923",
+    "mk:2019/200#L533"
+   ],
+   "seen": 9,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "budget year"
+  },
+  {
+   "abbr": "Kvtv.",
+   "instrument": "TV/2019/71",
+   "valid_from": "2020-01-01",
+   "valid_to": "2020-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2019/212#L58801",
+    "mk:2019/212#L63338",
+    "mk:2019/212#L66280"
+   ],
+   "seen": 5,
+   "attested": [
+    2019
+   ],
+   "dates": "budget year"
   },
   {
    "abbr": "Kvtv.",
@@ -516,72 +2997,433 @@
     "mk:2026/181#L4804"
    ],
    "seen": 32,
+   "attested": [
+    2026
+   ],
+   "dates_source": "the budget year named in the act's title",
    "note": "the budget act of the document's year: 2026; every year needs its own entry"
+  },
+  {
+   "abbr": "Kárelhárr.",
+   "instrument": "R/2007/KORM/90",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L19403"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Kötv.",
+   "instrument": "TV/2001/64",
+   "valid_from": "2001-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L9862"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Közbeszerzési tv.",
+   "instrument": "TV/2011/108",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L12972"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Küfetv.",
+   "instrument": "TV/2011/34",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L13890"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Külszoltv.",
+   "instrument": "TV/2016/73",
+   "valid_from": "2016-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L7955"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Különadó tv.",
+   "instrument": "TV/2006/59",
+   "valid_from": "2006-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L5879"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Lakástörvény",
+   "instrument": "TV/1993/78",
+   "valid_from": "1993-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L238",
+    "mk:2018/208#L18931"
+   ],
+   "seen": 2,
+   "attested": [
+    2011,
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Lt.",
+   "instrument": "TV/1995/97",
+   "valid_from": "1995-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L18706"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ltp.",
+   "instrument": "TV/1996/113",
+   "valid_from": "1996-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/145#L1066"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Mavtv.",
+   "instrument": "TV/2009/155",
+   "valid_from": "2009-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L2787"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Met.",
+   "instrument": "TV/1996/75",
+   "valid_from": "1996-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L9233"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Met.",
+   "instrument": "TV/2007/80",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L16964"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Metrótv.",
+   "instrument": "TV/2005/67",
+   "valid_from": "2005-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L2259"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Metvhr.",
+   "instrument": "R/2007/KORM/301",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L24571"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "MFB tv.",
+   "instrument": "TV/2001/20",
+   "valid_from": "2001-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L12595",
+    "mk:2019/206#L17574"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Minimumadó törvény",
    "instrument": "TV/2023/84",
-   "valid_from": null,
+   "valid_from": "2023-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L5431"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Mkktv.",
    "instrument": "TV/2011/168",
-   "valid_from": null,
+   "valid_from": "2011-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L7425"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Mktv.",
+   "instrument": "TV/2004/2",
+   "valid_from": "2004-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L6577",
+    "mk:2018/205#L6553",
+    "mk:2018/205#L7144"
+   ],
+   "seen": 6,
+   "attested": [
+    2011,
+    2018,
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Mmtv.",
    "instrument": "TV/2011/191",
-   "valid_from": null,
+   "valid_from": "2011-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/183#L3596",
-    "mk:2026/183#L6906"
+    "mk:2018/205#L1787",
+    "mk:2019/206#L10600",
+    "mk:2026/183#L3596"
    ],
-   "seen": 2
+   "seen": 4,
+   "attested": [
+    2018,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "MNB tv.",
    "instrument": "TV/2013/139",
-   "valid_from": null,
+   "valid_from": "2013-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2018/208#L27358",
     "mk:2026/190#L4505"
    ],
-   "seen": 1
+   "seen": 2,
+   "attested": [
+    2018,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "MNBtv.",
+   "instrument": "TV/2013/139",
+   "valid_from": "2013-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L10505",
+    "mk:2018/208#L10558",
+    "mk:2018/208#L10615"
+   ],
+   "seen": 3,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Mnbtv.",
+   "instrument": "TV/2013/139",
+   "valid_from": "2013-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/212#L2776"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "MNMNKtv.",
+   "instrument": "TV/2000/84",
+   "valid_from": "2000-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L6831"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Mnykr.",
+   "instrument": "R/2000/KORM/222",
+   "valid_from": "2000-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L8038"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Mpt.",
+   "instrument": "TV/1997/82",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L3998"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "MRP tv.",
    "instrument": "TV/1992/44",
-   "valid_from": null,
+   "valid_from": "1992-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L604"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Mt.",
    "instrument": "TV/1992/22",
    "valid_from": null,
    "valid_to": "2012-06-30",
-   "status": "unverified",
-   "sources": [],
-   "seen": 0,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L18689",
+    "mk:2011/157#L18768"
+   ],
+   "seen": 2,
+   "attested": [
+    2011
+   ],
+   "dates_source": "ends the day before its successor entered into force: mk:2012/2#L3956",
    "note": "1992. évi XXII. törvény, the earlier Labour Code"
   },
   {
@@ -589,74 +3431,624 @@
    "instrument": "TV/2012/1",
    "valid_from": "2012-07-01",
    "valid_to": null,
-   "status": "unverified",
-   "sources": [],
-   "seen": 0,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L6878",
+    "mk:2018/208#L3105",
+    "mk:2018/208#L19444"
+   ],
+   "seen": 5,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates_source": "mk:2012/2#L3956 (E törvény 2012. július 1. napján lép hatályba)",
    "note": "2012. évi I. törvény, the Labour Code in force from 2012-07-01"
   },
   {
    "abbr": "Mttv.",
    "instrument": "TV/2010/185",
-   "valid_from": null,
+   "valid_from": "2010-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/193#L93"
+    "mk:2011/154#L625",
+    "mk:2011/157#L5359",
+    "mk:2018/205#L6581"
    ],
-   "seen": 1
+   "seen": 6,
+   "attested": [
+    2011,
+    2018,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Mvt.",
+   "instrument": "TV/1993/93",
+   "valid_from": "1993-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L7787",
+    "mk:2019/206#L9033"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "MÁOKtv.",
+   "instrument": "TV/2012/127",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L7625"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "MÉ",
+   "instrument": "R/2009/FVM/152",
+   "valid_from": "2009-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L14606"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Média tv.",
+   "instrument": "TV/2010/185",
+   "valid_from": "2010-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L25086",
+    "mk:2019/212#L59175"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Mökt.",
+   "instrument": "TV/2011/154",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/160#L4937"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "MÖKtv.",
+   "instrument": "TV/2011/154",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/160#L2230"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Mötv.",
    "instrument": "TV/2011/189",
-   "valid_from": null,
+   "valid_from": "2011-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/186#L1744"
+    "mk:2018/208#L1013",
+    "mk:2018/208#L12751",
+    "mk:2019/212#L2482"
    ],
-   "seen": 1
+   "seen": 4,
+   "attested": [
+    2018,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "NAKtv.",
+   "instrument": "TV/2012/126",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L10847"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Nbtv.",
+   "instrument": "TV/1995/125",
+   "valid_from": "1995-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L705",
+    "mk:2019/212#L573",
+    "mk:2019/212#L1779"
+   ],
+   "seen": 3,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "NEBtv.",
+   "instrument": "TV/2013/241",
+   "valid_from": "2013-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L7862"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Nek tv.",
+   "instrument": "TV/2011/179",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/212#L2392"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Nektv.",
+   "instrument": "TV/1993/77",
+   "valid_from": "1993-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/154#L3343"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "NET tv.",
+   "instrument": "TV/2011/170",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L18657"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Nftv.",
+   "instrument": "TV/2011/204",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L15877",
+    "mk:2019/206#L16071"
+   ],
+   "seen": 2,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ngt.",
+   "instrument": "TV/2006/53",
+   "valid_from": "2006-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L19582"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ngtv.",
+   "instrument": "TV/1992/52",
+   "valid_from": "1992-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/212#L60549"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ngtv.",
+   "instrument": "TV/2006/53",
+   "valid_from": "2006-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L9979"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Nhf.",
    "instrument": "TV/2025/12",
-   "valid_from": null,
+   "valid_from": "2025-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/191#L5424"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Nhpr.",
+   "instrument": "R/1995/KORM/173",
+   "valid_from": "1995-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L26672",
+    "mk:2019/212#L60553"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Njtv.",
+   "instrument": "TV/2011/179",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L1016"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Nkatv.",
+   "instrument": "TV/1993/23",
+   "valid_from": "1993-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/142#L212"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Nkt.",
+   "instrument": "TV/2011/190",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L7427",
+    "mk:2019/206#L10553",
+    "mk:2019/206#L15861"
+   ],
+   "seen": 4,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Nsztv.",
+   "instrument": "TV/1998/3",
+   "valid_from": "1998-01-01",
+   "valid_to": "2018-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L8199",
+    "mk:2011/148#L8323",
+    "mk:2011/148#L8559"
+   ],
+   "seen": 10,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Nsztv.",
+   "instrument": "TV/2003/52",
+   "valid_from": "2003-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L9893"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Nsztv.",
+   "instrument": "TV/2013/238",
+   "valid_from": "2013-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/212#L2827"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Nvt.",
+   "instrument": "TV/1999/42",
+   "valid_from": "1999-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L8556",
+    "mk:2011/157#L9554"
+   ],
+   "seen": 2,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Nvtv.",
    "instrument": "TV/2011/196",
-   "valid_from": null,
+   "valid_from": "2011-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2018/208#L12779",
+    "mk:2019/206#L17942",
     "mk:2026/190#L3533"
    ],
-   "seen": 1
+   "seen": 3,
+   "attested": [
+    2018,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Nytv.",
+   "instrument": "TV/1992/66",
+   "valid_from": "1992-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/145#L1003",
+    "mk:2011/163#L29590",
+    "mk:2019/206#L8848"
+   ],
+   "seen": 3,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ogytv.",
+   "instrument": "TV/2012/36",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L8006",
+    "mk:2019/206#L4254"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "OMVKtv.",
+   "instrument": "TV/1997/46",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L4630"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Onytv.",
+   "instrument": "TV/2018/89",
+   "valid_from": "2018-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L14495"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Pft.",
+   "instrument": "TV/2009/85",
+   "valid_from": "2009-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L10563"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Pftv.",
+   "instrument": "TV/2004/123",
+   "valid_from": "2004-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L7908"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Pmt.",
+   "instrument": "TV/2017/53",
+   "valid_from": "2017-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L27488"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Pnbjt.",
    "instrument": "TV/2024/70",
-   "valid_from": null,
+   "valid_from": "2024-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/193#L4863"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Posta tv.",
+   "instrument": "TV/2012/159",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L12823"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Pp.",
    "instrument": "TV/1952/3",
    "valid_from": null,
    "valid_to": "2017-12-31",
-   "status": "unverified",
-   "sources": [],
-   "seen": 0,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/154#L1559",
+    "mk:2011/157#L1991",
+    "mk:2011/157#L2461"
+   ],
+   "seen": 3,
+   "attested": [
+    2011
+   ],
+   "dates_source": "unsourced: depends on the 2016 Pp.'s date",
    "note": "1952. évi III. törvény, the earlier Code of Civil Procedure"
   },
   {
@@ -664,30 +4056,63 @@
    "instrument": "TV/2016/130",
    "valid_from": "2018-01-01",
    "valid_to": null,
-   "status": "unverified",
-   "sources": [],
-   "seen": 0,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/212#L2860"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates_source": "unsourced: the promulgating issue is not fetched yet",
    "note": "2016. évi CXXX. törvény, the Code of Civil Procedure in force from 2018-01-01"
+  },
+  {
+   "abbr": "Psztv.",
+   "instrument": "TV/2010/158",
+   "valid_from": "2010-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L5177"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Pti. törvény",
    "instrument": "TV/2012/116",
-   "valid_from": null,
+   "valid_from": "2012-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L4599"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Ptk.",
    "instrument": "TV/1959/4",
    "valid_from": null,
    "valid_to": "2014-03-14",
-   "status": "unverified",
-   "sources": [],
-   "seen": 0,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/145#L292",
+    "mk:2011/163#L7427",
+    "mk:2011/163#L13729"
+   ],
+   "seen": 3,
+   "attested": [
+    2011
+   ],
+   "dates_source": "ends the day before its successor entered into force: mk:2013/31#L19406",
    "note": "1959. évi IV. törvény, the earlier Civil Code"
   },
   {
@@ -697,64 +4122,514 @@
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/179#L344",
-    "mk:2026/183#L296",
-    "mk:2026/190#L3838"
+    "mk:2018/208#L1412",
+    "mk:2019/206#L313",
+    "mk:2019/206#L10878"
    ],
-   "seen": 3,
+   "seen": 6,
+   "attested": [
+    2018,
+    2019,
+    2026
+   ],
+   "dates_source": "mk:2013/31#L19406 (E törvény 2014. március 15-én lép hatályba)",
    "note": "2013. évi V. törvény, the Civil Code in force from 2014-03-15"
+  },
+  {
+   "abbr": "Pttv.",
+   "instrument": "TV/1994/64",
+   "valid_from": "1994-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L26690",
+    "mk:2019/212#L60570"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Párt tv.",
+   "instrument": "TV/1989/33",
+   "valid_from": "1989-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L24889"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "R",
+   "instrument": "R/2012/KORM/100",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/212#L12110"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Ratv.",
    "instrument": "TV/2014/22",
-   "valid_from": null,
+   "valid_from": "2014-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L5818"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Rega tv.",
+   "instrument": "TV/2003/110",
+   "valid_from": "2003-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L18832"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Rend.",
+   "instrument": "R/2004/KORM/228",
+   "valid_from": "2004-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L12952"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Rjtv.",
+   "instrument": "TV/2007/84",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L12719"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Rtv.",
+   "instrument": "TV/1994/34",
+   "valid_from": "1994-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L2040",
+    "mk:2019/206#L6689",
+    "mk:2019/206#L9085"
+   ],
+   "seen": 3,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Rtv.",
+   "instrument": "TV/2012/120",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L5668"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Stt.",
+   "instrument": "TV/2016/155",
+   "valid_from": "2016-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L8180"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Stv.",
    "instrument": "TV/2004/1",
-   "valid_from": null,
+   "valid_from": "2004-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/183#L3746",
-    "mk:2026/183#L4752"
+    "mk:2011/151#L841",
+    "mk:2011/151#L8994",
+    "mk:2018/208#L17530"
    ],
-   "seen": 2
+   "seen": 5,
+   "attested": [
+    2011,
+    2018,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szabs. r.",
+   "instrument": "R/1999/KORM/218",
+   "valid_from": "1999-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L29873"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szabs. tv.",
+   "instrument": "TV/1999/69",
+   "valid_from": "1999-01-01",
+   "valid_to": "2018-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L29864",
+    "mk:2011/163#L30358"
+   ],
+   "seen": 2,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szabs. tv.",
+   "instrument": "TV/2012/2",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L12891",
+    "mk:2019/212#L2670"
+   ],
+   "seen": 2,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szabs.tv.",
+   "instrument": "TV/2012/2",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L7997"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szabstv.",
+   "instrument": "TV/2012/2",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L10705"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Szakgyr.",
    "instrument": "R/2013/KORM/266",
-   "valid_from": null,
+   "valid_from": "2013-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/185#L115"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szaktv.",
+   "instrument": "TV/2005/47",
+   "valid_from": "2005-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L2116"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szantv.",
+   "instrument": "TV/2014/37",
+   "valid_from": "2014-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L11375"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szf. tv.",
+   "instrument": "TV/1996/126",
+   "valid_from": "1996-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L28336"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szftv.",
+   "instrument": "TV/1996/126",
+   "valid_from": "1996-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L1596",
+    "mk:2011/151#L7538",
+    "mk:2011/151#L8402"
+   ],
+   "seen": 3,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szhitv.",
+   "instrument": "TV/2013/135",
+   "valid_from": "2013-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L12847",
+    "mk:2019/206#L18046"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szht.",
+   "instrument": "TV/2011/155",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/160#L4965"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Szja tv.",
    "instrument": "TV/1995/117",
-   "valid_from": null,
+   "valid_from": "1995-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/183#L253",
-    "mk:2026/183#L2114",
-    "mk:2026/183#L2806"
+    "mk:2011/148#L1873",
+    "mk:2011/148#L1877",
+    "mk:2011/157#L5913"
    ],
-   "seen": 4
+   "seen": 10,
+   "attested": [
+    2011,
+    2018,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szjt.",
+   "instrument": "TV/1999/76",
+   "valid_from": "1999-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L2692",
+    "mk:2018/205#L6555",
+    "mk:2018/208#L17383"
+   ],
+   "seen": 4,
+   "attested": [
+    2011,
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szjtv.",
+   "instrument": "TV/1991/34",
+   "valid_from": "1991-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L980",
+    "mk:2019/206#L17465"
+   ],
+   "seen": 2,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szkt.",
+   "instrument": "TV/2019/80",
+   "valid_from": "2019-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L15873"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szktmód.",
+   "instrument": "TV/2019/112",
+   "valid_from": "2019-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L14547"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szmtv.",
+   "instrument": "TV/2007/1",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L16260"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szmvhr.",
+   "instrument": "R/2007/KORM/113",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L24311"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szoc. tv.",
+   "instrument": "TV/1993/3",
+   "valid_from": "1993-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L26585",
+    "mk:2019/206#L8926"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Szocho tv.",
    "instrument": "TV/2018/52",
-   "valid_from": null,
+   "valid_from": "2018-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
@@ -762,92 +4637,252 @@
     "mk:2026/183#L3415",
     "mk:2026/183#L5989"
    ],
-   "seen": 3
+   "seen": 3,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Szoctv.",
    "instrument": "TV/1993/3",
-   "valid_from": null,
+   "valid_from": "1993-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/179#L332",
-    "mk:2026/183#L2635"
+    "mk:2011/148#L1311",
+    "mk:2011/163#L31259",
+    "mk:2026/179#L332"
    ],
-   "seen": 2
+   "seen": 4,
+   "attested": [
+    2011,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szolg. tv",
+   "instrument": "TV/2009/76",
+   "valid_from": "2009-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L5162"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Szolgtv.",
    "instrument": "TV/2009/76",
-   "valid_from": null,
+   "valid_from": "2009-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2019/206#L10264",
     "mk:2026/186#L470"
    ],
-   "seen": 1
+   "seen": 2,
+   "attested": [
+    2019,
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Szt.",
    "instrument": "TV/1993/3",
-   "valid_from": null,
+   "valid_from": "1993-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2011/163#L30587",
     "mk:2026/183#L3519"
    ],
-   "seen": 1
+   "seen": 2,
+   "attested": [
+    2011,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szt.",
+   "instrument": "TV/1993/76",
+   "valid_from": "1993-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/160#L4779"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Szt.",
+   "instrument": "TV/1995/33",
+   "valid_from": "1995-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L2410",
+    "mk:2011/157#L20940",
+    "mk:2011/157#L21038"
+   ],
+   "seen": 3,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Szt.",
    "instrument": "TV/2000/100",
-   "valid_from": null,
+   "valid_from": "2000-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/183#L6405"
+    "mk:2011/148#L7672",
+    "mk:2011/151#L11894",
+    "mk:2011/163#L5651"
    ],
-   "seen": 1
+   "seen": 4,
+   "attested": [
+    2011,
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Sztv.",
    "instrument": "TV/2000/100",
-   "valid_from": null,
+   "valid_from": "2000-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
+    "mk:2019/206#L17926",
     "mk:2026/181#L553",
     "mk:2026/193#L2691"
    ],
-   "seen": 2
+   "seen": 3,
+   "attested": [
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Sztv.",
+   "instrument": "TV/2012/41",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L25864",
+    "mk:2019/206#L19666"
+   ],
+   "seen": 2,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Tao tv.",
+   "instrument": "TV/1996/81",
+   "valid_from": "1996-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L9366"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Tao.",
    "instrument": "TV/1996/81",
-   "valid_from": null,
+   "valid_from": "1996-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/183#L4761"
+    "mk:2018/208#L17781",
+    "mk:2018/208#L17790",
+    "mk:2018/208#L17806"
    ],
-   "seen": 1
+   "seen": 4,
+   "attested": [
+    2018,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Tao. tv.",
+   "instrument": "TV/1996/81",
+   "valid_from": "1996-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L7605",
+    "mk:2011/151#L11897",
+    "mk:2011/163#L5654"
+   ],
+   "seen": 3,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Tao. törvény",
    "instrument": "TV/1996/81",
-   "valid_from": null,
+   "valid_from": "1996-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L3656",
     "mk:2026/183#L5368"
    ],
-   "seen": 2
+   "seen": 2,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Tbj.",
+   "instrument": "TV/1997/80",
+   "valid_from": "1997-01-01",
+   "valid_to": "2025-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L4283",
+    "mk:2011/148#L4887",
+    "mk:2011/148#L5764"
+   ],
+   "seen": 6,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Tbj.",
    "instrument": "TV/2019/122",
-   "valid_from": null,
+   "valid_from": "2019-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
@@ -855,202 +4890,1235 @@
     "mk:2026/183#L3439",
     "mk:2026/183#L6061"
    ],
-   "seen": 3
+   "seen": 3,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Tbszt.",
+   "instrument": "TV/2012/38",
+   "valid_from": "2012-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L19476"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Tftv.",
    "instrument": "TV/2023/102",
-   "valid_from": null,
+   "valid_from": "2023-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/181#L2591"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Tfvt.",
+   "instrument": "TV/2007/129",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L10027"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Tny.",
    "instrument": "TV/1997/81",
-   "valid_from": null,
+   "valid_from": "1997-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/183#L2658",
-    "mk:2026/183#L3548",
-    "mk:2026/183#L8517"
+    "mk:2011/148#L4341",
+    "mk:2011/151#L12675",
+    "mk:2011/163#L30503"
    ],
-   "seen": 3
+   "seen": 9,
+   "attested": [
+    2011,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Tny. tv.",
+   "instrument": "TV/1997/81",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L5069",
+    "mk:2011/148#L5193",
+    "mk:2011/148#L5484"
+   ],
+   "seen": 4,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Toptv.",
+   "instrument": "TV/1991/39",
+   "valid_from": "1991-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L2397"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Tpt.",
    "instrument": "TV/2001/120",
-   "valid_from": null,
+   "valid_from": "2001-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/190#L3366"
+    "mk:2011/163#L4012",
+    "mk:2011/163#L12874",
+    "mk:2018/208#L8918"
    ],
-   "seen": 1
+   "seen": 4,
+   "attested": [
+    2011,
+    2018,
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Tpvt.",
    "instrument": "TV/1996/57",
-   "valid_from": null,
+   "valid_from": "1996-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/190#L5226"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Trtv.",
+   "instrument": "TV/2001/37",
+   "valid_from": "2001-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L572"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Tszsz. tv.",
    "instrument": "TV/2013/34",
-   "valid_from": null,
+   "valid_from": "2013-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/185#L134"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Tszt.",
+   "instrument": "TV/2005/18",
+   "valid_from": "2005-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L4716",
+    "mk:2011/160#L1933"
+   ],
+   "seen": 2,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Turizmus tv.",
+   "instrument": "TV/2016/156",
+   "valid_from": "2016-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L11057"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Turizmusmód tv.",
+   "instrument": "TV/2018/97",
+   "valid_from": "2018-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L11108"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Tv.",
+   "instrument": "TV/2000/100",
+   "valid_from": "2000-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L7996"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Tv.",
+   "instrument": "TV/2007/17",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L14527"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Tvt.",
+   "instrument": "TV/1996/53",
+   "valid_from": "1996-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L4569",
+    "mk:2019/206#L9158",
+    "mk:2019/212#L12603"
+   ],
+   "seen": 3,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Tvt.",
+   "instrument": "TV/2003/23",
+   "valid_from": "2003-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L4703",
+    "mk:2018/208#L9187"
+   ],
+   "seen": 2,
+   "attested": [
+    2011,
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Támtv.",
+   "instrument": "TV/2007/17",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L4686"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Távhő törvény",
    "instrument": "TV/2008/67",
-   "valid_from": null,
+   "valid_from": "2008-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L4492"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Távhő. törvény",
    "instrument": "TV/2008/67",
-   "valid_from": null,
+   "valid_from": "2008-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L5774"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Vasút tv.",
+   "instrument": "TV/2005/183",
+   "valid_from": "2005-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L17656"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Vbit.",
+   "instrument": "TV/2007/159",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L5114"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ve.",
+   "instrument": "TV/1997/100",
+   "valid_from": "1997-01-01",
+   "valid_to": "2018-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L8192",
+    "mk:2011/148#L8312",
+    "mk:2011/148#L8446"
+   ],
+   "seen": 13,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ve.",
+   "instrument": "TV/2013/36",
+   "valid_from": "2013-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L7831",
+    "mk:2019/212#L2737"
+   ],
+   "seen": 2,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "VET.",
+   "instrument": "TV/2007/86",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/160#L1837"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Vet.",
+   "instrument": "TV/2007/86",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L4577"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Vgtv.",
+   "instrument": "TV/1995/57",
+   "valid_from": "1995-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/157#L19526",
+    "mk:2011/163#L30741"
+   ],
+   "seen": 2,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Vht.",
+   "instrument": "TV/1994/53",
+   "valid_from": "1994-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L5120",
+    "mk:2011/157#L507",
+    "mk:2019/212#L3830"
+   ],
+   "seen": 3,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Vkt.",
+   "instrument": "TV/2000/42",
+   "valid_from": "2000-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L9834",
+    "mk:2019/206#L18775"
+   ],
+   "seen": 2,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Vnytv.",
+   "instrument": "TV/2007/152",
+   "valid_from": "2007-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L5598"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Vr.",
+   "instrument": "R/2006/KORM/287",
+   "valid_from": "2006-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/205#L7299"
+   ],
+   "seen": 1,
+   "attested": [
+    2018
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Vszkr.",
+   "instrument": "R/2006/KORM/72",
+   "valid_from": "2006-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L8555"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Vt.",
+   "instrument": "TV/1997/11",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L2574",
+    "mk:2019/206#L4340"
+   ],
+   "seen": 2,
+   "attested": [
+    2011,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Vtv.",
+   "instrument": "TV/1996/55",
+   "valid_from": "1996-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L9200"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Vtv.",
+   "instrument": "TV/2005/183",
+   "valid_from": "2005-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L6908",
+    "mk:2019/206#L18851"
+   ],
+   "seen": 2,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Vtv.",
    "instrument": "TV/2007/106",
-   "valid_from": null,
+   "valid_from": "2007-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/178#L69"
+    "mk:2011/157#L28763",
+    "mk:2018/208#L12723",
+    "mk:2019/206#L17827"
    ],
-   "seen": 1
+   "seen": 4,
+   "attested": [
+    2011,
+    2018,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Vtv.",
    "instrument": "TV/2017/152",
-   "valid_from": null,
+   "valid_from": "2017-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
     "mk:2026/183#L6340"
    ],
-   "seen": 1
+   "seen": 1,
+   "attested": [
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Vötv.",
+   "instrument": "TV/2011/77",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/160#L5088"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Áfa tv.",
    "instrument": "TV/2007/127",
-   "valid_from": null,
+   "valid_from": "2007-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/183#L388",
-    "mk:2026/183#L5497"
+    "mk:2011/160#L2063",
+    "mk:2011/160#L2274",
+    "mk:2026/183#L388"
    ],
-   "seen": 2
+   "seen": 4,
+   "attested": [
+    2011,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Áht.",
+   "instrument": "TV/1992/38",
+   "valid_from": "1992-01-01",
+   "valid_to": "2017-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L1163",
+    "mk:2011/151#L636",
+    "mk:2011/160#L6220"
+   ],
+   "seen": 3,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Áht.",
    "instrument": "TV/2011/195",
-   "valid_from": null,
+   "valid_from": "2011-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/181#L2449",
-    "mk:2026/181#L4802",
-    "mk:2026/192#L1880"
+    "mk:2018/205#L761",
+    "mk:2018/205#L26873",
+    "mk:2018/208#L26598"
    ],
-   "seen": 6
+   "seen": 18,
+   "attested": [
+    2018,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Ákr.",
    "instrument": "TV/2016/150",
-   "valid_from": null,
+   "valid_from": "2016-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/190#L4504"
+    "mk:2018/208#L905",
+    "mk:2018/208#L17048",
+    "mk:2018/208#L17058"
    ],
-   "seen": 1
+   "seen": 5,
+   "attested": [
+    2018,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ártv.",
+   "instrument": "TV/1990/87",
+   "valid_from": "1990-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/163#L30659"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Áttv.",
+   "instrument": "TV/2016/52",
+   "valid_from": "2016-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L7151",
+    "mk:2018/208#L8011",
+    "mk:2018/208#L19428"
+   ],
+   "seen": 4,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
   },
   {
    "abbr": "Ávr.",
    "instrument": "R/2011/KORM/368",
-   "valid_from": null,
+   "valid_from": "2011-01-01",
    "valid_to": null,
    "status": "sourced",
    "sources": [
-    "mk:2026/181#L377",
-    "mk:2026/181#L2661",
-    "mk:2026/192#L1939"
+    "mk:2018/205#L26863",
+    "mk:2018/211#L113",
+    "mk:2019/212#L60686"
    ],
-   "seen": 4
+   "seen": 7,
+   "attested": [
+    2018,
+    2019,
+    2026
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ávt.",
+   "instrument": "TV/1998/28",
+   "valid_from": "1998-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/206#L9690"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Éltv.",
+   "instrument": "TV/2008/46",
+   "valid_from": "2008-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L2596",
+    "mk:2018/205#L4749",
+    "mk:2019/206#L10124"
+   ],
+   "seen": 3,
+   "attested": [
+    2011,
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Épr.",
+   "instrument": "R/2013/KORM/326",
+   "valid_from": "2013-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/212#L12192"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Étv.",
+   "instrument": "TV/1997/78",
+   "valid_from": "1997-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/148#L391",
+    "mk:2018/208#L17372",
+    "mk:2019/206#L9375"
+   ],
+   "seen": 4,
+   "attested": [
+    2011,
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Öotv.",
+   "instrument": "TV/2000/2",
+   "valid_from": "2000-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/151#L10736"
+   ],
+   "seen": 1,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Öpt.",
+   "instrument": "TV/1993/96",
+   "valid_from": "1993-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/160#L5937",
+    "mk:2011/163#L3804",
+    "mk:2011/163#L5142"
+   ],
+   "seen": 3,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ötv.",
+   "instrument": "TV/1990/65",
+   "valid_from": "1990-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2011/154#L2694",
+    "mk:2011/163#L29861",
+    "mk:2011/163#L30357"
+   ],
+   "seen": 6,
+   "attested": [
+    2011
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Üjt.",
+   "instrument": "TV/2011/164",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2018/208#L7962",
+    "mk:2018/208#L19442",
+    "mk:2019/212#L2277"
+   ],
+   "seen": 3,
+   "attested": [
+    2018,
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Üttv.",
+   "instrument": "TV/2017/78",
+   "valid_from": "2017-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/212#L3697"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
+  },
+  {
+   "abbr": "Ütv.",
+   "instrument": "TV/2011/163",
+   "valid_from": "2011-01-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2019/212#L2257"
+   ],
+   "seen": 1,
+   "attested": [
+    2019
+   ],
+   "dates": "inferred"
   }
  ],
  "collisions": {
+  "Abtv.": [
+   "TV/1989/32",
+   "TV/2011/151"
+  ],
+  "Art.": [
+   "TV/2003/92",
+   "TV/2017/150"
+  ],
+  "At.": [
+   "TV/1992/84",
+   "TV/2010/1"
+  ],
+  "Bit.": [
+   "TV/2003/60",
+   "TV/2014/88"
+  ],
+  "Bszi.": [
+   "TV/1997/66",
+   "TV/2011/161"
+  ],
+  "Eftv.": [
+   "TV/1997/124",
+   "TV/2006/132"
+  ],
+  "Ehtv.": [
+   "TV/2011/100",
+   "TV/2011/206"
+  ],
+  "Hjt.": [
+   "TV/2001/95",
+   "TV/2012/205"
+  ],
+  "Hpt.": [
+   "TV/1996/112",
+   "TV/2013/237"
+  ],
+  "Hszt.": [
+   "TV/1996/43",
+   "TV/2015/42"
+  ],
+  "Htv.": [
+   "TV/1990/100",
+   "TV/2012/30"
+  ],
+  "Hvt.": [
+   "TV/2004/105",
+   "TV/2011/113"
+  ],
+  "Inytv.": [
+   "TV/1997/141",
+   "TV/2021/100"
+  ],
+  "Jöt.": [
+   "TV/2003/127",
+   "TV/2016/68"
+  ],
+  "Kbt.": [
+   "TV/2003/129",
+   "TV/2011/108"
+  ],
+  "Kftv.": [
+   "TV/1999/63",
+   "TV/2011/106"
+  ],
+  "Kkt.": [
+   "TV/1988/1",
+   "TV/2007/75"
+  ],
+  "Kr.": [
+   "R/1995/KORM/38",
+   "R/1999/KORM/43",
+   "R/2010/KORM/212"
+  ],
+  "Kt.": [
+   "TV/1993/79",
+   "TV/1995/53",
+   "TV/1995/56"
+  ],
+  "Kvt.": [
+   "TV/1995/53",
+   "TV/2010/169"
+  ],
+  "Met.": [
+   "TV/1996/75",
+   "TV/2007/80"
+  ],
+  "Ngtv.": [
+   "TV/1992/52",
+   "TV/2006/53"
+  ],
+  "Nsztv.": [
+   "TV/1998/3",
+   "TV/2003/52",
+   "TV/2013/238"
+  ],
+  "Rtv.": [
+   "TV/1994/34",
+   "TV/2012/120"
+  ],
+  "Szabs. tv.": [
+   "TV/1999/69",
+   "TV/2012/2"
+  ],
   "Szt.": [
    "TV/1993/3",
+   "TV/1993/76",
+   "TV/1995/33",
    "TV/2000/100"
   ],
+  "Sztv.": [
+   "TV/2000/100",
+   "TV/2012/41"
+  ],
+  "Tbj.": [
+   "TV/1997/80",
+   "TV/2019/122"
+  ],
+  "Tv.": [
+   "TV/2000/100",
+   "TV/2007/17"
+  ],
+  "Tvt.": [
+   "TV/1996/53",
+   "TV/2003/23"
+  ],
+  "Ve.": [
+   "TV/1997/100",
+   "TV/2013/36"
+  ],
   "Vtv.": [
+   "TV/1996/55",
+   "TV/2005/183",
    "TV/2007/106",
    "TV/2017/152"
+  ],
+  "Áht.": [
+   "TV/1992/38",
+   "TV/2011/195"
   ]
  },
  "excluded_as_document_local": [
+  "1. módosító törvény -> TV/2011/166",
+  "10/2018. EMMI rendelet -> R/2018/EMMI/10",
+  "147/2010. Korm. rendelet -> R/2010/KORM/147",
+  "1978. évi IV. törvény -> TV/1978/4",
+  "1990. évi IV. törvény -> TV/1990/4",
+  "2010. évi CLXXXIV. törvény -> TV/2010/184",
+  "2018. évi CXXVI. törvény -> TV/2018/126",
+  "2019. évi költségvetési törvény -> TV/2018/50",
+  "2020. évi Kvtv. -> TV/2019/71",
+  "218/2009. Korm. rendelet -> R/2009/KORM/218",
+  "219/2004. Korm. rendelet -> R/2004/KORM/219",
+  "221/2004. Korm. rendelet -> R/2004/KORM/221",
+  "232/1996. Korm. rendelet -> R/1996/KORM/232",
   "272/2023. Korm. rendelet -> R/2023/KORM/272",
+  "282/2009. Korm. rendelet -> R/2009/KORM/282",
+  "31/2007. Korm. rendelet -> R/2007/KORM/31",
+  "346/2010. Korm. rendelet -> R/2010/KORM/346",
   "450/2023. Korm. rendelet -> R/2023/KORM/450",
   "80/2023. Korm. rendelet -> R/2023/KORM/80",
+  "ENAR rendelet -> R/2005/FVM/47",
+  "ENAR rendelet -> R/2009/FVM/182",
+  "Kezesség rendelet -> R/2006/KORM/110",
+  "Korm. rendelet -> R/2006/KORM/347",
+  "Korm. rendelet -> R/2007/KORM/175",
+  "Korm. rendelet -> R/2008/KORM/139",
+  "Korm. rendelet -> R/2008/KORM/54",
+  "Korm. rendelet -> R/2009/KORM/265",
+  "Korm. rendelet -> R/2011/KORM/326",
   "Korm. rendelet -> R/2016/KORM/383",
+  "Korm. rendelet -> R/2016/KORM/474",
+  "Korm. rendelet -> R/2018/KORM/76",
+  "Kr. rendelet -> R/2011/KORM/251",
   "Megállapodást kihirdető törvény 1. -> TV/2017/91",
   "Megállapodást kihirdető törvény 2. -> TV/2025/72",
   "Mód4. törvény -> TV/2026/80",
+  "Módosító Tv. -> TV/2011/41",
   "Módosító rendelet -> R/2026/MNB/43",
+  "Módr. -> R/2011/KORM/256",
+  "Módr. -> R/2011/KORM/257",
+  "Módr. -> R/2018/BM/31",
+  "Módr. -> R/2018/BM/35",
+  "Módr. -> R/2018/KORM/279",
+  "Módr19. -> R/2019/KORM/326",
   "Módr2. -> R/2026/KORM/718",
+  "Módr3. -> R/2018/KORM/277",
   "Módr4. -> R/2026/KORM/724",
+  "Módr7. -> R/2018/KORM/320",
+  "Módtv. -> TV/2011/169",
+  "Módtv. -> TV/2011/174",
+  "Módtv. -> TV/2018/132",
   "Módtv. -> TV/2025/67",
+  "Módtv.2. -> TV/2018/133",
+  "Módtv.3. -> TV/2018/126",
+  "Módtv4. -> TV/2018/110",
   "Műszaki rendelet -> R/2024/KORM/322",
   "NM rendelet -> R/1993/NM/9",
+  "PM2. rendelet -> R/2006/PM/38",
+  "PM3. rendelet -> R/2003/PM/5",
+  "PM4. rendelet -> R/2009/PM/32",
+  "PM5. rendelet -> R/1998/PM/14",
+  "PM6. rendelet -> R/2004/PM/8",
+  "PM7. rendelet -> R/1991/PM/13",
+  "PM8. rendelet -> R/2008/PM/35",
+  "R. -> R/1993/NM/9",
+  "R. -> R/1998/FM/14",
+  "R. -> R/1998/FM/16",
+  "R. -> R/1999/KORM/165",
+  "R. -> R/2001/KORM/12",
   "R. -> R/2001/KORM/140",
+  "R. -> R/2003/FVM/103",
+  "R. -> R/2003/FVM/75",
+  "R. -> R/2005/KORM/301",
+  "R. -> R/2006/KORM/86",
+  "R. -> R/2006/NKÖM/9",
+  "R. -> R/2007/IRM/12",
+  "R. -> R/2009/KHEM/32",
+  "R. -> R/2009/KORM/361",
+  "R. -> R/2010/KORM/192",
+  "R. -> R/2011/BM/21",
+  "R. -> R/2011/KORM/44",
+  "R. -> R/2011/KORM/55",
+  "R. -> R/2011/KORM/97",
+  "R. -> R/2011/NMHH/6",
+  "R. -> R/2011/VM/25",
+  "R. -> R/2013/NFM/7",
+  "R. -> R/2014/KORM/197",
+  "R. -> R/2014/KORM/309",
+  "R. -> R/2014/MEKH/1",
   "R. -> R/2015/NMHH/7",
+  "R. -> R/2018/KORM/141",
   "R. -> R/2019/KORM/344",
   "R. -> R/2023/KORM/242",
   "R. -> R/2025/NMHH/11",
   "R. -> R/2026/KBM/12",
+  "R1. -> R/1993/NM/9",
+  "R1. -> R/1997/KORM/100",
+  "R1. -> R/2000/BM/40",
   "R1. -> R/2003/KORM/45",
+  "R1. -> R/2004/KORM/275",
+  "R1. -> R/2004/KORM/39",
+  "R1. -> R/2006/KORM/267",
+  "R1. -> R/2007/KORM/257",
+  "R1. -> R/2007/KORM/342",
+  "R1. -> R/2008/IRM/19",
+  "R1. -> R/2009/KORM/355",
+  "R1. -> R/2011/KORM/292",
+  "R1. -> R/2012/KORM/313",
+  "R1. -> R/2014/KORM/350",
   "R1. -> R/2016/NMHH/8",
+  "R10. -> R/1990/MT/89",
+  "R11. -> R/1987/EÜM/18",
+  "R12. -> R/1991/KORM/23",
+  "R13. -> R/2012/KORM/1",
+  "R14. -> R/2001/KORM/12",
+  "R15. -> R/2009/KORM/134",
+  "R16. -> R/2011/KORM/256",
+  "R17. -> R/2011/KORM/341",
+  "R18. -> R/2012/KORM/57",
+  "R19. -> R/1996/KORM/215",
+  "R2. -> R/1992/KORM/145",
+  "R2. -> R/2003/ESZCSM/60",
   "R2. -> R/2003/KORM/165",
+  "R2. -> R/2004/FMM/14",
+  "R2. -> R/2004/KORM/54",
+  "R2. -> R/2007/KORM/78",
+  "R2. -> R/2008/ÖTM/19",
+  "R2. -> R/2010/KORM/212",
+  "R2. -> R/2010/KORM/314",
+  "R2. -> R/2011/KORM/169",
   "R2. -> R/2011/KORM/326",
+  "R2. -> R/2011/KORM/46",
+  "R2. -> R/2012/BM/44",
+  "R2. -> R/2014/KORM/138",
   "R2. -> R/2017/NMHH/2",
+  "R20. -> R/2015/KORM/274",
+  "R21. -> R/2016/KORM/16",
+  "R22. -> R/2016/KORM/17",
+  "R24. -> R/2012/KORM/121",
+  "R25. -> R/1992/PM/28",
+  "R26. -> R/1998/PM/16",
+  "R27. -> R/2002/PM/48",
+  "R3. -> R/2004/ESZCSM/47",
+  "R3. -> R/2004/KORM/215",
   "R3. -> R/2010/KORM/167",
+  "R3. -> R/2011/KORM/170",
+  "R3. -> R/2011/KORM/48",
+  "R3. -> R/2013/BM/75",
+  "R4. -> R/1960/KORM/6",
   "R4. -> R/2011/KORM/234",
+  "R4. -> R/2011/KORM/43",
+  "R4. -> R/2012/NEFMI/9",
+  "R5. -> R/1990/KORM/93",
+  "R5. -> R/2012/NEFMI/10",
+  "R5. -> R/2013/KORM/200",
+  "R6. -> R/1995/KORM/4",
+  "R6. -> R/2016/KORM/474",
+  "R7. -> R/1992/KORM/141",
+  "R8. -> R/2000/KORM/267",
+  "R9. -> R/2008/KORM/255",
+  "Rendelet -> R/2008/EÜM/4",
+  "Rendelet -> R/2009/IRM/32",
+  "Rendelet -> R/2018/KORM/233",
+  "Rendelet -> R/2018/NVTNM/1",
   "Rendelet -> R/2024/MNB/54",
+  "T2. -> TV/1991/12",
+  "T3. -> TV/2004/106",
+  "T4. -> TV/1992/32",
+  "T5. -> TV/1997/10",
   "Törvény -> TV/1995/107",
+  "Törvény -> TV/2009/154",
+  "Törvény -> TV/2018/103",
   "Törvény -> TV/2023/69",
   "VM rendelet -> R/2013/VM/15",
+  "Vhr. -> R/1998/KORM/203",
+  "Vhr. -> R/1999/KORM/145",
+  "Vhr. -> R/2001/KÜM/17",
   "Vhr. -> R/2006/KORM/63",
+  "a közhasznú szervezetekrõl szóló törvény -> TV/1997/156",
   "alapvető feladatokhoz kapcsolódó adatszolgáltatási MNBr. -> R/2024/MNB/54",
-  "számviteli törvény -> TV/2000/100"
+  "eljárási tv. -> TV/2007/17",
+  "eljárási törvény -> TV/2007/17",
+  "kormányzati igazgatásról szóló törvény -> TV/2018/125",
+  "közbeszerzési törvény -> TV/2011/108",
+  "közoktatási törvény -> TV/1993/79",
+  "központi költségvetés -> TV/2018/50",
+  "módosító rendelet -> R/2011/KORM/249",
+  "módosító rendelet4. -> R/2018/KORM/279",
+  "számviteli törvény -> TV/2000/100",
+  "támogatási rendelet -> R/2011/VM/25"
  ]
 }

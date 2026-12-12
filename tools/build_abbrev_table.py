@@ -21,6 +21,9 @@ Review rules, applied mechanically so the table is reproducible:
   through them.
 - Year-bound abbreviations (`Kvtv.`, the budget act of the document's year)
   take validity dates from the hand file.
+- Successive acts sharing an abbreviation (`Art.`: 2003, then 2017) get
+  validity inferred from when each definition is attested (infer_succession);
+  such dates are marked "inferred". Sourced hand dates take precedence.
 Python standard library only.
 """
 
@@ -35,6 +38,52 @@ LOCAL = re.compile(
 
 def is_local(abbr):
     return bool(LOCAL.match(abbr)) or abbr[:1].islower()
+
+
+BUDGET = {"Kvtv."}   # the central budget act of the document's year
+
+
+def seen_years(e):
+    return e.get("attested", [])
+
+
+def inst_year(e):
+    return int(e["instrument"].split("/")[1])
+
+
+def infer_succession(entries):
+    """Infer validity for successive acts sharing an abbreviation (marked dates: inferred).
+
+    An entry cannot apply before its instrument's year. For two instruments
+    with the same abbreviation, when every attestation of the older one comes
+    before the first attestation of the newer one, the older ends on 31
+    December of the year before the newer is first attested (never before its
+    own last attestation). Interleaved attestations stay a collision. Dates
+    from the hand file are kept as they are.
+    """
+    for e in entries.values():
+        if e["abbr"] in BUDGET and "dates_source" not in e:   # a budget act covers the next year
+            y = inst_year(e) + 1
+            e["valid_from"], e["valid_to"], e["dates"] = f"{y}-01-01", f"{y}-12-31", "budget year"
+    groups = {}
+    for e in entries.values():
+        if e["abbr"] in BUDGET:
+            continue
+        if e["status"] == "sourced" and e["instrument"].startswith(("TV/", "R/", "H/")):
+            groups.setdefault(e["abbr"], []).append(e)
+    for es in groups.values():
+        for e in es:
+            if e["valid_from"] is None and "dates_source" not in e:
+                e["valid_from"] = f"{inst_year(e)}-01-01"
+                e["dates"] = "inferred"
+        es.sort(key=inst_year)
+        for older, newer in zip(es, es[1:]):
+            a, b = seen_years(older), seen_years(newer)
+            if not a or not b or inst_year(older) == inst_year(newer) or a[-1] >= b[0]:
+                continue
+            if older["valid_to"] is None and "dates_source" not in older:
+                older["valid_to"] = f"{max(a[-1], b[0] - 1)}-12-31"
+                older["dates"] = "inferred"
 
 
 def main():
@@ -52,17 +101,20 @@ def main():
             continue
         entries[(c["abbr"], c["instrument"])] = {
             "abbr": c["abbr"], "instrument": c["instrument"], "valid_from": None, "valid_to": None,
-            "status": "sourced", "sources": c["sources"][:3], "seen": c["count"]}
+            "status": "sourced", "sources": c["sources"][:3], "seen": c["count"],
+            "attested": sorted({int(x.split(":")[1].split("/")[0]) for x in c["sources"]})}
     for h in hand["entries"]:
         key = (h["abbr"], h["instrument"])
         e = entries.get(key)
         if e:   # a hand entry may only add validity dates and a note to a sourced one
-            e.update({k: h[k] for k in ("valid_from", "valid_to", "note") if k in h})
+            e.update({k: h[k] for k in ("valid_from", "valid_to", "dates_source", "note") if k in h})
             continue
         entries[key] = {"abbr": h["abbr"], "instrument": h["instrument"],
                         "valid_from": h.get("valid_from"), "valid_to": h.get("valid_to"),
                         "status": "sourced" if h.get("sources") else "unverified",
-                        "sources": h.get("sources", []), "seen": 0, "note": h.get("note", "")}
+                        "sources": h.get("sources", []), "seen": 0, "note": h.get("note", ""),
+                        **({"dates_source": h["dates_source"]} if "dates_source" in h else {})}
+    infer_succession(entries)
     rows = sorted(entries.values(), key=lambda e: (e["abbr"].casefold(), e["instrument"]))
     def overlaps(x, y):
         lo = max(x["valid_from"] or "0000", y["valid_from"] or "0000")

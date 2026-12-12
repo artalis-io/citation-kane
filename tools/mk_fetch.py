@@ -2,11 +2,14 @@
 """Fetch Magyar Közlöny issues listed in the official RSS feed, politely.
 
 Usage: mk_fetch.py [--data DIR] [--limit N] [--delay SECONDS]
+       mk_fetch.py --month YYYY-MM [--serials N,N,...] [--data DIR] [--delay SECONDS]
 
-Reads https://magyarkozlony.hu/feed (the latest 100 publications), keeps the
-Magyar Közlöny issues (not Hivatalos Értesítő), and downloads each issue's
-signed PDF to DIR/mk/pdf/<year>-<serial>.pdf. A file already present is never
-fetched again. Requests are spaced DELAY seconds apart and identify the
+Without --month, reads https://magyarkozlony.hu/feed (the latest 100
+publications). With --month, reads the site's issue list for that month
+for older years). Either way it keeps the Magyar Közlöny issues (not
+Hivatalos Értesítő), optionally only the listed serial numbers, and
+downloads each issue's PDF to DIR/mk/pdf/<year>-<serial>.pdf. A file
+already present is never fetched again. Requests are spaced DELAY seconds apart and identify the
 client honestly. DIR/mk/manifest.json records each file's URL, size, SHA-256
 and retrieval time.
 
@@ -21,6 +24,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -46,18 +50,13 @@ def get(url, delay):
     return body
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/cite-swayze"))
-    ap.add_argument("--limit", type=int, default=10, help="issues to fetch (newest first)")
-    ap.add_argument("--delay", type=float, default=5.0)
-    a = ap.parse_args()
-    root = Path(a.data) / "mk"
-    (root / "pdf").mkdir(parents=True, exist_ok=True)
-    manifest_path = root / "manifest.json"
-    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+ROW = re.compile(r'<b itemprop="name">Magyar Közlöny (\d{4})\. évi (\d+)\. szám</b>.*?'
+                 r'href="(https://magyarkozlony\.hu/hivatalos-lapok/[0-9A-Za-z]+/dokumentumok/[0-9a-f]+/letoltes)"',
+                 re.S)
 
-    feed = ET.fromstring(get(FEED, a.delay))
+
+def feed_issues(delay):
+    feed = ET.fromstring(get(FEED, delay))
     issues = []
     for item in feed.findall("channel/item"):
         if item.findtext(NS + "type") != "Magyar Közlöny":
@@ -67,7 +66,48 @@ def main():
             continue
         year, serial = item.findtext(NS + "year"), item.findtext(NS + "serial")
         issues.append((f"{year}-{int(serial):03d}", enc.get("url"), item.findtext("title")))
+    return issues
 
+
+def month_issues(month, delay, max_pages=10):
+    """Every Magyar Közlöny issue in a month's listing, following its pages."""
+    year, mon = month.split("-")
+    seen = {}
+    for n in range(1, max_pages + 1):
+        url = f"https://magyarkozlony.hu/?query=%2A&year={int(year)}&month={int(mon)}&page={n}"
+        page = get(url, delay).decode("utf-8", "replace")
+        rows = ROW.findall(page)
+        for y, serial, link in rows:
+            key = f"{y}-{int(serial):03d}"
+            seen.setdefault(key, (key, link, f"Magyar Közlöny {y}. évi {serial}. szám"))
+        if not rows or f"page={n + 1}" not in page:
+            break
+    return sorted(seen.values())
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/cite-swayze"))
+    ap.add_argument("--limit", type=int, default=10, help="issues to fetch (newest first)")
+    ap.add_argument("--delay", type=float, default=5.0)
+    ap.add_argument("--month", help="YYYY-MM: fetch from the archive listing instead of the feed")
+    ap.add_argument("--serials", help="comma-separated issue numbers to keep (with --month)")
+    a = ap.parse_args()
+    root = Path(a.data) / "mk"
+    (root / "pdf").mkdir(parents=True, exist_ok=True)
+    manifest_path = root / "manifest.json"
+    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+
+    if a.month:
+        issues = month_issues(a.month, a.delay)
+        if a.serials:
+            keep = {int(x) for x in a.serials.split(",")}
+            issues = [i for i in issues if int(i[0].split("-")[1]) in keep]
+        a.limit = len(issues)
+        if not issues:
+            raise SystemExit(f"no Magyar Közlöny issues found for {a.month}")
+    else:
+        issues = feed_issues(a.delay)
     for key, url, title in issues[:a.limit]:
         path = root / "pdf" / f"{key}.pdf"
         if path.exists():

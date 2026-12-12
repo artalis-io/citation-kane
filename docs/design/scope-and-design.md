@@ -268,15 +268,42 @@ Inherited from Xlm Rose's `AGENTS.md`, adapted:
 | Practitioner | the legal questions and answers in `docintel-qualification`, rebuilt on clean sources | end-to-end usefulness |
 | Check | fixture source with known repealed and amended provisions | each verdict, including boundary dates |
 
-Gates (to be fixed once the sets exist): span precision and recall, address
-accuracy, and zero `resolved` citations with a wrong address on the gold set.
-A wrong but confident answer is worse than `partial`.
+### Measures
+
+Scored per set by `tools/score.py` (C1), citation by citation:
+
+- **Span precision and recall:** a reported citation matches a gold one when
+  the byte spans are identical. Reports in negative records count against
+  precision.
+- **Resolution accuracy:** of the matched citations, the share whose status
+  and targets (or alternatives) equal the gold exactly.
+- **Wrong confident answers:** reported `resolved` with any target that
+  differs from the gold, or `resolved` where the gold is `partial` or
+  `ambiguous`. Counted over every reported citation, matched or not.
+
+### Gates for version 0.1.0 (C5)
+
+| Set | Span precision | Span recall | Resolution accuracy | Wrong confident answers |
+| --- | --- | --- | --- | --- |
+| Synthetic | 1.00 | 1.00 | 1.00 | 0 |
+| Edge cases | every case passes, except those waiting for an abbreviation source (receipt) | | | 0 |
+| Magyar Közlöny sample | ≥ 0.98 | ≥ 0.95 | ≥ 0.97 | **0** |
+
+The synthetic set comes from the grammar, so anything short of perfect is a
+bug. The Magyar Közlöny thresholds leave room for real-text oddities the
+grammar has not met. Wrong confident answers have no allowance anywhere: a
+wrong but confident answer is worse than `partial`. A gold set may be
+corrected only with a recorded reason, never to make a gate pass.
+
+Milestones before C5 measure and record these numbers in their receipts
+without gating on them: C1 covers instrument identifiers only, so its
+receipt reports the measures restricted to instrument keys.
 
 ## 11. Milestones
 
 | # | Milestone | Done when |
 | --- | --- | --- |
-| C0 | Gold sets and corpus tools | synthetic generator, Magyar Közlöny sample with labelled citations, negatives. In progress: [receipt](../validation/c0-gold-sets-2026-12-13.md) |
+| C0 | Gold sets and corpus tools | **Done** 2026-12-13: synthetic generator, 35 edge cases, 115-record Magyar Közlöny sample, abbreviation table, gates ([receipt](../validation/c0-gold-sets-2026-12-13.md)) |
 | C1 | Instrument citations | acts, decrees, Alaptörvény, EU forms, with the date part; fuzzed |
 | C2 | Units | §, bekezdés, pont, alpont, book form, `/A`, suffixes, ranges, lists |
 | C3 | Resolution | abbreviation table with dates, document short titles, self-references, context |
