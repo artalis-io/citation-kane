@@ -1,0 +1,310 @@
+# Cite Swayze: scope and design
+
+Draft, 2026-12-12. Status: proposed, not yet implemented.
+
+Cite Swayze is a C11 library that finds citations of Hungarian law in text,
+resolves each one to a canonical provision address, and checks it against a
+dated legislation source that the caller supplies: does the provision exist,
+was it in force on a given date, and does a quoted text match. It holds no law
+texts itself.
+
+## 1. Why
+
+Legal documents cite provisions constantly, and the citations go wrong in
+predictable ways: a provision that does not exist, one repealed before the
+document's date, a quote from an outdated wording. Catching these needs no
+model and no judgement, only an exact parser and a dated source. That makes it
+the most trustworthy first check in the Artalis legal pipeline, and the
+provision addresses it produces are what retrieval (Xlm Rose), judgement
+(Jev Bush) and synthesis (Inkleberry Finn) later cite.
+
+## 2. Place in the stack
+
+```text
+document text ──► Cite Swayze: find + resolve ──► citations with addresses
+                          │
+                          ▼ check (exists, in force on date, quote)
+                  caller's source (Hull: dated provision store)
+```
+
+- **Cite Swayze computes; the application stores.** As in Xlm Rose, storage,
+  fetching, provenance and the user interface belong to Hull. The dated
+  provision store is prototyped in `docintel-qualification` and lands in Hull
+  as a shared read-only SQLite database.
+- **Sources of law** (see `docintel-qualification/licences/legislation-sources-2026-12-12.md`):
+  Magyar Közlöny and EUR-Lex. Not the Nemzeti Jogszabálytár, unless MKIFK
+  grants permission.
+
+## 3. Scope
+
+### In scope for version 1
+
+**Instruments cited**, in the forms set by the drafting decree,
+61/2009. (XII. 14.) IRM rendelet (Jszr.), § 21:
+
+| Instrument | Example |
+| --- | --- |
+| Fundamental Law | `az Alaptörvény` |
+| Act | `a Polgári Törvénykönyvről szóló 2013. évi V. törvény` |
+| Government decree | `338/2011. (XII. 29.) Korm. rendelet` |
+| Ministerial and other decrees | `5/2019. (III. 13.) IM rendelet` |
+| Local government decree | `…/2020. (….) önkormányzati rendelet`: recognised; resolution needs the issuer, so usually reported as partial |
+
+**Short titles and abbreviations:**
+- common abbreviations (`Ptk.`, `Mt.`, `Pp.`, `Btk.`, `Infotv.`, `Ákr.`) from a
+  versioned table that carries **validity periods**: `Ptk.` meant 1959. évi IV.
+  törvény before 15 March 2014 and 2013. évi V. törvény after. Resolution
+  takes the document's date;
+- short titles a document defines for itself: `(a továbbiakban: Vtv.)` and
+  `(a továbbiakban együtt: …)` (Jszr. § 5).
+
+**Self-references and context:**
+- `e törvény`, `e rendelet`, `a jogszabály` (Jszr. § 18(4)) resolve to the
+  instrument the text belongs to, when the caller says which;
+- a bare unit reference such as `a 12. § (3) bekezdése` resolves within the
+  current instrument (Jszr. § 18(3));
+- one instrument applies across a list: `az Mt. 68. §-a és 69. §-a`.
+
+**Units and their notation** (Jszr. §§ 36–49):
+
+| Level | Notation |
+| --- | --- |
+| könyv, rész, fejezet, alcím | ordinal words, Roman or Arabic numerals |
+| szakasz (§) | `12. §`, inserted `12/A. §`, book form `6:519. §` (Ptk.) |
+| bekezdés | `(2) bekezdés` (never abbreviated, Jszr. § 45) |
+| pont | `a) pont`, `3. pont` |
+| alpont | `aa) alpont`, or a letter under a numbered point |
+
+**Grammar around units:**
+- Hungarian case and possessive suffixes on the last unit: `§-a`, `§-ának`,
+  `§-ában`, `bekezdésének b) pontja`. Jszr. § 19(1) allows them only there, so
+  they are a closed set;
+- ranges with a hyphen or en dash: `a)–c) pontja`, `12–15. §` (Jszr. § 19(3));
+- lists with `,`, `és`, `valamint`, `vagy`.
+
+**EU acts inside Hungarian text:** recognised and typed (`EUMSZ`, `EUSZ`,
+`(EU) 2016/679 rendelet`, `2019/1024/EU irányelv`) and mapped to a CELEX
+number where the form is unambiguous. Deeper resolution is version 2.
+
+**The check API:** for each resolved citation and a date, ask the caller's
+source whether the provision exists, whether it was in force on that date,
+and whether a quote matches the text then in force (§ 7).
+
+### Out of scope for version 1
+
+- Storing, fetching or consolidating law texts (Hull and its ingestion).
+- Court decisions (`BH 2020.123`, Kúria case numbers): after version 2.
+- Parsing amending provisions (`helyébe a következő rendelkezés lép`,
+  `hatályát veszti`): **version 2**, needed to build our own consolidation
+  from Magyar Közlöny.
+- Judging whether a clause complies with a provision (Jev Bush).
+- OCR, PDF extraction, English-language citations, non-Hungarian national law.
+
+## 4. Data model
+
+### Instrument identifier
+
+A canonical, ELI-shaped key, so it maps onto the NJT ELI scheme and onto
+EUR-Lex:
+
+| Instrument | Canonical key | ELI path (to verify) |
+| --- | --- | --- |
+| 2013. évi V. törvény | `TV/2013/5` | `eli/TV/2013/5` |
+| 338/2011. (XII. 29.) Korm. rendelet | `R/2011/KORM/338` | `eli/R/2011/KORM/338` |
+| 5/2019. (III. 13.) IM rendelet | `R/2019/IM/5` | `eli/R/2019/IM/5` |
+| Alaptörvény | `ALAPTV` | `eli/Alaptv` |
+| (EU) 2016/679 rendelet | `EU/32016R0679` | CELEX |
+
+The forms come from the examples on the NJT ELI page. The type and issuer
+codes still need checking against its code lists (`/eli/tipuskodok`,
+`/eli/kibocsatokodok`) before they are fixed.
+
+### Provision address
+
+`instrument + unit path`, the path being levels from the section down:
+`TV/2013/5 § 6:519 (1) b)` → section `6:519`, paragraph `1`, point `b`.
+Section labels are normalised (`6:519`, `12/A`). Structural units above the
+section (rész, fejezet) are kept when cited but are not needed to identify a
+section (Jszr. § 20(2)).
+
+### Citation result
+
+One record per citation found:
+
+- byte span in the caller's UTF-8 text, and the matched text;
+- one address, or several for a range or list (ranges kept as ranges, not
+  expanded, since the scanner does not know what lies between);
+- status: `resolved`, `partial` (instrument unknown, units known),
+  `ambiguous` (several readings, all returned), `unresolved`;
+- diagnostics: which rule matched, which abbreviation or short title was used,
+  what context was assumed.
+
+The parser never guesses silently. When context is missing it reports
+`partial` and says what it needs.
+
+## 5. Processing pipeline
+
+1. **Input:** UTF-8, validated. Spans always refer to the original bytes.
+2. **Normalisation view:** a read-only view folding the variants seen in real
+   text (non-breaking spaces, `§` spacing, hyphen, en dash, minus, typographic
+   quotes), with a map back to original offsets.
+3. **Lexer:** numbers, Roman numerals, `§`, parenthesised numbers, point
+   labels `a)` / `aa)`, the date part `(XII. 29.)`, dotted abbreviations, words
+   with their suffixes.
+4. **Grammar:** a hand-written deterministic parser over tokens, one
+   production per Jszr. form, with explicit limits on lookahead, list length
+   and nesting. Linear in the input, with a stated bound.
+5. **Resolver:** applies the abbreviation table (by date), the document's own
+   short titles (a first pass collects `(a továbbiakban: …)` definitions),
+   and the caller's context (current instrument, document date).
+6. **Check** (optional): calls the caller's source for each address.
+
+Unknown abbreviations are not errors: the parser reports the citation as
+`partial` with the abbreviation, so the caller can extend the table.
+
+## 6. Abbreviation table
+
+- A data file (strict JSON), versioned and hash-checked like Xlm Rose's
+  manifests, loaded at run time or compiled in.
+- Each entry: abbreviation, instrument key, valid-from, valid-to, source.
+- Built and maintained by a `tools/` script from the acts' own
+  `(a továbbiakban: …)` definitions in Magyar Közlöny, plus a reviewed
+  hand-made list of generally known abbreviations (`Ptk.`, `Btk.`). Each entry
+  records where it came from.
+
+## 7. Check API
+
+The caller implements a small source interface; Cite Swayze calls it:
+
+```c
+typedef struct csw_source {
+    size_t struct_size;
+    void *user;
+    /* Look up one provision as in force on date (YYYY-MM-DD).
+       Fills *out; returns CSW_OK, CSW_NOT_FOUND or an error. */
+    csw_status (*lookup)(void *user, const csw_address *addr,
+                         csw_date date, csw_provision *out);
+} csw_source;
+```
+
+`csw_provision` reports whether the provision exists at all, its in-force
+interval, and a borrowed span of its text as in force on that date. The
+verdicts:
+
+| Verdict | Meaning |
+| --- | --- |
+| `CSW_VALID` | exists and in force on the date; quote, if any, matches |
+| `CSW_NO_SUCH_PROVISION` | the instrument or unit does not exist |
+| `CSW_NOT_IN_FORCE` | exists, but not in force on the date (with the interval) |
+| `CSW_QUOTE_MISMATCH` | in force, but the quote differs (with the first difference) |
+| `CSW_UNCHECKED` | the citation was not fully resolved, or the source lacks the data |
+
+Quote comparison is exact after a documented normalisation: whitespace runs,
+quote characters, dash variants. Anything else counts as a difference.
+
+Hull implements `lookup` over its SQLite store. The test suite implements it
+over small fixture files.
+
+## 8. Public API sketch
+
+Prefix `csw_` / `CSW_`. `cs_` is taken by the Capstone disassembler.
+
+```c
+csw_status csw_context_create(const csw_options *opts, csw_context **out);
+csw_status csw_abbrev_load(csw_context *ctx, const void *data, size_t len);
+csw_status csw_scan(csw_context *ctx, const char *text, size_t len,
+                    const csw_scan_options *opts,   /* instrument, date */
+                    csw_result **out);
+size_t     csw_result_count(const csw_result *r);
+const csw_citation *csw_result_get(const csw_result *r, size_t i);
+csw_status csw_check(csw_context *ctx, const csw_source *src,
+                     const csw_citation *c, csw_date date,
+                     const char *quote, size_t quote_len,
+                     csw_verdict *out);
+void       csw_result_free(csw_result *r);
+void       csw_context_free(csw_context *ctx);
+```
+
+A context is immutable after loading and may be shared across threads. Each
+scan owns its result. There is no global state.
+
+## 9. Engineering contract
+
+Inherited from Xlm Rose's `AGENTS.md`, adapted:
+
+- C11, opaque handles, `struct_size`-versioned options, explicit status
+  returns, thread-local error text.
+- Injected allocator; checked arithmetic; no process exit, stdio, environment
+  reads or assertions on input in `src/`.
+- Bounded work: maximum input length per call, maximum citation length, list
+  and nesting limits, all documented and tested at the boundary.
+- No runtime dependencies. Python only in `tools/`, never at run time.
+- Gates: `make check`, `lint`, ASan + UBSan, TSan, libFuzzer on the scanner
+  and the table loader, ABI fixture, install check; CI on Linux, macOS and
+  Windows as in Xlm Rose.
+- Formal: CBMC on the lexer and table loader bounds. A Lean model of the
+  suffix and range grammar is optional, if it proves cheap.
+- No law texts, corpora or fixtures from restricted sources in Git. Test
+  fixtures are synthetic or from Magyar Közlöny, with their source recorded.
+
+## 10. Evaluation
+
+| Set | Source | Measures |
+| --- | --- | --- |
+| Synthetic | generated from the grammar plus hand-written edge cases | every production, suffix, range and list form |
+| Amending acts | Magyar Közlöny: amending provisions cite units exactly, so they label themselves | recall and resolution accuracy on real text |
+| Negatives | text with `§`, years and numbers that are not citations (`2013. évi bevétel`) | false positives |
+| Practitioner | the legal questions and answers in `docintel-qualification`, rebuilt on clean sources | end-to-end usefulness |
+| Check | fixture source with known repealed and amended provisions | each verdict, including boundary dates |
+
+Gates (to be fixed once the sets exist): span precision and recall, address
+accuracy, and zero `resolved` citations with a wrong address on the gold set.
+A wrong but confident answer is worse than `partial`.
+
+## 11. Milestones
+
+| # | Milestone | Done when |
+| --- | --- | --- |
+| C0 | Gold sets and corpus tools | synthetic generator, Magyar Közlöny sample with labelled citations, negatives |
+| C1 | Instrument citations | acts, decrees, Alaptörvény, EU forms, with the date part; fuzzed |
+| C2 | Units | §, bekezdés, pont, alpont, book form, `/A`, suffixes, ranges, lists |
+| C3 | Resolution | abbreviation table with dates, document short titles, self-references, context |
+| C4 | Check API | source interface, verdicts, quote comparison, fixture source |
+| C5 | Hardening | ABI, install, CI matrix, CBMC bounds, audit, v0.1.0 |
+| C6 | Hull integration | in Hull: source over the provision store, check results in the pipeline |
+
+## 12. Decisions and open questions
+
+Decided on 2026-12-12:
+
+1. **Licence:** Apache-2.0, like Xlm Rose.
+2. **Shared code:** copy from Xlm Rose with the source recorded: strict UTF-8,
+   strict JSON, the injected allocator and error handling. The code is renamed
+   to `csw_`. `THIRD_PARTY.md` (or a `PROVENANCE.md`) records each copied file,
+   the Xlm Rose commit and the changes made. The JSON parser's Lean and CBMC
+   models come with it. A shared foundation library is not started yet:
+   reconsider when a third sibling needs the same code.
+3. **Known-abbreviation list:** maintained by Claude. Each entry cites a
+   primary source, either the act's own `(a továbbiakban: …)` definition in
+   Magyar Közlöny or another public text. An entry without one is marked
+   unverified and never resolves to `resolved`. Lawyers review the list
+   before any production use.
+4. **Version 2:** the amending-provision parser (`helyébe a következő
+   rendelkezés lép`, `hatályát veszti`, text replacements) comes before court
+   decisions, because it unlocks building our own consolidated texts from
+   Magyar Közlöny.
+
+Open:
+
+5. **ELI codes:** confirm the type and issuer codes on the NJT ELI pages
+   before freezing the canonical key.
+6. **Amendment rules:** read Jszr. §§ 98–125 in full before designing version 2.
+
+## Sources
+
+- [61/2009. (XII. 14.) IRM rendelet a jogszabályszerkesztésről](https://njt.jog.gov.hu/jogszabaly/2009-61-20-1U)
+  (read for the drafting rules, not copied): §§ 5–6 short titles,
+  §§ 17–22 references, § 21 citation forms, §§ 26–32 EU acts, §§ 36–49 units.
+  §§ 98–125 (amendments) were not read in full.
+- [NJT ELI URI scheme](https://njt.jog.gov.hu/eli/urisemak).
+- `docintel-qualification/licences/legislation-sources-2026-12-12.md`.
