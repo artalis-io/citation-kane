@@ -1,0 +1,1056 @@
+{
+ "format": "cite-swayze-abbreviations/1",
+ "rules": "tools/build_abbrev_table.py",
+ "entries": [
+  {
+   "abbr": "Abtv.",
+   "instrument": "TV/2011/151",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/179#L331",
+    "mk:2026/190#L3480"
+   ],
+   "seen": 2
+  },
+  {
+   "abbr": "Air.",
+   "instrument": "TV/2017/151",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L1470",
+    "mk:2026/183#L6268"
+   ],
+   "seen": 2
+  },
+  {
+   "abbr": "Aktv.",
+   "instrument": "TV/2013/37",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L6941"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Art.",
+   "instrument": "TV/2017/150",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/180#L623",
+    "mk:2026/183#L518",
+    "mk:2026/183#L2067"
+   ],
+   "seen": 6
+  },
+  {
+   "abbr": "Atr.",
+   "instrument": "R/2011/KORM/37",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/181#L436",
+    "mk:2026/193#L2517"
+   ],
+   "seen": 2
+  },
+  {
+   "abbr": "Avt.",
+   "instrument": "TV/2017/153",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L6329"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Bankadó törvény",
+   "instrument": "TV/2006/59",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L4473"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Be.",
+   "instrument": "TV/2017/90",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/187#L3186"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "BGA Vhr.",
+   "instrument": "R/2010/KORM/367",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/190#L2252"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Bit.",
+   "instrument": "TV/2014/88",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/191#L6048"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Bizta. törvény",
+   "instrument": "TV/2012/102",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L4541"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Bszi.",
+   "instrument": "TV/2011/161",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/187#L3164"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Bszt.",
+   "instrument": "TV/2007/138",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/190#L4448",
+    "mk:2026/191#L5726"
+   ],
+   "seen": 2
+  },
+  {
+   "abbr": "Btk.",
+   "instrument": "TV/1978/4",
+   "valid_from": null,
+   "valid_to": "2013-06-30",
+   "status": "unverified",
+   "sources": [],
+   "seen": 0,
+   "note": "1978. évi IV. törvény, the earlier Criminal Code"
+  },
+  {
+   "abbr": "Btk.",
+   "instrument": "TV/2012/100",
+   "valid_from": "2013-07-01",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/187#L3171"
+   ],
+   "seen": 1,
+   "note": "2012. évi C. törvény, the Criminal Code in force from 2013-07-01"
+  },
+  {
+   "abbr": "Cst.",
+   "instrument": "TV/1998/84",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L2809",
+    "mk:2026/183#L3332"
+   ],
+   "seen": 2
+  },
+  {
+   "abbr": "Dápvhr.",
+   "instrument": "R/2024/KORM/321",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/190#L373"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Ebtv.",
+   "instrument": "TV/1997/83",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/192#L174"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Evectv.",
+   "instrument": "TV/2009/115",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L2057"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Extraprofitadó törvény",
+   "instrument": "TV/2025/54",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L4674"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Fttv.",
+   "instrument": "TV/2012/46",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/181#L3066"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Get.",
+   "instrument": "TV/2008/40",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/188#L401"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Gjt.",
+   "instrument": "TV/1991/82",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L5964"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Hpt.",
+   "instrument": "TV/2013/237",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/191#L5364"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Hszt.",
+   "instrument": "TV/2015/42",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/193#L4836"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Ht.",
+   "instrument": "TV/2012/185",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L9186"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Htv.",
+   "instrument": "TV/1990/100",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L2622"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Infotv.",
+   "instrument": "TV/2011/112",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "unverified",
+   "sources": [],
+   "seen": 0,
+   "note": "2011. évi CXII. törvény on informational self-determination"
+  },
+  {
+   "abbr": "Inytv.",
+   "instrument": "TV/2021/100",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/186#L1779"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Inytv. vhr.",
+   "instrument": "R/2023/KORM/179",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/186#L1790"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Itv.",
+   "instrument": "TV/1990/93",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L276"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Jat.",
+   "instrument": "TV/2010/130",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/186#L1785"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Jszr.",
+   "instrument": "R/2009/IRM/61",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/186#L1787"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Jöt.",
+   "instrument": "TV/2016/68",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L5725"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Kata tv.",
+   "instrument": "TV/2022/13",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L2512"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Kbftv.",
+   "instrument": "TV/2014/16",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/190#L3358",
+    "mk:2026/190#L3616",
+    "mk:2026/191#L5779"
+   ],
+   "seen": 3
+  },
+  {
+   "abbr": "Kevta tv.",
+   "instrument": "TV/2026/76",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L2761"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "KFI tv.",
+   "instrument": "TV/2014/76",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/190#L2934"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "KFI törvény",
+   "instrument": "TV/2014/76",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L4450"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Kiskeradó tv.",
+   "instrument": "TV/2020/45",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L2742"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Kiskeradó törvény",
+   "instrument": "TV/2020/45",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L4649"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Kit.",
+   "instrument": "TV/2018/125",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "unverified",
+   "sources": [],
+   "seen": 0,
+   "note": "2018. évi CXXV. törvény on government administration; cited in the corpus without a definition"
+  },
+  {
+   "abbr": "Kkt.",
+   "instrument": "TV/2007/75",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L6704"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Kp.",
+   "instrument": "TV/2017/1",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/186#L1772"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Ktfr.",
+   "instrument": "R/2026/KORM/90",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L8915"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Kvtv.",
+   "instrument": "TV/2025/69",
+   "valid_from": "2026-01-01",
+   "valid_to": "2026-12-31",
+   "status": "sourced",
+   "sources": [
+    "mk:2026/178#L42",
+    "mk:2026/181#L4478",
+    "mk:2026/181#L4804"
+   ],
+   "seen": 32,
+   "note": "the budget act of the document's year: 2026; every year needs its own entry"
+  },
+  {
+   "abbr": "Minimumadó törvény",
+   "instrument": "TV/2023/84",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L5431"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Mkktv.",
+   "instrument": "TV/2011/168",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L7425"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Mmtv.",
+   "instrument": "TV/2011/191",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L3596",
+    "mk:2026/183#L6906"
+   ],
+   "seen": 2
+  },
+  {
+   "abbr": "MNB tv.",
+   "instrument": "TV/2013/139",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/190#L4505"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "MRP tv.",
+   "instrument": "TV/1992/44",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L604"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Mt.",
+   "instrument": "TV/1992/22",
+   "valid_from": null,
+   "valid_to": "2012-06-30",
+   "status": "unverified",
+   "sources": [],
+   "seen": 0,
+   "note": "1992. évi XXII. törvény, the earlier Labour Code"
+  },
+  {
+   "abbr": "Mt.",
+   "instrument": "TV/2012/1",
+   "valid_from": "2012-07-01",
+   "valid_to": null,
+   "status": "unverified",
+   "sources": [],
+   "seen": 0,
+   "note": "2012. évi I. törvény, the Labour Code in force from 2012-07-01"
+  },
+  {
+   "abbr": "Mttv.",
+   "instrument": "TV/2010/185",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/193#L93"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Mötv.",
+   "instrument": "TV/2011/189",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/186#L1744"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Nhf.",
+   "instrument": "TV/2025/12",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/191#L5424"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Nvtv.",
+   "instrument": "TV/2011/196",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/190#L3533"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Pnbjt.",
+   "instrument": "TV/2024/70",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/193#L4863"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Pp.",
+   "instrument": "TV/1952/3",
+   "valid_from": null,
+   "valid_to": "2017-12-31",
+   "status": "unverified",
+   "sources": [],
+   "seen": 0,
+   "note": "1952. évi III. törvény, the earlier Code of Civil Procedure"
+  },
+  {
+   "abbr": "Pp.",
+   "instrument": "TV/2016/130",
+   "valid_from": "2018-01-01",
+   "valid_to": null,
+   "status": "unverified",
+   "sources": [],
+   "seen": 0,
+   "note": "2016. évi CXXX. törvény, the Code of Civil Procedure in force from 2018-01-01"
+  },
+  {
+   "abbr": "Pti. törvény",
+   "instrument": "TV/2012/116",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L4599"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Ptk.",
+   "instrument": "TV/1959/4",
+   "valid_from": null,
+   "valid_to": "2014-03-14",
+   "status": "unverified",
+   "sources": [],
+   "seen": 0,
+   "note": "1959. évi IV. törvény, the earlier Civil Code"
+  },
+  {
+   "abbr": "Ptk.",
+   "instrument": "TV/2013/5",
+   "valid_from": "2014-03-15",
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/179#L344",
+    "mk:2026/183#L296",
+    "mk:2026/190#L3838"
+   ],
+   "seen": 3,
+   "note": "2013. évi V. törvény, the Civil Code in force from 2014-03-15"
+  },
+  {
+   "abbr": "Ratv.",
+   "instrument": "TV/2014/22",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L5818"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Stv.",
+   "instrument": "TV/2004/1",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L3746",
+    "mk:2026/183#L4752"
+   ],
+   "seen": 2
+  },
+  {
+   "abbr": "Szakgyr.",
+   "instrument": "R/2013/KORM/266",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/185#L115"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Szja tv.",
+   "instrument": "TV/1995/117",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L253",
+    "mk:2026/183#L2114",
+    "mk:2026/183#L2806"
+   ],
+   "seen": 4
+  },
+  {
+   "abbr": "Szocho tv.",
+   "instrument": "TV/2018/52",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L2135",
+    "mk:2026/183#L3415",
+    "mk:2026/183#L5989"
+   ],
+   "seen": 3
+  },
+  {
+   "abbr": "Szoctv.",
+   "instrument": "TV/1993/3",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/179#L332",
+    "mk:2026/183#L2635"
+   ],
+   "seen": 2
+  },
+  {
+   "abbr": "Szolgtv.",
+   "instrument": "TV/2009/76",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/186#L470"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Szt.",
+   "instrument": "TV/1993/3",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L3519"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Szt.",
+   "instrument": "TV/2000/100",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L6405"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Sztv.",
+   "instrument": "TV/2000/100",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/181#L553",
+    "mk:2026/193#L2691"
+   ],
+   "seen": 2
+  },
+  {
+   "abbr": "Tao.",
+   "instrument": "TV/1996/81",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L4761"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Tao. törvény",
+   "instrument": "TV/1996/81",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L3656",
+    "mk:2026/183#L5368"
+   ],
+   "seen": 2
+  },
+  {
+   "abbr": "Tbj.",
+   "instrument": "TV/2019/122",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L2092",
+    "mk:2026/183#L3439",
+    "mk:2026/183#L6061"
+   ],
+   "seen": 3
+  },
+  {
+   "abbr": "Tftv.",
+   "instrument": "TV/2023/102",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/181#L2591"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Tny.",
+   "instrument": "TV/1997/81",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L2658",
+    "mk:2026/183#L3548",
+    "mk:2026/183#L8517"
+   ],
+   "seen": 3
+  },
+  {
+   "abbr": "Tpt.",
+   "instrument": "TV/2001/120",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/190#L3366"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Tpvt.",
+   "instrument": "TV/1996/57",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/190#L5226"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Tszsz. tv.",
+   "instrument": "TV/2013/34",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/185#L134"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Távhő törvény",
+   "instrument": "TV/2008/67",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L4492"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Távhő. törvény",
+   "instrument": "TV/2008/67",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L5774"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Vtv.",
+   "instrument": "TV/2007/106",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/178#L69"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Vtv.",
+   "instrument": "TV/2017/152",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L6340"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Áfa tv.",
+   "instrument": "TV/2007/127",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/183#L388",
+    "mk:2026/183#L5497"
+   ],
+   "seen": 2
+  },
+  {
+   "abbr": "Áht.",
+   "instrument": "TV/2011/195",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/181#L2449",
+    "mk:2026/181#L4802",
+    "mk:2026/192#L1880"
+   ],
+   "seen": 6
+  },
+  {
+   "abbr": "Ákr.",
+   "instrument": "TV/2016/150",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/190#L4504"
+   ],
+   "seen": 1
+  },
+  {
+   "abbr": "Ávr.",
+   "instrument": "R/2011/KORM/368",
+   "valid_from": null,
+   "valid_to": null,
+   "status": "sourced",
+   "sources": [
+    "mk:2026/181#L377",
+    "mk:2026/181#L2661",
+    "mk:2026/192#L1939"
+   ],
+   "seen": 4
+  }
+ ],
+ "collisions": {
+  "Szt.": [
+   "TV/1993/3",
+   "TV/2000/100"
+  ],
+  "Vtv.": [
+   "TV/2007/106",
+   "TV/2017/152"
+  ]
+ },
+ "excluded_as_document_local": [
+  "272/2023. Korm. rendelet -> R/2023/KORM/272",
+  "450/2023. Korm. rendelet -> R/2023/KORM/450",
+  "80/2023. Korm. rendelet -> R/2023/KORM/80",
+  "Korm. rendelet -> R/2016/KORM/383",
+  "Megállapodást kihirdető törvény 1. -> TV/2017/91",
+  "Megállapodást kihirdető törvény 2. -> TV/2025/72",
+  "Mód4. törvény -> TV/2026/80",
+  "Módosító rendelet -> R/2026/MNB/43",
+  "Módr2. -> R/2026/KORM/718",
+  "Módr4. -> R/2026/KORM/724",
+  "Módtv. -> TV/2025/67",
+  "Műszaki rendelet -> R/2024/KORM/322",
+  "NM rendelet -> R/1993/NM/9",
+  "R. -> R/2001/KORM/140",
+  "R. -> R/2015/NMHH/7",
+  "R. -> R/2019/KORM/344",
+  "R. -> R/2023/KORM/242",
+  "R. -> R/2025/NMHH/11",
+  "R. -> R/2026/KBM/12",
+  "R1. -> R/2003/KORM/45",
+  "R1. -> R/2016/NMHH/8",
+  "R2. -> R/2003/KORM/165",
+  "R2. -> R/2011/KORM/326",
+  "R2. -> R/2017/NMHH/2",
+  "R3. -> R/2010/KORM/167",
+  "R4. -> R/2011/KORM/234",
+  "Rendelet -> R/2024/MNB/54",
+  "Törvény -> TV/1995/107",
+  "Törvény -> TV/2023/69",
+  "VM rendelet -> R/2013/VM/15",
+  "Vhr. -> R/2006/KORM/63",
+  "alapvető feladatokhoz kapcsolódó adatszolgáltatási MNBr. -> R/2024/MNB/54",
+  "számviteli törvény -> TV/2000/100"
+ ]
+}

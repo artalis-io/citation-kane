@@ -9,11 +9,11 @@ Every evaluation set is JSON Lines: one record per text, UTF-8.
 {
   "id": "edge-0007",
   "source": "hand",
-  "text": "Az Mt. 68. § (2) bekezdés b) pontja szerint a felmondási idő később kezdődik.",
+  "text": "Az Áht. 33. § (2) bekezdése szerint a Kormány átcsoportosíthat.",
   "context": {"instrument": null, "date": "2024-05-10"},
   "citations": [
-    {"start": 3, "end": 37, "status": "resolved",
-     "targets": [{"addr": "TV/2012/1 § 68 (2) b)"}]}
+    {"start": 3, "end": 30, "status": "resolved",
+     "targets": [{"addr": "TV/2011/195 § 33 (2)"}]}
   ],
   "short_titles": []
 }
@@ -35,10 +35,21 @@ A record with an empty `citations` list is a negative: nothing in it may be
 reported.
 
 A record without `context.abbreviations` is evaluated with the shipped
-abbreviation table. Its gold marks a citation `resolved` through an
-abbreviation only when that abbreviation is a common one the table carries
-with a recorded source (`Ptk.`, `Mt.`, `Kp.`, `Mttv.`); a document-local short
-title defined outside the record's text is `partial`.
+table, `data/abbreviations.json`. An abbreviation resolves in this order:
+
+1. a definition inside the record (`(a továbbiakban: X)`); if the record
+   defines it more than once, the latest definition before the use wins;
+2. otherwise the table: one `sourced` entry valid on `context.date` gives
+   `resolved`; several sourced entries valid on that date give `ambiguous`
+   (`Szt.`, `Vtv.`); without a date, entries whose periods together cover all
+   time give `ambiguous`, unless the units rule one out (the 2013 `Ptk.`
+   numbers every section `book:section`);
+3. otherwise `partial`: an abbreviation the table lacks, or carries only as
+   `unverified`.
+
+Edge cases may expect `resolved` through an entry that is still
+`unverified`. They state the intended behaviour; the receipt lists them as
+waiting for a source.
 
 ## Spans
 
@@ -54,7 +65,43 @@ title defined outside the record's text is `partial`.
 - ends after the last unit, including its suffix and unit word
   (`§-a`, `bekezdése`, `pontjában`);
 - covers a whole list or range written as one expression
-  (`68. §-a és 69. §-a`) as one citation with several targets.
+  (`68. §-a és 69. §-a`) as one citation with several targets;
+- without units, ends after the instrument's type word with its suffix
+  (`Korm. rendeletben`, `rendeletnek`) or after the abbreviation with its
+  suffix (`Art.-vel`).
+
+An abbreviation alone is a citation of its instrument (`az Art.-vel együtt`).
+Generic words are not (`a törvény`, `MNB rendeletek`, `kormányrendeleteknek`).
+
+## What is not reported
+
+- a paragraph or point without its section (`a (2) bekezdésben`,
+  `a szerződés 3. pontja`), and a document's own internal numbering without
+  an instrument (`I. D. 7. pont 7.3.2. alpont`, a treaty's
+  `a jelen cikk 2. bekezdése`);
+- a self-reference without a unit (`Ez a rendelet … lép hatályba`);
+- headings and labels at the start of a line (`68. §`, `(1)`, `a)`, `[20] 3.`);
+- units an amending clause is inserting (`a következő (3a)–(3d)
+  bekezdéssel`, `m) ponttal`);
+- paragraphs of a court's reasoning (`Indokolás [32]`), and budget chapters,
+  titles and headings inside an annex of a budget act.
+
+A section, article, annex or structure unit without an instrument
+(`a 212. § (7) bekezdése`, `2. alcím`, `az 1. mellékletben`) **is**
+reported: resolved to `context.instrument` when that is set, `partial`
+otherwise.
+
+## Context
+
+`context.instrument` is set whenever the record holds such a bare unit and
+the source identifies the instrument the excerpt belongs to (the act,
+decree or resolution whose text it is). Otherwise it is `null`.
+
+A unit whose instrument was named earlier in the same sentence, braced
+asides included, takes the nearest such instrument that has that kind of
+unit (an article: the Alaptörvény or an EU act; a section: an act or
+decree), and carries the note `carried`
+(`az Alaptörvény XV. cikk (1) bekezdése …, illetve a XV. cikk (2) bekezdése`).
 
 A short-title definition is `{"start", "end", "abbr", "instrument"}`: the span
 covers the abbreviation inside the parentheses, and `instrument` is the key of
@@ -79,11 +126,13 @@ range, kept as a range: the scanner does not know which units lie between.
 address     = instrument [ " " units ]
 instrument  = "TV/" year "/" number                 ; act
             | "R/" year "/" issuer "/" number       ; decree, issuer code e.g. KORM, IM
+            | "H/" year "/" issuer "/" number       ; resolution or decision: Korm., ME, AB határozat
             | "ALAPTV"                              ; the Fundamental Law
             | "EU/" celex                           ; EU act, e.g. EU/32016R0679
             | "?"                                   ; unknown (status partial)
 units       = [ structure " " ] section tail
             | article tail
+            | point [ " " subpoint ]                  ; a resolution's numbered points: OGY határozat 1. pontja
             | structure
             | annex
 structure   = ("konyv:" | "resz:" | "fejezet:" | "alcim:") label
@@ -96,13 +145,16 @@ subpoint    = letters ")" | number "."                   ; ba), or a) under a nu
 tail        = [ " " paragraph ] [ " " point [ " " subpoint ] ]   ; a point may follow the section directly
 ```
 
+Issuer codes are the written abbreviation folded to ASCII capitals without
+the dot (`Korm.` → `KORM`, `EüM` → `EUM`), provisionally, until the NJT ELI
+issuer codes are confirmed.
+
+`context.instrument` is the instrument the record's text belongs to. For an
+excerpt of quoted new wording inside an amending act (`„(7) A magyar állam …”`),
+that is the amended act, not the amending one.
+
 Numbers are written in Arabic digits without leading zeros. Labels keep their
 written form (Roman numerals, letters).
 
-A paragraph or point cited without its section (`a (2) bekezdésben`,
-`a szerződés 3. pontja`) is not reported: it refers to the surrounding
-section or to the document itself, which the scanner cannot know. A section
-heading at the start of a line in statute text (`68. § (1) A munkavállaló…`)
-is structure, not a citation. The address
-format is provisional until the NJT ELI type and issuer codes are confirmed
-(design § 12).
+The address format is provisional until the NJT ELI type and issuer codes
+are confirmed (design § 12).

@@ -48,6 +48,7 @@ document text ──► Cite Swayze: find + resolve ──► citations with add
 | Act | `a Polgári Törvénykönyvről szóló 2013. évi V. törvény` |
 | Government decree | `338/2011. (XII. 29.) Korm. rendelet` |
 | Ministerial and other decrees | `5/2019. (III. 13.) IM rendelet` |
+| Resolution or decision | `1383/2026. (XI. 24.) Korm. határozat`, `14/2014. (V. 13.) AB határozat` |
 | Local government decree | `…/2020. (….) önkormányzati rendelet`: recognised; resolution needs the issuer, so usually reported as partial |
 
 **Short titles and abbreviations:**

@@ -13,7 +13,7 @@ import json
 import re
 import sys
 
-INSTRUMENT = r"(?:TV/\d{4}/[1-9]\d*|R/\d{4}/[A-Z]+/[1-9]\d*|ALAPTV|EU/[0-9A-Z()]+|\?)"
+INSTRUMENT = r"(?:TV/\d{4}/[1-9]\d*|[RH]/\d{4}/[A-Z]+/[1-9]\d*|ALAPTV|EU/[0-9A-Z()]+|\?)"
 NUM = r"[1-9]\d*"
 STRUCTURE = r"(?:konyv|resz|fejezet|alcim):[0-9A-Za-z]+"
 SECTION = rf"§ (?:{NUM}:)?{NUM}(?:/[A-Z]+)?"
@@ -23,7 +23,7 @@ SUBPOINT = rf"(?:[a-z]+\)|{NUM}\.)"
 ARTICLE = r"cikk:[0-9A-Z]+"
 ANNEX = rf"melleklet:{NUM}"
 TAIL = rf"(?: {PARAGRAPH})?(?: {POINT}(?: {SUBPOINT})?)?"
-UNITS = rf"(?:(?:{STRUCTURE} )?{SECTION}{TAIL}|{ARTICLE}{TAIL}|{STRUCTURE}|{ANNEX})"
+UNITS = rf"(?:(?:{STRUCTURE} )?{SECTION}{TAIL}|{ARTICLE}{TAIL}|{POINT}(?: {SUBPOINT})?|{STRUCTURE}|{ANNEX})"
 ADDRESS = re.compile(rf"^{INSTRUMENT}(?: {UNITS})?$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 STATUSES = {"resolved", "partial", "ambiguous", "unresolved"}

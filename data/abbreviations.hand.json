@@ -1,0 +1,27 @@
+{
+ "about": "Hand entries for the abbreviation table, maintained by Claude. An entry without sources is unverified and never resolves a citation. Dates are when the instrument entered into force or ceased; they are from Claude's knowledge and need a primary source (Magyar Közlöny) before the entry is promoted.",
+ "entries": [
+  {"abbr": "Ptk.", "instrument": "TV/2013/5", "valid_from": "2014-03-15", "valid_to": null,
+   "note": "2013. évi V. törvény, the Civil Code in force from 2014-03-15"},
+  {"abbr": "Ptk.", "instrument": "TV/1959/4", "valid_from": null, "valid_to": "2014-03-14",
+   "note": "1959. évi IV. törvény, the earlier Civil Code"},
+  {"abbr": "Btk.", "instrument": "TV/2012/100", "valid_from": "2013-07-01", "valid_to": null,
+   "note": "2012. évi C. törvény, the Criminal Code in force from 2013-07-01"},
+  {"abbr": "Btk.", "instrument": "TV/1978/4", "valid_from": null, "valid_to": "2013-06-30",
+   "note": "1978. évi IV. törvény, the earlier Criminal Code"},
+  {"abbr": "Mt.", "instrument": "TV/2012/1", "valid_from": "2012-07-01", "valid_to": null,
+   "note": "2012. évi I. törvény, the Labour Code in force from 2012-07-01"},
+  {"abbr": "Mt.", "instrument": "TV/1992/22", "valid_from": null, "valid_to": "2012-06-30",
+   "note": "1992. évi XXII. törvény, the earlier Labour Code"},
+  {"abbr": "Pp.", "instrument": "TV/2016/130", "valid_from": "2018-01-01", "valid_to": null,
+   "note": "2016. évi CXXX. törvény, the Code of Civil Procedure in force from 2018-01-01"},
+  {"abbr": "Pp.", "instrument": "TV/1952/3", "valid_from": null, "valid_to": "2017-12-31",
+   "note": "1952. évi III. törvény, the earlier Code of Civil Procedure"},
+  {"abbr": "Infotv.", "instrument": "TV/2011/112",
+   "note": "2011. évi CXII. törvény on informational self-determination"},
+  {"abbr": "Kit.", "instrument": "TV/2018/125",
+   "note": "2018. évi CXXV. törvény on government administration; cited in the corpus without a definition"},
+  {"abbr": "Kvtv.", "instrument": "TV/2025/69", "valid_from": "2026-01-01", "valid_to": "2026-12-31",
+   "note": "the budget act of the document's year: 2026; every year needs its own entry"}
+ ]
+}
