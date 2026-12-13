@@ -241,30 +241,28 @@ cik_status cik_apply(const cik_context *ctx, const cik_edit *edit,
                      const cik_unit_text *current, cik_applied *out);
 ```
 
-## 10. Open questions
+## 10. Decisions and open questions
 
-1. **Prototype acts.** I suggest three, whose whole history falls under the
-   2009 Jszr.:
-   - a small decree, for debugging;
-   - the Labour Code (Mt., 2012. évi I. törvény), important and amended many
-     times;
-   - one act with annex tables.
+Decided on 2026-12-13:
 
-   The Ptk. and the Btk. later. Which acts matter most to Artalis users?
-2. **NJT spot checks.** Should a person compare a few replayed states with
-   the NJT website by reading, nothing copied, before MKIFK answers? Or do
-   we wait for the answer?
-3. **Archive fetch.** Replaying one act needs every issue since its
-   promulgation that amends it. Without the NJT's amendment index, that
-   means reading every issue. 2012–2026 is roughly 3,000 issues and several
-   GB of PDFs, fetched politely at 2–3 s per request, about 3 hours. Approve
-   that fetch, or start from a smaller window?
-4. **Where replay lives.** Edits and the applier belong in the library: they
-   are computation. Replay over many acts, and the store, belong in Hull or
-   `docintel-qualification`. Is that the right split, or should Citation
-   Kane ship a small replay driver as a tool?
-5. **Annulments.** Should Constitutional Court annulments be parsed in A2,
-   or deferred until a replay shows they matter?
-6. **Jszr. amendments and Jat. 12. §.** Read the Jszr.'s own later
-   amendments and the Jat.'s promulgated text in Magyar Közlöny, so § 2 rests on
-   the current rules, before A2 fixes the grammar.
+1. **Prototype act: the Labour Code** (Mt., 2012. évi I. törvény,
+   promulgated in Magyar Közlöny 2012/2 on 6 January 2012). Its whole history
+   falls under the 2009 Jszr. A small decree is added for debugging, and an
+   act with annex tables when A1 reaches tables.
+2. **NJT spot checks:** allowed, by reading, to compare a few replayed
+   states with the NJT's consolidated text. Nothing from the NJT is copied
+   into the repository, the gold sets or the store. Each check is recorded in
+   the receipt by address and date only.
+3. **Archive fetch:** every Magyar Közlöny issue from 2012 to 2026, politely
+   (2.5 s between requests), into `~/artalis.io/data/citation-kane`, outside
+   Git.
+4. **Where replay lives:** edits and the applier in the library; replay
+   across acts and the store in Hull or `docintel-qualification`.
+5. **Annulments:** Constitutional Court annulments are parsed only once a
+   replay shows they matter.
+
+Open:
+
+6. **Jszr. amendments and Jat. 12. §:** read the Jszr.'s own later
+   amendments and the Jat.'s promulgated text in Magyar Közlöny, so § 2
+   rests on the current rules, before A2 fixes the grammar.
