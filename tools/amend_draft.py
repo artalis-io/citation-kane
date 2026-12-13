@@ -9,7 +9,8 @@ from the Magyar Közlöny text of the amending instrument
 (mk_instruments.py), it drafts a record in the format of
 docs/gold-amendments.md:
 - the carrier's text (from the segmenter's span);
-- the operation, from the Jszr. formula it uses;
+- the operation, from the Jszr. formula it uses (for a list item, with its
+  parent's opening and closing words, which hold the act and the verb);
 - the quoted texts;
 - the targets: citations in the carrier outside quotation marks, resolved by
   cik-scan over the whole instrument, so its own short titles count; with
@@ -33,7 +34,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MONTHS = ["január", "február", "március", "április", "május", "június", "július", "augusztus",
           "szeptember", "október", "november", "december"]
 DATE = re.compile(r"(\d{4})\. (" + "|".join(MONTHS) + r") (\d{1,2})-(?:j?[ée]n|án|én)")
-OPS = [(re.compile(r"szövegrész(?:ek)? helyébe"), "REPLACE_TEXT"),
+OPS = [(re.compile(r"cím(?:e|ének címe)? helyébe a következő cím lép"), "REPLACE_TITLE"),
+       (re.compile(r"szövegrész(?:ek)? helyébe"), "REPLACE_TEXT"),
        (re.compile(r"szöveggel lép hatályba"), "PRE_COMMENCEMENT_CHANGE"),
        (re.compile(r"Nem lép hatályba"), "CANCEL_COMMENCEMENT"),
        (re.compile(r"Hatályát veszti[^.]*szövegrész"), "REPEAL_TEXT"),
@@ -150,16 +152,41 @@ def main():
             continue
         body = b[u["start"]:u["end"]].decode("utf-8")
         flat = re.sub(r"\s*\n\s*", " ", body).strip()
-        op = next((o for rx, o in OPS if rx.search(flat)), "UNRESOLVED")
+        # a list item carries neither the act nor the verb: "(34) Az Mt. /
+        # a) 9. § (3) bekezdésében a „…” szövegrész helyébe a „…”, / … szöveg
+        # lép." Its parent's opening (before the first item) and closing
+        # (after the last) complete it
+        opening = closing = ""
+        if u["kind"] in ("point", "subpoint", "item") and u.get("parent", -1) >= 0:
+            par = us[u["parent"]]
+            kids = [x for x in us if x.get("parent") == u["parent"]]
+            first = min(x["start"] for x in kids)
+            last = max(x["end"] for x in kids)
+            opening = b[par["start"]:first].decode("utf-8")
+            closing = b[last:par["end"]].decode("utf-8")
+        context = re.sub(r"\s*\n\s*", " ", " ".join((opening, body, closing))).strip()
+        op = next((o for rx, o in OPS if rx.search(context)), "UNRESOLVED")
         qs = quoted(flat)
         qb = [(m.start(), m.end()) for m in re.finditer("„.*?”".encode(), b[u["start"]:u["end"]], re.S)]
         targets = []
+        # the act the parent's opening names, for the item's bare units
+        inherited = None
+        if opening:
+            ps = u["parent"]
+            for c in cs:
+                if us[ps]["start"] <= c["start"] < us[ps]["start"] + len(opening.encode("utf-8")):
+                    ts = c.get("targets") or []
+                    if ts and (ts[0].get("addr") or "").count(" ") == 0:
+                        inherited = ts[0]["addr"]
         for c in cs:
             if not (u["start"] <= c["start"] < u["end"]):
                 continue
             if any(s <= c["start"] - u["start"] < e for s, e in qb):
                 continue
             ts = c.get("targets") or [t for alt in c.get("alternatives", []) for t in alt]
+            if c["status"] == "partial" and inherited:
+                ts = [{"addr": inherited + x["addr"][1:]} for x in (c.get("targets") or [])
+                      if (x.get("addr") or "").startswith("? ")]
             for t in ts:
                 x = t.get("addr") or t.get("from")
                 if x and (not a.target or x == a.target or x.startswith(a.target + " ")):
@@ -169,11 +196,12 @@ def main():
                "operation": op, "targets": [t.get("addr") or t for t in targets],
                "old_text": qs[0][2] if op in ("REPLACE_TEXT", "REPEAL_TEXT") and qs else None,
                "new_text": (qs[1][2] if len(qs) > 1 else None) if op == "REPLACE_TEXT"
-               else (qs[0][2] if qs and op in ("REENACT", "INSERT", "PRE_COMMENCEMENT_CHANGE") else None),
+               else (qs[0][2] if qs and op in ("REENACT", "INSERT", "PRE_COMMENCEMENT_CHANGE", "REPLACE_TITLE") else None),
                "opening": None, "closing": None, "after": None,
                "commences": commencement(text, section.group(1), r["date"]) if section else
                {"unresolved": "no section in the carrier"},
-               "selected_by": "", "note": "", "_text": flat[:3000]}
+               "selected_by": "", "note": "", "_text": flat[:3000],
+               "_context": context[:3000] if opening or closing else None}
         print(json.dumps(rec, ensure_ascii=False))
 
 
