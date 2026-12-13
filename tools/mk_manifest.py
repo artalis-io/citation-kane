@@ -26,6 +26,7 @@ import hashlib
 import json
 import os
 import re
+import unicodedata
 from pathlib import Path
 
 # The running footer: "14616 M A G Y A R K Ö Z L Ö N Y • 2013. évi 56. szám" on
@@ -42,6 +43,16 @@ FOOTER = re.compile(r"(?m)^\s*(\d{1,6})\s+" + MKF + r"\s*$|^\s*" + MKF + r"\s+(\
 # található. … a jelen közlöny 1476–1765. oldalait képezi".
 ANNOUNCED = re.compile(r"(\d{1,6})(?:-t[óő]l\s+|\s*[–-]\s*)(\d{1,6})(?:-ig|\.)\s+oldalait\s+képez")
 ANNEX_FILE = re.compile(r"(MK_[\w.-]+?\.pdf)\s+fájlnév")
+
+
+def same_file(a, b):
+    """Announced and published annex names differ in Unicode normalisation,
+    underscores and a "_1_" suffix: compare letters and digits only, NFC."""
+    def key(x):
+        x = unicodedata.normalize("NFC", x).lower().removesuffix(".pdf")
+        return re.sub(r"[^0-9a-záéíóöőúüű]", "", x)
+    ka, kb = key(a), key(b)
+    return ka == kb or kb.startswith(ka) or ka.startswith(kb)
 
 
 def announced_annexes(text):
@@ -140,7 +151,8 @@ def main():
              "split": bool(recs),
              "no_instruments": classify_empty(raw) if raw and not recs else None,
              "corrects_earlier": bool(CORRECTED.search(toc_of(raw))),
-             "annexes": [dict(x, acquired=(x["file"] in have) if x["file"] else bool(have)) for x in ann]}
+             "annexes": [dict(x, acquired=any(same_file(x["file"], h) for h in have) if x["file"] else bool(have))
+                         for x in ann]}
         if e["pages"] and ann:  # the separate annexes' pages belong to the issue
             e["pages"] = (min([e["pages"][0]] + [x["pages"][0] for x in ann]),
                           max([e["pages"][1]] + [x["pages"][1] for x in ann]))
