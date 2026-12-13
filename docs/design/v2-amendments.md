@@ -503,10 +503,42 @@ Decided on 2026-12-13, in the evening:
    the Labour Code's frozen finder evaluation and with the implementation
    frozen again first. The user authorised it **subject to permitted access
    and reuse conditions**. The NJT's terms forbid automated retrieval and
-   processing without MKIFK's permission, so that condition is not yet met:
-   the Ptk.'s NJT states are not fetched until the user extends decision 8's
-   exception to it knowingly, or MKIFK permits it.
+   processing without MKIFK's permission, so that condition is not yet met.
+   **Decided:** the Ptk.'s NJT states are not retrieved automatically until
+   MKIFK gives written permission or a licensed alternative exists (a
+   validation licence or historical snapshots). The primary corpus stays
+   reconstructed from Magyar Közlöny alone.
+
+   The Ptk. has shaped the segmenter (gold set, book addresses), so it is
+   not an unseen end-to-end benchmark. It remains a held-out test of
+   amendment discovery and reconstruction, with those frozen first. One
+   statute is reserved untouched for end-to-end generalisation: no targeted
+   development, inspection or gold records, only the corpus-wide runs every
+   instrument passes through. The reservation is named before the Ptk.
+   stage.
 10. **Q3 is out of scope** for Citation Kane: no applicability semantics.
+11. **Source authentication.** Issues after 2013-05-03 carry the
+    publisher's digital signature in the PDF. Signature validation is
+    recorded per issue, separately from the SHA-256: the hash establishes
+    identity, the signature evidence of origin. On the roadmap, not yet
+    built.
+12. **Publication corrections are events.** `CORRECTS_PUBLICATION`:
+    original issue, correcting issue, both content hashes, publication
+    time, authority, and legal effect, which stays unresolved until an
+    authority establishes it. Both publications are kept, so what was
+    published at a time stays distinct from what a correction established.
+    First instance: 2019/204 republishes the consolidated Fundamental Law
+    that 2019/202 printed wrongly.
+13. **Extraction evidence levels**, separate from Q1–Q3: E0 unreadable,
+    E1 OCR candidate, E2 independently corroborated OCR, E3 native text
+    with a validated mapping, E4 human-verified transcription. OCR is
+    deferred. Extraction gaps are explicit and propagate to every claim
+    resting on the affected pages.
+14. **The whole pipeline is frozen before a held-out evaluation**
+    (extraction, splitting, scanner, segmenter, finder: tag
+    `pipeline-frozen-2026-12-13`, digests in
+    `docs/validation/pipeline-freeze-2026-12-13.txt`). The first receipt is
+    kept before any correction.
 
 Open:
 
