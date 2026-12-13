@@ -94,8 +94,7 @@ def month_issues(month, delay, max_pages=10):
     return sorted(seen.values())
 
 
-ANNEX = re.compile(r'<b>([^<]+?\.pdf)</b>.*?href="(https://magyarkozlony\.hu/hivatalos-lapok/'
-                   r'[0-9A-Za-z]+/dokumentumok/[0-9a-f]+/letoltes)"', re.S)
+LINK = re.compile(r'href="(https://magyarkozlony\.hu/hivatalos-lapok/[0-9A-Za-z]+/dokumentumok/[0-9a-f]+/letoltes)"')
 
 
 def fetch_annexes(root, issues, delay):
@@ -116,14 +115,26 @@ def fetch_annexes(root, issues, delay):
             continue
         page = get(url.split("/dokumentumok/")[0] + "/dokumentumok", delay).decode("utf-8", "replace")
         files = {}
-        for name, link in ANNEX.findall(page):
-            body = get(link, delay)
-            if not body.startswith(b"%PDF"):
-                raise RuntimeError(f"{key} {name}: not a PDF")
-            out = root / "annex" / key / Path(name).name
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_bytes(body)
-            files[Path(name).name] = {"url": link, "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()}
+        # each annex row: its file name, then its links: the PDF and, for
+        # issues before 2013-05-03, a detached SDX signature ("Aláírás",
+        # XAdES XML, served as <name>.x132), kept for source authentication
+        names = list(re.finditer(r"<b>([^<]+?\.pdf)</b>", page))
+        for i, m in enumerate(names):
+            row = page[m.end():names[i + 1].start() if i + 1 < len(names) else len(page)]
+            for link in dict.fromkeys(LINK.findall(row)):
+                body = get(link, delay)
+                name = Path(m.group(1)).name
+                if body.startswith(b"%PDF"):
+                    kind = "pdf"
+                elif body.lstrip().startswith(b"<?xml") and b"sdx" in body[:400]:
+                    kind, name = "signature", name + ".x132"
+                else:
+                    raise RuntimeError(f"{key} {name}: neither a PDF nor an SDX signature")
+                out = root / "annex" / key / name
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(body)
+                files[name] = {"url": link, "kind": kind, "bytes": len(body),
+                               "sha256": hashlib.sha256(body).hexdigest()}
         done[key] = {"files": files,
                      "retrieved": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
         path.write_text(json.dumps(done, ensure_ascii=False, indent=1, sort_keys=True))
