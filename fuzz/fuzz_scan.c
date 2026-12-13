@@ -73,15 +73,21 @@ static void *red_reallocate(void *c, void *p, size_t n) {
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     static csw_context *ctx;
     if (!ctx) {
+        /* the built-in table plus a caller entry that overrides one */
+        static const csw_abbreviation add[] = {{"Mt.", "TV/2012/1", "2012-07-01", NULL},
+                                               {"Xtv.", "R/2020/KORM/5", NULL, "2030-12-31"}};
         csw_options o = CSW_OPTIONS_INIT;
         o.allocator = (csw_allocator){sizeof(csw_allocator), NULL, red_allocate, red_reallocate,
                                       red_release};
+        o.abbreviations = add;
+        o.abbreviation_count = 2;
         require(csw_context_create(&o, &ctx) == CSW_OK);
     }
-    /* Every other input scans with a context instrument, to reach the
-     * resolution of bare units. */
+    /* The size picks a context instrument (bare units, self-references) and a
+     * date (the table's periods), so every combination is reached. */
     csw_scan_options so = CSW_SCAN_OPTIONS_INIT;
     so.instrument = size % 2 ? "TV/2012/1" : NULL;
+    so.date = (size / 2) % 2 ? "2024-05-10" : NULL;
     csw_result *r = NULL;
     csw_status st = csw_scan(ctx, (const char *)data, size, &so, &r);
     if (st != CSW_OK) {
@@ -96,15 +102,33 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         /* spans begin and end on character boundaries */
         require((data[c->start] & 0xC0) != 0x80);
         require(c->end == size || (data[c->end] & 0xC0) != 0x80);
+        /* an instrument has a basis exactly when one is known */
+        require((c->basis == CSW_BASIS_NONE) ==
+                (c->status == CSW_PARTIAL || c->status == CSW_UNRESOLVED));
+        require(c->basis <= CSW_BASIS_CARRIED);
         if (c->status == CSW_UNRESOLVED) {
-            require(c->target_count == 0);
+            require(c->target_count == 0 && c->reading_count == 0);
         } else {
-            require(c->status == CSW_RESOLVED || c->status == CSW_PARTIAL);
+            require(c->status == CSW_RESOLVED || c->status == CSW_PARTIAL ||
+                    c->status == CSW_AMBIGUOUS);
             require(c->target_count >= 1 && c->targets);
+            if (c->status == CSW_AMBIGUOUS) {
+                /* readings of equal length that differ only in the instrument */
+                require(c->reading_count >= 2 && c->target_count % c->reading_count == 0);
+                size_t per = c->target_count / c->reading_count;
+                for (size_t t = per; t < c->target_count; t++) {
+                    const char *a = strchr(c->targets[t % per].from, ' ');
+                    const char *b = strchr(c->targets[t].from, ' ');
+                    require((!a && !b) || (a && b && strcmp(a, b) == 0));
+                    require(strcmp(c->targets[t % per].from, c->targets[t].from) != 0);
+                }
+            } else {
+                require(c->reading_count == 1);
+            }
             for (size_t t = 0; t < c->target_count; t++) {
                 const char *f = c->targets[t].from, *to = c->targets[t].to;
                 require(f && f[0] != '\0' && strlen(f) < 128 && (!to || strlen(to) < 128));
-                /* partial targets name no instrument; resolved ones do */
+                /* partial targets name no instrument; the others do */
                 require((f[0] == '?') == (c->status == CSW_PARTIAL));
                 /* a range's ends share everything but the last label */
                 if (to) {

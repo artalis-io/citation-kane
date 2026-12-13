@@ -4,7 +4,8 @@
 Usage: score.py --scanner build/csw-scan [--level instrument|full] [--show N] GOLD.jsonl ...
 
 Runs every record of each gold file through `csw-scan --frames` (one process
-per file) and compares its citations with the gold.
+per file) and compares its citations with the gold. A record's
+context.abbreviations replace the abbreviation table for that record.
 
 --level full (from C2; the 0.1.0 gates): a reported citation matches a gold one when
   the byte spans are identical. Span precision and recall; resolution
@@ -49,7 +50,11 @@ def run(scanner, records):
     for r in records:
         raw = r["text"].encode("utf-8")
         ctx = r["context"]
-        payload += f"{len(raw)} {ctx.get('date') or '-'} {ctx.get('instrument') or '-'}\n".encode()
+        abbrs = ctx.get("abbreviations") or {}
+        payload += (f"{len(raw)} {ctx.get('date') or '-'} {ctx.get('instrument') or '-'} "
+                    f"{len(abbrs)}\n").encode()
+        for a, k in abbrs.items():   # replaces the table for this record (gold format)
+            payload += f"{a}\t{k}\n".encode()
         payload += raw
     p = subprocess.run([scanner, "--frames"], input=bytes(payload), capture_output=True)
     if p.returncode != 0:

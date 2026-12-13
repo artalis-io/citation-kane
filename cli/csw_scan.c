@@ -2,12 +2,17 @@
  * csw-scan: a thin command-line client of the public API.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  *
- *   csw-scan [FILE]       scan one text (stdin if no file); one JSON line per citation
- *   csw-scan --frames     read frames "<bytes> <date|-> <instrument|->\n<text>" from
- *                         stdin and write one JSON line per frame:
- *                         {"citations":[{"start":..,"end":..,"status":"..","targets":[..]}]}
+ *   csw-scan [--date YYYY-MM-DD] [--instrument KEY] [FILE]
+ *                         scan one text (stdin if no file); one JSON line per citation
+ *   csw-scan --frames     read frames from stdin and write one JSON line per frame:
+ *                         {"citations":[{"start":..,"end":..,"status":"..","basis":"..",
+ *                         "targets":[..]}]}, with "alternatives" instead of "targets"
+ *                         for an ambiguous citation
  *
- * The frame format lets tools/score.py run a whole gold set through one process.
+ * A frame is "<bytes> <date|-> <instrument|-> [<n>]\n", then n lines
+ * "<abbreviation>\t<instrument>\n" that replace the abbreviation table for
+ * this frame, then <bytes> of text. The frame format lets tools/score.py run
+ * a whole gold set through one process.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,23 +47,47 @@ static void put_json_string(FILE *f, const char *s) {
     fputc('"', f);
 }
 
-static void put_citation(FILE *f, const csw_citation *c) {
-    fprintf(f, "{\"start\":%zu,\"end\":%zu,\"status\":\"%s\",\"targets\":[", c->start, c->end,
-            status_name(c->status));
-    for (size_t t = 0; t < c->target_count; t++) {
+static const char *basis_name(csw_basis b) {
+    static const char *const names[] = {"none", "written", "table", "definition", "context", "carried"};
+    return b < sizeof names / sizeof names[0] ? names[b] : "none";
+}
+
+static void put_targets(FILE *f, const csw_target *targets, size_t n) {
+    fputc('[', f);
+    for (size_t t = 0; t < n; t++) {
+        const csw_target *x = &targets[t];
         fputs(t ? ",{" : "{", f);
-        if (c->targets[t].to) {
+        if (x->to) {
             fputs("\"from\":", f);
-            put_json_string(f, c->targets[t].from);
+            put_json_string(f, x->from);
             fputs(",\"to\":", f);
-            put_json_string(f, c->targets[t].to);
+            put_json_string(f, x->to);
         } else {
             fputs("\"addr\":", f);
-            put_json_string(f, c->targets[t].from);
+            put_json_string(f, x->from);
         }
         fputc('}', f);
     }
-    fputs("]}", f);
+    fputc(']', f);
+}
+
+static void put_citation(FILE *f, const csw_citation *c) {
+    fprintf(f, "{\"start\":%zu,\"end\":%zu,\"status\":\"%s\",\"basis\":\"%s\",", c->start,
+            c->end, status_name(c->status), basis_name(c->basis));
+    if (c->status == CSW_AMBIGUOUS && c->reading_count) {
+        size_t per = c->target_count / c->reading_count;
+        fputs("\"alternatives\":[", f);
+        for (size_t r = 0; r < c->reading_count; r++) {
+            if (r)
+                fputc(',', f);
+            put_targets(f, c->targets + r * per, per);
+        }
+        fputs("]}", f);
+        return;
+    }
+    fputs("\"targets\":", f);
+    put_targets(f, c->targets, c->target_count);
+    fputc('}', f);
 }
 
 static int scan_one(const csw_context *ctx, const char *text, size_t n, const char *date,
@@ -107,25 +136,79 @@ static char *read_all(FILE *f, size_t *n) {
     return b;
 }
 
+/* Abbreviations of one frame: "<abbreviation>\t<instrument>\n" lines. */
+typedef struct {
+    csw_abbreviation *e;
+    char *lines;
+    size_t n;
+} frame_abbreviations;
+
+static void frame_abbreviations_free(frame_abbreviations *fa) {
+    free(fa->e);
+    free(fa->lines);
+}
+
+static int read_frame_abbreviations(size_t n, frame_abbreviations *fa) {
+    fa->n = n;
+    fa->e = calloc(n ? n : 1, sizeof *fa->e);
+    fa->lines = calloc(n ? n : 1, 256);
+    if (!fa->e || !fa->lines)
+        return 0;
+    for (size_t k = 0; k < n; k++) {
+        char *line = fa->lines + 256 * k, *tab;
+        if (!fgets(line, 256, stdin) || !(tab = strchr(line, '\t')))
+            return 0;
+        *tab = '\0';
+        line[strcspn(tab + 1, "\r\n") + (size_t)(tab + 1 - line)] = '\0';
+        fa->e[k] = (csw_abbreviation){line, tab + 1, NULL, NULL};
+    }
+    return 1;
+}
+
 static int frames(const csw_context *ctx) {
     char header[256];
     int rc = 0;
     while (fgets(header, sizeof header, stdin)) {
         char date[64], inst[128];
-        size_t n;
-        if (sscanf(header, "%zu %63s %127s", &n, date, inst) != 3 || n > CSW_MAX_TEXT_BYTES) {
+        size_t n, nabbr = 0;
+        int got = sscanf(header, "%zu %63s %127s %zu", &n, date, inst, &nabbr);
+        if (got < 3 || n > CSW_MAX_TEXT_BYTES || nabbr > 4096) {
             fprintf(stderr, "csw-scan: bad frame header\n");
             return 1;
+        }
+        frame_abbreviations fa = {0};
+        const csw_context *use = ctx;
+        csw_context *own = NULL;
+        if (nabbr) {
+            csw_options o = CSW_OPTIONS_INIT;
+            if (!read_frame_abbreviations(nabbr, &fa)) {
+                fprintf(stderr, "csw-scan: bad frame abbreviations\n");
+                frame_abbreviations_free(&fa);
+                return 1;
+            }
+            o.abbreviations = fa.e;
+            o.abbreviation_count = fa.n;
+            o.abbreviation_flags = CSW_ABBREVIATIONS_NO_BUILTIN;
+            if (csw_context_create(&o, &own)) {
+                fprintf(stderr, "csw-scan: %s\n", csw_last_error());
+                frame_abbreviations_free(&fa);
+                return 1;
+            }
+            use = own;
         }
         char *text = malloc(n ? n : 1);
         if (!text || fread(text, 1, n, stdin) != n) {
             fprintf(stderr, "csw-scan: short frame\n");
             free(text);
+            csw_context_free(own);
+            frame_abbreviations_free(&fa);
             return 1;
         }
-        rc |= scan_one(ctx, text, n, strcmp(date, "-") ? date : NULL,
+        rc |= scan_one(use, text, n, strcmp(date, "-") ? date : NULL,
                        strcmp(inst, "-") ? inst : NULL, 1);
         free(text);
+        csw_context_free(own);
+        frame_abbreviations_free(&fa);
     }
     return rc;
 }
@@ -137,11 +220,29 @@ int main(int argc, char **argv) {
         fprintf(stderr, "csw-scan: %s\n", csw_last_error());
         return 1;
     }
+    const char *date = NULL, *instrument = NULL, *path = NULL;
+    int framed = 0, bad = 0;
+    for (int k = 1; k < argc; k++) {
+        if (strcmp(argv[k], "--frames") == 0)
+            framed = 1;
+        else if (strcmp(argv[k], "--date") == 0 && k + 1 < argc)
+            date = argv[++k];
+        else if (strcmp(argv[k], "--instrument") == 0 && k + 1 < argc)
+            instrument = argv[++k];
+        else if (argv[k][0] != '-' && !path)
+            path = argv[k];
+        else
+            bad = 1;
+    }
     int rc;
-    if (argc == 2 && strcmp(argv[1], "--frames") == 0) {
+    if (bad || (framed && (path || date || instrument))) {
+        fprintf(stderr, "usage: csw-scan [--date YYYY-MM-DD] [--instrument KEY] [FILE] | "
+                        "csw-scan --frames\n");
+        rc = 2;
+    } else if (framed) {
         rc = frames(ctx);
-    } else if (argc <= 2) {
-        FILE *f = argc == 2 ? fopen(argv[1], "rb") : stdin;
+    } else {
+        FILE *f = path ? fopen(path, "rb") : stdin;
         size_t n = 0;
         char *text = f ? read_all(f, &n) : NULL;
         if (f && f != stdin)
@@ -150,12 +251,9 @@ int main(int argc, char **argv) {
             fprintf(stderr, "csw-scan: cannot read input\n");
             rc = 1;
         } else {
-            rc = scan_one(ctx, text, n, NULL, NULL, 0);
+            rc = scan_one(ctx, text, n, date, instrument, 0);
             free(text);
         }
-    } else {
-        fprintf(stderr, "usage: csw-scan [FILE] | csw-scan --frames\n");
-        rc = 2;
     }
     csw_context_free(ctx);
     return rc;

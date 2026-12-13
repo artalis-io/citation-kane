@@ -9,7 +9,8 @@ Review rules, applied mechanically so the table is reproducible:
   the abbreviation for that instrument in Magyar Közlöny text, at the
   recorded issue and line.
 - Document-local short titles are excluded: generic words and numbered or
-  modifier forms (`R.`, `R2.`, `Vhr.`, `Törvény`, `Rendelet`, `Módtv.`,
+  modifier forms (`R`, `R.`, `R2.`, `Tv.`, `Vhr.`, `Korm.r.`, `Rend.`, `Vr.`,
+  `Kr.`, `Törvény`, `Rendelet`, amending acts `Módtv.`, `Szktmód.`,
   `Korm. rendelet`, `272/2023. Korm. rendelet`), and phrases starting in
   lower case (`számviteli törvény`). The excluded names are listed in the
   output, so the review can be checked.
@@ -33,7 +34,7 @@ import re
 from pathlib import Path
 
 LOCAL = re.compile(
-    r"^(?:R\d*\.|Vhr\.|Törvény|Rendelet|Mód\S*(?: \S+)*|.*\brendelet|.*\d.*|Megállapodás\S*(?: \S+)*)$")
+    r"^(?:[A-ZÁÉÍÓÖŐÚÜŰ]\d*\.?|Tv\.|Vhr\.|Korm\. ?r\.|Rend\.|Vr\.|Kr\.|Törvény|Rendelet|.*[Mm]ód\S*(?: \S+)*|.*\brendelet|.*\d.*|Megállapodás\S*(?: \S+)*)$")
 
 
 def is_local(abbr):

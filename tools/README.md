@@ -15,6 +15,7 @@ lives outside the repository, by default in `~/artalis.io/data/cite-swayze`.
 | `harvest_short_titles.py` | Collect `(a továbbiakban: …)` definitions of laws as abbreviation-table candidates |
 | `score.py` | Score `csw-scan` on gold sets: full level (the 0.1.0 gates) or instrument level (C1) |
 | `build_abbrev_table.py` | Build `data/abbreviations.json` from the candidates and `data/abbreviations.hand.json` by fixed review rules |
+| `gen_abbrev_builtin.py` | Generate `src/scan/abbrev_builtin.h`, the compiled-in table, from `data/abbreviations.json` (`make abbrev-table`; `make check` verifies it is current) |
 
 `make gold-check` builds the generated sets into `build/gold/` and validates
 them with the committed `test/gold/mk_sample.jsonl`.

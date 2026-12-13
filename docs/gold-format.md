@@ -102,9 +102,13 @@ asides included, takes the nearest such instrument that has that kind of
 unit (an article: the Alaptörvény or an EU act; a section: an act or
 decree), and carries the note `carried`
 (`az Alaptörvény XV. cikk (1) bekezdése …, illetve a XV. cikk (2) bekezdése`).
-Carrying is C3 work: the scanner up to C2 reports such a unit `partial`,
-because the nearest instrument is not always the right one (`a Módtv.-vel
-megállapított 3. § (4) bekezdése` is a section of the amended act).
+The nearest instrument is not always the right one (`a Módtv.-vel
+megállapított 3. § (4) bekezdése` is a section of the amended act), so the
+scanner (C3) carries only where design § 12, decision 7 allows, and reports
+the unit `partial` otherwise; where `context.instrument` also has such
+units, the citation is `ambiguous` between the two. A gold record states
+the intended reading; where the scanner stays more cautious, the receipt
+lists it.
 
 A short-title definition is `{"start", "end", "abbr", "instrument"}`: the span
 covers the abbreviation inside the parentheses, and `instrument` is the key of

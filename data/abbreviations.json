@@ -2324,22 +2324,6 @@
    "dates": "inferred"
   },
   {
-   "abbr": "Ket-módtv.",
-   "instrument": "TV/2011/174",
-   "valid_from": "2011-01-01",
-   "valid_to": null,
-   "status": "sourced",
-   "sources": [
-    "mk:2011/151#L3775",
-    "mk:2011/151#L3985"
-   ],
-   "seen": 2,
-   "attested": [
-    2011
-   ],
-   "dates": "inferred"
-  },
-  {
    "abbr": "Ket.",
    "instrument": "TV/2004/140",
    "valid_from": "2004-01-01",
@@ -2611,21 +2595,6 @@
    "dates": "inferred"
   },
   {
-   "abbr": "Korm.r.",
-   "instrument": "R/1999/KORM/43",
-   "valid_from": "1999-01-01",
-   "valid_to": null,
-   "status": "sourced",
-   "sources": [
-    "mk:2011/163#L29126"
-   ],
-   "seen": 1,
-   "attested": [
-    2011
-   ],
-   "dates": "inferred"
-  },
-  {
    "abbr": "Kp.",
    "instrument": "TV/2017/1",
    "valid_from": "2017-01-01",
@@ -2639,51 +2608,6 @@
    "attested": [
     2019,
     2026
-   ],
-   "dates": "inferred"
-  },
-  {
-   "abbr": "Kr.",
-   "instrument": "R/1995/KORM/38",
-   "valid_from": "1995-01-01",
-   "valid_to": null,
-   "status": "sourced",
-   "sources": [
-    "mk:2011/163#L30656"
-   ],
-   "seen": 1,
-   "attested": [
-    2011
-   ],
-   "dates": "inferred"
-  },
-  {
-   "abbr": "Kr.",
-   "instrument": "R/1999/KORM/43",
-   "valid_from": "1999-01-01",
-   "valid_to": null,
-   "status": "sourced",
-   "sources": [
-    "mk:2011/163#L6954"
-   ],
-   "seen": 1,
-   "attested": [
-    2011
-   ],
-   "dates": "inferred"
-  },
-  {
-   "abbr": "Kr.",
-   "instrument": "R/2010/KORM/212",
-   "valid_from": "2010-01-01",
-   "valid_to": null,
-   "status": "sourced",
-   "sources": [
-    "mk:2011/157#L19246"
-   ],
-   "seen": 1,
-   "attested": [
-    2011
    ],
    "dates": "inferred"
   },
@@ -4168,21 +4092,6 @@
    "dates": "inferred"
   },
   {
-   "abbr": "R",
-   "instrument": "R/2012/KORM/100",
-   "valid_from": "2012-01-01",
-   "valid_to": null,
-   "status": "sourced",
-   "sources": [
-    "mk:2019/212#L12110"
-   ],
-   "seen": 1,
-   "attested": [
-    2019
-   ],
-   "dates": "inferred"
-  },
-  {
    "abbr": "Ratv.",
    "instrument": "TV/2014/22",
    "valid_from": "2014-01-01",
@@ -4209,21 +4118,6 @@
    "seen": 1,
    "attested": [
     2019
-   ],
-   "dates": "inferred"
-  },
-  {
-   "abbr": "Rend.",
-   "instrument": "R/2004/KORM/228",
-   "valid_from": "2004-01-01",
-   "valid_to": null,
-   "status": "sourced",
-   "sources": [
-    "mk:2011/157#L12952"
-   ],
-   "seen": 1,
-   "attested": [
-    2011
    ],
    "dates": "inferred"
   },
@@ -4557,21 +4451,6 @@
    "status": "sourced",
    "sources": [
     "mk:2019/206#L15873"
-   ],
-   "seen": 1,
-   "attested": [
-    2019
-   ],
-   "dates": "inferred"
-  },
-  {
-   "abbr": "Szktmód.",
-   "instrument": "TV/2019/112",
-   "valid_from": "2019-01-01",
-   "valid_to": null,
-   "status": "sourced",
-   "sources": [
-    "mk:2019/206#L14547"
    ],
    "seen": 1,
    "attested": [
@@ -5088,51 +4967,6 @@
    "dates": "inferred"
   },
   {
-   "abbr": "Turizmusmód tv.",
-   "instrument": "TV/2018/97",
-   "valid_from": "2018-01-01",
-   "valid_to": null,
-   "status": "sourced",
-   "sources": [
-    "mk:2019/206#L11108"
-   ],
-   "seen": 1,
-   "attested": [
-    2019
-   ],
-   "dates": "inferred"
-  },
-  {
-   "abbr": "Tv.",
-   "instrument": "TV/2000/100",
-   "valid_from": "2000-01-01",
-   "valid_to": null,
-   "status": "sourced",
-   "sources": [
-    "mk:2011/163#L7996"
-   ],
-   "seen": 1,
-   "attested": [
-    2011
-   ],
-   "dates": "inferred"
-  },
-  {
-   "abbr": "Tv.",
-   "instrument": "TV/2007/17",
-   "valid_from": "2007-01-01",
-   "valid_to": null,
-   "status": "sourced",
-   "sources": [
-    "mk:2011/151#L14527"
-   ],
-   "seen": 1,
-   "attested": [
-    2011
-   ],
-   "dates": "inferred"
-  },
-  {
    "abbr": "Tvt.",
    "instrument": "TV/1996/53",
    "valid_from": "1996-01-01",
@@ -5363,21 +5197,6 @@
    "status": "sourced",
    "sources": [
     "mk:2018/208#L5598"
-   ],
-   "seen": 1,
-   "attested": [
-    2018
-   ],
-   "dates": "inferred"
-  },
-  {
-   "abbr": "Vr.",
-   "instrument": "R/2006/KORM/287",
-   "valid_from": "2006-01-01",
-   "valid_to": null,
-   "status": "sourced",
-   "sources": [
-    "mk:2018/205#L7299"
    ],
    "seen": 1,
    "attested": [
@@ -5858,11 +5677,6 @@
    "TV/1988/1",
    "TV/2007/75"
   ],
-  "Kr.": [
-   "R/1995/KORM/38",
-   "R/1999/KORM/43",
-   "R/2010/KORM/212"
-  ],
   "Kt.": [
    "TV/1993/79",
    "TV/1995/53",
@@ -5907,10 +5721,6 @@
    "TV/1997/80",
    "TV/2019/122"
   ],
-  "Tv.": [
-   "TV/2000/100",
-   "TV/2007/17"
-  ],
   "Tvt.": [
    "TV/1996/53",
    "TV/2003/23"
@@ -5952,6 +5762,7 @@
   "80/2023. Korm. rendelet -> R/2023/KORM/80",
   "ENAR rendelet -> R/2005/FVM/47",
   "ENAR rendelet -> R/2009/FVM/182",
+  "Ket-módtv. -> TV/2011/174",
   "Kezesség rendelet -> R/2006/KORM/110",
   "Korm. rendelet -> R/2006/KORM/347",
   "Korm. rendelet -> R/2007/KORM/175",
@@ -5962,6 +5773,10 @@
   "Korm. rendelet -> R/2016/KORM/383",
   "Korm. rendelet -> R/2016/KORM/474",
   "Korm. rendelet -> R/2018/KORM/76",
+  "Korm.r. -> R/1999/KORM/43",
+  "Kr. -> R/1995/KORM/38",
+  "Kr. -> R/1999/KORM/43",
+  "Kr. -> R/2010/KORM/212",
   "Kr. rendelet -> R/2011/KORM/251",
   "Megállapodást kihirdető törvény 1. -> TV/2017/91",
   "Megállapodást kihirdető törvény 2. -> TV/2025/72",
@@ -5994,6 +5809,7 @@
   "PM6. rendelet -> R/2004/PM/8",
   "PM7. rendelet -> R/1991/PM/13",
   "PM8. rendelet -> R/2008/PM/35",
+  "R -> R/2012/KORM/100",
   "R. -> R/1993/NM/9",
   "R. -> R/1998/FM/14",
   "R. -> R/1998/FM/16",
@@ -6090,15 +5906,20 @@
   "R7. -> R/1992/KORM/141",
   "R8. -> R/2000/KORM/267",
   "R9. -> R/2008/KORM/255",
+  "Rend. -> R/2004/KORM/228",
   "Rendelet -> R/2008/EÜM/4",
   "Rendelet -> R/2009/IRM/32",
   "Rendelet -> R/2018/KORM/233",
   "Rendelet -> R/2018/NVTNM/1",
   "Rendelet -> R/2024/MNB/54",
+  "Szktmód. -> TV/2019/112",
   "T2. -> TV/1991/12",
   "T3. -> TV/2004/106",
   "T4. -> TV/1992/32",
   "T5. -> TV/1997/10",
+  "Turizmusmód tv. -> TV/2018/97",
+  "Tv. -> TV/2000/100",
+  "Tv. -> TV/2007/17",
   "Törvény -> TV/1995/107",
   "Törvény -> TV/2009/154",
   "Törvény -> TV/2018/103",
@@ -6108,6 +5929,7 @@
   "Vhr. -> R/1999/KORM/145",
   "Vhr. -> R/2001/KÜM/17",
   "Vhr. -> R/2006/KORM/63",
+  "Vr. -> R/2006/KORM/287",
   "a közhasznú szervezetekrõl szóló törvény -> TV/1997/156",
   "alapvető feladatokhoz kapcsolódó adatszolgáltatási MNBr. -> R/2024/MNB/54",
   "eljárási tv. -> TV/2007/17",

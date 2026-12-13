@@ -180,8 +180,11 @@ Unknown abbreviations are not errors: the parser reports the citation as
 
 ## 6. Abbreviation table
 
-- A data file (strict JSON), versioned and hash-checked like Xlm Rose's
-  manifests, loaded at run time or compiled in.
+- A data file (strict JSON), `data/abbreviations.json`, compiled into the
+  library: `tools/gen_abbrev_builtin.py` turns its sourced entries into
+  `src/scan/abbrev_builtin.h`, and `make check` fails when the two differ.
+  Callers add entries, or replace the built-in table, as an array in
+  `csw_options` (decision 6).
 - Each entry: abbreviation, instrument key, valid-from, valid-to, source.
 - Built and maintained by a `tools/` script from the acts' own
   `(a továbbiakban: …)` definitions in Magyar Közlöny, plus a reviewed
@@ -226,8 +229,8 @@ over small fixture files.
 Prefix `csw_` / `CSW_`. `cs_` is taken by the Capstone disassembler.
 
 ```c
-csw_status csw_context_create(const csw_options *opts, csw_context **out);
-csw_status csw_abbrev_load(csw_context *ctx, const void *data, size_t len);
+csw_status csw_context_create(const csw_options *opts,   /* allocator, abbreviations */
+                              csw_context **out);
 csw_status csw_scan(csw_context *ctx, const char *text, size_t len,
                     const csw_scan_options *opts,   /* instrument, date */
                     csw_result **out);
@@ -241,7 +244,7 @@ void       csw_result_free(csw_result *r);
 void       csw_context_free(csw_context *ctx);
 ```
 
-A context is immutable after loading and may be shared across threads. Each
+A context is immutable after creation and may be shared across threads. Each
 scan owns its result. There is no global state.
 
 ## 9. Engineering contract
@@ -256,9 +259,9 @@ Inherited from Xlm Rose's `AGENTS.md`, adapted:
   and nesting limits, all documented and tested at the boundary.
 - No runtime dependencies. Python only in `tools/`, never at run time.
 - Gates: `make check`, `lint`, ASan + UBSan, TSan, libFuzzer on the scanner
-  and the table loader, ABI fixture, install check; CI on Linux, macOS and
+  (the abbreviation table is compiled in: decision 6), ABI fixture, install check; CI on Linux, macOS and
   Windows as in Xlm Rose.
-- Formal: CBMC on the lexer and table loader bounds. A Lean model of the
+- Formal: CBMC on the lexer and table bounds. A Lean model of the
   suffix and range grammar is optional, if it proves cheap.
 - No law texts, corpora or fixtures from restricted sources in Git. Test
   fixtures are synthetic or from Magyar Közlöny, with their source recorded.
@@ -311,7 +314,7 @@ receipt reports the measures restricted to instrument keys.
 | C0 | Gold sets and corpus tools | **Done** 2026-12-13: synthetic generator, 35 edge cases, 115-record Magyar Közlöny sample, abbreviation table, gates ([receipt](../validation/c0-gold-sets-2026-12-13.md)) |
 | C1 | Instrument citations | **Done** 2026-12-13: acts, decrees and resolutions, Alaptörvény, EU forms; precision 1.000 on every set, fuzzed ([receipt](../validation/c1-instruments-2026-12-13.md)) |
 | C2 | Units | **Done** 2026-12-13: §, bekezdés, pont, alpont, cikk, melléklet, structure, book form, `/A`, suffixes, ranges, lists; bare units with the context instrument; span precision 1.000 and no wrong confident answers on every set ([receipt](../validation/c2-units-2026-12-13.md)) |
-| C3 | Resolution | abbreviation table with dates, document short titles, self-references, units carried within a sentence |
+| C3 | Resolution | **Done** 2026-12-13: dated abbreviation table compiled in, caller entries, document short titles, self-references, carrying within a sentence, ambiguity; precision and recall 1.000 and no wrong confident answers on every set ([receipt](../validation/c3-resolution-2026-12-13.md)) |
 | C4 | Check API | source interface, verdicts, quote comparison, fixture source |
 | C5 | Hardening | ABI, install, CI matrix, CBMC bounds, audit, v0.1.0 |
 | C6 | Hull integration | in Hull: source over the provision store, check results in the pipeline |
@@ -346,11 +349,46 @@ Decided on 2026-12-13:
    decree's preamble `…alapján; a 6. §`), so carrying needs C3's evidence
    (the abbreviation table, short titles, amendment patterns).
 
+Decided on 2026-12-13, during C3:
+
+6. **The table is compiled in, not loaded:** the library carries no JSON
+   parser. The sourced entries of `data/abbreviations.json` are generated into
+   a C array, and callers pass extra entries as `csw_abbreviation` structs in
+   `csw_options` (an entry replaces every built-in one for its abbreviation;
+   `CSW_ABBREVIATIONS_NO_BUILTIN` drops the built-in table). A caller with a
+   JSON table parses it itself. This replaces the strict-JSON loader of
+   decision 2, so the JSON parser and its models are not copied.
+7. **Carrying** (gold format, "Context"): a bare unit takes the nearest
+   instrument named earlier in its clause (the sentence, or the text after a
+   `;` outside braces) that has such units, except:
+   - a section only across list material (labels, conjunctions, other units).
+     In legislative text a bare section is the text's own (Jszr. § 18(3)), and
+     in the corpus every carry across other words that was checked was wrong
+     (`az MRP tv. szerinti … a 15. § (3)`); articles carry across free text,
+     as court decisions write them;
+   - never past an unknown instrument, an amending one (instrumental case,
+     `által`), amendment or empowerment words (`megállapított`, `helyébe`,
+     `alapján`, `eljárva`, `következő`), a quote, or before `tekintetében`;
+   - annexes and structure units are never carried;
+   - a name right before the unit that the scanner does not resolve
+     (`az Alkotmány 59. §`, `szóló szerződés 107. cikke`) makes the unit
+     partial;
+   - when `csw_scan_options.instrument` also has such units and differs, both
+     are readings and the citation is ambiguous.
+8. **Abbreviations:** the text's own definition first, the latest before the
+   use; a definition after something that is not a recognised instrument
+   makes the name unknown rather than falling back to the table. An unknown
+   abbreviation is reported, partial, only with units and after an article
+   (`a GDPR 6. cikke`). An abbreviation alone is a citation only when it
+   resolves and is dotted or of several words (`Art.-vel`, `a Tpt.`).
+   Generic and document-local forms are excluded from the table by rule
+   (`R`, `Tv.`, `Korm.r.`, `Rend.`, `Vr.`, `Kr.`, amending acts).
+
 Open:
 
-6. **ELI codes:** confirm the type and issuer codes on the NJT ELI pages
+9. **ELI codes:** confirm the type and issuer codes on the NJT ELI pages
    before freezing the canonical key.
-7. **Amendment rules:** read Jszr. §§ 98–125 in full before designing version 2.
+10. **Amendment rules:** read Jszr. §§ 98–125 in full before designing version 2.
 
 ## Sources
 

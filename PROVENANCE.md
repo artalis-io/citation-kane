@@ -14,6 +14,6 @@ no shared library until a third sibling needs the same code.
 | `Makefile`: warning flags | Xlm Rose `mk/toolchain.mk` | `3ddb521` | `-Wconversion` added; no MSVC branch yet |
 
 Xlm Rose is Apache-2.0, as is Cite Swayze. Its formal models of
-`xlm_utf8_valid` (`formal/json`) were not copied; C3, which copies the
-strict JSON parser for the abbreviation table, brings the JSON models with
-it.
+`xlm_utf8_valid` (`formal/json`) were not copied. The strict JSON parser was
+not copied either: C3 compiles the abbreviation table into the library
+instead of loading it (design § 12, decision 6).

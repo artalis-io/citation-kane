@@ -1,7 +1,8 @@
 /*
  * The scanner: a normalised view of the text, matchers for instrument
- * identifiers (milestone C1) and for the units after them or on their own
- * (C2), and the result API.
+ * identifiers (milestone C1), the units after them or on their own (C2),
+ * abbreviations, short titles, self-references and carried units (C3), and
+ * the result API.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  *
  * Grammar: docs/design/scope-and-design.md § 3 and docs/gold-format.md, after
@@ -11,10 +12,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../core/internal.h"
+#include "abbrev.h"
 
 #define MATCH_MAX 1200u   /* bytes a single match may span in the view */
-#define INST_MAX 48u      /* longest instrument key */
+#define INST_MAX CSW_KEY_MAX /* longest instrument key, with its NUL */
+#define READINGS_MAX 8u   /* instruments an ambiguous abbreviation may stand for */
+#define NAMED_MAX 8u      /* instruments of the current sentence kept for carrying */
+#define CARRY_MAX 600u    /* bytes between an instrument and a unit carried to it */
 #define ADDRESS_MAX 128u  /* longest address */
 #define EU_WORDS_MAX 6u   /* adjectives between an EU act's number and its type */
 #define LABEL_MAX 24u     /* one unit label as written in an address: "§ 6:519/A" */
@@ -232,13 +236,49 @@ typedef struct {
     char to[ADDRESS_MAX]; /* empty unless the target is a range */
 } mtarget;
 
+/* A citation being built. Its instrument is one or more readings: one key,
+ * "?" when unknown, or several for an ambiguous abbreviation; none when no
+ * address can be formed (a local decree). */
 typedef struct {
-    size_t start, end; /* view offsets */
+    size_t start, end;  /* view offsets */
+    size_t ident_end;   /* where the instrument's name ends */
     csw_citation_status status;
-    char inst[INST_MAX]; /* instrument key, "?" when unknown, "" when unresolved */
+    csw_basis basis;
+    unsigned ninst;
+    char inst[READINGS_MAX][INST_MAX];
     size_t ntargets;
     mtarget t[TARGETS_MAX];
 } match;
+
+static void set_inst(match *m, const char *key, csw_basis basis) {
+    m->ninst = 1;
+    m->basis = basis;
+    snprintf(m->inst[0], INST_MAX, "%s", key);
+}
+
+/* The status the readings and targets give. */
+static void settle(match *m) {
+    if (m->ninst == 0 || (m->ntargets == 0 && strcmp(m->inst[0], "?") == 0)) {
+        m->status = CSW_UNRESOLVED;
+        m->ntargets = 0;
+    } else if (m->ninst > 1) {
+        m->status = CSW_AMBIGUOUS;
+    } else {
+        m->status = strcmp(m->inst[0], "?") ? CSW_RESOLVED : CSW_PARTIAL;
+    }
+    if (m->status == CSW_UNRESOLVED || m->status == CSW_PARTIAL)
+        m->basis = CSW_BASIS_NONE;
+}
+
+/* The instruments themselves as targets, for a citation without units. */
+static void instrument_targets(match *m) {
+    m->ntargets = 0;
+    for (unsigned r = 0; r < m->ninst; r++)
+        if (strcmp(m->inst[r], "?")) {
+            snprintf(m->t[m->ntargets].from, ADDRESS_MAX, "%s", m->inst[r]);
+            m->t[m->ntargets++].to[0] = '\0';
+        }
+}
 
 static int year_ok(unsigned y) {
     return y >= 1800 && y <= 2100;
@@ -265,10 +305,12 @@ static int match_act(const cursor *c, size_t i, match *m) {
     j = skip_spaces(c, j + 1);
     if (!(n = type_word_torveny(c, j, "törvén")))
         return 0;
+    char key[INST_MAX];
+    snprintf(key, INST_MAX, "TV/%u/%u", year, number);
     m->start = i;
     m->end = j + n;
     m->status = CSW_RESOLVED;
-    snprintf(m->inst, INST_MAX, "TV/%u/%u", year, number);
+    set_inst(m, key, CSW_BASIS_WRITTEN);
     return 1;
 }
 
@@ -371,10 +413,13 @@ static int match_decree(const cursor *c, size_t i, match *m) {
     m->end = j + n;
     if (local) {
         m->status = CSW_UNRESOLVED;
-        m->inst[0] = '\0';
+        m->ninst = 0;
+        m->basis = CSW_BASIS_NONE;
     } else {
+        char key[INST_MAX];
+        snprintf(key, INST_MAX, "%s/%u/%s/%u", kind, year, issuer, number);
         m->status = CSW_RESOLVED;
-        snprintf(m->inst, INST_MAX, "%s/%u/%s/%u", kind, year, issuer, number);
+        set_inst(m, key, CSW_BASIS_WRITTEN);
     }
     return 1;
 }
@@ -427,10 +472,12 @@ static int match_eu_new(const cursor *c, size_t i, match *m) {
     size_t end = eu_type(c, j, &letter);
     if (!end || number > 9999)
         return 0;
+    char key[INST_MAX];
+    snprintf(key, INST_MAX, "EU/3%u%c%04u", year, letter, number);
     m->start = i;
     m->end = end;
     m->status = CSW_RESOLVED;
-    snprintf(m->inst, INST_MAX, "EU/3%u%c%04u", year, letter, number);
+    set_inst(m, key, CSW_BASIS_WRITTEN);
     return 1;
 }
 
@@ -464,10 +511,12 @@ static int match_eu_old(const cursor *c, size_t i, match *m) {
     unsigned year = letter == 'R' ? b : a, number = letter == 'R' ? a : b;
     if (!year_ok(year) || number > 9999)
         return 0;
+    char key[INST_MAX];
+    snprintf(key, INST_MAX, "EU/3%u%c%04u", year, letter, number);
     m->start = i;
     m->end = end;
     m->status = CSW_RESOLVED;
-    snprintf(m->inst, INST_MAX, "EU/3%u%c%04u", year, letter, number);
+    set_inst(m, key, CSW_BASIS_WRITTEN);
     return 1;
 }
 
@@ -488,7 +537,7 @@ static int match_alaptorveny(const cursor *c, size_t i, match *m) {
     m->start = i;
     m->end = j + n;
     m->status = CSW_RESOLVED;
-    snprintf(m->inst, INST_MAX, "ALAPTV");
+    set_inst(m, "ALAPTV", CSW_BASIS_WRITTEN);
     return 1;
 }
 
@@ -929,12 +978,11 @@ static int append(char *buf, size_t *len, const char *s) {
     return 1;
 }
 
-/* The targets of a unit expression under an instrument key. A list on an
- * upper level multiplies out ("68. és 69. § (1) bekezdése"); a range is kept
- * as a range and allowed on the last level only. Returns 0 when the
+/* Appends the targets of a unit expression under an instrument key. A list
+ * on an upper level multiplies out ("68. és 69. § (1) bekezdése"); a range is
+ * kept as a range and allowed on the last level only. Returns 0 when the
  * expression has no address (a range on an upper level, too many targets). */
-static int emit(const units *u, const char *inst, match *m) {
-    m->ntargets = 0;
+static int emit_reading(const units *u, const char *inst, match *m) {
     for (unsigned k = 0; k < u->n; k++) {
         const chain *ch = &u->ch[k];
         size_t total = 1;
@@ -976,46 +1024,171 @@ static int emit(const units *u, const char *inst, match *m) {
     return 1;
 }
 
+/* The targets of every reading, one reading after another. */
+static int emit(const units *u, match *m) {
+    m->ntargets = 0;
+    for (unsigned r = 0; r < m->ninst; r++)
+        if (!emit_reading(u, m->inst[r], m))
+            return 0;
+    return 1;
+}
+
+/* The 2013 Civil Code numbers every section book:section ("6:519. §"); no
+ * other instrument in the table does. Among several readings, the units
+ * rule out those that number the other way (docs/gold-format.md). */
+static int book_numbered(const char *key) {
+    return strcmp(key, "TV/2013/5") == 0;
+}
+
+static void filter_readings(match *m, const units *u) {
+    int book = -1;
+    for (unsigned k = 0; k < u->n && book < 0; k++)
+        for (unsigned g = 0; g < u->ch[k].n && book < 0; g++) {
+            const group *gr = &u->ch[k].g[g];
+            if (gr->kind == K_KONYV)
+                book = 1;
+            else if (gr->kind == K_SECTION)
+                book = strchr(gr->lab[0], ':') != NULL;
+        }
+    if (book < 0 || m->ninst < 2)
+        return;
+    unsigned kept = 0;
+    for (unsigned r = 0; r < m->ninst; r++)
+        kept += book_numbered(m->inst[r]) == book;
+    if (kept == 0)
+        return;
+    unsigned o = 0;
+    for (unsigned r = 0; r < m->ninst; r++)
+        if (book_numbered(m->inst[r]) == book) {
+            if (o != r)
+                memcpy(m->inst[o], m->inst[r], INST_MAX);
+            o++;
+        }
+    m->ninst = o;
+}
+
+/* Targets and status for a unit expression ending at units_end. Several
+ * readings are first narrowed by the units' numbering. */
+static void finish(const cursor *c, match *m, const units *u, size_t units_end) {
+    filter_readings(m, u);
+    if (deeper_follows(c, units_end) || !emit(u, m))
+        m->ninst = 0;
+    settle(m);
+}
+
+/* The chain heads an instrument's units may start with. */
+static unsigned heads_for(const match *m) {
+    unsigned heads = CHAIN_HEADS | BIT(K_KONYV);
+    int resolutions = m->ninst > 0;
+    for (unsigned r = 0; r < m->ninst; r++)
+        resolutions &= m->inst[r][0] == 'H';
+    if (resolutions)
+        heads |= BIT(K_POINT); /* a resolution's numbered points */
+    return heads;
+}
+
+/* A single unit without a suffix ("68. §", "II. Fejezet"): at the start of a
+ * line it is a heading, not a citation. */
+static int lone_group(const units *u) {
+    const group *g0 = &u->ch[0].g[0];
+    return u->n == 1 && u->ch[0].n == 1 && g0->n == 1 && !g0->suffixed;
+}
+
 /* Units after an instrument, past a short-title definition:
  * "2010. évi CLXXXV. törvény (a továbbiakban: Mttv.) 108. § (1) bekezdése". */
 static void attach_units(const cursor *c, match *m, units *u) {
-    int resolved = m->status == CSW_RESOLVED;
-    m->ntargets = 0;
-    if (resolved) {
-        snprintf(m->t[0].from, ADDRESS_MAX, "%s", m->inst);
-        m->t[0].to[0] = '\0';
-        m->ntargets = 1;
-    }
+    m->ident_end = m->end;
+    instrument_targets(m);
     size_t j = skip_spaces(c, m->end), d;
     if (j == m->end)
         return;
     if ((d = definition(c, j)))
         j = skip_spaces(c, j + d);
-    unsigned heads = CHAIN_HEADS | BIT(K_KONYV);
-    if (m->inst[0] == 'H')
-        heads |= BIT(K_POINT); /* a resolution's numbered points */
-    size_t n = parse_units(c, j, heads, u);
+    size_t n = parse_units(c, j, heads_for(m), u);
     if (!n)
         return;
     m->end = j + n;
-    if (resolved && (deeper_follows(c, m->end) || !emit(u, m->inst, m))) {
-        m->status = CSW_UNRESOLVED;
-        m->ntargets = 0;
-    }
+    if (m->ninst)
+        finish(c, m, u, m->end);
 }
 
-/* ---- bare units ---------------------------------------------------------------- */
+/* The abbreviation a definition of len bytes at i defines, as [*s, *e):
+ * "(a továbbiakban: Mttv.)" gives "Mttv.". 0 for "(a továbbiakban együtt:
+ * …)", which names several, and for an empty or overlong one. */
+static int definition_abbr(const cursor *c, size_t i, size_t len, size_t *s, size_t *e) {
+    size_t p = i + strlen("(a továbbiakban");
+    if (at(c, p) != ':')
+        return 0;
+    p = skip_spaces(c, p + 1);
+    if (at(c, p) == '"')
+        p++;
+    size_t q = i + len - 1; /* the closing parenthesis */
+    while (q > p && (c->b[q - 1] == ' ' || c->b[q - 1] == '"'))
+        q--;
+    if (q <= p || q - p >= CSW_ABBR_MAX)
+        return 0;
+    *s = p;
+    *e = q;
+    return 1;
+}
 
-/* What the scan knows about the text before the current position: where the
- * sentence started and which instruments it has named, for units written
- * without one (docs/gold-format.md, "Context"). */
+/* One whitespace-delimited token at i, as [i, *base) without trailing
+ * punctuation or a case suffix after an abbreviation ("Art.-vel"), and
+ * [i, *full) with the suffix. *suffixed tells whether there is one; *clean
+ * whether nothing was cut, so the name may go on in the next token. */
+static int read_token(const cursor *c, size_t i, size_t *base, size_t *full, int *suffixed,
+                      int *clean) {
+    size_t e = i;
+    while (at(c, e) > ' ' && e - i < CSW_ABBR_MAX)
+        e++;
+    if (e == i || e - i >= CSW_ABBR_MAX)
+        return 0;
+    size_t f = e;
+    while (f > i && strchr(",;:)]!?\"'", c->b[f - 1]))
+        f--;
+    if (f == i)
+        return 0;
+    *full = *base = f;
+    *suffixed = 0;
+    for (size_t k = i; k + 2 < f; k++)
+        if (c->b[k] == '.' && c->b[k + 1] == '-' && is_letter(c->b[k + 2])) {
+            *base = k + 1;
+            *suffixed = 1;
+            break;
+        }
+    *clean = f == e && !*suffixed;
+    return 1;
+}
+
+/* ---- sentence state and carrying ----------------------------------------------- */
+
+/* An instrument named in the current sentence, for units carried to it. */
+typedef struct {
+    size_t at, end; /* view offsets of its name */
+    int amending;   /* in the instrumental case or before "által": it amends,
+                       and units after it belong to the amended act */
+    unsigned n;
+    char key[READINGS_MAX][INST_MAX]; /* "?" when unknown */
+} named;
+
+/* What the scan knows about the text before the current position: the
+ * sentence and clause it is in, the instruments they name, the short titles
+ * defined so far (docs/gold-format.md, "Context"). */
 typedef struct {
     const unsigned char *text; /* the caller's bytes */
     const size_t *map;         /* view offset -> text offset */
     const char *context;       /* csw_scan_options.instrument, or NULL */
-    size_t sentence;           /* view offset where the current sentence starts */
-    size_t scanned;            /* sentence ends are known up to this view offset */
-    size_t named_at;           /* the latest instrument named, SIZE_MAX: none */
+    const csw_abbrev_table *table;
+    uint32_t date;   /* csw_scan_options.date as YYYYMMDD, or 0 */
+    csw_defs *defs;  /* the text's short titles */
+    size_t sentence; /* view offset where the current sentence starts */
+    size_t clause;   /* view offset after the latest ';' outside braces */
+    unsigned depth;  /* braces open in the sentence: "{…; vö. …}" */
+    size_t scanned;  /* sentence ends are known up to this view offset */
+    size_t named_at; /* the latest instrument named, SIZE_MAX: none */
+    size_t def_done; /* a definition already recorded with its instrument */
+    unsigned nnamed; /* instruments named so far; the latest NAMED_MAX in ring */
+    named ring[NAMED_MAX];
 } scan_state;
 
 /* Lower-case abbreviations that end in a dot without ending a sentence. */
@@ -1032,11 +1205,18 @@ static int short_form(const unsigned char *b, size_t dot) {
 
 /* Moves the sentence start up to view offset i: a sentence ends at . ; ! ?
  * after a lower-case letter, before a space and a word that does not start
- * in lower case, and not after "vö.", "pl.", "stb.". Matched spans are
- * skipped by the caller, so "Korm. rendelet" never ends a sentence. */
+ * in lower case, and not after "vö.", "pl.", "stb.". A clause also ends at a
+ * ';' outside braces. Matched spans are skipped by the caller, so
+ * "Korm. rendelet" never ends a sentence. */
 static void advance_sentences(scan_state *st, const view *v, size_t i) {
     for (size_t p = st->scanned; p < i; p++) {
         unsigned ch = v->b[p];
+        if (ch == '{')
+            st->depth++;
+        else if (ch == '}' && st->depth)
+            st->depth--;
+        else if (ch == ';' && !st->depth)
+            st->clause = p + 1;
         if (!(ch == '.' || ch == ';' || ch == '!' || ch == '?') || p == 0 || p + 1 >= v->len ||
             v->b[p + 1] != ' ' || !((v->b[p - 1] >= 'a' && v->b[p - 1] <= 'z') || v->b[p - 1] >= 0x80))
             continue;
@@ -1048,18 +1228,204 @@ static void advance_sentences(scan_state *st, const view *v, size_t i) {
         if (ch == '.' && short_form(v->b, p))
             continue;
         st->sentence = p + 1;
+        st->depth = 0;
     }
     if (i > st->scanned)
         st->scanned = i;
 }
 
-static void note_instrument(scan_state *st, const match *m) {
-    st->named_at = m->start;
+static int ends_with(const unsigned char *b, size_t s, size_t e, const char *w) {
+    size_t n = strlen(w);
+    return e - s >= n && memcmp(b + e - n, w, n) == 0;
+}
+
+/* An instrument in the instrumental case: "törvénnyel", "rendelettel",
+ * "Módtv.-vel". It is the amending one: "a … törvénnyel megállapított 3. §". */
+static int instrumental(const unsigned char *b, size_t s, size_t e) {
+    if (ends_with(b, s, e, "vel") || ends_with(b, s, e, "val") || ends_with(b, s, e, "nnyel") ||
+        ends_with(b, s, e, "nnyal"))
+        return 1;
+    return e - s >= 5 && (ends_with(b, s, e, "el") || ends_with(b, s, e, "al")) &&
+           b[e - 3] == b[e - 4] && b[e - 3] < 0x80 && is_letter(b[e - 3]);
+}
+
+/* Records an instrument named at [at, end) with m's readings, or "?". */
+static void note_named(scan_state *st, const cursor *c, size_t pos, size_t end, const match *m) {
+    named *nm = &st->ring[st->nnamed++ % NAMED_MAX];
+    size_t k = skip_spaces(c, end);
+    nm->at = pos;
+    nm->end = end;
+    nm->amending = instrumental(c->b, pos, end) ||
+                   (lit(c, k, "által") && !(at(c, k + 6) >= 0 && is_letter((unsigned)at(c, k + 6))));
+    nm->n = 1;
+    snprintf(nm->key[0], INST_MAX, "?");
+    if (m && m->ninst) {
+        nm->n = m->ninst;
+        memcpy(nm->key, m->inst, sizeof nm->key);
+    }
+    st->named_at = pos;
 }
 
 static int in_sentence(const scan_state *st, size_t at_) {
     return at_ != SIZE_MAX && at_ >= st->sentence;
 }
+
+static int has_sections(const char *key) {
+    return strncmp(key, "TV/", 3) == 0 || strncmp(key, "R/", 2) == 0;
+}
+
+static int has_articles(const char *key) {
+    return strcmp(key, "ALAPTV") == 0 || strncmp(key, "EU/", 3) == 0;
+}
+
+/* Words between an instrument and a unit that make the unit another
+ * instrument's: amendments ("a Módtv.-vel megállapított 3. §", "helyébe a
+ * következő rendelkezés lép: „… 3. §"), a legal basis or a preamble's
+ * empowerment ("… 36. § (5) bekezdése alapján … a 4. §", "feladatkörömben
+ * eljárva, az 1. §"). A quote opens new wording. */
+static int carry_blocked(const unsigned char *b, size_t from, size_t to) {
+    static const char *const stems[] = {"megállapít", "módosít", "beiktat", "kiegészít",
+                                        "hatályon kívül", "hatályát", "helyébe", "felhatalmaz",
+                                        "következő", "számoz", "alapján", "eljárva"};
+    if (to < from || to - from > CARRY_MAX)
+        return 1;
+    for (size_t p = from; p < to; p++) {
+        if (b[p] == '"')
+            return 1;
+        for (size_t w = 0; w < sizeof stems / sizeof stems[0]; w++) {
+            size_t n = strlen(stems[w]);
+            if (to - p >= n && memcmp(b + p, stems[w], n) == 0)
+                return 1;
+        }
+    }
+    return 0;
+}
+
+static int tok_is(const unsigned char *t, size_t n, const char *w) {
+    return strlen(w) == n && memcmp(t, w, n) == 0;
+}
+
+static int starts_with(const unsigned char *t, size_t n, const char *w) {
+    size_t k = strlen(w);
+    return n >= k && memcmp(t, w, k) == 0;
+}
+
+/* Whether the text between a section's instrument and the section is list
+ * material only: units, item labels, conjunctions, articles ("Hatályát
+ * veszti a Tpt. a) 21. § (2) bekezdés c) pontja, b) 215. §", "a Vht. a
+ * 226. §-t"). In legislative text a bare section is the text's own (Jszr.
+ * § 18(3)) once other words intervene ("az MRP tv. szerinti … szervezetben
+ * … a 15. § (3)"), so a section is carried only across such a gap. */
+static int gap_is_list(const unsigned char *b, size_t from, size_t to) {
+    static const char *const words[] = {"a", "az", "és", "valamint", "illetve", "továbbá", "vagy",
+                                        "és/vagy", "§"};
+    static const char *const stems[] = {"\xC2\xA7-", "bekezdés", "pont", "alpont", "cikk", "melléklet"};
+    for (size_t p = from; p < to;) {
+        while (p < to && b[p] == ' ')
+            p++;
+        size_t e = p;
+        while (e < to && b[e] != ' ')
+            e++;
+        size_t n = e;
+        while (n > p && (b[n - 1] == ',' || b[n - 1] == ';'))
+            n--;
+        const unsigned char *t = b + p;
+        size_t len = n - p;
+        int ok = len == 0 || is_digit(t[0]) || t[0] == '(';
+        for (size_t w = 0; !ok && w < sizeof words / sizeof words[0]; w++)
+            ok = tok_is(t, len, words[w]);
+        for (size_t w = 0; !ok && w < sizeof stems / sizeof stems[0]; w++)
+            ok = starts_with(t, len, stems[w]);
+        if (!ok && len >= 2 && len <= 4 && t[len - 1] == ')') { /* an item label "b)", "ba)" */
+            ok = 1;
+            for (size_t k = 0; k + 1 < len; k++)
+                ok &= t[k] >= 'a' && t[k] <= 'z';
+        }
+        if (!ok)
+            return 0;
+        p = e;
+    }
+    return 1;
+}
+
+/* Whether "tekintetében" or "vonatkozásában" follows the units at end within
+ * the clause: a preamble naming its own units ("az 1. § (2) bekezdése,
+ * valamint a 2. melléklet tekintetében"). */
+static int regarding_follows(const unsigned char *b, size_t len, size_t end) {
+    static const char *const words[] = {"tekintetében", "vonatkozásában"};
+    for (size_t p = end; p < len && p - end < CARRY_MAX / 4 && b[p] != ';'; p++)
+        for (size_t w = 0; w < 2; w++) {
+            size_t n = strlen(words[w]);
+            if (len - p >= n && memcmp(b + p, words[w], n) == 0)
+                return 1;
+        }
+    return 0;
+}
+
+/* The instrument of a bare unit expression [start, end) (Jszr. § 18(3)):
+ * - no instrument named earlier in the sentence: the context instrument when
+ *   it has such units, else "?";
+ * - otherwise the nearest instrument named earlier in the same clause that
+ *   has such units (sections: acts and decrees; articles: the Alaptörvény
+ *   and EU acts), unless an unknown one comes first, it amends, or words
+ *   between make the unit another instrument's (carry_blocked); a section
+ *   only across list material (gap_is_list). When the
+ *   context also has such units and differs, both are readings: the unit is
+ *   ambiguous. Annexes are never carried, since every instrument has them,
+ *   nor structure units, which in budget texts name the budget's titles.
+ * Anything else stays "?". */
+static void resolve_bare(const cursor *c, const scan_state *st, const units *u, size_t start,
+                         size_t end, match *m) {
+    int sections = 0, articles = 0, other = 0, structure = 0;
+    for (unsigned k = 0; k < u->n; k++) {
+        int kind = u->ch[k].g[0].kind;
+        structure |= kind_level[kind] == 0;
+        if (kind == K_SECTION || kind_level[kind] == 0)
+            sections = 1;
+        else if (kind == K_ARTICLE)
+            articles = 1;
+        else
+            other = 1;
+    }
+    set_inst(m, "?", CSW_BASIS_NONE);
+    const char *ctx = st->context;
+    int ctx_fits = ctx && !(sections && !has_sections(ctx)) && !(articles && !has_articles(ctx));
+    if (!in_sentence(st, st->named_at)) {
+        if (ctx_fits)
+            set_inst(m, ctx, CSW_BASIS_CONTEXT);
+        return;
+    }
+    size_t scope = st->sentence > st->clause ? st->sentence : st->clause;
+    if (st->named_at < scope || other || structure || sections == articles ||
+        regarding_follows(c->b, c->len, end))
+        return;
+    for (unsigned k = 0; k < NAMED_MAX && k < st->nnamed; k++) {
+        const named *nm = &st->ring[(st->nnamed - 1 - k) % NAMED_MAX];
+        if (nm->at < scope || nm->at >= start)
+            break;
+        int fits = 1;
+        for (unsigned r = 0; r < nm->n; r++) {
+            if (strcmp(nm->key[r], "?") == 0)
+                return; /* an unknown instrument comes first */
+            fits &= sections ? has_sections(nm->key[r]) : has_articles(nm->key[r]);
+        }
+        if (!fits)
+            continue;
+        if (nm->amending || carry_blocked(c->b, nm->end, start) ||
+            (sections && !gap_is_list(c->b, nm->end, start)))
+            return;
+        m->ninst = nm->n;
+        memcpy(m->inst, nm->key, sizeof m->inst);
+        m->basis = CSW_BASIS_CARRIED;
+        if (ctx_fits && m->ninst == 1 && strcmp(m->inst[0], ctx)) {
+            snprintf(m->inst[1], INST_MAX, "%s", ctx);
+            m->ninst = 2;
+        }
+        return;
+    }
+}
+
+/* ---- leads ----------------------------------------------------------------------- */
 
 /* The token that ends before view offset i, spaces skipped: [*s, *e). */
 static int token_before(const unsigned char *b, size_t i, size_t *s, size_t *e) {
@@ -1071,10 +1437,6 @@ static int token_before(const unsigned char *b, size_t i, size_t *s, size_t *e) 
         j--;
     *s = j;
     return *e > *s;
-}
-
-static int tok_is(const unsigned char *t, size_t n, const char *w) {
-    return strlen(w) == n && memcmp(t, w, n) == 0;
 }
 
 static int upper_initial(const unsigned char *t, size_t n) {
@@ -1107,27 +1469,27 @@ static int abbreviation_like(const unsigned char *t, size_t n) {
     return 1;
 }
 
-static int starts_with(const unsigned char *t, size_t n, const char *w) {
-    size_t k = strlen(w);
-    return n >= k && memcmp(t, w, k) == 0;
-}
-
 enum { LEAD_NONE, LEAD_ARTICLE, LEAD_WORD, LEAD_TYPE, LEAD_SKIP };
 
-/* Whether an abbreviation-like token starts at view offset i. */
-static int abbreviation_at(const view *v, size_t i) {
-    size_t e = i;
-    while (e < v->len && e - i < LOOKBACK && v->b[e] != ' ')
-        e++;
-    while (e > i + 1 && (v->b[e - 1] == ',' || v->b[e - 1] == ';' || v->b[e - 1] == ')' ||
-                         v->b[e - 1] == ':'))
-        e--;
-    return e > i && abbreviation_like(v->b + i, e - i);
+/* Words naming an instrument the scanner does not resolve: a treaty, the
+ * former constitution, rules of procedure ("szóló szerződés 107. cikke",
+ * "az Alkotmány 59. §-a", "az Ügyrend 36. §-a"). */
+static int other_instrument_word(const unsigned char *t, size_t n) {
+    static const char *const stems[] = {"szerződés", "Szerződés", "egyezmény", "Egyezmény",
+                                        "megállapodás", "Megállapodás", "alkotmány", "Alkotmány",
+                                        "jegyzőkönyv", "Jegyzőkönyv", "charta", "Charta",
+                                        "szabályzat", "Szabályzat", "ügyrend", "Ügyrend"};
+    for (size_t w = 0; w < sizeof stems / sizeof stems[0]; w++)
+        if (starts_with(t, n, stems[w]))
+            return 1;
+    return 0;
 }
 
-/* What precedes a bare unit. LEAD_SKIP: an abbreviation, a self-reference or
- * an amendment's new unit, which C2 leaves alone; LEAD_TYPE: an instrument
- * named by its type word only ("rendelet 26. cikke"), so the unit is partial. */
+/* What precedes units at view offset i. LEAD_SKIP: an abbreviation or a
+ * self-reference whose own match declined the units, or an amendment's new
+ * unit; LEAD_TYPE: an instrument named by its type word only ("rendelet
+ * 26. cikke") or by a word or capitalised name the scanner does not resolve
+ * ("szerződés", "Alkotmány", "Ügyrend"), so the unit is partial. */
 static int classify_lead(const unsigned char *b, size_t i) {
     size_t s, e;
     if (!token_before(b, i, &s, &e))
@@ -1163,6 +1525,8 @@ static int classify_lead(const unsigned char *b, size_t i) {
         return LEAD_SKIP;
     if (!is_letter(t[n - 1]) && t[n - 1] != '.')
         return LEAD_NONE; /* punctuation */
+    if (other_instrument_word(t, n) || upper_initial(t, n))
+        return LEAD_TYPE;
     return LEAD_WORD;
 }
 
@@ -1180,34 +1544,6 @@ static int at_line_start(const scan_state *st, size_t i) {
     return o == 0 || st->text[o - 1] == '\n' || st->text[o - 1] == '\r';
 }
 
-static int has_sections(const char *key) {
-    return strncmp(key, "TV/", 3) == 0 || strncmp(key, "R/", 2) == 0;
-}
-
-static int has_articles(const char *key) {
-    return strcmp(key, "ALAPTV") == 0 || strncmp(key, "EU/", 3) == 0;
-}
-
-/* The instrument of a bare unit expression, or "?": the context instrument
- * when it has such units and the sentence names no instrument before the
- * unit. A unit after an instrument named in the same sentence usually
- * belongs to it, but not always ("a Módtv.-vel megállapított 3. §", a
- * decree's preamble "…alapján, a 6. § tekintetében"), so carrying it is left
- * to C3 and the unit stays partial. */
-static const char *bare_instrument(const scan_state *st, const units *u) {
-    int sections = 0, articles = 0;
-    for (unsigned k = 0; k < u->n; k++) {
-        int kind = u->ch[k].g[0].kind;
-        sections |= kind == K_SECTION || kind_level[kind] == 0;
-        articles |= kind == K_ARTICLE;
-    }
-    const char *ctx = st->context;
-    if (in_sentence(st, st->named_at) || !ctx || (sections && !has_sections(ctx)) ||
-        (articles && !has_articles(ctx)))
-        return "?";
-    return ctx;
-}
-
 /* Whether the instrument ending at view offset e is in the allative case
  * ("rendelethez", "határozathoz"), as after an annex's own title. */
 static int allative(const cursor *c, size_t e) {
@@ -1220,11 +1556,205 @@ typedef struct {
     match m;  /* the citation being built */
     match im; /* an instrument after an annex ("1. melléklet a … rendelethez") */
     units u;
+    scan_state ss;
 } scratch;
 
+/* ---- self-references and abbreviations ----------------------------------------- */
+
+/* Whether a context key is of the type a self-reference names: 'T' törvény,
+ * 'R' rendelet, 'H' határozat (an EU key carries its type after the year). */
+static int self_type_fits(const char *key, char type) {
+    if (!key)
+        return 0;
+    int eu = strncmp(key, "EU/3", 4) == 0 && strlen(key) > 8;
+    switch (type) {
+    case 'T':
+        return strncmp(key, "TV/", 3) == 0;
+    case 'R':
+        return strncmp(key, "R/", 2) == 0 || (eu && key[8] == 'R');
+    default:
+        return strncmp(key, "H/", 2) == 0 || (eu && key[8] == 'D');
+    }
+}
+
+/* "e törvény 12. § (3) bekezdése", "jelen rendelet 2. melléklete": units of
+ * the context instrument when its type matches, partial otherwise. Without
+ * units a self-reference is not a citation ("E törvény … lép hatályba"). */
+static int match_self(const cursor *c, size_t i, scan_state *st, scratch *sc, size_t *skip_to) {
+    static const char *const leads[] = {"e", "E", "ezen", "Ezen", "jelen", "Jelen"};
+    size_t n = 0;
+    for (size_t k = 0; k < sizeof leads / sizeof leads[0] && !n; k++)
+        if (!((n = lit(c, i, leads[k])) && at(c, i + n) == ' '))
+            n = 0;
+    if (!n)
+        return 0;
+    size_t j = skip_spaces(c, i + n), w;
+    char type;
+    const char *word;
+    if ((w = type_word_torveny(c, j, "törvén")))
+        type = 'T', word = "törvény";
+    else if ((w = type_word(c, j, "rendelet")))
+        type = 'R', word = "rendelet";
+    else if ((w = type_word(c, j, "határozat")))
+        type = 'H', word = "határozat";
+    else
+        return 0;
+    match *m = &sc->m;
+    size_t name_end = j + w;
+    m->start = i;
+    m->end = m->ident_end = name_end;
+    if (self_type_fits(st->context, type))
+        set_inst(m, st->context, CSW_BASIS_CONTEXT);
+    else
+        set_inst(m, "?", CSW_BASIS_NONE);
+    note_named(st, c, i, name_end, m);
+    *skip_to = name_end;
+    size_t k = skip_spaces(c, name_end), u_n;
+    if (w != strlen(word) || k == name_end || !(u_n = parse_units(c, k, heads_for(m), &sc->u)))
+        return 0;
+    m->end = k + u_n;
+    finish(c, m, &sc->u, m->end);
+    return 1;
+}
+
+/* Type words an unknown abbreviation may carry: "Xyz. tv.", "Korm. rendelet". */
+static int type_token(const unsigned char *t, size_t n) {
+    static const char *const words[] = {"tv.", "törvény", "rendelet", "határozat",
+                                        "vhr.", "Vhr.", "r.", "rend."};
+    for (size_t w = 0; w < sizeof words / sizeof words[0]; w++)
+        if (tok_is(t, n, words[w]))
+            return 1;
+    return 0;
+}
+
+static int lookup_definition(const scan_state *st, const unsigned char *key, size_t len, match *m) {
+    const char *def = csw_defs_get(st->defs, key, len);
+    if (def)
+        set_inst(m, def, CSW_BASIS_DEFINITION);
+    return def != NULL;
+}
+
+/* The readings of an abbreviation key[0..len): the text's own definition
+ * first, then the table entries valid on the date (all of them without a
+ * date). Returns 0 when neither knows it. */
+static int lookup_abbreviation(const scan_state *st, const unsigned char *key, size_t len,
+                               match *m) {
+    if (lookup_definition(st, key, len, m))
+        return 1;
+    size_t first, count = csw_abbrev_find(st->table, key, len, &first);
+    if (!count)
+        return 0;
+    m->ninst = 0;
+    m->basis = CSW_BASIS_TABLE;
+    for (size_t e = first; e < first + count; e++) {
+        const csw_abbrev_entry *x = &st->table->e[e];
+        if (st->date && (st->date < x->from || st->date > x->to))
+            continue;
+        int dup = 0;
+        for (unsigned r = 0; r < m->ninst; r++)
+            dup |= strcmp(m->inst[r], x->inst) == 0;
+        if (dup)
+            continue;
+        if (m->ninst == READINGS_MAX) { /* too many to list: the instrument is unknown */
+            m->ninst = 0;
+            break;
+        }
+        snprintf(m->inst[m->ninst++], INST_MAX, "%s", x->inst);
+    }
+    if (m->ninst == 0)
+        set_inst(m, "?", CSW_BASIS_NONE); /* known, but not on this date */
+    return 1;
+}
+
+/* An abbreviation with its units ("Mt. 68. § (2) bekezdése", "Áfa tv.
+ * 268. §-a"), or alone with a case suffix or none ("Art.-vel", "a Tpt.
+ * módosításával"). Names of up to three tokens are looked up, the longest
+ * first. An abbreviation neither the text nor the table knows is reported,
+ * partial, only with units and after an article ("a GDPR 6. cikke"); alone it
+ * is not a citation, and a known one alone only when it resolves. */
+static int match_abbrev(const cursor *c, size_t i, scan_state *st, scratch *sc, size_t *skip_to) {
+    if (at(c, i) < 0)
+        return 0;
+    int numbered = is_digit((unsigned)at(c, i)); /* "232/1996. Korm. rendelet": defined only */
+    if (!numbered && !(upper_initial(c->b + i, c->limit - i) || lit(c, i, "tv.")))
+        return 0;
+    size_t start[3], base[3], full[3];
+    int suf[3], clean[3];
+    unsigned nt = 0;
+    for (size_t p = i; nt < 3 && read_token(c, p, &base[nt], &full[nt], &suf[nt], &clean[nt]);) {
+        start[nt] = p;
+        if (!clean[nt++])
+            break;
+        size_t q = skip_spaces(c, full[nt - 1]);
+        if (q == full[nt - 1] || at(c, q) == '(' || (at(c, q) >= 0 && is_digit((unsigned)at(c, q))))
+            break;
+        if (numbered && !st->defs->n)
+            break;
+        p = q;
+    }
+    if (!nt)
+        return 0;
+    match *m = &sc->m;
+    unsigned char key[3 * CSW_ABBR_MAX];
+    int found = 0;
+    unsigned last = 0;
+    for (unsigned l = nt; l-- > 0 && !found;) {
+        size_t len = 0;
+        for (unsigned k = 0; k <= l; k++) {
+            size_t tl = base[k] - start[k];
+            if (k)
+                key[len++] = ' ';
+            memcpy(key + len, c->b + start[k], tl);
+            len += tl;
+        }
+        if (len < CSW_ABBR_MAX && (numbered ? lookup_definition(st, key, len, m)
+                                            : lookup_abbreviation(st, key, len, m))) {
+            found = 1;
+            last = l;
+        }
+    }
+    int unknown = !found;
+    if (unknown && numbered)
+        return 0;
+    unsigned roman;
+    size_t rn = read_roman(c, i, &roman);
+    if (unknown) { /* not a unit label: "a XV. cikk", "IV. Fejezet" */
+        if (!abbreviation_like(c->b + i, full[0] - i) || (rn && (rn == full[0] - i || rn + 1 == full[0] - i)))
+            return 0;
+        set_inst(m, "?", CSW_BASIS_NONE);
+        if (nt > 1 && type_token(c->b + start[1], base[1] - start[1]))
+            last = 1;
+    }
+    size_t name_end = full[last];
+    m->start = i;
+    m->end = m->ident_end = name_end;
+    note_named(st, c, i, name_end, m);
+    if (!unknown)
+        *skip_to = name_end; /* the rest of a known name is not read again */
+    if (!suf[last] && (!unknown || classify_lead(c->b, i) == LEAD_ARTICLE)) {
+        units *u = &sc->u;
+        size_t k = skip_spaces(c, name_end), n;
+        if (k > name_end && clean[last] && (n = parse_units(c, k, heads_for(m), u)) &&
+            !(lone_group(u) && at_line_start(st, k))) {
+            m->end = k + n;
+            finish(c, m, u, m->end);
+            return 1;
+        }
+    }
+    /* alone: a dotted or multi-word name that resolves; not an acronym ("GET") */
+    if (unknown || m->ninst != 1 || strcmp(m->inst[0], "?") == 0 ||
+        (!memchr(c->b + i, '.', name_end - i) && !memchr(c->b + i, ' ', name_end - i)))
+        return 0;
+    instrument_targets(m);
+    settle(m);
+    return 1;
+}
+
+/* ---- bare units ------------------------------------------------------------------ */
+
 /* A unit expression with no instrument before it. Returns 1 with a citation
- * in m; or 0, with *skip_to past text that must not be read again (an
- * abbreviated citation left to C3, a heading). */
+ * in m; or 0, with *skip_to past text that must not be read again (units an
+ * abbreviation's match declined, a heading). */
 static int match_bare(const cursor *c, size_t i, scan_state *st, scratch *sc, size_t *skip_to) {
     int ch = at(c, i);
     if (ch < 0 || !(is_digit((unsigned)ch) || roman_digit(ch)))
@@ -1236,21 +1766,18 @@ static int match_bare(const cursor *c, size_t i, scan_state *st, scratch *sc, si
         return 0;
     size_t end = i + n;
     const group *g0 = &u->ch[0].g[0];
-    int lone = u->n == 1 && u->ch[0].n == 1 && g0->n == 1 && !g0->suffixed;
+    int lone = lone_group(u);
     m->start = i;
     m->end = end;
+    m->ident_end = i;
     /* "1. melléklet az 1383/2026. (XI. 24.) Korm. határozathoz" */
     size_t k = skip_spaces(c, end), a;
     if (lone && g0->kind == K_ANNEX && k > end && (a = article_word(c, k))) {
         match *im = &sc->im;
         if (match_at(c, k + a, im) && im->status == CSW_RESOLVED && allative(c, im->end)) {
             m->end = im->end;
-            m->status = CSW_RESOLVED;
-            snprintf(m->inst, INST_MAX, "%s", im->inst);
-            if (deeper_follows(c, end) || !emit(u, m->inst, m)) {
-                m->status = CSW_UNRESOLVED;
-                m->ntargets = 0;
-            }
+            set_inst(m, im->inst[0], CSW_BASIS_WRITTEN);
+            finish(c, m, u, end);
             return 1;
         }
     }
@@ -1266,19 +1793,27 @@ static int match_bare(const cursor *c, size_t i, scan_state *st, scratch *sc, si
     }
     if (kind_level[g0->kind] == 0 && lead != LEAD_ARTICLE)
         return 0; /* "a 2. alcím" only; budget chapters and titles are not citations */
-    snprintf(m->inst, INST_MAX, "%s", lead == LEAD_TYPE ? "?" : bare_instrument(st, u));
-    m->status = strcmp(m->inst, "?") ? CSW_RESOLVED : CSW_PARTIAL;
-    if (deeper_follows(c, end) || !emit(u, m->inst, m)) {
-        m->status = CSW_UNRESOLVED;
-        m->ntargets = 0;
-    }
+    if (lead == LEAD_TYPE)
+        set_inst(m, "?", CSW_BASIS_NONE);
+    else
+        resolve_bare(c, st, u, i, end, m);
+    finish(c, m, u, end);
     return 1;
+}
+
+/* Records the short title a definition of len bytes at view offset i defines. */
+static int record_definition(scan_state *st, const cursor *c, size_t i, size_t len, const char *key) {
+    size_t s, e;
+    if (!definition_abbr(c, i, len, &s, &e))
+        return 1;
+    return csw_defs_put(st->defs, c->b + s, e - s, key);
 }
 
 /* ---- results ----------------------------------------------------------------- */
 
 struct csw_context {
     csw_alloc alloc;
+    csw_abbrev_table table;
 };
 
 struct csw_result {
@@ -1293,8 +1828,10 @@ csw_status csw_context_create(const csw_options *options, csw_context **out) {
     if (!out)
         return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_context_create: out is NULL");
     *out = NULL;
-    if (options && options->struct_size < sizeof(csw_options))
+    /* Callers built before C3 end their options before the abbreviations. */
+    if (options && options->struct_size < offsetof(csw_options, abbreviations))
         return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_options.struct_size is too small");
+    int has_abbreviations = options && options->struct_size >= sizeof(csw_options);
     if (options && options->api_version != CSW_API_VERSION)
         return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_options.api_version %u is not %u",
                         options->api_version, CSW_API_VERSION);
@@ -1306,6 +1843,13 @@ csw_status csw_context_create(const csw_options *options, csw_context **out) {
     if (!ctx)
         return csw_fail(CSW_ERROR_OUT_OF_MEMORY, "out of memory creating the context");
     ctx->alloc = a;
+    st = csw_abbrev_build(&ctx->alloc, has_abbreviations ? options->abbreviations : NULL,
+                          has_abbreviations ? options->abbreviation_count : 0,
+                          has_abbreviations ? options->abbreviation_flags : 0, &ctx->table);
+    if (st) {
+        csw_free(&a, ctx);
+        return st;
+    }
     *out = ctx;
     return CSW_OK;
 }
@@ -1313,6 +1857,7 @@ csw_status csw_context_create(const csw_options *options, csw_context **out) {
 void csw_context_free(csw_context *context) {
     if (context) {
         csw_alloc a = context->alloc;
+        csw_abbrev_free(&a, &context->table);
         csw_free(&a, context);
     }
 }
@@ -1356,15 +1901,6 @@ static int grow(const csw_alloc *a, void **p, size_t *cap, size_t need, size_t s
     return 1;
 }
 
-/* An instrument key from the caller: printable ASCII without spaces. */
-static int key_ok(const char *k) {
-    size_t n = 0;
-    for (; k[n]; n++)
-        if (n + 1 >= INST_MAX || k[n] <= ' ' || k[n] > '~')
-            return 0;
-    return n > 0;
-}
-
 /* Collects citations while scanning. Target strings live in one buffer and
  * are referred to by offset until nothing moves any more. */
 typedef struct {
@@ -1391,8 +1927,9 @@ static int collect(collector *col, const view *v, const match *m) {
         !grow(col->a, (void **)&col->first, &col->cap_f, r->count + 1, sizeof(size_t)) ||
         !grow(col->a, (void **)&col->toff, &col->cap_t, 2 * (col->used_t + m->ntargets), sizeof(size_t)))
         return 0;
+    size_t readings = m->status == CSW_AMBIGUOUS ? m->ninst : m->ntargets ? 1 : 0;
     r->citations[r->count] = (csw_citation){sizeof(csw_citation), v->map[m->start], v->map[m->end],
-                                            m->status, m->ntargets, NULL};
+                                            m->status, m->ntargets, NULL, readings, m->basis};
     col->first[r->count] = col->used_t;
     for (size_t k = 0; k < m->ntargets; k++) {
         size_t *slot = &col->toff[2 * col->used_t];
@@ -1415,9 +1952,12 @@ csw_status csw_scan(const csw_context *ctx, const char *text, size_t length,
     if (options && options->struct_size < sizeof(csw_scan_options))
         return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_scan_options.struct_size is too small");
     const char *context = options ? options->instrument : NULL;
-    if (context && !key_ok(context))
+    if (context && !csw_key_ok(context))
         return csw_fail(CSW_ERROR_INVALID_ARGUMENT,
                         "csw_scan_options.instrument is not an instrument key");
+    uint32_t date = 0;
+    if (options && options->date && !(date = csw_date_parse(options->date)))
+        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_scan_options.date is not YYYY-MM-DD");
     if (length > CSW_MAX_TEXT_BYTES)
         return csw_fail(CSW_ERROR_LIMIT, "text of %zu bytes exceeds CSW_MAX_TEXT_BYTES", length);
     const csw_alloc *a = &ctx->alloc;
@@ -1427,13 +1967,22 @@ csw_status csw_scan(const csw_context *ctx, const char *text, size_t length,
     r->alloc = *a;
     view v = {0};
     collector col = {a, r, 0, 0, 0, 0, 0, 0, NULL, NULL};
+    csw_defs defs = {a, NULL, 0, NULL, 0, 0, NULL, 0, 0};
     scratch *sc = csw_malloc(a, sizeof *sc);
     match *m = sc ? &sc->m : NULL;
     csw_status st = sc ? view_build(a, (const unsigned char *)(text ? text : ""), length, &v)
                        : csw_fail(CSW_ERROR_OUT_OF_MEMORY, "out of memory scanning");
     if (st)
         goto fail;
-    scan_state ss = {(const unsigned char *)text, v.map, context, 0, 0, SIZE_MAX};
+    scan_state *ss = &sc->ss;
+    memset(ss, 0, sizeof *ss);
+    ss->text = (const unsigned char *)text;
+    ss->map = v.map;
+    ss->context = context;
+    ss->table = &ctx->table;
+    ss->date = date;
+    ss->defs = &defs;
+    ss->named_at = ss->def_done = SIZE_MAX;
     cursor full = {v.b, v.len, v.len};
     for (size_t i = 0; i < v.len;) {
         if (i > 0 && is_word(v.b[i - 1])) {
@@ -1443,27 +1992,40 @@ csw_status csw_scan(const csw_context *ctx, const char *text, size_t length,
         cursor c = full;
         c.limit = v.len - i > MATCH_MAX ? i + MATCH_MAX : v.len;
         size_t d = definition(&c, i), skip_to = i;
-        if (d) {
+        if (d) { /* a definition after something that is not an instrument */
+            if (i != ss->def_done && !record_definition(ss, &c, i, d, "?"))
+                goto oom;
             i += d;
             continue;
         }
-        advance_sentences(&ss, &v, i);
-        if (abbreviation_at(&v, i))
-            ss.named_at = i; /* an instrument C3 will resolve: "A PM6. rendelet 1. 3. § …" */
+        advance_sentences(ss, &v, i);
+        int got = 0;
         if (match_at(&c, i, m)) {
+            size_t j = skip_spaces(&c, m->end);
+            note_named(ss, &c, m->start, m->end, m);
+            if (j > m->end && (d = definition(&c, j))) {
+                if (!record_definition(ss, &c, j, d, m->ninst == 1 ? m->inst[0] : "?"))
+                    goto oom;
+                ss->def_done = j;
+            }
             attach_units(&c, m, &sc->u);
-            note_instrument(&ss, m);
-        } else if (!match_bare(&c, i, &ss, sc, &skip_to)) {
+            got = 1;
+        } else {
+            got = match_self(&c, i, ss, sc, &skip_to);
+            if (!got && skip_to == i)
+                got = match_abbrev(&c, i, ss, sc, &skip_to);
+            if (!got && skip_to == i)
+                got = match_bare(&c, i, ss, sc, &skip_to);
+        }
+        if (!got) {
             i = skip_to > i ? skip_to : i + 1;
-            ss.scanned = ss.scanned > i ? ss.scanned : i;
+            ss->scanned = ss->scanned > i ? ss->scanned : i;
             continue;
         }
-        if (!collect(&col, &v, m)) {
-            st = csw_fail(CSW_ERROR_OUT_OF_MEMORY, "out of memory recording citations");
-            goto fail;
-        }
+        if (!collect(&col, &v, m))
+            goto oom;
         i = m->end;
-        ss.scanned = i;
+        ss->scanned = i;
     }
     if (col.used_t) {
         r->targets = csw_calloc(a, col.used_t, sizeof(csw_target));
@@ -1483,10 +2045,14 @@ csw_status csw_scan(const csw_context *ctx, const char *text, size_t length,
     csw_free(a, col.toff);
     csw_free(a, col.first);
     csw_free(a, sc);
+    csw_defs_free(&defs);
     view_free(a, &v);
     *out = r;
     return CSW_OK;
+oom:
+    st = csw_fail(CSW_ERROR_OUT_OF_MEMORY, "out of memory recording citations");
 fail:
+    csw_defs_free(&defs);
     csw_free(a, col.toff);
     csw_free(a, col.first);
     csw_free(a, sc);

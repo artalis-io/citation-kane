@@ -3,8 +3,9 @@
 #   make              library, CLI and tests
 #   make check        unit tests and gold-set validation
 #   make score        score the scanner on the gold sets (tools/score.py, full level)
+#   make abbrev-table regenerate the compiled-in abbreviation table from data/
 #   make sanitize     the tests and a scoring run under sanitizers (UBSan on macOS)
-#   make fuzz-smoke   the scanner under random and mutated input, with and without context
+#   make fuzz-smoke   the scanner under random and mutated input, with and without context and date
 
 CC      ?= cc
 PYTHON  ?= python3
@@ -16,15 +17,15 @@ CPPFLAGS += -Iinclude
 LIB_CFLAGS = -fPIC -fvisibility=hidden
 
 # The single source inventory of the library.
-LIB_SRC = src/core/foundation.c src/scan/scan.c
+LIB_SRC = src/core/foundation.c src/scan/abbrev.c src/scan/scan.c
 LIB_OBJ = $(LIB_SRC:%.c=$(BUILD)/%.o)
 LIB     = $(BUILD)/libcsw.a
 
-.PHONY: all check gold gold-check score sanitize fuzz-smoke clean
+.PHONY: all check gold gold-check abbrev-table abbrev-check score sanitize fuzz-smoke clean
 
 all: $(LIB) $(BUILD)/csw-scan $(BUILD)/test_scan
 
-$(BUILD)/%.o: %.c include/csw.h src/core/internal.h
+$(BUILD)/%.o: %.c include/csw.h src/core/internal.h src/scan/abbrev.h src/scan/abbrev_builtin.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(LIB_CFLAGS) -c $< -o $@
 
@@ -54,9 +55,19 @@ gold-check: gold
 	$(PYTHON) -I tools/check_gold.py $(BUILD)/gold/edge_cases.jsonl \
 	    $(BUILD)/gold/synthetic.jsonl test/gold/mk_sample.jsonl
 
+# ---- abbreviation table (C3) ----------------------------------------------------
+# The compiled-in table is generated from data/abbreviations.json and committed;
+# abbrev-check fails when it is out of date.
+
+abbrev-table:
+	$(PYTHON) -I tools/gen_abbrev_builtin.py data/abbreviations.json src/scan/abbrev_builtin.h
+
+abbrev-check:
+	$(PYTHON) -I tools/gen_abbrev_builtin.py --check data/abbreviations.json src/scan/abbrev_builtin.h
+
 # ---- checks -----------------------------------------------------------------------
 
-check: all gold-check
+check: all gold-check abbrev-check
 	$(BUILD)/test_scan
 
 SCORE_LEVEL ?= full
