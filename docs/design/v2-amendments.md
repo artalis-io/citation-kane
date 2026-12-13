@@ -1,0 +1,270 @@
+# Citation Kane version 2: amending provisions
+
+Status: design, 2026-12-13. Follows [scope and design](scope-and-design.md),
+§ 12 decision 4: the amendment parser comes before court decisions.
+
+## 1. Why
+
+Magyar Közlöny publishes each law once, as promulgated. Every later change
+appears as an amending provision in another act or decree, which says what
+to change and when. The only published consolidated text, the wording in
+force on a date, is the Nemzeti Jogszabálytár's. Its terms forbid automated
+access and building a database from it.
+
+Without a consolidated text:
+- `cik_check` has no source of Hungarian law;
+- quote checks and "in force on that date" checks cannot run against real
+  law (C4 receipt, "No verdicts against real law").
+
+Version 2 reads amending provisions as data, so the wording on any date can
+be computed from the official gazette alone.
+
+## 2. The legal basis
+
+Jszr. (61/2009. (XII. 14.) IRM rendelet) §§ 100–125. Read from its
+promulgated text, Magyar Közlöny 2009/182, pp. 44705–44711. Later
+amendments to the Jszr. itself have not been checked (open item 6).
+
+| Rule | Content | Consequence for the parser |
+| --- | --- | --- |
+| § 100(2) | Exactly four ways to amend: **text replacement** (szövegcserés), **re-enactment** of a unit (újraszabályozás), **insertion** of a new unit (kiegészítés), and **entry into force with different text** of a unit not yet in force | four operations, plus repeal (§§ 118–123) and non-entry (§§ 124–125) |
+| § 101 | An amending provision states no date; the amendment takes effect when the amending provision does | every edit's date comes from the amending act's commencement provisions |
+| § 102(2) | Only explicitly identified provisions can be amended | every edit has an exact target address: v1's scanner resolves it |
+| § 103 | Not amendable: a law's title or the designation of units, preambles, amending provisions themselves, commencement provisions already in force | edits targeting these are errors to report, not to apply |
+| § 105(4) | Text replacement, in order: unit reference with `-ban/-ben`, the old text in quotes, `szövegrész helyébe`, the new text in quotes, `szöveg lép` | a fixed grammar |
+| § 105(3) | Never a whole sentence, a whole title, or text spanning units | the old text lies inside one unit |
+| §§ 106–107 | Re-enactment: unit reference, `helyébe a következő rendelkezés(ek) lép(nek):`, for a point the opening text in parentheses, the new text in quotes with its label, then any closing text in parentheses | the label inside the quotes and the opening text are checkable against the current state |
+| § 106(3) | A unit no longer in force cannot be re-enacted | a self-check |
+| §§ 108–109 | Insertion: new units take the previous unit's number plus a letter, `(3a)` or `3a.` for paragraphs and numbered points, `12/A.` otherwise. Nothing is renumbered; a repealed unit's number may be reused | labels have a total order: 3 < 3a < 3b < 4, 12 < 12/A < 12/B < 13 |
+| §§ 111–112 | A unit not yet in force may come into force with different text; commencement provisions may be re-enacted before their date | an edit can target a future state |
+| §§ 113–117 | Re-enactments and insertions precede text replacements. Text replacements go in one section, one point per amended act, ordered by year, issuer and number | segmentation help, and a plausibility check |
+| §§ 118–123 | Repeal: `Hatályát veszti` + reference, for a law, a unit, or a quoted piece of text (`-ban/-ben a „…” szövegrész`). It takes effect when the repealing provision does, unless a law repeals itself with a date | repeal is an edit with the same dating rule |
+| §§ 124–125 | `Nem lép hatályba` + reference: a law, unit or text that never comes into force | removes a future state |
+
+Jat. (2010. évi CXXX. törvény) 12. § also makes amending and repealing
+provisions lapse the day after they take effect. The amending act then
+leaves the statute book, and its changes live on in the amended law. That
+section has not been read from its promulgated text yet (open item 6).
+
+## 3. What the corpus shows
+
+The 41 Magyar Közlöny issues of C0–C4 plus the 2009 issue that holds the
+Jszr.: 46 issues and 17.2 million characters. The counts come from
+patterns over the folded text, so they are approximate:
+
+| Form | Count |
+| --- | ---: |
+| Re-enactment `helyébe a következő rendelkezés(ek) lép(nek)` | 3,137 |
+| — of a point, with the opening text in parentheses | 572 |
+| — with a closing text after the new wording | 207 |
+| Insertion `a következő … egészül ki` | 2,099 |
+| — with the opening text in parentheses | 391 |
+| Text replacement, one pair | 1,077 |
+| — list items sharing one `szöveg lép` (`…szöveg, b) …`) | 2,832 |
+| — several units sharing one replacement (`szövegrészek helyébe`) | 203 |
+| Address inside a table (`táblázat A:6 mezőjében`) | 502 |
+| Repeal `Hatályát veszti` | 678 |
+| — of a quoted piece of text | 674 |
+| Commencement `Ez a törvény/rendelet … lép hatályba` | 397 |
+| — with exceptions (`– a (2) bekezdésben foglalt kivétellel –`) | 24 |
+| Self-repeal after commencement (`a hatálybalépését követő napon hatályát veszti`) | 28 |
+| Non-entry `Nem lép hatályba` | 31 |
+| Entry with different text (`eltérő szöveggel`) | 14 |
+| Constitutional Court annulment (`megsemmisíti`) | 44 |
+
+Observations:
+- **The formulas are as rigid as the Jszr. says, but compound.** A single
+  text-replacement section lists dozens of units, sharing one old/new pair
+  or each with its own, and one `lép` closes the list (2011-157, 2018-205).
+- **Commencement is per unit.** The usual form is `Ez a rendelet – a (2)
+  bekezdésben foglalt kivétellel – a kihirdetését követő napon lép hatályba.
+  (2) Az 1–3. alcím, valamint a 8. § 2027. január 20-án lép hatályba.`
+  `A kihirdetését követő napon` needs the promulgation date, which is the
+  issue's date.
+- **Tables are addressed by cell**, in 502 places, so annex tables need an
+  address form (`melleklet:3 tablazat:1 A:6`).
+- **Text extraction differs by year.** 2011 issues decode `ő` as `Ę` in
+  places, and older ones use `õ`/`û`, so the text step needs a per-font fold.
+- **Pre-2010 texts** follow older drafting rules (the 1987 Jat. and its
+  decree). Their amendment forms overlap but differ in details.
+
+## 4. Scope
+
+### In scope for version 2
+
+1. **Segmenter.** An act's or decree's text becomes its unit tree:
+   - structure units (rész, fejezet, alcím);
+   - sections (§), paragraphs, points and sub-points;
+   - annexes, and tables with cells.
+
+   Each unit gets its address in v1's format and its byte span. It runs on
+   base texts and on the amending acts themselves.
+2. **Amendment parser.** The amending act's sections become a list of edits:
+   - the target address, resolved by v1's scanner;
+   - the operation: replace text, re-enact, insert, repeal, repeal text,
+     non-entry, or different-text entry;
+   - the old text, the new text with its labels, and any opening or closing
+     text;
+   - the amending unit that carries the edit.
+3. **Commencement parser.** The act's commencement provisions give each of
+   its units a date:
+   - absolute (`2027. január 1-jén`);
+   - relative to promulgation (`a kihirdetését követő [8.] napon`);
+   - relative to another event (`… hatálybalépésének napján`), which is
+     reported as unresolved rather than guessed;
+   - with self-repeal and exceptions.
+4. **Applier.** A pure function applies one edit to a caller-owned unit tree
+   and returns the new tree, or the reason it cannot. The checks:
+   - the old text is not found exactly once;
+   - the unit is missing;
+   - the unit already exists;
+   - the label is out of order;
+   - the unit is not in force;
+   - the opening text differs.
+
+   The library still stores no law: the caller owns every text.
+5. **Replay.** Applying an act's amendments in date order from its
+   promulgated text gives its states, each with an interval. These are the
+   intervals and texts `cik_provision` already carries.
+
+### Out of scope, or elsewhere
+
+- **The store and its orchestration**: fetching the full archive, indexing
+  which acts amend which, keeping every state, serving `cik_source`. They
+  belong to Hull. The design doc places the provision store in
+  `docintel-qualification` first; Hatály Berry is the spare name kept for it.
+- **Constitutional Court and Kúria decisions** that annul provisions.
+  Version 2 recognises them as edits (`megsemmisíti`, with the date) but
+  applies them only when the operation is plain. Pro-futuro annulments and
+  "constitutional requirements" are reported, not applied.
+- **Pre-2010 amendment forms**, until a pre-2010 act is chosen for a
+  prototype.
+- **Local government decrees.**
+- **Consolidating EU law.** EUR-Lex publishes consolidated texts; a source
+  over them is a separate, smaller project.
+
+## 5. Data model
+
+```text
+Edit {
+  carrier:   address of the amending unit ("R/2026/KORM/350 § 7 (2) b)")
+  operation: replace_text | reenact | insert | repeal | repeal_text |
+             not_in_force | different_text
+  target:    address(es), ranges kept as ranges ("TV/2012/1 § 68 (2)")
+  old_text:  replace_text / repeal_text: the quoted text, verbatim
+  new_text:  replace_text: the quoted text; reenact / insert: the new
+             units, each label + text, with opening and closing text
+  after:     insert: the unit the new one follows, when the act says
+             ("a 12. §-t követően", "a 3. alcímet követően")
+  date:      from the commencement parser: a date, or relative + reason
+}
+```
+
+A **state** of a unit is `(address, text, from, to)`: the same intervals
+`cik_provision` returns. A unit's history is its states in order. A repeal
+closes the last interval. A re-enactment closes it and opens a new one.
+
+**Label order** (§ 109) is a total order on labels. Numbers come first; a
+letter suffix sorts after its base (3 < 3a < 3b < 4). `/A`-style labels sort
+the same way (12 < 12/A < 12/B < 13), and book form keeps the book first
+(6:519 < 6:519/A). Insertion places a unit by this order, and the applier
+rejects an insertion that does not fit it.
+
+## 6. Correctness without the NJT
+
+The gazette checks itself. Replaying an act from its promulgated text
+gives three oracles that need no consolidated reference:
+1. **Text replacement.** The old text quoted by every text replacement and
+   text repeal must occur in the current state of its unit; § 105(3) says
+   it always lies inside one unit. On the corpus scale, about 4,000 such
+   checks exist per 46 issues.
+2. **Opening text.** Every point re-enacted or inserted quotes its opening
+   text (572 + 391 here), which must equal the current state's.
+3. **Existence.** A re-enactment's target must exist and be in force
+   (§ 106(3)); an insertion's label must be new and in order (§§ 108–109); a
+   repeal's target must exist.
+
+A replay that passes all three for an act's whole history is strong
+evidence. A failure points at the exact edit. The causes so far: a
+segmentation error, a parsing error, an annulment the replay did not know,
+or a missing issue.
+
+Human spot checks against the NJT website are reading, not automated
+access. Whether even that is acceptable before MKIFK answers is open
+item 2.
+
+## 7. Evaluation
+
+| Set | Source | Measures |
+| --- | --- | --- |
+| Segmentation | 20 acts and decrees from the corpus, units hand-checked | unit boundaries and addresses, exact |
+| Amending provisions | 200 amending units sampled across 2011–2026, reviewed independently as the C0 sample was | edit precision and recall; operation, target and texts exact |
+| Commencement | every commencement provision of the sample's acts | date per unit, exact; relative dates flagged |
+| Replay | 3–5 acts replayed through their whole post-2010 history | share of edits that apply; oracle failures, each explained |
+| Hostile | malformed quotes, unbalanced parentheses, label overflow | no crash, linear time (fuzzing), as in v1 |
+
+Gates for 0.2.0: no wrong confident edit on the amending-provision sample.
+An edit the parser is unsure of is reported as `partial`, like v1's
+citations. On replay, every oracle failure must have an explanation in the
+receipt.
+
+## 8. Milestones
+
+| # | Milestone | Done when |
+| --- | --- | --- |
+| A0 | Corpus and gold sets | the prototype acts chosen (open item 1); their promulgated texts and every issue that amends them fetched; segmentation and amending-provision samples labelled and reviewed |
+| A1 | Segmenter | unit trees with addresses and spans on the sample, tables included; fuzzed |
+| A2 | Amendment parser | edits from every form in § 3, list forms included; gates on the sample |
+| A3 | Commencement | dates per amending unit, promulgation dates from the issues, relative forms flagged |
+| A4 | Applier and replay | the pure applier with its checks; replay of the prototype acts with the three oracles; Lean model of label order and of text replacement |
+| A5 | Store prototype | the states of the prototype acts as a `cik_source` in `docintel-qualification`; first real verdicts from `cik_check` |
+| A6 | Hardening, 0.2.0 | API and ABI additions, fuzzing, formal checks, CI, receipts |
+
+## 9. API sketch
+
+The additions follow v1's conventions: struct_size, the injected allocator,
+caller-owned texts.
+
+```c
+/* Units of one act or decree. */
+cik_status cik_segment(const cik_context *ctx, const char *text, size_t len,
+                       const cik_segment_options *opts,   /* the act's key, date */
+                       cik_units **out);
+
+/* Edits and commencement dates of one amending act. */
+cik_status cik_amendments(const cik_context *ctx, const char *text, size_t len,
+                          const cik_amend_options *opts,  /* its key, promulgation date */
+                          cik_edits **out);
+
+/* One edit applied to a caller-owned unit; the result, or the reason. */
+cik_status cik_apply(const cik_context *ctx, const cik_edit *edit,
+                     const cik_unit_text *current, cik_applied *out);
+```
+
+## 10. Open questions
+
+1. **Prototype acts.** I suggest three, whose whole history falls under the
+   2009 Jszr.:
+   - a small decree, for debugging;
+   - the Labour Code (Mt., 2012. évi I. törvény), important and amended many
+     times;
+   - one act with annex tables.
+
+   The Ptk. and the Btk. later. Which acts matter most to Artalis users?
+2. **NJT spot checks.** Should a person compare a few replayed states with
+   the NJT website by reading, nothing copied, before MKIFK answers? Or do
+   we wait for the answer?
+3. **Archive fetch.** Replaying one act needs every issue since its
+   promulgation that amends it. Without the NJT's amendment index, that
+   means reading every issue. 2012–2026 is roughly 3,000 issues and several
+   GB of PDFs, fetched politely at 2–3 s per request, about 3 hours. Approve
+   that fetch, or start from a smaller window?
+4. **Where replay lives.** Edits and the applier belong in the library: they
+   are computation. Replay over many acts, and the store, belong in Hull or
+   `docintel-qualification`. Is that the right split, or should Citation
+   Kane ship a small replay driver as a tool?
+5. **Annulments.** Should Constitutional Court annulments be parsed in A2,
+   or deferred until a replay shows they matter?
+6. **Jszr. amendments and Jat. 12. §.** Read the Jszr.'s own later
+   amendments and the Jat.'s promulgated text in Magyar Közlöny, so § 2 rests on
+   the current rules, before A2 fixes the grammar.

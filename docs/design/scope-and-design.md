@@ -378,7 +378,7 @@ Decided on 2026-12-12:
 4. **Version 2:** the amending-provision parser (`helyébe a következő
    rendelkezés lép`, `hatályát veszti`, text replacements) comes before court
    decisions, because it unlocks building our own consolidated texts from
-   Magyar Közlöny.
+   Magyar Közlöny. Its design: [v2-amendments.md](v2-amendments.md).
 
 Decided on 2026-12-13:
 
