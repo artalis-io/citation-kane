@@ -193,22 +193,27 @@ Unknown abbreviations are not errors: the parser reports the citation as
 
 ## 7. Check API
 
-The caller implements a small source interface; Cite Swayze calls it:
+The caller implements a small source interface; Cite Swayze calls it
+(`include/csw.h`, C4):
 
 ```c
-typedef struct csw_source {
+typedef struct {
     size_t struct_size;
     void *user;
-    /* Look up one provision as in force on date (YYYY-MM-DD).
-       Fills *out; returns CSW_OK, CSW_NOT_FOUND or an error. */
-    csw_status (*lookup)(void *user, const csw_address *addr,
-                         csw_date date, csw_provision *out);
+    /* Look up one address ("TV/2013/5 § 6:519 (1)") as on date (YYYY-MM-DD).
+       Fills *out and returns CSW_OK; any other status aborts the check. */
+    csw_status (*lookup)(void *user, const char *address, const char *date,
+                         csw_provision *out);
 } csw_source;
 ```
 
-`csw_provision` reports whether the provision exists at all, its in-force
-interval, and a borrowed span of its text as in force on that date. The
-verdicts:
+`csw_provision` reports whether the provision exists (`FOUND`, `NOT_FOUND`,
+or `NO_DATA` when the source cannot say), the in-force interval containing
+the date or else the nearest one (inclusive ends, `NULL` for open), and a
+borrowed span of its text as in force on that date. The library decides
+whether the date lies in the interval, and validates every result: an
+unknown existence value, a malformed or inverted interval, or text that is
+not UTF-8 fails the call rather than producing a verdict. The verdicts:
 
 | Verdict | Meaning |
 | --- | --- |
@@ -218,11 +223,32 @@ verdicts:
 | `CSW_QUOTE_MISMATCH` | in force, but the quote differs (with the first difference) |
 | `CSW_UNCHECKED` | the citation was not fully resolved, or the source lacks the data |
 
-Quote comparison is exact after a documented normalisation: whitespace runs,
-quote characters, dash variants. Anything else counts as a difference.
+Quote comparison is exact after a documented normalisation: whitespace runs
+(including no-break and thin spaces) are one space and trimmed at the ends,
+quotation marks and dashes are unified, `õ`/`û` read as `ő`/`ű`, soft
+hyphens and zero-width spaces are dropped. Anything else counts as a
+difference, case included. A quote matches when it occurs in the provision's
+text; an ellipsis in the quote (`…`, `...`, `[…]`, `(…)`) stands for omitted
+text, and the parts around it must occur in order (decision 9). A mismatch
+reports the end of the longest part of the quote found, as byte offsets into
+the quote and the text. Matching is linear (KMP per part, the text scanned
+once); quotes are limited to 1 MiB (`CSW_MAX_QUOTE_BYTES`), texts to
+`CSW_MAX_TEXT_BYTES`.
 
-Hull implements `lookup` over its SQLite store. The test suite implements it
-over small fixture files.
+A citation's verdict combines its targets (both ends of a range), the most
+definite finding first: `NO_SUCH_PROVISION`, then `NOT_IN_FORCE`, then
+`UNCHECKED` (no data), then the quote. The verdict names the target it is
+about. A quote is compared with each single-provision target and matches if
+one contains it; it is not compared with a range (`UNCHECKED`, reason
+`range`), and if a candidate target has no text the verdict is `UNCHECKED`
+(`no_text`) rather than a mismatch. Partial, unresolved and ambiguous
+citations are `UNCHECKED` without asking the source. `csw_check_address`
+checks one address the caller already has.
+
+Hull implements `lookup` over its SQLite store. The tests and
+`csw-scan --source` implement it over a small tab-separated fixture
+(`cli/file_source.h`, `test/fixtures/check_source.tsv`), whose instruments
+and texts are invented.
 
 ## 8. Public API sketch
 
@@ -236,10 +262,14 @@ csw_status csw_scan(csw_context *ctx, const char *text, size_t len,
                     csw_result **out);
 size_t     csw_result_count(const csw_result *r);
 const csw_citation *csw_result_get(const csw_result *r, size_t i);
-csw_status csw_check(csw_context *ctx, const csw_source *src,
-                     const csw_citation *c, csw_date date,
-                     const char *quote, size_t quote_len,
+csw_status csw_check(const csw_context *ctx, const csw_source *src,
+                     const csw_citation *c, const char *date,
+                     const char *quote, size_t quote_len,  /* NULL, 0: none */
                      csw_verdict *out);
+csw_status csw_check_address(const csw_context *ctx, const csw_source *src,
+                             const char *address, const char *date,
+                             const char *quote, size_t quote_len,
+                             csw_verdict *out);
 void       csw_result_free(csw_result *r);
 void       csw_context_free(csw_context *ctx);
 ```
@@ -315,7 +345,7 @@ receipt reports the measures restricted to instrument keys.
 | C1 | Instrument citations | **Done** 2026-12-13: acts, decrees and resolutions, Alaptörvény, EU forms; precision 1.000 on every set, fuzzed ([receipt](../validation/c1-instruments-2026-12-13.md)) |
 | C2 | Units | **Done** 2026-12-13: §, bekezdés, pont, alpont, cikk, melléklet, structure, book form, `/A`, suffixes, ranges, lists; bare units with the context instrument; span precision 1.000 and no wrong confident answers on every set ([receipt](../validation/c2-units-2026-12-13.md)) |
 | C3 | Resolution | **Done** 2026-12-13: dated abbreviation table compiled in, caller entries, document short titles, self-references, carrying within a sentence, ambiguity; precision and recall 1.000 and no wrong confident answers on every set ([receipt](../validation/c3-resolution-2026-12-13.md)) |
-| C4 | Check API | source interface, verdicts, quote comparison, fixture source |
+| C4 | Check API | **Done** 2026-12-13: source interface, five verdicts with boundary dates, quote comparison with normalisation and ellipses, fixture source, `csw-scan --source`, fuzzed ([receipt](../validation/c4-check-2026-12-13.md)) |
 | C5 | Hardening | ABI, install, CI matrix, CBMC bounds, audit, v0.1.0 |
 | C6 | Hull integration | in Hull: source over the provision store, check results in the pipeline |
 
@@ -384,11 +414,26 @@ Decided on 2026-12-13, during C3:
    Generic and document-local forms are excluded from the table by rule
    (`R`, `Tv.`, `Korm.r.`, `Rend.`, `Vr.`, `Kr.`, amending acts).
 
+Decided on 2026-12-13, during C4:
+
+9. **Quotes are excerpts:** a quote matches when it occurs in the
+   provision's text, not only when it equals the whole text, since documents
+   quote parts of provisions. An ellipsis in the quote marks omitted text.
+   With a list citation, one target containing the quote is enough; which
+   one is not reported.
+10. **Addresses are strings:** the source receives the address string the
+    scanner produces (gold format, "Addresses"), not a parsed structure, so
+    the source keys its store by the same canonical form. The format stays
+    provisional until the ELI codes are confirmed (item 12).
+11. **The source reports, the library judges:** the source gives existence,
+    an interval and text; the library compares the date with the interval
+    and the quote with the text, so every source applies the same rules.
+
 Open:
 
-9. **ELI codes:** confirm the type and issuer codes on the NJT ELI pages
+12. **ELI codes:** confirm the type and issuer codes on the NJT ELI pages
    before freezing the canonical key.
-10. **Amendment rules:** read Jszr. §§ 98–125 in full before designing version 2.
+13. **Amendment rules:** read Jszr. §§ 98–125 in full before designing version 2.
 
 ## Sources
 

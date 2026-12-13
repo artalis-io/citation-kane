@@ -3,14 +3,15 @@
  * canonical provision addresses. The only public header.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  *
- * Status of this interface: milestone C3. It finds instrument identifiers
+ * Status of this interface: milestone C4. It finds instrument identifiers
  * (acts, decrees, resolutions, the Fundamental Law, EU acts), abbreviations
  * (a dated table and the document's own short titles), self-references, and
  * the units after them or on their own (sections, paragraphs, points,
  * articles, annexes, structure; lists and ranges), carried within a sentence
- * where that is safe.
- * The check API follows in C4; its fields will be appended to these
- * structures, so code that sets struct_size keeps working.
+ * where that is safe. It checks resolved citations against a dated
+ * legislation source the caller implements: does the provision exist, was it
+ * in force on a date, does a quote match its text. The library holds no law
+ * texts.
  */
 #ifndef CSW_H
 #define CSW_H
@@ -170,6 +171,123 @@ CSW_API size_t csw_result_count(const csw_result *result);
 /* NULL when i is out of range. */
 CSW_API const csw_citation *csw_result_get(const csw_result *result, size_t i);
 CSW_API void csw_result_free(csw_result *result); /* NULL is a no-op */
+
+/* ---- checking (C4) ----------------------------------------------------------
+ *
+ * The caller implements csw_source over its own dated legislation store;
+ * csw_check asks it about each target of a citation. Addresses are the
+ * strings the scanner returns (docs/gold-format.md, "Addresses"), such as
+ * "TV/2013/5 § 6:519 (1) b)" or "TV/2017/150" for a whole instrument. Dates
+ * are "YYYY-MM-DD". */
+
+/* Largest quote csw_check accepts, in bytes. */
+#define CSW_MAX_QUOTE_BYTES ((size_t)1 << 20)
+
+typedef uint32_t csw_existence;
+
+enum {
+    CSW_SOURCE_FOUND = 0,     /* the provision exists in the source */
+    CSW_SOURCE_NOT_FOUND = 1, /* the source covers the instrument and the provision
+                                 never existed in it, or the instrument is unknown
+                                 to a source that claims to cover all of them */
+    CSW_SOURCE_NO_DATA = 2    /* the source cannot say (an instrument it lacks) */
+};
+
+/* What a source reports about one provision. csw_check sets struct_size and
+ * clears the rest before each lookup. */
+typedef struct {
+    size_t struct_size;
+    csw_existence existence;
+    /* CSW_SOURCE_FOUND: the in-force interval that contains the date, or else
+     * the nearest one; both ends inclusive ("YYYY-MM-DD", the last day in
+     * force), NULL for an open end. Both NULL: in force on every date. */
+    const char *in_force_from;
+    const char *in_force_to;
+    /* The provision's text as in force on the date, UTF-8, or NULL when the
+     * source has none. Needed only to compare a quote. */
+    const char *text;
+    size_t text_length;
+} csw_provision;
+
+/* Looks up one address as on the date. Returns CSW_OK after filling *out;
+ * any other status aborts the check and is returned by csw_check. The
+ * strings in *out are borrowed: they must stay valid until the next lookup
+ * call on the same source or until csw_check returns. Called from the
+ * thread that calls csw_check; a source shared between threads must allow
+ * concurrent lookups. */
+typedef csw_status (*csw_lookup_fn)(void *user, const char *address, const char *date,
+                                    csw_provision *out);
+
+typedef struct {
+    size_t struct_size;
+    void *user;
+    csw_lookup_fn lookup;
+} csw_source;
+
+typedef uint32_t csw_verdict_kind;
+
+enum {
+    CSW_VALID = 0,             /* exists and in force on the date; the quote, if any, matches */
+    CSW_NO_SUCH_PROVISION = 1, /* the source says the instrument or unit does not exist */
+    CSW_NOT_IN_FORCE = 2,      /* exists, but not in force on the date (see the interval) */
+    CSW_QUOTE_MISMATCH = 3,    /* in force, but the quote differs (see the offsets) */
+    CSW_UNCHECKED = 4          /* not checked; the reason says why */
+};
+
+typedef uint32_t csw_unchecked_reason;
+
+enum {
+    CSW_CHECKED = 0,           /* the verdict is not CSW_UNCHECKED */
+    CSW_REASON_NOT_RESOLVED = 1, /* the citation is partial or unresolved */
+    CSW_REASON_AMBIGUOUS = 2,  /* the citation has several readings */
+    CSW_REASON_NO_DATA = 3,    /* the source lacks the provision */
+    CSW_REASON_NO_TEXT = 4,    /* a quote was given, but the source has no text */
+    CSW_REASON_RANGE = 5       /* a quote was given, but every target is a range */
+};
+
+/* The outcome of a check. Set struct_size before the call. */
+typedef struct {
+    size_t struct_size;
+    csw_verdict_kind verdict;
+    csw_unchecked_reason reason;
+    /* The target the verdict is about: an index into the citation's targets
+     * (0 for csw_check_address), and for a range whether its `to` end. For
+     * CSW_VALID, 0. */
+    size_t target;
+    uint32_t range_end;
+    /* CSW_NOT_IN_FORCE: the interval the source reported, "" for an open end. */
+    char in_force_from[11];
+    char in_force_to[11];
+    /* CSW_QUOTE_MISMATCH: the first difference, as byte offsets into the
+     * caller's quote and into the target's text (the best-matching target),
+     * at the end of the longest part of the quote found in order. */
+    size_t quote_offset;
+    size_t text_offset;
+} csw_verdict;
+
+/* Checks every target of a citation as on the date (both ends of a range).
+ * The verdict is the most definite finding over the targets, in this order:
+ * CSW_NO_SUCH_PROVISION, CSW_NOT_IN_FORCE, CSW_UNCHECKED (no data), then the
+ * quote. A quote (NULL for none) matches when it occurs in the text of one
+ * of the single-provision targets after normalisation: whitespace runs are
+ * one space, quotation marks and dashes are unified, õ/û read as ő/ű, soft
+ * hyphens and zero-width spaces are dropped, and an ellipsis in the quote
+ * ("…", "...", "[…]", "(…)") stands for omitted text, its parts matching in
+ * order. Anything else is a difference; case counts. A partial, unresolved
+ * or ambiguous citation is CSW_UNCHECKED without calling the source.
+ * Invalid UTF-8 in the quote or the source's text, a malformed date, or a
+ * source result out of contract fail with CSW_ERROR_INVALID_ARGUMENT. */
+CSW_API csw_status csw_check(const csw_context *context, const csw_source *source,
+                             const csw_citation *citation, const char *date, const char *quote,
+                             size_t quote_length, csw_verdict *out);
+
+/* The same for one address the caller already has. */
+CSW_API csw_status csw_check_address(const csw_context *context, const csw_source *source,
+                                     const char *address, const char *date, const char *quote,
+                                     size_t quote_length, csw_verdict *out);
+
+CSW_API const char *csw_verdict_string(csw_verdict_kind verdict);
+CSW_API const char *csw_reason_string(csw_unchecked_reason reason);
 
 CSW_API const char *csw_status_string(csw_status status);
 /* The calling thread's last error message, or "". */

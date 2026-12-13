@@ -2,8 +2,12 @@
  * csw-scan: a thin command-line client of the public API.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  *
- *   csw-scan [--date YYYY-MM-DD] [--instrument KEY] [FILE]
- *                         scan one text (stdin if no file); one JSON line per citation
+ *   csw-scan [--date YYYY-MM-DD] [--instrument KEY]
+ *            [--source FIXTURE --check-date YYYY-MM-DD] [FILE]
+ *                         scan one text (stdin if no file); one JSON line per citation.
+ *                         With --source, each citation also carries "check": the
+ *                         verdict of csw_check against a fixture source
+ *                         (cli/file_source.h) on the check date (default: --date)
  *   csw-scan --frames     read frames from stdin and write one JSON line per frame:
  *                         {"citations":[{"start":..,"end":..,"status":"..","basis":"..",
  *                         "targets":[..]}]}, with "alternatives" instead of "targets"
@@ -19,6 +23,11 @@
 #include <string.h>
 
 #include "csw.h"
+#include "file_source.h"
+
+/* The source and date of --source, or NULL. */
+static const csw_source *check_source;
+static const char *check_date;
 
 static const char *status_name(csw_citation_status s) {
     switch (s) {
@@ -71,6 +80,7 @@ static void put_targets(FILE *f, const csw_target *targets, size_t n) {
     fputc(']', f);
 }
 
+/* Writes the citation's fields; the caller closes the object. */
 static void put_citation(FILE *f, const csw_citation *c) {
     fprintf(f, "{\"start\":%zu,\"end\":%zu,\"status\":\"%s\",\"basis\":\"%s\",", c->start,
             c->end, status_name(c->status), basis_name(c->basis));
@@ -82,12 +92,32 @@ static void put_citation(FILE *f, const csw_citation *c) {
                 fputc(',', f);
             put_targets(f, c->targets + r * per, per);
         }
-        fputs("]}", f);
+        fputc(']', f);
         return;
     }
     fputs("\"targets\":", f);
     put_targets(f, c->targets, c->target_count);
+}
+
+static int put_check(const csw_context *ctx, FILE *f, const csw_citation *c) {
+    csw_verdict v;
+    memset(&v, 0, sizeof v);
+    v.struct_size = sizeof v;
+    csw_status st = csw_check(ctx, check_source, c, check_date, NULL, 0, &v);
+    if (st) {
+        fprintf(stderr, "csw-scan: check: %s: %s\n", csw_status_string(st), csw_last_error());
+        return 1;
+    }
+    fprintf(f, ",\"check\":{\"verdict\":\"%s\"", csw_verdict_string(v.verdict));
+    if (v.verdict == CSW_UNCHECKED)
+        fprintf(f, ",\"reason\":\"%s\"", csw_reason_string(v.reason));
+    if (v.verdict != CSW_VALID && v.reason != CSW_REASON_NOT_RESOLVED &&
+        v.reason != CSW_REASON_AMBIGUOUS)
+        fprintf(f, ",\"target\":%zu%s", v.target, v.range_end ? ",\"range_end\":\"to\"" : "");
+    if (v.verdict == CSW_NOT_IN_FORCE)
+        fprintf(f, ",\"in_force\":[\"%s\",\"%s\"]", v.in_force_from, v.in_force_to);
     fputc('}', f);
+    return 0;
 }
 
 static int scan_one(const csw_context *ctx, const char *text, size_t n, const char *date,
@@ -106,7 +136,13 @@ static int scan_one(const csw_context *ctx, const char *text, size_t n, const ch
     for (size_t i = 0; i < csw_result_count(r); i++) {
         if (framed && i)
             fputc(',', stdout);
-        put_citation(stdout, csw_result_get(r, i));
+        const csw_citation *c = csw_result_get(r, i);
+        put_citation(stdout, c);
+        if (check_source && put_check(ctx, stdout, c)) {
+            csw_result_free(r);
+            return 1;
+        }
+        fputc('}', stdout);
         if (!framed)
             fputc('\n', stdout);
     }
@@ -220,7 +256,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "csw-scan: %s\n", csw_last_error());
         return 1;
     }
-    const char *date = NULL, *instrument = NULL, *path = NULL;
+    const char *date = NULL, *instrument = NULL, *path = NULL, *source_path = NULL;
     int framed = 0, bad = 0;
     for (int k = 1; k < argc; k++) {
         if (strcmp(argv[k], "--frames") == 0)
@@ -229,16 +265,30 @@ int main(int argc, char **argv) {
             date = argv[++k];
         else if (strcmp(argv[k], "--instrument") == 0 && k + 1 < argc)
             instrument = argv[++k];
+        else if (strcmp(argv[k], "--source") == 0 && k + 1 < argc)
+            source_path = argv[++k];
+        else if (strcmp(argv[k], "--check-date") == 0 && k + 1 < argc)
+            check_date = argv[++k];
         else if (argv[k][0] != '-' && !path)
             path = argv[k];
         else
             bad = 1;
     }
     int rc;
-    if (bad || (framed && (path || date || instrument))) {
-        fprintf(stderr, "usage: csw-scan [--date YYYY-MM-DD] [--instrument KEY] [FILE] | "
+    file_source *fs = NULL;
+    csw_source src;
+    if (check_date && !source_path)
+        bad = 1;
+    if (source_path && !check_date)
+        check_date = date;
+    if (bad || (framed && (path || date || instrument || source_path)) ||
+        (source_path && !check_date)) {
+        fprintf(stderr, "usage: csw-scan [--date YYYY-MM-DD] [--instrument KEY] "
+                        "[--source FIXTURE [--check-date YYYY-MM-DD]] [FILE] | "
                         "csw-scan --frames\n");
         rc = 2;
+    } else if (source_path && !(fs = file_source_load(source_path))) {
+        rc = 1;
     } else if (framed) {
         rc = frames(ctx);
     } else {
@@ -251,10 +301,15 @@ int main(int argc, char **argv) {
             fprintf(stderr, "csw-scan: cannot read input\n");
             rc = 1;
         } else {
+            if (fs) {
+                src = file_source_api(fs);
+                check_source = &src;
+            }
             rc = scan_one(ctx, text, n, date, instrument, 0);
             free(text);
         }
     }
+    file_source_free(fs);
     csw_context_free(ctx);
     return rc;
 }

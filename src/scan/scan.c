@@ -1824,6 +1824,10 @@ struct csw_result {
     char *strings;
 };
 
+const csw_alloc *csw_context_alloc(const csw_context *context) {
+    return &context->alloc;
+}
+
 csw_status csw_context_create(const csw_options *options, csw_context **out) {
     if (!out)
         return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_context_create: out is NULL");

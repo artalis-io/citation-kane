@@ -48,6 +48,11 @@ void csw_free(const csw_alloc *a, void *p);
 /* count * size with overflow detection. */
 bool csw_mul_overflow(size_t count, size_t size, size_t *out);
 
+/* ---- context (scan.c) ------------------------------------------------------ */
+
+/* The allocator a context was created with. */
+const csw_alloc *csw_context_alloc(const csw_context *context);
+
 /* ---- UTF-8 (foundation.c) ------------------------------------------------ */
 
 /* Length (1-4) of the valid UTF-8 sequence at p, or 0 if it is invalid or
