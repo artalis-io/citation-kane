@@ -283,6 +283,25 @@ one level fails every claim above it that depends on the affected material.
 
 ### Completeness, conservation, anomalies (Q1)
 
+Completeness has four dimensions, reported separately. Each needs its own
+evidence:
+
+| Dimension | Claim | Evidence |
+| --- | --- | --- |
+| Archive | every gazette issue is present, with its separately published annexes | serial numbers without gaps; running page numbers continuous across issues; annexes each issue announces, acquired |
+| Extraction | every relevant page was extracted | text per page, garbled pages counted; page numbers continuous within the issue |
+| Instrument | every instrument was identified and accounted for | acts and Government decrees numbered without gaps per year; every instrument the archive cites found in it; issues yielding none classified |
+| Amendment | every relevant amendment was found and interpreted | the finder against an independent inventory; unresolved operations listed |
+
+The last issue of a year cannot be shown present from serial numbers or
+page numbers within the year. The instrument numbering is the
+independent check: next year's texts cite late-December acts and decrees,
+which must be in the archive. An issue yielding no instruments is
+classified (consolidated Fundamental Law, election notices, court
+decisions, resolutions only) and not assumed out of scope: the
+consolidated Fundamental Law is legally significant, though outside the
+current taxonomy.
+
 - **The archive manifest** records, per issue:
   - expected and acquired;
   - number and publication date;
@@ -313,15 +332,26 @@ one level fails every claim above it that depends on the affected material.
   frozen (tag `finder-frozen-2026-12-13`) before it saw the held-out
   amenders. The first held-out result keeps its own receipt, unchanged by
   later fixes.
-- **Small samples prove little.** 11 of 11 held out gives a one-sided 95%
-  lower bound of 76% recall; 100 of 100 gives 97%. Whole unseen statutes
-  are the stronger test.
+- **Small samples prove little.** 11 of 11 held out gives an exact
+  two-sided 95% interval of 71.5–100% recall (one-sided lower bound 76%);
+  100 of 100 gives a one-sided bound of 97%. These assume independent,
+  representative observations, which amenders of one act are not. Every
+  receipt states the interval and that limit. Whole unseen statutes are the
+  stronger test.
+- **The NJT is a comparison source, not an infallible oracle.** A finding
+  the NJT does not list is adjudicated against the published text before it
+  is called a false positive; a state that differs from the NJT is
+  adjudicated before it is called a replay error. The adjudication and its
+  evidence go in the receipt.
 - **Generalisation:** once the Labour Code reconstructs, the implementation
   is frozen and tried on an unseen statute before the parser is adapted
   further. The candidates are the Ptk. (deep hierarchy, book numbering), the
   Btk. (nested definitions), the Áfa and Szja tv. (temporal exceptions,
-  annual amendments, annexes and numbers). Comparing them with the NJT
-  needs decision 8 extended to them.
+  annual amendments, annexes and numbers). The order is the Ptk. first,
+  then the Áfa tv. as the harder stress test. The Ptk.'s evaluation
+  material is not exposed to any component before the Labour Code's frozen
+  finder evaluation is complete, and the implementation is frozen again
+  before it is (decision 9).
 
 ### Targets
 
@@ -466,6 +496,17 @@ Decided on 2026-12-13, later the same day:
    - used only as the comparison oracle;
    - nothing from it in the repository, the gold sets or the store; the
      receipts hold addresses, dates and differences only.
+
+Decided on 2026-12-13, in the evening:
+
+9. **The Ptk. as the first unseen statute**, its NJT states included, after
+   the Labour Code's frozen finder evaluation and with the implementation
+   frozen again first. The user authorised it **subject to permitted access
+   and reuse conditions**. The NJT's terms forbid automated retrieval and
+   processing without MKIFK's permission, so that condition is not yet met:
+   the Ptk.'s NJT states are not fetched until the user extends decision 8's
+   exception to it knowingly, or MKIFK permits it.
+10. **Q3 is out of scope** for Citation Kane: no applicability semantics.
 
 Open:
 
