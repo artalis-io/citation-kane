@@ -13,6 +13,7 @@
 #   make fuzz-smoke      both fuzz targets under the standalone mutation driver
 #   make fuzz            both fuzz targets under libFuzzer (FUZZ_SECONDS each; clang)
 #   make formal-check    the formal checks in formal/: CBMC and Lean, one job at a time
+#   make seg-gold-check  the segmenter against its gold set (needs the local Magyar Közlöny archive)
 #   make abbrev-table    regenerate the compiled-in table from data/
 
 include mk/toolchain.mk
@@ -64,7 +65,8 @@ TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads
         $(BUILD)/test_segment$(EXE) $(BUILD)/segment-dump$(EXE)
 
 .PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check install \
-        uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check clean
+        uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check \
+        seg-gold-check clean
 
 all: $(STATIC) $(sort $(SHARED) $(SHARED_ABI)) $(BUILD)/cik-scan$(EXE) $(TESTS)
 
@@ -158,6 +160,12 @@ score: $(BUILD)/cik-scan$(EXE) gold
 # The 0.1.0 gates of design § 10, per set.
 gates: $(BUILD)/cik-scan$(EXE) gold
 	$(PYTHON) -I tools/score.py --scanner $(BUILD)/cik-scan$(EXE) --gates $(SCORE_SETS)
+
+# Segmentation gold (version 2, A1): needs the fetched Magyar Közlöny issues
+# (~/artalis.io/data/citation-kane; tools/mk_fetch.py, mk_text.py --raw,
+# mk_instruments.py), so it runs locally, not in CI.
+seg-gold-check: $(BUILD)/segment-dump$(EXE)
+	$(PYTHON) -I tools/seg_gold.py --check --dump $(BUILD)/segment-dump$(EXE)
 
 # ---- ABI, exports, install (C5) -------------------------------------------------------
 

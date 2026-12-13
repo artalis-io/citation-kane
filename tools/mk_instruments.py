@@ -50,6 +50,7 @@ ACT = re.compile(r"^(\d{4})\. évi ([IVXLCDM]+)\. törvény$")
 # rendészeti miniszter 61/2009. (XII. 14.) IRM rendelete", "Az
 # Alkotmánybíróság 3/2026. (I. 5.) AB határozata"
 LABEL = re.compile(r"^[a-z]{1,2}\) ")
+WRAPPED = re.compile(r"(?:szóló|\ba|\baz|,)$")
 TITLE_END = re.compile(r"r[óő]l\**$")  # footnote markers: "*", "**", …
 DECREE = re.compile(r"^Az? .{2,160}? (\d+/\d{4}\. \([IVX]+\. \d{1,2}\.\) .{1,40}?) (rendelete|határozata)$")
 
@@ -132,11 +133,13 @@ def split_issue(path, scanner):
         if m:
             following = [x.strip() for x in lines[i + 1:i + 9] if x.strip()]
             nxt = following[0] if following else ""
-            # the body heading: a lower-case title ending "-ról/-ről" (the table
-            # of contents capitalises; an act named inside a list is followed by
-            # a point "a) …")
-            if (nxt[:1].islower() and not LABEL.match(nxt)
-                    and any(TITLE_END.search(x) for x in following[:6])):  # titles run to 4+ lines
+            # the body heading stands alone on its line (pdftotext -raw puts a
+            # table-of-contents entry's title on the same line), its title ends
+            # "-ról/-ről" within a few lines, and it does not continue a
+            # sentence ("… szóló\n2011. évi … törvény") or start a list item
+            prev = next((x.strip() for x in reversed(lines[max(0, i - 3):i]) if x.strip()), "")
+            if (not LABEL.match(nxt) and not WRAPPED.search(prev)
+                    and any(TITLE_END.search(x) for x in following[:6])):
                 starts.append((i, "act", s, nxt.rstrip("*")))
             continue
         m = DECREE.match(s)

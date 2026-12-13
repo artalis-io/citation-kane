@@ -12,8 +12,9 @@
 
 #include "../src/segment/segment.h"
 
-static const char *const kinds[] = {"",        "book",      "part",  "chapter",  "subtitle",
-                                    "section", "paragraph", "point", "subpoint", "annex"};
+static const char *const kinds[] = {"",         "book",    "part",      "chapter",
+                                    "subtitle", "section", "paragraph", "point",
+                                    "subpoint", "item",    "annex"};
 
 int main(int argc, char **argv) {
     if (argc != 3) {
@@ -60,6 +61,8 @@ int main(int argc, char **argv) {
                kinds[u->kind], u->label, u->address, u->start, u->end,
                u->parent == SIZE_MAX ? -1LL : (long long)u->parent);
     }
+    if (s.resyncs)
+        fprintf(stderr, "segment-dump: %zu quote(s) closed at the next section\n", s.resyncs);
     cik_seg_free(&a, &s);
     free(t);
     return 0;

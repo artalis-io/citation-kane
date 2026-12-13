@@ -82,6 +82,25 @@ static void test_structure(void) {
     /* numbered points */
     UNITS("1. § E törvény alkalmazásában\n1. adat: valami,\n2. irat: más.\n", "TV/2099/1 § 1",
           "TV/2099/1 § 1 1.", "TV/2099/1 § 1 2.");
+    /* letters under a numbered point (definitions: "10. háború: a) …") */
+    UNITS("1. § E törvény alkalmazásában\n1. adat: valami,\n2. háború:\na) a háború,\nb) a "
+          "szükségállapot,\n3. irat: más.\n",
+          "TV/2099/1 § 1", "TV/2099/1 § 1 1.", "TV/2099/1 § 1 2.", "TV/2099/1 § 1 2. a)",
+          "TV/2099/1 § 1 2. b)", "TV/2099/1 § 1 3.");
+    /* and two letters under such a letter: "24. c) ca)" */
+    UNITS("1. § E törvény alkalmazásában\n1. fegyver:\na) a lőfegyver,\naa) a pisztoly,\nab) a "
+          "puska,\nb) a robbanóanyag.\n",
+          "TV/2099/1 § 1", "TV/2099/1 § 1 1.", "TV/2099/1 § 1 1. a)", "TV/2099/1 § 1 1. a) aa)",
+          "TV/2099/1 § 1 1. a) ab)", "TV/2099/1 § 1 1. b)");
+    /* subtitles restarting in each chapter (the Ptk.) carry the chapter */
+    UNITS("I. FEJEZET\nELSŐ\n1. Kezdet\n1. § A.\n2. Folytatás\n2. § B.\nII. FEJEZET\nMÁSODIK\n"
+          "1. Újrakezdés\n3. § C.\n",
+          "TV/2099/1 fejezet:I", "TV/2099/1 alcim:1", "TV/2099/1 § 1", "TV/2099/1 alcim:2",
+          "TV/2099/1 § 2", "TV/2099/1 fejezet:II", "TV/2099/1 fejezet:II alcim:1", "TV/2099/1 § 3");
+    /* a preamble citing "1. § c) pontjában" is no heading */
+    UNITS("A Kormány a rendelet\n1. § c) pontjában meghatározott feladatkörében eljárva\n"
+          "a következőket rendeli el:\n1. § (1) E rendelet hatálya.\n",
+          "TV/2099/1 § 1", "TV/2099/1 § 1 (1)");
     /* subpoints */
     UNITS("1. § A tag\na) az elnök,\naa) a rendes,\nab) a póttag,\nb) a titkár.\n", "TV/2099/1 § 1",
           "TV/2099/1 § 1 a)", "TV/2099/1 § 1 a) aa)", "TV/2099/1 § 1 a) ab)", "TV/2099/1 § 1 b)");
@@ -100,6 +119,10 @@ static void test_references(void) {
     /* the same for a point: "b) pontja" */
     UNITS("1. § Tagjai\na) a 3. § (1) bekezdés\nb) pontja szerinti tag,\nc) a titkár.\n",
           "TV/2099/1 § 1", "TV/2099/1 § 1 a)");
+    /* a range in a wrapped citation: "[216. §\n(2)–(3) bekezdés]", "a)–c) pontja" */
+    UNITS("1. § (1) Ilyen a közösség tagja elleni erőszak [216. §\n(2)–(3) bekezdés], és a\n"
+          "a)–c) pontja szerinti eset.\n(2) Más.\n",
+          "TV/2099/1 § 1", "TV/2099/1 § 1 (1)", "TV/2099/1 § 1 (2)");
     /* a label out of sequence is text */
     UNITS("1. § (1) Első.\n(3) Harmadik.\n", "TV/2099/1 § 1", "TV/2099/1 § 1 (1)");
 }
@@ -110,6 +133,28 @@ static void test_quotes(void) {
           "a) első,\nb) második.\n(2) Más.”\n2. § Ez a törvény a kihirdetését követő napon "
           "lép hatályba.\n",
           "TV/2099/1 § 1", "TV/2099/1 § 2");
+}
+
+static void test_resync(void) {
+    /* a closing mark the gazette dropped: the next section ends the quote */
+    UNITS("1. § A Tv. 2. §-ában a „régi” szövegrész helyébe a „új szöveg,\nlép.\n"
+          "2. § Ez a törvény hatályba lép.\n3. § Vége.\n",
+          "TV/2099/1 § 1", "TV/2099/1 § 2", "TV/2099/1 § 3");
+    /* but a heading inside new wording that is not this act's next section
+       stays quoted */
+    {
+        const char *t = "1. § A Tv. a következő 7. §-sal egészül ki:\n„7. § Új.\n2. § Más.”\n"
+                        "2. § Vége.\n";
+        UNITS(t, "TV/2099/1 § 1", "TV/2099/1 § 2");
+        cik_alloc a;
+        cik_alloc_init(&a, NULL);
+        seg_units s;
+        if (cik_seg_build(&a, (const unsigned char *)t, strlen(t), "TV/2099/1", &s) == CIK_OK) {
+            EXPECT(s.n == 2 && strncmp(t + s.u[1].start, "2. § Vége.", 12) == 0,
+                   "§ 2 is the act's own, not the quoted one");
+            cik_seg_free(&a, &s);
+        }
+    }
 }
 
 static void test_order(void) {
@@ -125,12 +170,40 @@ static void test_order(void) {
           "TV/2099/1 alcim:1", "TV/2099/1 § 1");
 }
 
+static void test_titles(void) {
+    /* an unnumbered section title (the Btk.) belongs to no provision */
+    const char *t = "174. § (1) Aki embriót kutat, büntetendő.\n(2) Az előkészület is.\n"
+                    "Emberi test tiltott felhasználása\n175. § Aki emberi testet használ.\n";
+    cik_alloc a;
+    cik_alloc_init(&a, NULL);
+    seg_units s;
+    if (cik_seg_build(&a, (const unsigned char *)t, strlen(t), "TV/2099/1", &s) == CIK_OK) {
+        EXPECT(s.n == 4 && strstr(t, "Emberi") == t + s.u[2].end,
+               "(2) ends before the title, not after it");
+        cik_seg_free(&a, &s);
+    }
+}
+
 static void test_end(void) {
     /* signatures end the body; annexes follow */
     UNITS("1. § Szöveg.\nÁder János s. k., Kövér László s. k.,\nköztársasági elnök\n"
           "1. melléklet a 2099. évi I. törvényhez\n1. A táblázat\n2. melléklet a 2099. évi I. "
           "törvényhez\nMás.\n",
-          "TV/2099/1 § 1", "TV/2099/1 melleklet:1", "TV/2099/1 melleklet:2");
+          "TV/2099/1 § 1", "TV/2099/1 melleklet:1", "TV/2099/1 melleklet:1 1.",
+          "TV/2099/1 melleklet:2");
+    /* annex lists nest by the order their styles appear; each style keeps its
+       sequence, and a run restarts under its parent */
+    UNITS("1. § Szöveg.\nX s. k.\n1. melléklet a 2099. évi I. törvényhez\nAdatok\n"
+          "A) Személyi adatok:\na) neve,\nb) címe,\nB) Egyéb:\na) nyelve,\nC) Halála.\n",
+          "TV/2099/1 § 1", "TV/2099/1 melleklet:1", "TV/2099/1 melleklet:1 A)",
+          "TV/2099/1 melleklet:1 A) a)", "TV/2099/1 melleklet:1 A) b)", "TV/2099/1 melleklet:1 B)",
+          "TV/2099/1 melleklet:1 B) a)", "TV/2099/1 melleklet:1 C)");
+    UNITS("1. § Szöveg.\nX s. k.\n2. melléklet a 2099. évi I. törvényhez\n1. Általános rész\n"
+          "1.1. Első tétel\n1.2. Második tétel\n2. Különös rész\n2.1. Harmadik\n"
+          "3.1. Nem ide tartozik\n2016 2017 2018\n",
+          "TV/2099/1 § 1", "TV/2099/1 melleklet:2", "TV/2099/1 melleklet:2 1.",
+          "TV/2099/1 melleklet:2 1. 1.1.", "TV/2099/1 melleklet:2 1. 1.2.",
+          "TV/2099/1 melleklet:2 2.", "TV/2099/1 melleklet:2 2. 2.1.");
 }
 
 /* ---- allocation failures -------------------------------------------------------------- */
@@ -186,6 +259,8 @@ int main(void) {
     test_references();
     test_quotes();
     test_order();
+    test_resync();
+    test_titles();
     test_end();
     test_allocation_failures();
     if (failures) {

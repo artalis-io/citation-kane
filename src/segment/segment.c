@@ -26,6 +26,7 @@ enum {
     L_PARAGRAPH,
     L_POINT,
     L_SUBPOINT,
+    L_ITEM,
     L_COUNT
 };
 
@@ -124,6 +125,7 @@ typedef struct {
 /* A strong heading cannot be wrapped text: the line ends after "§", or a
  * capital letter, "(1)" or a bracketed title follows. */
 static int strong_after(span line, size_t i);
+static int letter_label(span line, char *l1, char *l2, size_t *after);
 
 static int section_heading(span line, sec_label *out, size_t *after) {
     size_t i = 0;
@@ -163,6 +165,13 @@ static int section_heading(span line, sec_label *out, size_t *after) {
                 return 0;
         }
     }
+    /* a section's text starts with a capital, "(1)", "[", a quotation mark or
+       nothing: "1. § c) pontjában" in a preamble is a citation */
+    char l1, l2;
+    size_t la;
+    span rest = {line.t + i, line.n - i};
+    if (lower_start(line, i) || (rest.n && letter_label(rest, &l1, &l2, &la)))
+        return 0;
     *after = i;
     return 1;
 }
@@ -206,6 +215,9 @@ static int paragraph_label(span line, size_t at, unsigned *num, char *letter, si
         *letter = (char)line.t[i++];
     if (!starts(line, i, ")"))
         return 0;
+    /* "(2)–(3) bekezdés": a range in a citation; a label is followed by a space */
+    if (i + 1 < line.n && line.t[i + 1] != ' ' && line.t[i + 1] != '\t')
+        return 0;
     i = skip_blank(line, i + 1);
     if (lower_start(line, i)) /* "(2) bekezdése": a citation, not a label */
         return 0;
@@ -232,6 +244,8 @@ static int letter_label(span line, char *l1, char *l2, size_t *after) {
         *l2 = (char)line.t[i++];
     if (!starts(line, i, ")"))
         return 0;
+    if (i + 1 < line.n && line.t[i + 1] != ' ' && line.t[i + 1] != '\t') /* "a)–c)" */
+        return 0;
     i = skip_blank(line, i + 1);
     if (starts(line, i, "pont") || starts(line, i, "alpont"))
         return 0;
@@ -249,6 +263,35 @@ static int numbered_label(span line, unsigned *num, size_t *after) {
         return 0;
     *after = i;
     return 1;
+}
+
+/* Where the text before a section heading at `at` stops belonging to the
+ * previous unit: up to three title lines just above the heading (short, a
+ * capital first, no closing punctuation: the Btk.'s unnumbered section
+ * titles) belong to no provision. */
+static size_t title_cut(span text, size_t at) {
+    size_t cut = at;
+    for (int k = 0; k < 3 && cut > 0; k++) {
+        size_t e = cut - 1; /* the newline ending the previous line */
+        size_t b = e;
+        while (b > 0 && text.t[b - 1] != '\n')
+            b--;
+        span line = {text.t + b, e - b};
+        size_t s0 = skip_blank(line, 0), n = line.n;
+        while (n > s0 && (line.t[n - 1] == ' ' || line.t[n - 1] == '\t'))
+            n--;
+        if (n <= s0 || n - s0 > 160 || !upper_start(line, s0) || strchr(".:;,", line.t[n - 1]))
+            break;
+        span l2 = {line.t + s0, n - s0};
+        unsigned pn, v;
+        char pl;
+        size_t pa;
+        if (paragraph_label(l2, 0, &pn, &pl, &pa) || numbered_label(l2, &v, &pa) ||
+            chapter_heading(l2))
+            break;
+        cut = b;
+    }
+    return cut;
 }
 
 /* ---- the unit list ------------------------------------------------------------------------- */
@@ -377,6 +420,11 @@ static cik_status push(builder *b, int level, seg_kind kind, size_t at, const ch
     case SEG_SUBPOINT:
         snprintf(u->address, sizeof u->address, "%s %s)", pt ? pt->address : b->key, label);
         break;
+    case SEG_ITEM: {
+        const seg_unit *sp = open_unit(b, L_SUBPOINT);
+        snprintf(u->address, sizeof u->address, "%s %s)", sp ? sp->address : b->key, label);
+        break;
+    }
     }
     b->open[level] = o->n++;
     return CIK_OK;
@@ -393,7 +441,10 @@ typedef struct {
     char point_l;      /* last letter point, or 0 */
     unsigned point_n;  /* last numbered point, or 0 */
     char sub_l;        /* last subpoint's second letter, or 0 */
+    char item_l;       /* last item's second letter, under a lettered subpoint */
     unsigned subtitle; /* last subtitle number, 0 before the first */
+    int restart;       /* a book, part or chapter began since the last subtitle */
+    int per_chapter;   /* subtitles have restarted at 1 (the Ptk.) */
 } numbering;
 
 /* Whether a section heading comes within the next few lines, before any other text
@@ -421,11 +472,17 @@ static int section_soon(span text, size_t from) {
     return 0;
 }
 
-static void quotes(span line, int *depth) {
+/* Updates the quote depth over a line; *block tells whether the outermost
+ * open quote began a line (new wording) rather than mid-line (an inline
+ * quote: a text replacement's old or new text). */
+static void quotes(span line, int *depth, int *block) {
     for (size_t i = 0; i + 2 < line.n; i++) {
-        if (line.t[i] == 0xE2 && line.t[i + 1] == 0x80 && line.t[i + 2] == 0x9E)
+        if (line.t[i] == 0xE2 && line.t[i + 1] == 0x80 && line.t[i + 2] == 0x9E) {
+            if (*depth == 0)
+                *block = i == 0;
             (*depth)++;
-        else if (line.t[i] == 0xE2 && line.t[i + 1] == 0x80 && line.t[i + 2] == 0x9D && *depth > 0)
+        } else if (line.t[i] == 0xE2 && line.t[i + 1] == 0x80 && line.t[i + 2] == 0x9D &&
+                   *depth > 0)
             (*depth)--;
     }
 }
@@ -445,6 +502,127 @@ static int annex_heading(span line, unsigned *num) {
     return 1;
 }
 
+/* ---- annex contents
+ * ------------------------------------------------------------------------------ */
+
+/* Inside an annex, lists use their own label styles ("A)", "a)", "aa)", "1.",
+ * "1.1.", "(1)"), nested in the order they first appear: a style already
+ * open continues its sequence and closes the deeper ones, a new style opens a
+ * deeper level only with its first label. Up to ANNEX_DEPTH levels. */
+enum { S_UPPER = 1, S_LOWER, S_LOWER2, S_NUMBER, S_DECIMAL, S_PAREN };
+
+#define ANNEX_DEPTH 4
+
+typedef struct {
+    int style[ANNEX_DEPTH];
+    unsigned last[ANNEX_DEPTH];              /* the last label's value at each level */
+    char prefix[ANNEX_DEPTH][SEG_LABEL_MAX]; /* decimal labels: all but the last part */
+    int depth;
+} annex_lists;
+
+/* A list label at the line start: its style, value, written label, and for
+ * decimal labels the prefix before the last part. */
+static int annex_label(span line, int *style, unsigned *value, char *label, char *prefix) {
+    size_t i = 0;
+    prefix[0] = '\0';
+    if (line.n >= 3 && line.t[0] >= 'A' && line.t[0] <= 'Z' && line.t[1] == ')' &&
+        line.t[2] == ' ') {
+        *style = S_UPPER;
+        *value = (unsigned)(line.t[0] - 'A' + 1);
+        snprintf(label, SEG_LABEL_MAX, "%c)", line.t[0]);
+        return 1;
+    }
+    char l1, l2;
+    size_t after;
+    if (letter_label(line, &l1, &l2, &after)) {
+        *style = l2 ? S_LOWER2 : S_LOWER;
+        *value = (unsigned)((l2 ? l2 : l1) - 'a' + 1);
+        if (l2)
+            snprintf(label, SEG_LABEL_MAX, "%c%c)", l1, l2);
+        else
+            snprintf(label, SEG_LABEL_MAX, "%c)", l1);
+        return 1;
+    }
+    unsigned pn;
+    char pl;
+    if (paragraph_label(line, 0, &pn, &pl, &after) && !pl) {
+        *style = S_PAREN;
+        *value = pn;
+        snprintf(label, SEG_LABEL_MAX, "(%u)", pn);
+        return 1;
+    }
+    /* "1." or "1.2." or "1.2.3." followed by a space */
+    unsigned v, parts = 0, last = 0;
+    size_t lab_end = 0;
+    while (number(line, &i, &v) && i < line.n && line.t[i] == '.') {
+        i++;
+        parts++;
+        last = v;
+        lab_end = i;
+        if (i >= line.n || !is_digit_(line.t[i]))
+            break;
+    }
+    if (!parts || lab_end >= line.n || line.t[lab_end] != ' ' || lab_end >= SEG_LABEL_MAX)
+        return 0;
+    /* a number heading a table row or a year is no label: text must follow */
+    size_t t = skip_blank(line, lab_end);
+    if (t >= line.n || is_digit_(line.t[t]) || starts(line, t, "\xC3\xA9vi"))
+        return 0;
+    *style = parts == 1 ? S_NUMBER : S_DECIMAL;
+    *value = last;
+    snprintf(label, SEG_LABEL_MAX, "%.*s", (int)lab_end, (const char *)line.t);
+    if (parts > 1) { /* the prefix: up to the last part's start */
+        size_t k = lab_end - 1;
+        while (k > 0 && line.t[k - 1] != '.')
+            k--;
+        snprintf(prefix, SEG_LABEL_MAX, "%.*s", (int)k, (const char *)line.t);
+    }
+    return 1;
+}
+
+static cik_status annex_item(builder *b, annex_lists *al, span line, size_t at) {
+    int style;
+    unsigned value;
+    char label[SEG_LABEL_MAX], prefix[SEG_LABEL_MAX];
+    if (!annex_label(line, &style, &value, label, prefix))
+        return CIK_OK;
+    int k = 0;
+    while (k < al->depth && al->style[k] != style)
+        k++;
+    if (k < al->depth) { /* a style already open: its sequence must continue */
+        if (value != al->last[k] + 1 || (style == S_DECIMAL && strcmp(prefix, al->prefix[k]) != 0))
+            return CIK_OK;
+    } else { /* a new style: only its first label opens a deeper level */
+        if (value != 1 || k >= ANNEX_DEPTH)
+            return CIK_OK;
+        if (style == S_DECIMAL && al->depth > 0) {
+            /* "1.1." belongs under "1." */
+            char want[SEG_LABEL_MAX];
+            snprintf(want, sizeof want, "%u.", al->last[al->depth - 1]);
+            if (al->style[al->depth - 1] != S_NUMBER || strcmp(prefix, want) != 0)
+                return CIK_OK;
+        }
+    }
+    const seg_unit *annex = open_unit(b, L_ANNEX);
+    if (!annex)
+        return CIK_OK;
+    int level = L_SECTION + k; /* annex items reuse the levels below the annex */
+    close_from(b, level, at);
+    const seg_unit *up = k == 0 ? annex : open_unit(b, level - 1);
+    char address[SEG_ADDRESS_MAX];
+    snprintf(address, sizeof address, "%s %s", up ? up->address : b->key, label);
+    cik_status st = push(b, level, SEG_POINT, at, label);
+    if (st)
+        return st;
+    seg_unit *u = &b->out->u[b->open[level]];
+    snprintf(u->address, sizeof u->address, "%s", address);
+    al->style[k] = style;
+    al->last[k] = value;
+    snprintf(al->prefix[k], SEG_LABEL_MAX, "%s", prefix);
+    al->depth = k + 1;
+    return CIK_OK;
+}
+
 cik_status cik_seg_build(const cik_alloc *a, const unsigned char *text, size_t len, const char *key,
                          seg_units *out) {
     memset(out, 0, sizeof *out);
@@ -454,7 +632,9 @@ cik_status cik_seg_build(const cik_alloc *a, const unsigned char *text, size_t l
     numbering nb;
     memset(&nb, 0, sizeof nb);
     span all = {text, len};
-    int depth = 0, after_signature = 0;
+    int depth = 0, block = 0, after_signature = 0;
+    annex_lists al;
+    memset(&al, 0, sizeof al);
     char label[SEG_LABEL_MAX];
     cik_status st = CIK_OK;
     out->body_end = len;
@@ -469,7 +649,22 @@ cik_status cik_seg_build(const cik_alloc *a, const unsigned char *text, size_t l
             le--;
         span line = {text + s, le - s};
         int quoted = depth > 0;
-        quotes(line, &depth);
+        if (quoted && !block && nb.have_sec && !after_signature) {
+            /* the gazette sometimes drops an inline quote's closing mark: inside
+               an inline quote, a strong heading that is exactly this
+               instrument's next section ends it. New wording (a quote opening a
+               line) can hold such a heading, so it is never cut short. */
+            sec_label y;
+            size_t ya;
+            if (section_heading(line, &y, &ya) && strong_after(line, ya) &&
+                !seen_has(&b, sec_code(&y)) && section_follows(&nb.sec, 1, &y) &&
+                !(y.num == nb.sec.num && y.suffix)) {
+                depth = 0;
+                quoted = 0;
+                out->resyncs++;
+            }
+        }
+        quotes(line, &depth, &block);
         if (!line.n || quoted) {
             i = e + 1;
             continue;
@@ -483,6 +678,9 @@ cik_status cik_seg_build(const cik_alloc *a, const unsigned char *text, size_t l
             if (annex_heading(line, &v)) {
                 snprintf(label, sizeof label, "%u", v);
                 st = push(&b, L_ANNEX, SEG_ANNEX, s, label);
+                memset(&al, 0, sizeof al);
+            } else if (b.open[L_ANNEX] != SIZE_MAX) {
+                st = annex_item(&b, &al, line, s);
             }
         } else if (signature(line)) {
             close_from(&b, 0, s);
@@ -491,12 +689,15 @@ cik_status cik_seg_build(const cik_alloc *a, const unsigned char *text, size_t l
         } else if ((v = ordinal_heading(line, "K\xC3\x96NYV"))) {
             snprintf(label, sizeof label, "%u", v);
             st = push(&b, L_BOOK, SEG_BOOK, s, label);
+            nb.restart = 1;
         } else if ((v = ordinal_heading(line, "R\xC3\x89SZ"))) {
             snprintf(label, sizeof label, "%u", v);
             st = push(&b, L_PART, SEG_PART, s, label);
+            nb.restart = 1;
         } else if ((k = chapter_heading(line))) {
             snprintf(label, sizeof label, "%.*s", (int)k, (const char *)line.t);
             st = push(&b, L_CHAPTER, SEG_CHAPTER, s, label);
+            nb.restart = 1;
         } else if (section_heading(line, &x, &after) && !seen_has(&b, sec_code(&x)) &&
                    (section_follows(&nb.sec, nb.have_sec, &x) || strong_after(line, after))) {
             /* in order, or a strong heading out of order: pdftotext -raw keeps
@@ -509,6 +710,7 @@ cik_status cik_seg_build(const cik_alloc *a, const unsigned char *text, size_t l
                 size_t n = strlen(label);
                 snprintf(label + n, sizeof label - n, "/%c", x.suffix);
             }
+            close_from(&b, L_SECTION, title_cut(all, i));
             st = push(&b, L_SECTION, SEG_SECTION, s, label);
             if (st == CIK_OK)
                 st = seen_add(&b, sec_code(&x));
@@ -539,6 +741,19 @@ cik_status cik_seg_build(const cik_alloc *a, const unsigned char *text, size_t l
             nb.point_l = 0;
             nb.point_n = 0;
             nb.sub_l = 0;
+        } else if (nb.have_sec && letter_label(line, &l1, &l2, &after) && !l2 && nb.point_n &&
+                   l1 == (nb.sub_l ? nb.sub_l + 1 : 'a')) {
+            /* "10. háború: a) …, b) …": letters under a numbered point */
+            snprintf(label, sizeof label, "%c", l1);
+            st = push(&b, L_SUBPOINT, SEG_SUBPOINT, s, label);
+            nb.sub_l = l1;
+            nb.item_l = 0;
+        } else if (nb.have_sec && letter_label(line, &l1, &l2, &after) && l2 && nb.point_n &&
+                   nb.sub_l && l1 == nb.sub_l && l2 == (nb.item_l ? nb.item_l + 1 : 'a')) {
+            /* "24. c) ca)": two letters under such a letter */
+            snprintf(label, sizeof label, "%c%c", l1, l2);
+            st = push(&b, L_ITEM, SEG_ITEM, s, label);
+            nb.item_l = l2;
         } else if (nb.have_sec && letter_label(line, &l1, &l2, &after) && !l2 &&
                    l1 == (nb.point_l ? nb.point_l + 1 : 'a') && !nb.point_n) {
             snprintf(label, sizeof label, "%c", l1);
@@ -551,10 +766,21 @@ cik_status cik_seg_build(const cik_alloc *a, const unsigned char *text, size_t l
             st = push(&b, L_SUBPOINT, SEG_SUBPOINT, s, label);
             nb.sub_l = l2;
         } else if (numbered_label(line, &v, &after)) {
-            if (v == nb.subtitle + 1 && section_soon(all, e + 1)) {
+            if ((v == nb.subtitle + 1 || (v == 1 && nb.restart && nb.subtitle)) &&
+                section_soon(all, e + 1)) {
+                /* numbering runs through the act, or restarts in each chapter
+                   (the Ptk.): then the address names the chapter */
+                if (v == 1 && nb.subtitle)
+                    nb.per_chapter = 1;
                 snprintf(label, sizeof label, "%u", v);
                 st = push(&b, L_SUBTITLE, SEG_SUBTITLE, s, label);
+                const seg_unit *ch = open_unit(&b, L_CHAPTER);
+                if (st == CIK_OK && nb.per_chapter && ch) {
+                    seg_unit *u = &out->u[b.open[L_SUBTITLE]];
+                    snprintf(u->address, sizeof u->address, "%s alcim:%u", ch->address, v);
+                }
                 nb.subtitle = v;
+                nb.restart = 0;
             } else if (nb.have_sec && !nb.point_l && v == nb.point_n + 1) {
                 snprintf(label, sizeof label, "%u", v);
                 st = push(&b, L_POINT, SEG_POINT, s, label);

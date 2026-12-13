@@ -17,8 +17,9 @@ typedef enum {
     SEG_SECTION,   /* "1. §", "12/A. §", "6:519. §" */
     SEG_PARAGRAPH, /* "(1)", "(3a)" */
     SEG_POINT,     /* "a)", or a numbered point "1." */
-    SEG_SUBPOINT,  /* "aa)" */
-    SEG_ANNEX      /* "1. melléklet a … törvényhez" */
+    SEG_SUBPOINT,  /* "aa)", or a letter under a numbered point */
+    SEG_ITEM,      /* "ca)" under a letter under a numbered point: "24. c) ca)" */
+    SEG_ANNEX      /* "1. melléklet a … törvényhez" (listed last: the fuzz target's range) */
 } seg_kind;
 
 #define SEG_LABEL_MAX 24u
@@ -36,6 +37,7 @@ typedef struct {
     seg_unit *u;
     size_t n, cap;
     size_t body_end; /* where the signatures begin, or the text's length */
+    size_t resyncs;  /* quotes closed at the next section heading (diagnostic) */
 } seg_units;
 
 /* Segments text[0..len) (valid UTF-8, one instrument as mk_instruments.py

@@ -62,7 +62,9 @@ def audit(t, units):
         prev = t[t.rfind(b"\n", 0, ls - 1) + 1:ls - 1]
         missed.append((s, prev, t[s:t.find(b"\n", s)]))
     for x in units:
-        if x["kind"] not in ("paragraph", "point", "subpoint") or x["label"] in ("1", "a", "aa"):
+        if x["kind"] not in ("paragraph", "point", "subpoint", "item") or x["label"] in ("1", "a", "aa"):
+            continue
+        if x["start"] >= body_end:  # annex items: numbered rows and lists, no sentence ends
             continue
         ls = t.rfind(b"\n", 0, x["start"]) + 1
         if ls != x["start"]:
