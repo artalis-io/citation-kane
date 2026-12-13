@@ -18,7 +18,8 @@ Some issues publish annexes as separate files ("… melléklete jelen Magyar
 Közlöny mellékleteként, az MK_17_191_28MNBr_1_15mell.pdf fájlnév alatt
 található"), listed on the issue's "Mellékletek" page. --annexes fetches
 them for the named issues, or for every acquired issue whose text
-(mk/text-raw) announces one, to DIR/mk/annex/<issue>/<file name>, recorded in
+(mk/text-raw) announces one ("… oldalait képezi/képezik", in any of the
+three phrasings), to DIR/mk/annex/<issue>/<file name>, recorded in
 DIR/mk/annex-manifest.json.
 
 Magyar Közlöny publishes no terms of use and its robots.txt allows all
@@ -93,7 +94,7 @@ def month_issues(month, delay, max_pages=10):
     return sorted(seen.values())
 
 
-ANNEX = re.compile(r'<b>(MK_[^<]+?\.pdf)</b>.*?href="(https://magyarkozlony\.hu/hivatalos-lapok/'
+ANNEX = re.compile(r'<b>([^<]+?\.pdf)</b>.*?href="(https://magyarkozlony\.hu/hivatalos-lapok/'
                    r'[0-9A-Za-z]+/dokumentumok/[0-9a-f]+/letoltes)"', re.S)
 
 
@@ -104,7 +105,7 @@ def fetch_annexes(root, issues, delay):
     done = json.loads(path.read_text()) if path.exists() else {}
     if not issues:
         issues = sorted(p.stem for p in (root / "text-raw").glob("*.txt")
-                        if "fájlnév alatt" in p.read_text(encoding="utf-8", errors="replace"))
+                        if "oldalait képez" in p.read_text(encoding="utf-8", errors="replace"))
     for key in issues:
         if key in done:
             print(f"{key}: cached ({len(done[key]['files'])} annex files)")

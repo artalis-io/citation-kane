@@ -34,20 +34,30 @@ MKF = r"M\s*A\s*G\s*Y\s*A\s*R\s+K\s*[ÖO]\s*Z\s*L\s*[ÖO]\s*N\s*Y\s*•\s*(\d{4}
 FOOTER = re.compile(r"(?m)^\s*(\d{1,6})\s+" + MKF + r"\s*$|^\s*" + MKF + r"\s+(\d{1,6})\s*$")
 
 
-# "… az MK_17_191_28MNBr_1_15mell.pdf fájlnév alatt található. Az MNB rendelet
-# ezen részei jelen Magyar Közlöny 30667-től 31383-ig oldalait képezik."
-ANNOUNCED = re.compile(r"(MK_[\w.-]+?\.pdf)\s+fájlnév\s+alatt\s+található.{0,200}?"
-                       r"(\d{1,6})-t[óő]l\s+(\d{1,6})-ig\s+oldalait", re.S)
+# An issue announcing annexes published as separate files, in three
+# phrasings: "… az MK_17_191_28MNBr_1_15mell.pdf fájlnév alatt található. …
+# jelen Magyar Közlöny 30667-től 31383-ig oldalait képezik", "… fájlnevek
+# alatt található. … 67506-tól 67677-ig oldalait képezi", and (2012-2013)
+# "… a Magyar Közlöny honlap Melléklet szekciójában … hivatkozás alatt
+# található. … a jelen közlöny 1476–1765. oldalait képezi".
+ANNOUNCED = re.compile(r"(\d{1,6})(?:-t[óő]l\s+|\s*[–-]\s*)(\d{1,6})(?:-ig|\.)\s+oldalait\s+képez")
+ANNEX_FILE = re.compile(r"(MK_[\w.-]+?\.pdf)\s+fájlnév")
 
 
 def announced_annexes(text):
-    """Annexes the issue says it publishes as separate files: name, pages."""
-    return [{"file": m.group(1), "pages": [int(m.group(2)), int(m.group(3))]}
-            for m in ANNOUNCED.finditer(text)]
+    """Annexes the issue says it publishes as separate files: pages, and the
+    file name where given."""
+    out = []
+    for m in ANNOUNCED.finditer(text):
+        f = ANNEX_FILE.search(text, max(0, m.start() - 600), m.start())
+        out.append({"file": f.group(1) if f else None, "pages": [int(m.group(1)), int(m.group(2))]})
+    return out
 
 
 NO_INSTRUMENTS = [  # (class, test on the table of contents), first match wins
     ("FAILURE: lists acts or decrees", re.compile(r"\d{4}\. évi [IVXLCDM]+\. törvény|\d+/\d{4}\. \([IVX]+\. \d+\.\) [\w.]+ rendelet")),
+    ("FAILURE: a Fundamental Law amendment, not split (no address form yet)",
+     re.compile(r"Alapt\S*rv\S*ny\S*nek\s+\S+\s+m\S*dos\S*t\S*sa")),
     ("consolidated Fundamental Law", re.compile(r"Alapt\S*rv\S*nye.{0,12}\(egys\S*ges szerkezetben\)")),
     ("election results notice", re.compile(r"NVB közlemény")),
     ("court decision", re.compile(r"végzés|ítélet|Kúria")),
@@ -130,7 +140,7 @@ def main():
              "split": bool(recs),
              "no_instruments": classify_empty(raw) if raw and not recs else None,
              "corrects_earlier": bool(CORRECTED.search(toc_of(raw))),
-             "annexes": [dict(x, acquired=x["file"] in have) for x in ann]}
+             "annexes": [dict(x, acquired=(x["file"] in have) if x["file"] else bool(have)) for x in ann]}
         if e["pages"] and ann:  # the separate annexes' pages belong to the issue
             e["pages"] = (min([e["pages"][0]] + [x["pages"][0] for x in ann]),
                           max([e["pages"][1]] + [x["pages"][1] for x in ann]))
