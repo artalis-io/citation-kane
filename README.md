@@ -1,5 +1,7 @@
 # Citation Kane
 
+![Citation Kane logo](logo.png)
+
 **Finds every citation of Hungarian law in a text, resolves it to a canonical
 provision address, and checks it against a dated legislation source. One
 small C11 library with no dependencies. It never guesses: when the text does
