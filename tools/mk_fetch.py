@@ -3,6 +3,7 @@
 
 Usage: mk_fetch.py [--data DIR] [--limit N] [--delay SECONDS]
        mk_fetch.py --month YYYY-MM [--serials N,N,...] [--data DIR] [--delay SECONDS]
+       mk_fetch.py --annexes [ISSUE ...] [--data DIR] [--delay SECONDS]
 
 Without --month, reads https://magyarkozlony.hu/feed (the latest 100
 publications). With --month, reads the site's issue list for that month
@@ -12,6 +13,13 @@ downloads each issue's PDF to DIR/mk/pdf/<year>-<serial>.pdf. A file
 already present is never fetched again. Requests are spaced DELAY seconds apart and identify the
 client honestly. DIR/mk/manifest.json records each file's URL, size, SHA-256
 and retrieval time.
+
+Some issues publish annexes as separate files ("… melléklete jelen Magyar
+Közlöny mellékleteként, az MK_17_191_28MNBr_1_15mell.pdf fájlnév alatt
+található"), listed on the issue's "Mellékletek" page. --annexes fetches
+them for the named issues, or for every acquired issue whose text
+(mk/text-raw) announces one, to DIR/mk/annex/<issue>/<file name>, recorded in
+DIR/mk/annex-manifest.json.
 
 Magyar Közlöny publishes no terms of use and its robots.txt allows all
 crawling (docintel-qualification licences/legislation-sources-2026-12-12.md).
@@ -85,6 +93,42 @@ def month_issues(month, delay, max_pages=10):
     return sorted(seen.values())
 
 
+ANNEX = re.compile(r'<b>(MK_[^<]+?\.pdf)</b>.*?href="(https://magyarkozlony\.hu/hivatalos-lapok/'
+                   r'[0-9A-Za-z]+/dokumentumok/[0-9a-f]+/letoltes)"', re.S)
+
+
+def fetch_annexes(root, issues, delay):
+    """Download the separately published annexes of the given issues."""
+    manifest = json.loads((root / "manifest.json").read_text())
+    path = root / "annex-manifest.json"
+    done = json.loads(path.read_text()) if path.exists() else {}
+    if not issues:
+        issues = sorted(p.stem for p in (root / "text-raw").glob("*.txt")
+                        if "fájlnév alatt" in p.read_text(encoding="utf-8", errors="replace"))
+    for key in issues:
+        if key in done:
+            print(f"{key}: cached ({len(done[key]['files'])} annex files)")
+            continue
+        url = manifest.get(key, {}).get("url")
+        if not url or "/dokumentumok/" not in url:
+            print(f"{key}: no issue URL in the manifest")
+            continue
+        page = get(url.split("/dokumentumok/")[0] + "/dokumentumok", delay).decode("utf-8", "replace")
+        files = {}
+        for name, link in ANNEX.findall(page):
+            body = get(link, delay)
+            if not body.startswith(b"%PDF"):
+                raise RuntimeError(f"{key} {name}: not a PDF")
+            out = root / "annex" / key / Path(name).name
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(body)
+            files[Path(name).name] = {"url": link, "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()}
+        done[key] = {"files": files,
+                     "retrieved": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+        path.write_text(json.dumps(done, ensure_ascii=False, indent=1, sort_keys=True))
+        print(f"{key}: {len(files)} annex files")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/citation-kane"))
@@ -92,8 +136,13 @@ def main():
     ap.add_argument("--delay", type=float, default=5.0)
     ap.add_argument("--month", help="YYYY-MM: fetch from the archive listing instead of the feed")
     ap.add_argument("--serials", help="comma-separated issue numbers to keep (with --month)")
+    ap.add_argument("--annexes", nargs="*", metavar="ISSUE",
+                    help="fetch separately published annexes (of these issues, or all announced)")
     a = ap.parse_args()
     root = Path(a.data) / "mk"
+    if a.annexes is not None:
+        fetch_annexes(root, a.annexes, a.delay)
+        return
     (root / "pdf").mkdir(parents=True, exist_ok=True)
     manifest_path = root / "manifest.json"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
