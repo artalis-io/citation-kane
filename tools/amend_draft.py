@@ -59,15 +59,47 @@ def quoted(text):
     return [(m.start(), m.end(), m.group(1)) for m in re.finditer(r"„(.*?)”", text, re.S)]
 
 
+ORDINALS = {"második": 2, "harmadik": 3, "negyedik": 4, "ötödik": 5, "hatodik": 6, "hetedik": 7,
+            "nyolcadik": 8, "kilencedik": 9, "tizedik": 10, "tizenötödik": 15, "huszadik": 20,
+            "harmincadik": 30, "negyvenötödik": 45, "hatvanadik": 60, "kilencvenedik": 90}
+
+
+def relative(s, promulgated):
+    """A date relative to promulgation, as the commencement provision gives it."""
+    day = datetime.date.fromisoformat(promulgated)
+    m = re.search(r"kihirdetését követő (\d+)\. napon", s)
+    n = int(m.group(1)) if m else None
+    if n is None:
+        m = re.search(r"kihirdetését követő (\w+) napon", s)
+        n = ORDINALS.get(m.group(1)) if m else None
+    if n is None and re.search(r"kihirdetését követő napon", s):
+        n = 1
+    if n is not None:
+        return {"date": (day + datetime.timedelta(days=n)).isoformat(),
+                "rule": f"{n} day(s) after promulgation"}
+    m = re.search(r"kihirdetését követő (?:(\d+)\. |(\w+) )?hónap első napján", s)
+    if m:
+        k = int(m.group(1)) if m.group(1) else ORDINALS.get(m.group(2), 1) if m.group(2) else 1
+        y, mo = day.year + (day.month - 1 + k) // 12, (day.month - 1 + k) % 12 + 1
+        return {"date": f"{y}-{mo:02d}-01", "rule": f"first day of the {k}. month after promulgation"}
+    if re.search(r"kihirdetése napján", s):
+        return {"date": promulgated, "rule": "the day of promulgation"}
+    return None
+
+
 def commencement(text, section, promulgated):
     """The carrier section's commencement, as the act states it, or None.
     Each "lép hatályba" is read back to the label of its paragraph or
     section, since dates hold periods ("2014. március 15-én")."""
     flat = text.replace("\n", " ")
     clauses = []
+    label = re.compile(r"(?:\(\d+[a-z]?\)|\d+(?:/[A-Z])?\. §)\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ])")
     for m in re.finditer(r"lép hatályba", flat):
-        start = max(flat.rfind(" (", 0, m.start()), flat.rfind(". § ", 0, m.start()), m.start() - 600, 0)
-        clauses.append(flat[start:m.end()])
+        window = flat[max(0, m.start() - 800):m.end()]
+        # back to the last real label ("(2) A …", "31. § (1) Ez …"), not a
+        # citation inside the sentence ("a (2) bekezdésben")
+        starts = [x.start() for x in label.finditer(window)]
+        clauses.append(window[starts[-1]:] if starts else window)
     general = None
     for s in clauses:
         named = re.search(r"(?<![\d/:])" + re.escape(section) + r"\. §", s)
@@ -75,17 +107,14 @@ def commencement(text, section, promulgated):
             m = DATE.search(s)
             if m:
                 return {"date": f"{m.group(1)}-{MONTHS.index(m.group(2)) + 1:02d}-{int(m.group(3)):02d}"}
-            if re.search(r"kihirdetését követő napon", s):
-                d = datetime.date.fromisoformat(promulgated) + datetime.timedelta(days=1)
-                return {"date": d.isoformat(), "rule": "the day after promulgation"}
-            return {"unresolved": s.strip()[:200]}
+            return relative(s, promulgated) or {"unresolved": s.strip()[:200]}
         if re.search(r"Ez a (?:törvény|rendelet)", s):
             general = s
     if general is None:
         return {"unresolved": "no commencement provision found"}
-    if re.search(r"kihirdetését követő napon", general):
-        d = datetime.date.fromisoformat(promulgated) + datetime.timedelta(days=1)
-        return {"date": d.isoformat(), "rule": "the day after promulgation"}
+    rel = relative(general, promulgated)
+    if rel:
+        return rel
     m = DATE.search(general)
     if m:
         return {"date": f"{m.group(1)}-{MONTHS.index(m.group(2)) + 1:02d}-{int(m.group(3)):02d}"}
