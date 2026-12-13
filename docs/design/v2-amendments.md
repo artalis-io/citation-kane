@@ -64,8 +64,8 @@ TV/2010/130`):
 
 | From | Source | Change |
 | --- | --- | --- |
-| 2012-07-01 | 2012. évi LXXVI. törvény (MK 2012/82) | § 12(3): a law left with only executed provisions, commencement provisions or EU references lapses the day after its last provision is executed |
-| 2019-03-15 | 2019. évi II. törvény (MK 2019/41) | § 12/A: a pre-commencement change or a cancelled commencement (§ 9(2)) is executed when the provision would have taken effect, and lapses the next day. § 12/B: a law left with only titles, preambles, commencement provisions, cardinality or EU references lapses after its last such lapse. § 9(3): such a change takes effect when the provision would have. § 14: a repeal or lapse of an amending provision does not affect the provision it amended (non-revival). The new § 36 excludes provisions that took effect before 2019-03-15. |
+| 2012-08-01 | 2012. évi LXXVI. törvény § 73 (MK 2012/77; § 92(17) dates § 73) | § 12(3): a law left with only executed provisions, commencement provisions or EU references lapses the day after its last provision is executed |
+| 2019-03-15 | 2019. évi II. törvény (MK 2019/41; § 21) | § 12/A: a pre-commencement change or a cancelled commencement (§ 9(2)) is executed when the provision would have taken effect, and lapses the next day. § 12/B: a law left with only titles, preambles, commencement provisions, cardinality or EU references lapses after its last such lapse. § 9(3): such a change takes effect when the provision would have. § 14: a repeal or lapse of an amending provision does not affect the provision it amended (non-revival). The new § 36 excludes provisions that took effect before 2019-03-15. |
 
 So the rules an event is replayed under depend on its date: decision
 recorded per event (§ 5).
