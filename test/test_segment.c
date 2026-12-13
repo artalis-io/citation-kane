@@ -72,6 +72,13 @@ static void test_structure(void) {
           "TV/2099/1 resz:1", "TV/2099/1 fejezet:I", "TV/2099/1 alcim:1", "TV/2099/1 § 1",
           "TV/2099/1 alcim:2", "TV/2099/1 § 2", "TV/2099/1 § 2 (1)", "TV/2099/1 § 2 (1) a)",
           "TV/2099/1 § 2 (1) b)", "TV/2099/1 § 2 (2)");
+    /* parts and chapters restart in each book: the address names the book */
+    UNITS("ELSŐ KÖNYV\nBEVEZETŐ RENDELKEZÉSEK\n1:1. § Első.\nMÁSODIK KÖNYV\nAZ EMBER\nELSŐ RÉSZ\n"
+          "JOGKÉPESSÉG\nI. FEJEZET\nA JOGKÉPESSÉG\n2:1. § Második.\nHARMADIK KÖNYV\nA JOGI "
+          "SZEMÉLY\nELSŐ RÉSZ\nÁLTALÁNOS SZABÁLYOK\nI. FEJEZET\nALAPELVEK\n3:1. § Harmadik.\n",
+          "TV/2099/1 konyv:1", "TV/2099/1 § 1:1", "TV/2099/1 konyv:2", "TV/2099/1 konyv:2 resz:1",
+          "TV/2099/1 konyv:2 fejezet:I", "TV/2099/1 § 2:1", "TV/2099/1 konyv:3",
+          "TV/2099/1 konyv:3 resz:1", "TV/2099/1 konyv:3 fejezet:I", "TV/2099/1 § 3:1");
     /* tabs after the heading (2018 issues), a bracketed title (Ptk.-style) */
     UNITS("1. §\t\t\n[Hatály]\n(1) Első.\n(2) Második.\n", "TV/2099/1 § 1", "TV/2099/1 § 1 (1)",
           "TV/2099/1 § 1 (2)");

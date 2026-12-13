@@ -156,3 +156,14 @@ drafting amending-provision records (A0):
 Both rules have tests. The Nationalities Act now has 244 sections. § 224 has
 no heading in the extracted text, and § 33 is out of order and taken as
 such. The gold was re-frozen: 20 instruments and 14,692 units (the Nationalities Act 1,181); the other 19 are unchanged.
+
+## Addendum: ambiguous structure addresses
+
+The corpus anomaly report (`tools/seg_anomalies.py`) found 61 duplicate
+addresses in the Ptk.: its parts and chapters restart in each book, but were
+addressed `TV/2013/5 resz:1`. Inside a book they are now addressed under it
+(`TV/2013/5 konyv:2 resz:1`, `… konyv:6 fejezet:XIX alcim:2`), and the
+address grammar (`docs/gold-format.md`) allows a path of enclosing
+structure units. The gold was re-frozen: 280 Ptk. addresses renamed, with
+every span identical and no duplicates left. A test covers the rule and
+fails when it is mutated out.

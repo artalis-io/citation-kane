@@ -142,7 +142,8 @@ units       = [ structure " " ] section tail
             | point [ " " subpoint ]                  ; a resolution's numbered points: OGY határozat 1. pontja
             | structure
             | annex [ " " point [ " " subpoint ] ]   ; 5. melléklet 24. pontja
-structure   = ("konyv:" | "resz:" | "fejezet:" | "alcim:") label
+structure   = element { " " element }                     ; enclosing units where numbering restarts
+element     = ("konyv:" | "resz:" | "fejezet:" | "alcim:") label  ; konyv:6 resz:1, fejezet:XIX alcim:2
 section     = "§ " [ book ":" ] number [ "/" letters ]   ; § 68, § 6:519, § 12/A
 article     = "cikk:" label                              ; Alaptörvény and EU acts: cikk:XV, cikk:B, cikk:6
 annex       = "melleklet:" ( number | roman )             ; 2. melléklet; an EU act's I. melléklet

@@ -393,11 +393,17 @@ static cik_status push(builder *b, int level, seg_kind kind, size_t at, const ch
         snprintf(u->address, sizeof u->address, "%s konyv:%s", b->key, label);
         break;
     case SEG_PART:
-        snprintf(u->address, sizeof u->address, "%s resz:%s", b->key, label);
+    case SEG_CHAPTER: {
+        /* parts and chapters restart in each book (the Ptk.): inside a book
+           the address names it, or "resz:1" would be ambiguous */
+        const seg_unit *book = open_unit(b, L_BOOK);
+        const char *tag = kind == SEG_PART ? "resz" : "fejezet";
+        if (book)
+            snprintf(u->address, sizeof u->address, "%s %s:%s", book->address, tag, label);
+        else
+            snprintf(u->address, sizeof u->address, "%s %s:%s", b->key, tag, label);
         break;
-    case SEG_CHAPTER:
-        snprintf(u->address, sizeof u->address, "%s fejezet:%s", b->key, label);
-        break;
+    }
     case SEG_SUBTITLE:
         snprintf(u->address, sizeof u->address, "%s alcim:%s", b->key, label);
         break;
