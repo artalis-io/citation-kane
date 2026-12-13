@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Score the scanner on gold sets (design § 10).
 
-Usage: score.py --scanner build/cik-scan [--level instrument|full] [--show N] GOLD.jsonl ...
+Usage: score.py --scanner build/cik-scan [--level instrument|full] [--gates] [--show N] GOLD.jsonl ...
 
 Runs every record of each gold file through `cik-scan --frames` (one process
 per file) and compares its citations with the gold. A record's
@@ -19,6 +19,10 @@ context.abbreviations replace the abbreviation table for that record.
   and the instrument of one of its addresses is one of the gold's. Recall over gold
   citations with a known instrument; precision over reports; wrong confident
   answers: reports inside a gold span naming an instrument the gold does not.
+
+--gates (full level): also fail when a set misses its 0.1.0 gate (design
+  § 10), told apart by the records' source: synthetic, hand (the edge
+  cases: every case must pass) or mk:… (the Magyar Közlöny sample).
 
 Python standard library only.
 """
@@ -136,14 +140,35 @@ def score_instrument(records, reports, show):
             "wrong_confident": wrong}, notes[:show]
 
 
+# design § 10: (span precision, span recall, resolution accuracy) minimums;
+# wrong confident answers must be 0 everywhere.
+GATES = {"synthetic": (1.0, 1.0, 1.0), "hand": (1.0, 1.0, 1.0), "mk": (0.98, 0.95, 0.97)}
+
+
+def gate_failures(records, result):
+    kind = records[0]["source"].split(":")[0] if records else "synthetic"
+    p, r, acc = GATES[kind]
+    fails = []
+    for key, need in (("span_precision", p), ("span_recall", r), ("resolution_accuracy", acc)):
+        if result[key] < need:
+            fails.append(f"{key} {result[key]:.3f} < {need:.2f}")
+    if result["wrong_confident"]:
+        fails.append(f"wrong_confident {result['wrong_confident']} > 0")
+    return kind, fails
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--scanner", required=True)
     ap.add_argument("--level", choices=["instrument", "full"], default="full")
     ap.add_argument("--show", type=int, default=0, help="print up to N misses and extras per set")
+    ap.add_argument("--gates", action="store_true", help="fail below the 0.1.0 gates (design § 10)")
     ap.add_argument("gold", nargs="+")
     a = ap.parse_args()
+    if a.gates and a.level != "full":
+        sys.exit("--gates needs --level full")
     wrong_total = 0
+    gate_fail = 0
     for path in a.gold:
         records = [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
         reports = run(a.scanner, records)
@@ -154,7 +179,11 @@ def main():
                                       for k, v in result.items()))
         for n in notes:
             print("   ", n)
-    sys.exit(1 if wrong_total else 0)
+        if a.gates:
+            kind, fails = gate_failures(records, result)
+            print(f"    gate ({kind}): " + ("; ".join(fails) if fails else "pass"))
+            gate_fail += bool(fails)
+    sys.exit(1 if wrong_total or gate_fail else 0)
 
 
 if __name__ == "__main__":

@@ -40,6 +40,18 @@ const char *cik_last_error(void) {
     return last_error;
 }
 
+#ifndef CIK_VERSION_STRING
+#define CIK_VERSION_STRING "0.0.0-unversioned" /* the Makefile passes VERSION */
+#endif
+
+const char *cik_version(void) {
+    return CIK_VERSION_STRING;
+}
+
+uint32_t cik_api_version(void) {
+    return CIK_API_VERSION;
+}
+
 const char *cik_status_string(cik_status status) {
     switch (status) {
     case CIK_OK:

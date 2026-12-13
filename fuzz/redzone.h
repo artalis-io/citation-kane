@@ -28,8 +28,7 @@ typedef struct {
 static void red_check(const unsigned char *base) {
     const red_header *h = (const red_header *)base;
     for (size_t i = 0; i < RED; i++)
-        require(base[sizeof *h + i] == CANARY &&
-                base[sizeof *h + RED + h->size + i] == CANARY);
+        require(base[sizeof *h + i] == CANARY && base[sizeof *h + RED + h->size + i] == CANARY);
 }
 
 static void *red_allocate(void *c, size_t n) {
@@ -40,7 +39,8 @@ static void *red_allocate(void *c, size_t n) {
     ((red_header *)base)->size = n;
     memset(base + sizeof(red_header), CANARY, RED);
     memset(base + sizeof(red_header) + RED + n, CANARY, RED);
-    memset(base + sizeof(red_header) + RED, 0xCD, n); /* never zero: catches reads of unset memory */
+    memset(base + sizeof(red_header) + RED, 0xCD,
+           n); /* never zero: catches reads of unset memory */
     return base + sizeof(red_header) + RED;
 }
 

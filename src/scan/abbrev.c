@@ -7,7 +7,53 @@
 #include <string.h>
 
 #include "abbrev.h"
+#ifndef CIK_CBMC_NO_BUILTIN
 #include "abbrev_builtin.h"
+#else /* the CBMC harnesses (formal/cbmc) that never read the table leave it out */
+#define CIK_BUILTIN_COUNT 1u
+static const cik_abbrev_entry cik_builtin[1] = {{"Ptk.", "TV/2013/5", 20140315u, 99991231u}};
+#endif
+
+static int seq_is(const unsigned char *p, size_t avail, const char *s) {
+    size_t n = strlen(s);
+    return avail >= n && memcmp(p, s, n) == 0;
+}
+
+const char *cik_fold_char(const unsigned char *s, size_t k) {
+    if (k == 1 && (s[0] == '\t' || s[0] == '\n' || s[0] == '\r' || s[0] == '\f' || s[0] == '\v'))
+        return " ";
+    if (seq_is(s, k, "\xC2\xA0") || seq_is(s, k, "\xE2\x80\x89") || seq_is(s, k, "\xE2\x80\xAF"))
+        return " "; /* no-break, thin and narrow no-break spaces */
+    if (seq_is(s, k, "\xE2\x80\x93") || seq_is(s, k, "\xE2\x88\x92"))
+        return "-"; /* en dash, minus sign */
+    if (seq_is(s, k, "\xE2\x80\x9E") || seq_is(s, k, "\xE2\x80\x9D") ||
+        seq_is(s, k, "\xE2\x80\x9C") || seq_is(s, k, "\xC2\xAB") || seq_is(s, k, "\xC2\xBB"))
+        return "\""; /* „ ” “ « »: not letters at a word boundary */
+    if (seq_is(s, k, "\xE2\x80\x98") || seq_is(s, k, "\xE2\x80\x99"))
+        return "'";
+    if (seq_is(s, k, "\xC3\xB5"))
+        return "\xC5\x91"; /* õ -> ő */
+    if (seq_is(s, k, "\xC3\x95"))
+        return "\xC5\x90"; /* Õ -> Ő */
+    if (seq_is(s, k, "\xC3\xBB"))
+        return "\xC5\xB1"; /* û -> ű */
+    if (seq_is(s, k, "\xC3\x9B"))
+        return "\xC5\xB0"; /* Û -> Ű */
+    return NULL;
+}
+
+int cik_upper_initial(const unsigned char *t, size_t n) {
+    if (n == 0)
+        return 0;
+    if (t[0] >= 'A' && t[0] <= 'Z')
+        return 1;
+    if (n < 2)
+        return 0;
+    if (t[0] == 0xC3) /* Á É Í Ó Ö Ú Ü */
+        return t[1] == 0x81 || t[1] == 0x89 || t[1] == 0x8D || t[1] == 0x93 || t[1] == 0x96 ||
+               t[1] == 0x9A || t[1] == 0x9C;
+    return t[0] == 0xC5 && (t[1] == 0x90 || t[1] == 0xB0); /* Ő Ű */
+}
 
 int cik_key_ok(const char *k) {
     size_t n = 0;
@@ -29,9 +75,12 @@ static int digits(const char *s, size_t n, unsigned *v) {
 
 uint32_t cik_date_parse(const char *s) {
     unsigned y, m, d;
+    static const unsigned char days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     if (strlen(s) != 10 || s[4] != '-' || s[7] != '-' || !digits(s, 4, &y) ||
-        !digits(s + 5, 2, &m) || !digits(s + 8, 2, &d) || y < 1000 || m < 1 || m > 12 || d < 1 ||
-        d > 31)
+        !digits(s + 5, 2, &m) || !digits(s + 8, 2, &d) || y < 1000 || m < 1 || m > 12 || d < 1)
+        return 0;
+    int leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    if (d > days[m - 1] + (m == 2 && leap ? 1u : 0u))
         return 0;
     return (uint32_t)(y * 10000 + m * 100 + d);
 }
@@ -84,6 +133,44 @@ static uint32_t entry_date(const char *s, uint32_t open, int *ok) {
     return d;
 }
 
+/* Folds a caller's abbreviation as the scanner folds text, into out (the
+ * result is never longer). Returns its length, or 0 when the scanner could
+ * never match it: not 1-3 tokens separated by single spaces, not starting
+ * with a capital letter or "tv.", a token ending in punctuation the scanner
+ * cuts (",;:)]!?\"'"), or a case suffix inside a token ("Art.-vel"). */
+static size_t fold_abbr(const char *in, char *out) {
+    const unsigned char *s = (const unsigned char *)in;
+    size_t n = strlen(in), o = 0;
+    for (size_t i = 0; i < n;) {
+        size_t k = cik_utf8_valid(s + i, n - i);
+        const char *rep = cik_fold_char(s + i, k);
+        size_t m = rep ? strlen(rep) : k;
+        memcpy(out + o, rep ? rep : in + i, m);
+        o += m;
+        i += k;
+    }
+    out[o] = '\0';
+    const unsigned char *f = (const unsigned char *)out;
+    if (!cik_upper_initial(f, o) && strncmp(out, "tv.", 3) != 0)
+        return 0;
+    unsigned tokens = 0;
+    for (size_t i = 0; i < o;) {
+        size_t e = i;
+        while (e < o && out[e] != ' ')
+            e++;
+        if (e == i || ++tokens > 3 || strchr(",;:)]!?\"'", out[e - 1]))
+            return 0; /* an empty token: a leading, trailing or double space */
+        for (size_t k = i; k + 2 < e; k++)
+            if (out[k] == '.' && out[k + 1] == '-' &&
+                (((f[k + 2] | 0x20) >= 'a' && (f[k + 2] | 0x20) <= 'z') || f[k + 2] >= 0x80))
+                return 0;
+        i = e + (e < o);
+        if (e + 1 == o)
+            return 0; /* a trailing space */
+    }
+    return o;
+}
+
 static int abbr_ok(const char *s) {
     size_t n = strlen(s);
     if (n == 0 || n >= CIK_ABBR_MAX)
@@ -107,8 +194,9 @@ cik_status cik_abbrev_build(const cik_alloc *a, const cik_abbreviation *add, siz
     size_t bytes = 0;
     for (size_t i = 0; i < n; i++) {
         const cik_abbreviation *e = &add[i];
+        char folded[CIK_ABBR_MAX];
         int ok = e->abbreviation && e->instrument && abbr_ok(e->abbreviation) &&
-                 cik_key_ok(e->instrument);
+                 cik_key_ok(e->instrument) && fold_abbr(e->abbreviation, folded);
         uint32_t from = ok ? entry_date(e->valid_from, 0, &ok) : 0;
         uint32_t to = ok ? entry_date(e->valid_to, CIK_DATE_OPEN_END, &ok) : 0;
         if (!ok || from > to)
@@ -129,8 +217,9 @@ cik_status cik_abbrev_build(const cik_alloc *a, const cik_abbreviation *add, siz
         const cik_abbreviation *e = &add[i];
         cik_abbrev_entry *d = &out->e[out->n++];
         int ok = 1;
-        size_t la = strlen(e->abbreviation) + 1, li = strlen(e->instrument) + 1;
-        memcpy(p, e->abbreviation, la);
+        char folded[CIK_ABBR_MAX];
+        size_t la = fold_abbr(e->abbreviation, folded) + 1, li = strlen(e->instrument) + 1;
+        memcpy(p, folded, la);
         d->abbr = p;
         p += la;
         memcpy(p, e->instrument, li);

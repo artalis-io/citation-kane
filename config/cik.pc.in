@@ -1,0 +1,9 @@
+prefix=@PREFIX@
+libdir=@LIBDIR@
+includedir=@INCLUDEDIR@
+
+Name: cik
+Description: Citation Kane: finds, resolves and checks citations of Hungarian law (C11)
+Version: @VERSION@
+Libs: -L${libdir} -lcik
+Cflags: -I${includedir}

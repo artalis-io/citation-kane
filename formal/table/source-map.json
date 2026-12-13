@@ -1,0 +1,6 @@
+{
+  "scope": "cik_date_parse and cik_abbrev_find with its lower bound (src/scan/abbrev.c).",
+  "files": {
+    "src/scan/abbrev.c": "a7518a756ce099519b8581d01bfe6d91315425b021b83b6b265de42aa3f12a6d"
+  }
+}

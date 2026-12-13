@@ -1,0 +1,98 @@
+name: Citation Kane
+on:
+  push:
+    branches: [main, 'feat/**', 'fix/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+# The library has no dependencies and no models; every job builds from the
+# checkout. Action pins follow Xlm Rose's workflow.
+jobs:
+  host:
+    name: Host (${{ matrix.os }}, ${{ matrix.cc }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, cc: gcc, cxx: g++}
+          - {os: ubuntu-24.04, cc: clang, cxx: clang++}
+          - {os: ubuntu-24.04-arm, cc: gcc, cxx: g++}
+          - {os: macos-15, cc: clang, cxx: clang++}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: make -j4 CC=${{ matrix.cc }} CXX=${{ matrix.cxx }} all check gates
+      - run: make CC=${{ matrix.cc }} CXX=${{ matrix.cxx }} abi-check install-check
+
+  sanitizers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: AddressSanitizer + UndefinedBehaviorSanitizer (tests, scores)
+        run: make -j4 sanitize CC=clang
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+      - name: Mutation fuzzing (standalone driver, both targets)
+        run: make fuzz-smoke CC=clang
+      - name: libFuzzer (both targets)
+        run: make fuzz CC=clang FUZZ_SECONDS=60
+
+  thread-sanitizer:
+    # ubuntu-22.04: TSan's shadow mapping and 24.04's mmap randomisation conflict.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: make -j4 thread-sanitize CC=clang
+
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: pipx install clang-format==22.1.8
+      - run: make lint CLANG_FORMAT=clang-format
+
+  formal:
+    # formal/: CBMC and Lean, with the versions and checksums pinned in
+    # formal/tools.json (formal/README.md).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Fetch the pinned CBMC and Lean
+        run: |
+          url=$(python3 -c "import json; print(json.load(open('formal/tools.json'))['cbmc']['linux']['url'])")
+          sum=$(python3 -c "import json; print(json.load(open('formal/tools.json'))['cbmc']['linux']['sha256'])")
+          curl -sSfL "$url" -o "$RUNNER_TEMP/cbmc.deb"
+          echo "$sum  $RUNNER_TEMP/cbmc.deb" | sha256sum -c -
+          sudo apt-get update && sudo apt-get install -y "$RUNNER_TEMP/cbmc.deb"
+          python3 tools/formal.py --fetch "$RUNNER_TEMP/formal-tools" >> "$GITHUB_ENV"
+      - run: make formal-check
+
+  windows-native:
+    # MinGW-w64 gcc and clang through MSYS2 UCRT64: tests (the thread test on
+    # Win32 threads), the DLL with its import library, installed consumers and
+    # the ABI and export checks. MSVC is not supported yet.
+    name: Windows native (${{ matrix.cc }})
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          release: false
+          install: make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-clang mingw-w64-ucrt-x86_64-binutils mingw-w64-ucrt-x86_64-pkgconf
+      - name: Build, test, install and ABI checks
+        run: |
+          make -j4 CC=${{ matrix.cc }} PYTHON=python all check
+          make CC=${{ matrix.cc }} PYTHON=python PKG_CONFIG=/ucrt64/bin/pkgconf abi-check install-check

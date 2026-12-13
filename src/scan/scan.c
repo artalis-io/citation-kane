@@ -14,36 +14,31 @@
 
 #include "abbrev.h"
 
-#define MATCH_MAX 1200u   /* bytes a single match may span in the view */
+#define MATCH_MAX 1200u      /* bytes a single match may span in the view */
 #define INST_MAX CIK_KEY_MAX /* longest instrument key, with its NUL */
-#define READINGS_MAX 8u   /* instruments an ambiguous abbreviation may stand for */
-#define NAMED_MAX 8u      /* instruments of the current sentence kept for carrying */
-#define CARRY_MAX 600u    /* bytes between an instrument and a unit carried to it */
-#define ADDRESS_MAX 128u  /* longest address */
-#define EU_WORDS_MAX 6u   /* adjectives between an EU act's number and its type */
-#define LABEL_MAX 24u     /* one unit label as written in an address: "§ 6:519/A" */
-#define GROUP_LABELS 12u  /* labels in one list ("a), b) és d) pontja") */
-#define CHAIN_GROUPS 5u   /* structure, section, paragraph, point, subpoint */
-#define CHAINS_MAX 32u    /* unit chains in one list ("68. §-a és 69. § (1) bekezdése") */
-#define TARGETS_MAX 64u   /* targets of one citation */
-#define LOOKBACK 48u      /* bytes read before a bare unit to classify its lead */
-#define DEFINITION_MAX 160u /* "(a továbbiakban: ...)" */
+#define READINGS_MAX 8u      /* instruments an ambiguous abbreviation may stand for */
+#define NAMED_MAX 8u         /* instruments of the current sentence kept for carrying */
+#define CARRY_MAX 600u       /* bytes between an instrument and a unit carried to it */
+#define ADDRESS_MAX 128u     /* longest address */
+#define EU_WORDS_MAX 6u      /* adjectives between an EU act's number and its type */
+#define LABEL_MAX 24u        /* one unit label as written in an address: "§ 6:519/A" */
+#define GROUP_LABELS 12u     /* labels in one list ("a), b) és d) pontja") */
+#define CHAIN_GROUPS 5u      /* structure, section, paragraph, point, subpoint */
+#define CHAINS_MAX 32u       /* unit chains in one list ("68. §-a és 69. § (1) bekezdése") */
+#define TARGETS_MAX 64u      /* targets of one citation */
+#define LOOKBACK 48u         /* bytes read before a bare unit to classify its lead */
+#define DEFINITION_MAX 160u  /* "(a továbbiakban: ...)" */
 
 /* ---- normalised view ------------------------------------------------------- */
 
 /* The view replaces spacing variants with ' ', dash variants with '-', typographic
- * quotes with ASCII ones, and the Latin-1 lookalikes of older PDFs (õ, û) with ő, ű. map[i] is the original
- * offset of the character view byte i belongs to; map[len] is the text length. */
+ * quotes with ASCII ones, and the Latin-1 lookalikes of older PDFs (õ, û) with ő, ű. map[i] is the
+ * original offset of the character view byte i belongs to; map[len] is the text length. */
 typedef struct {
     unsigned char *b;
     size_t *map;
     size_t len;
 } view;
-
-static int seq_is(const unsigned char *p, size_t avail, const char *s) {
-    size_t n = strlen(s);
-    return avail >= n && memcmp(p, s, n) == 0;
-}
 
 static cik_status view_build(const cik_alloc *a, const unsigned char *t, size_t n, view *v) {
     size_t cap = n + 1; /* folding never grows the text */
@@ -57,29 +52,8 @@ static cik_status view_build(const cik_alloc *a, const unsigned char *t, size_t 
         size_t k = cik_utf8_valid(t + i, n - i);
         if (k == 0)
             return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "invalid UTF-8 at byte %zu", i);
-        const char *rep = NULL;
         const unsigned char *s = t + i;
-        if (k == 1 && (s[0] == '\t' || s[0] == '\n' || s[0] == '\r' || s[0] == '\f' || s[0] == '\v'))
-            rep = " ";
-        else if (seq_is(s, k, "\xC2\xA0") || seq_is(s, k, "\xE2\x80\x89") ||
-                 seq_is(s, k, "\xE2\x80\xAF"))
-            rep = " "; /* no-break, thin and narrow no-break spaces */
-        else if (seq_is(s, k, "\xE2\x80\x93") || seq_is(s, k, "\xE2\x88\x92"))
-            rep = "-"; /* en dash, minus sign */
-        else if (seq_is(s, k, "\xE2\x80\x9E") || seq_is(s, k, "\xE2\x80\x9D") ||
-                 seq_is(s, k, "\xE2\x80\x9C") || seq_is(s, k, "\xC2\xAB") ||
-                 seq_is(s, k, "\xC2\xBB"))
-            rep = "\""; /* „ ” “ « »: not letters at a word boundary */
-        else if (seq_is(s, k, "\xE2\x80\x98") || seq_is(s, k, "\xE2\x80\x99"))
-            rep = "'";
-        else if (seq_is(s, k, "\xC3\xB5"))
-            rep = "\xC5\x91"; /* õ -> ő */
-        else if (seq_is(s, k, "\xC3\x95"))
-            rep = "\xC5\x90"; /* Õ -> Ő */
-        else if (seq_is(s, k, "\xC3\xBB"))
-            rep = "\xC5\xB1"; /* û -> ű */
-        else if (seq_is(s, k, "\xC3\x9B"))
-            rep = "\xC5\xB0"; /* Û -> Ű */
+        const char *rep = cik_fold_char(s, k);
         const unsigned char *src = rep ? (const unsigned char *)rep : s;
         size_t m = rep ? strlen(rep) : k;
         for (size_t j = 0; j < m; j++) {
@@ -166,7 +140,8 @@ static unsigned roman_digit(int ch) {
 
 static void roman_write(unsigned v, char *out) {
     static const unsigned val[] = {1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1};
-    static const char *sym[] = {"M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"};
+    static const char *sym[] = {"M",  "CM", "D",  "CD", "C",  "XC", "L",
+                                "XL", "X",  "IX", "V",  "IV", "I"};
     out[0] = '\0';
     for (size_t k = 0; k < 13; k++)
         while (v >= val[k]) {
@@ -240,8 +215,8 @@ typedef struct {
  * "?" when unknown, or several for an ambiguous abbreviation; none when no
  * address can be formed (a local decree). */
 typedef struct {
-    size_t start, end;  /* view offsets */
-    size_t ident_end;   /* where the instrument's name ends */
+    size_t start, end; /* view offsets */
+    size_t ident_end;  /* where the instrument's name ends */
     cik_citation_status status;
     cik_basis basis;
     unsigned ninst;
@@ -552,12 +527,22 @@ static int match_at(const cursor *c, size_t i, match *m) {
     return 0;
 }
 
-
 /* ---- units (C2) -------------------------------------------------------------- */
 
 /* Unit kinds. Structure units sit above sections; a section, article or annex
  * heads a chain; paragraphs, points and subpoints refine it (Jszr. §§ 36-49). */
-enum { K_KONYV, K_FEJEZET, K_ALCIM, K_SECTION, K_ARTICLE, K_ANNEX, K_PARA, K_POINT, K_SUB, K_COUNT };
+enum {
+    K_KONYV,
+    K_FEJEZET,
+    K_ALCIM,
+    K_SECTION,
+    K_ARTICLE,
+    K_ANNEX,
+    K_PARA,
+    K_POINT,
+    K_SUB,
+    K_COUNT
+};
 
 #define BIT(k) (1u << (k))
 #define CHAIN_HEADS (BIT(K_FEJEZET) | BIT(K_ALCIM) | BIT(K_SECTION) | BIT(K_ARTICLE) | BIT(K_ANNEX))
@@ -587,10 +572,10 @@ typedef struct {
     chain ch[CHAINS_MAX];
 } units;
 
-static const char *const ORDINAL[8][2] = {
-    {"Első", "első"},       {"Második", "második"}, {"Harmadik", "harmadik"},
-    {"Negyedik", "negyedik"}, {"Ötödik", "ötödik"},   {"Hatodik", "hatodik"},
-    {"Hetedik", "hetedik"}, {"Nyolcadik", "nyolcadik"}};
+static const char *const ORDINAL[8][2] = {{"Első", "első"},         {"Második", "második"},
+                                          {"Harmadik", "harmadik"}, {"Negyedik", "negyedik"},
+                                          {"Ötödik", "ötödik"},     {"Hatodik", "hatodik"},
+                                          {"Hetedik", "hetedik"},   {"Nyolcadik", "nyolcadik"}};
 
 /* Reads one label of a kind at i and writes it as it appears in an address
  * ("§ 12/A", "(4c)", "ha)", "cikk:XV"). *closed is 0 for a numeric label
@@ -632,7 +617,8 @@ static size_t read_label(const cursor *c, size_t i, int kind, char *out, int *cl
     case K_KONYV:
         for (unsigned k = 0; k < 8; k++)
             for (unsigned f = 0; f < 2; f++)
-                if ((n = lit(c, j, ORDINAL[k][f])) && !(at(c, j + n) >= 0 && is_letter((unsigned)at(c, j + n)))) {
+                if ((n = lit(c, j, ORDINAL[k][f])) &&
+                    !(at(c, j + n) >= 0 && is_letter((unsigned)at(c, j + n)))) {
                     snprintf(out, LABEL_MAX, "konyv:%u", k + 1);
                     return n;
                 }
@@ -671,8 +657,10 @@ static size_t read_label(const cursor *c, size_t i, int kind, char *out, int *cl
     case K_ANNEX:
     case K_FEJEZET:
     case K_ALCIM: {
-        const char *prefix = kind == K_ARTICLE ? "cikk:" : kind == K_ANNEX ? "melleklet:"
-                           : kind == K_FEJEZET ? "fejezet:" : "alcim:";
+        const char *prefix = kind == K_ARTICLE   ? "cikk:"
+                             : kind == K_ANNEX   ? "melleklet:"
+                             : kind == K_FEJEZET ? "fejezet:"
+                                                 : "alcim:";
         if ((n = read_uint(c, j, 5, &v)))
             snprintf(out, LABEL_MAX, "%s%u", prefix, v);
         else if (kind != K_ALCIM && (n = read_roman(c, j, &v)) && n < 10)
@@ -1193,7 +1181,8 @@ typedef struct {
 
 /* Lower-case abbreviations that end in a dot without ending a sentence. */
 static int short_form(const unsigned char *b, size_t dot) {
-    static const char *const words[] = {"vö", "pl", "stb", "ill", "ún", "kb", "ld", "tv", "sz", "ti", "vagyis"};
+    static const char *const words[] = {"vö", "pl", "stb", "ill", "ún",    "kb",
+                                        "ld", "tv", "sz",  "ti",  "vagyis"};
     size_t s = dot;
     while (s > 0 && dot - s < 8 && b[s - 1] != ' ')
         s--;
@@ -1218,7 +1207,8 @@ static void advance_sentences(scan_state *st, const view *v, size_t i) {
         else if (ch == ';' && !st->depth)
             st->clause = p + 1;
         if (!(ch == '.' || ch == ';' || ch == '!' || ch == '?') || p == 0 || p + 1 >= v->len ||
-            v->b[p + 1] != ' ' || !((v->b[p - 1] >= 'a' && v->b[p - 1] <= 'z') || v->b[p - 1] >= 0x80))
+            v->b[p + 1] != ' ' ||
+            !((v->b[p - 1] >= 'a' && v->b[p - 1] <= 'z') || v->b[p - 1] >= 0x80))
             continue;
         size_t q = p + 1;
         while (q < v->len && q - p < LOOKBACK && v->b[q] == ' ')
@@ -1255,8 +1245,9 @@ static void note_named(scan_state *st, const cursor *c, size_t pos, size_t end, 
     size_t k = skip_spaces(c, end);
     nm->at = pos;
     nm->end = end;
-    nm->amending = instrumental(c->b, pos, end) ||
-                   (lit(c, k, "által") && !(at(c, k + 6) >= 0 && is_letter((unsigned)at(c, k + 6))));
+    nm->amending =
+        instrumental(c->b, pos, end) ||
+        (lit(c, k, "által") && !(at(c, k + 6) >= 0 && is_letter((unsigned)at(c, k + 6))));
     nm->n = 1;
     snprintf(nm->key[0], INST_MAX, "?");
     if (m && m->ninst) {
@@ -1284,9 +1275,9 @@ static int has_articles(const char *key) {
  * empowerment ("… 36. § (5) bekezdése alapján … a 4. §", "feladatkörömben
  * eljárva, az 1. §"). A quote opens new wording. */
 static int carry_blocked(const unsigned char *b, size_t from, size_t to) {
-    static const char *const stems[] = {"megállapít", "módosít", "beiktat", "kiegészít",
+    static const char *const stems[] = {"megállapít",     "módosít",  "beiktat", "kiegészít",
                                         "hatályon kívül", "hatályát", "helyébe", "felhatalmaz",
-                                        "következő", "számoz", "alapján", "eljárva"};
+                                        "következő",      "számoz",   "alapján", "eljárva"};
     if (to < from || to - from > CARRY_MAX)
         return 1;
     for (size_t p = from; p < to; p++) {
@@ -1317,9 +1308,10 @@ static int starts_with(const unsigned char *t, size_t n, const char *w) {
  * § 18(3)) once other words intervene ("az MRP tv. szerinti … szervezetben
  * … a 15. § (3)"), so a section is carried only across such a gap. */
 static int gap_is_list(const unsigned char *b, size_t from, size_t to) {
-    static const char *const words[] = {"a", "az", "és", "valamint", "illetve", "továbbá", "vagy",
-                                        "és/vagy", "§"};
-    static const char *const stems[] = {"\xC2\xA7-", "bekezdés", "pont", "alpont", "cikk", "melléklet"};
+    static const char *const words[] = {"a",       "az",   "és",      "valamint", "illetve",
+                                        "továbbá", "vagy", "és/vagy", "§"};
+    static const char *const stems[] = {"\xC2\xA7-", "bekezdés", "pont",
+                                        "alpont",    "cikk",     "melléklet"};
     for (size_t p = from; p < to;) {
         while (p < to && b[p] == ' ')
             p++;
@@ -1440,14 +1432,7 @@ static int token_before(const unsigned char *b, size_t i, size_t *s, size_t *e) 
 }
 
 static int upper_initial(const unsigned char *t, size_t n) {
-    if (t[0] >= 'A' && t[0] <= 'Z')
-        return 1;
-    if (n < 2)
-        return 0;
-    if (t[0] == 0xC3)
-        return t[1] == 0x81 || t[1] == 0x89 || t[1] == 0x8D || t[1] == 0x93 || t[1] == 0x96 ||
-               t[1] == 0x9A || t[1] == 0x9C;
-    return t[0] == 0xC5 && (t[1] == 0x90 || t[1] == 0xB0);
+    return cik_upper_initial(t, n);
 }
 
 /* An abbreviation or an all-capital name: "Mt.", "Áfa tv.", "Ptk.-ban", "GDPR". */
@@ -1475,10 +1460,10 @@ enum { LEAD_NONE, LEAD_ARTICLE, LEAD_WORD, LEAD_TYPE, LEAD_SKIP };
  * former constitution, rules of procedure ("szóló szerződés 107. cikke",
  * "az Alkotmány 59. §-a", "az Ügyrend 36. §-a"). */
 static int other_instrument_word(const unsigned char *t, size_t n) {
-    static const char *const stems[] = {"szerződés", "Szerződés", "egyezmény", "Egyezmény",
+    static const char *const stems[] = {"szerződés",    "Szerződés",    "egyezmény", "Egyezmény",
                                         "megállapodás", "Megállapodás", "alkotmány", "Alkotmány",
-                                        "jegyzőkönyv", "Jegyzőkönyv", "charta", "Charta",
-                                        "szabályzat", "Szabályzat", "ügyrend", "Ügyrend"};
+                                        "jegyzőkönyv",  "Jegyzőkönyv",  "charta",    "Charta",
+                                        "szabályzat",   "Szabályzat",   "ügyrend",   "Ügyrend"};
     for (size_t w = 0; w < sizeof stems / sizeof stems[0]; w++)
         if (starts_with(t, n, stems[w]))
             return 1;
@@ -1547,7 +1532,8 @@ static int at_line_start(const scan_state *st, size_t i) {
 /* Whether the instrument ending at view offset e is in the allative case
  * ("rendelethez", "határozathoz"), as after an annex's own title. */
 static int allative(const cursor *c, size_t e) {
-    return (e >= 3 && (memcmp(c->b + e - 3, "hoz", 3) == 0 || memcmp(c->b + e - 3, "hez", 3) == 0)) ||
+    return (e >= 3 &&
+            (memcmp(c->b + e - 3, "hoz", 3) == 0 || memcmp(c->b + e - 3, "hez", 3) == 0)) ||
            (e >= 4 && memcmp(c->b + e - 4, "h\xC3\xB6z", 4) == 0);
 }
 
@@ -1619,8 +1605,8 @@ static int match_self(const cursor *c, size_t i, scan_state *st, scratch *sc, si
 
 /* Type words an unknown abbreviation may carry: "Xyz. tv.", "Korm. rendelet". */
 static int type_token(const unsigned char *t, size_t n) {
-    static const char *const words[] = {"tv.", "törvény", "rendelet", "határozat",
-                                        "vhr.", "Vhr.", "r.", "rend."};
+    static const char *const words[] = {"tv.",  "törvény", "rendelet", "határozat",
+                                        "vhr.", "Vhr.",    "r.",       "rend."};
     for (size_t w = 0; w < sizeof words / sizeof words[0]; w++)
         if (tok_is(t, n, words[w]))
             return 1;
@@ -1719,7 +1705,8 @@ static int match_abbrev(const cursor *c, size_t i, scan_state *st, scratch *sc, 
     unsigned roman;
     size_t rn = read_roman(c, i, &roman);
     if (unknown) { /* not a unit label: "a XV. cikk", "IV. Fejezet" */
-        if (!abbreviation_like(c->b + i, full[0] - i) || (rn && (rn == full[0] - i || rn + 1 == full[0] - i)))
+        if (!abbreviation_like(c->b + i, full[0] - i) ||
+            (rn && (rn == full[0] - i || rn + 1 == full[0] - i)))
             return 0;
         set_inst(m, "?", CIK_BASIS_NONE);
         if (nt > 1 && type_token(c->b + start[1], base[1] - start[1]))
@@ -1802,7 +1789,8 @@ static int match_bare(const cursor *c, size_t i, scan_state *st, scratch *sc, si
 }
 
 /* Records the short title a definition of len bytes at view offset i defines. */
-static int record_definition(scan_state *st, const cursor *c, size_t i, size_t len, const char *key) {
+static int record_definition(scan_state *st, const cursor *c, size_t i, size_t len,
+                             const char *key) {
     size_t s, e;
     if (!definition_abbr(c, i, len, &s, &e))
         return 1;
@@ -1829,6 +1817,7 @@ const cik_alloc *cik_context_alloc(const cik_context *context) {
 }
 
 cik_status cik_context_create(const cik_options *options, cik_context **out) {
+    cik_clear_error(); /* a success leaves no stale message */
     if (!out)
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_context_create: out is NULL");
     *out = NULL;
@@ -1929,16 +1918,24 @@ static int collect(collector *col, const view *v, const match *m) {
     cik_result *r = col->r;
     if (!grow(col->a, (void **)&r->citations, &col->cap_c, r->count + 1, sizeof(cik_citation)) ||
         !grow(col->a, (void **)&col->first, &col->cap_f, r->count + 1, sizeof(size_t)) ||
-        !grow(col->a, (void **)&col->toff, &col->cap_t, 2 * (col->used_t + m->ntargets), sizeof(size_t)))
+        !grow(col->a, (void **)&col->toff, &col->cap_t, 2 * (col->used_t + m->ntargets),
+              sizeof(size_t)))
         return 0;
     size_t readings = m->status == CIK_AMBIGUOUS ? m->ninst : m->ntargets ? 1 : 0;
-    r->citations[r->count] = (cik_citation){sizeof(cik_citation), v->map[m->start], v->map[m->end],
-                                            m->status, m->ntargets, NULL, readings, m->basis};
+    r->citations[r->count] = (cik_citation){sizeof(cik_citation),
+                                            v->map[m->start],
+                                            v->map[m->end],
+                                            m->status,
+                                            m->ntargets,
+                                            NULL,
+                                            readings,
+                                            m->basis};
     col->first[r->count] = col->used_t;
     for (size_t k = 0; k < m->ntargets; k++) {
         size_t *slot = &col->toff[2 * col->used_t];
         slot[1] = SIZE_MAX;
-        if (!add_string(col, m->t[k].from, &slot[0]) || (m->t[k].to[0] && !add_string(col, m->t[k].to, &slot[1])))
+        if (!add_string(col, m->t[k].from, &slot[0]) ||
+            (m->t[k].to[0] && !add_string(col, m->t[k].to, &slot[1])))
             return 0;
         col->used_t++;
     }
@@ -1948,6 +1945,7 @@ static int collect(collector *col, const view *v, const match *m) {
 
 cik_status cik_scan(const cik_context *ctx, const char *text, size_t length,
                     const cik_scan_options *options, cik_result **out) {
+    cik_clear_error(); /* a success leaves no stale message */
     if (!out)
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_scan: out is NULL");
     *out = NULL;
@@ -2039,7 +2037,8 @@ cik_status cik_scan(const cik_context *ctx, const char *text, size_t length,
         }
         for (size_t k = 0; k < col.used_t; k++) {
             r->targets[k].from = r->strings + col.toff[2 * k];
-            r->targets[k].to = col.toff[2 * k + 1] == SIZE_MAX ? NULL : r->strings + col.toff[2 * k + 1];
+            r->targets[k].to =
+                col.toff[2 * k + 1] == SIZE_MAX ? NULL : r->strings + col.toff[2 * k + 1];
         }
     }
     for (size_t k = 0; k < r->count; k++) {

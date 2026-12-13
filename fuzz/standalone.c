@@ -17,6 +17,7 @@
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 static uint64_t rng = 0x9E3779B97F4A7C15ull;
+
 static uint64_t next(void) {
     rng ^= rng << 13;
     rng ^= rng >> 7;
@@ -24,11 +25,37 @@ static uint64_t next(void) {
     return rng;
 }
 
-static const char *const fragments[] = {
-    "2013. évi V. törvény", "338/2011. (XII. 29.) Korm. rendelet", " évi ", "törvény",
-    "törvénnyel", "Alaptörvény", "Magyarország ", "(EU) 2016/679 ", "rendelet", "irányelv",
-    "/EU ", "határozat", "(XII. 29.)", "(XIII.", "MMMCMXCIX. ", "IIII.", "\xC2\xA0", "\xE2\x80\x93",
-    "\xC3\xB5", "\xC3\xBB", "\n", " ", ".", "/", "(", ")", "0", "9", "2026", "\xC3", "\xED\xA0\x80"};
+static const char *const fragments[] = {"2013. évi V. törvény",
+                                        "338/2011. (XII. 29.) Korm. rendelet",
+                                        " évi ",
+                                        "törvény",
+                                        "törvénnyel",
+                                        "Alaptörvény",
+                                        "Magyarország ",
+                                        "(EU) 2016/679 ",
+                                        "rendelet",
+                                        "irányelv",
+                                        "/EU ",
+                                        "határozat",
+                                        "(XII. 29.)",
+                                        "(XIII.",
+                                        "MMMCMXCIX. ",
+                                        "IIII.",
+                                        "\xC2\xA0",
+                                        "\xE2\x80\x93",
+                                        "\xC3\xB5",
+                                        "\xC3\xBB",
+                                        "\n",
+                                        " ",
+                                        ".",
+                                        "/",
+                                        "(",
+                                        ")",
+                                        "0",
+                                        "9",
+                                        "2026",
+                                        "\xC3",
+                                        "\xED\xA0\x80"};
 
 typedef struct {
     char *b;
@@ -68,7 +95,9 @@ int main(int argc, char **argv) {
     }
     if (!nseeds)
         return 1;
+
     enum { MAX = 1 << 17 };
+
     uint8_t *buf = malloc(MAX);
     if (!buf)
         return 1;

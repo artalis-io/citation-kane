@@ -58,14 +58,14 @@ typedef struct {
  * also finds the original offset of output byte `want`. */
 typedef struct {
     unsigned char *out;
-    size_t n;            /* bytes produced */
-    size_t want, at;     /* at: the original offset of output byte want, or SIZE_MAX */
-    int quote;           /* split at ellipses */
-    part *parts;         /* where the parts go, or NULL to only count them */
+    size_t n;        /* bytes produced */
+    size_t want, at; /* at: the original offset of output byte want, or SIZE_MAX */
+    int quote;       /* split at ellipses */
+    part *parts;     /* where the parts go, or NULL to only count them */
     size_t nparts;
-    size_t part_start;   /* output offset where the current part began */
-    int space;           /* whitespace seen since the last byte produced */
-    size_t space_at;     /* its original offset */
+    size_t part_start; /* output offset where the current part began */
+    int space;         /* whitespace seen since the last byte produced */
+    size_t space_at;   /* its original offset */
 } norm;
 
 static void put(norm *z, const char *b, size_t k, size_t orig) {
@@ -218,8 +218,7 @@ static size_t locate(const unsigned char *s, size_t n, int quote, size_t pos) {
 /* Finds the quote's parts in order in t[0..tn). On failure, *qpos and *tpos
  * are where the longest found prefix of the failing part ends. */
 static int find_parts(const unsigned char *q, const part *parts, size_t nparts,
-                      const unsigned char *t, size_t tn, size_t *fail, size_t *qpos,
-                      size_t *tpos) {
+                      const unsigned char *t, size_t tn, size_t *fail, size_t *qpos, size_t *tpos) {
     size_t from = 0;
     for (size_t p = 0; p < nparts; p++) {
         const unsigned char *pat = q + parts[p].start;
@@ -340,8 +339,8 @@ static cik_status compare(checker *c, const cik_provision *pv, size_t target) {
 }
 
 /* Looks up one address and records what it shows. */
-static cik_status probe(checker *c, const char *address, size_t target, uint32_t end,
-                        int single) {
+static cik_status ask_source(checker *c, const char *address, size_t target, uint32_t end,
+                             int single) {
     cik_provision pv;
     memset(&pv, 0, sizeof pv);
     pv.struct_size = sizeof pv;
@@ -438,6 +437,29 @@ static void release(checker *c) {
     cik_free(c->a, c->fail);
 }
 
+/* Drops one pair of quotation marks around the whole quote ("„…”" as a
+ * caller cut it from a document), with the spaces next to them, and any part
+ * left empty. */
+static void unwrap(checker *c) {
+    if (!c->nparts)
+        return;
+    part *first = &c->parts[0], *last = &c->parts[c->nparts - 1];
+    if (c->q[first->start] != '"' || c->q[last->end - 1] != '"' ||
+        (first == last && first->end - first->start < 2))
+        return;
+    first->start++;
+    last->end--;
+    while (first->start < first->end && c->q[first->start] == ' ')
+        first->start++;
+    while (last->end > last->start && c->q[last->end - 1] == ' ')
+        last->end--;
+    size_t k = 0;
+    for (size_t i = 0; i < c->nparts; i++)
+        if (c->parts[i].end > c->parts[i].start)
+            c->parts[k++] = c->parts[i];
+    c->nparts = k;
+}
+
 /* Validates the arguments shared by both entry points and prepares the quote. */
 static cik_status begin(checker *c, const cik_context *context, const cik_source *source,
                         const char *date, const char *quote, size_t quote_length,
@@ -483,6 +505,7 @@ static cik_status begin(checker *c, const cik_context *context, const cik_source
     z.parts = c->parts;
     normalise(&z, s, quote_length);
     c->nparts = z.nparts;
+    unwrap(c);
     if (!c->nparts) {
         release(c);
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "the quote has no text to compare");
@@ -491,7 +514,9 @@ static cik_status begin(checker *c, const cik_context *context, const cik_source
 }
 
 static int address_ok(const char *s) {
-    size_t n = strnlen(s, ADDRESS_MAX);
+    size_t n = 0; /* strnlen is POSIX, not C11 */
+    while (n < ADDRESS_MAX && s[n])
+        n++;
     if (n == 0 || n == ADDRESS_MAX)
         return 0;
     for (size_t i = 0; i < n;) {
@@ -506,13 +531,14 @@ static int address_ok(const char *s) {
 cik_status cik_check_address(const cik_context *context, const cik_source *source,
                              const char *address, const char *date, const char *quote,
                              size_t quote_length, cik_verdict *out) {
+    cik_clear_error(); /* a success leaves no stale message */
     if (!address || !address_ok(address))
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_check_address: invalid address");
     checker c;
     cik_status st = begin(&c, context, source, date, quote, quote_length, out);
     if (st)
         return st;
-    st = probe(&c, address, 0, 0, 1);
+    st = ask_source(&c, address, 0, 0, 1);
     if (st == CIK_OK)
         conclude(&c, out);
     release(&c);
@@ -522,6 +548,7 @@ cik_status cik_check_address(const cik_context *context, const cik_source *sourc
 cik_status cik_check(const cik_context *context, const cik_source *source,
                      const cik_citation *citation, const char *date, const char *quote,
                      size_t quote_length, cik_verdict *out) {
+    cik_clear_error(); /* a success leaves no stale message */
     if (!citation)
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_check: citation is NULL");
     if (citation->struct_size < offsetof(cik_citation, reading_count) ||
@@ -533,8 +560,7 @@ cik_status cik_check(const cik_context *context, const cik_source *source,
         return st;
     if (citation->status != CIK_RESOLVED || citation->target_count == 0) {
         verdict(out, CIK_UNCHECKED,
-                citation->status == CIK_AMBIGUOUS ? CIK_REASON_AMBIGUOUS
-                                                  : CIK_REASON_NOT_RESOLVED,
+                citation->status == CIK_AMBIGUOUS ? CIK_REASON_AMBIGUOUS : CIK_REASON_NOT_RESOLVED,
                 0, 0);
         release(&c);
         return CIK_OK;
@@ -545,9 +571,9 @@ cik_status cik_check(const cik_context *context, const cik_source *source,
             st = cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_check: invalid target %zu", i);
             break;
         }
-        st = probe(&c, t->from, i, 0, t->to == NULL);
+        st = ask_source(&c, t->from, i, 0, t->to == NULL);
         if (st == CIK_OK && t->to && !c.no_such)
-            st = probe(&c, t->to, i, 1, 0);
+            st = ask_source(&c, t->to, i, 1, 0);
     }
     if (st == CIK_OK)
         conclude(&c, out);

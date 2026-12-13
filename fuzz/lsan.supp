@@ -1,0 +1,3 @@
+# LeakSanitizer suppressions for the libFuzzer runs (make fuzz): libFuzzer's own
+# RSS-limit thread is never joined at exit. Nothing in Citation Kane is suppressed.
+leak:fuzzer::StartRssThread

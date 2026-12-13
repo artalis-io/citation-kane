@@ -57,7 +57,8 @@ static void put_json_string(FILE *f, const char *s) {
 }
 
 static const char *basis_name(cik_basis b) {
-    static const char *const names[] = {"none", "written", "table", "definition", "context", "carried"};
+    static const char *const names[] = {"none",       "written", "table",
+                                        "definition", "context", "carried"};
     return b < sizeof names / sizeof names[0] ? names[b] : "none";
 }
 
@@ -82,8 +83,8 @@ static void put_targets(FILE *f, const cik_target *targets, size_t n) {
 
 /* Writes the citation's fields; the caller closes the object. */
 static void put_citation(FILE *f, const cik_citation *c) {
-    fprintf(f, "{\"start\":%zu,\"end\":%zu,\"status\":\"%s\",\"basis\":\"%s\",", c->start,
-            c->end, status_name(c->status), basis_name(c->basis));
+    fprintf(f, "{\"start\":%zu,\"end\":%zu,\"status\":\"%s\",\"basis\":\"%s\",", c->start, c->end,
+            status_name(c->status), basis_name(c->basis));
     if (c->status == CIK_AMBIGUOUS && c->reading_count) {
         size_t per = c->target_count / c->reading_count;
         fputs("\"alternatives\":[", f);

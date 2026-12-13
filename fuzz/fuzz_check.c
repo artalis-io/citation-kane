@@ -23,8 +23,8 @@ typedef struct {
     unsigned mode;
 } fake;
 
-static const char *const dates[] = {NULL, "2090-01-01", "2092-06-15", "2099-12-31", "2092-13-01",
-                                    "garbage", "2092-06-14"};
+static const char *const dates[] = {NULL,         "2090-01-01", "2092-06-15", "2099-12-31",
+                                    "2092-13-01", "garbage",    "2092-06-14"};
 
 static cik_status lookup(void *user, const char *address, const char *date, cik_provision *out) {
     const fake *f = user;
@@ -41,7 +41,11 @@ static cik_status lookup(void *user, const char *address, const char *date, cik_
 static int utf8(const unsigned char *s, size_t n) {
     /* a deliberately independent, simple validator */
     for (size_t i = 0; i < n;) {
-        unsigned c = s[i], k = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
+        unsigned c = s[i], k = c < 0x80         ? 1
+                               : (c >> 5) == 6  ? 2
+                               : (c >> 4) == 14 ? 3
+                               : (c >> 3) == 30 ? 4
+                                                : 0;
         if (!k || i + k > n || (k == 2 && c < 0xC2))
             return 0;
         uint32_t cp = k == 1 ? c : c & (0x7F >> k);
@@ -66,8 +70,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     static cik_context *ctx;
     if (!ctx) {
         cik_options o = CIK_OPTIONS_INIT;
-        o.allocator = (cik_allocator){sizeof(cik_allocator), NULL, red_allocate, red_reallocate,
-                                      red_release};
+        o.allocator =
+            (cik_allocator){sizeof(cik_allocator), NULL, red_allocate, red_reallocate, red_release};
         require(cik_context_create(&o, &ctx) == CIK_OK);
     }
     if (size < 3)

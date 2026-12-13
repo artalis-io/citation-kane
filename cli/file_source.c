@@ -69,7 +69,8 @@ static int parse(file_source *fs, const char *path) {
             fs->covers[fs->ncovers++] = f[1];
             continue;
         }
-        if (k < 3 || (strcmp(f[1], "-") && !is_date(f[1])) || (strcmp(f[2], "-") && !is_date(f[2]))) {
+        if (k < 3 || (strcmp(f[1], "-") && !is_date(f[1])) ||
+            (strcmp(f[2], "-") && !is_date(f[2]))) {
             fprintf(stderr, "%s:%zu: expected ADDRESS<TAB>FROM<TAB>TO[<TAB>TEXT]\n", path, no);
             return 0;
         }
@@ -89,7 +90,8 @@ file_source *file_source_load(const char *path) {
     FILE *f = fopen(path, "rb");
     file_source *fs = calloc(1, sizeof *fs);
     long size = -1;
-    if (f && fs && fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) >= 0 && fseek(f, 0, SEEK_SET) == 0)
+    if (f && fs && fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) >= 0 &&
+        fseek(f, 0, SEEK_SET) == 0)
         fs->buf = malloc((size_t)size + 1);
     if (!fs || !fs->buf || fread(fs->buf, 1, (size_t)size, f) != (size_t)size) {
         fprintf(stderr, "%s: cannot read\n", path);

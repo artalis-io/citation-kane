@@ -229,7 +229,9 @@ quotation marks and dashes are unified, `õ`/`û` read as `ő`/`ű`, soft
 hyphens and zero-width spaces are dropped. Anything else counts as a
 difference, case included. A quote matches when it occurs in the provision's
 text; an ellipsis in the quote (`…`, `...`, `[…]`, `(…)`) stands for omitted
-text, and the parts around it must occur in order (decision 9). A mismatch
+text, and the parts around it must occur in order (decision 9). One pair of
+quotation marks around the whole quote is ignored (`„…”` as cut from a
+document); marks inside it count. A mismatch
 reports the end of the longest part of the quote found, as byte offsets into
 the quote and the text. Matching is linear (KMP per part, the text scanned
 once); quotes are limited to 1 MiB (`CIK_MAX_QUOTE_BYTES`), texts to
@@ -289,11 +291,14 @@ Inherited from Xlm Rose's `AGENTS.md`, adapted:
 - Bounded work: maximum input length per call, maximum citation length, list
   and nesting limits, all documented and tested at the boundary.
 - No runtime dependencies. Python only in `tools/`, never at run time.
-- Gates: `make check`, `lint`, ASan + UBSan, TSan, libFuzzer on the scanner
-  (the abbreviation table is compiled in: decision 6), ABI fixture, install check; CI on Linux, macOS and
-  Windows as in Xlm Rose.
-- Formal: CBMC on the lexer and table bounds. A Lean model of the
-  suffix and range grammar is optional, if it proves cheap.
+- Gates: `make check`, `gates`, `lint`, ASan + UBSan, TSan, libFuzzer on
+  the scanner and the check (the abbreviation table is compiled in: decision
+  6), ABI fixture, install check, CBMC; CI on Linux, macOS and Windows
+  (MinGW-w64; MSVC not yet).
+- Formal: CBMC on the lexer and table bounds (`formal/`, `make formal-check`):
+  UTF-8 validation, date parsing, the table search, the text view, quote
+  normalisation and matching. A Lean model of the suffix and range grammar
+  is optional, if it proves cheap.
 - No law texts, corpora or fixtures from restricted sources in Git. Test
   fixtures are synthetic or from Magyar Közlöny, with their source recorded.
 
@@ -347,7 +352,7 @@ receipt reports the measures restricted to instrument keys.
 | C2 | Units | **Done** 2026-12-13: §, bekezdés, pont, alpont, cikk, melléklet, structure, book form, `/A`, suffixes, ranges, lists; bare units with the context instrument; span precision 1.000 and no wrong confident answers on every set ([receipt](../validation/c2-units-2026-12-13.md)) |
 | C3 | Resolution | **Done** 2026-12-13: dated abbreviation table compiled in, caller entries, document short titles, self-references, carrying within a sentence, ambiguity; precision and recall 1.000 and no wrong confident answers on every set ([receipt](../validation/c3-resolution-2026-12-13.md)) |
 | C4 | Check API | **Done** 2026-12-13: source interface, five verdicts with boundary dates, quote comparison with normalisation and ellipses, fixture source, `cik-scan --source`, fuzzed ([receipt](../validation/c4-check-2026-12-13.md)) |
-| C5 | Hardening | ABI, install, CI matrix, CBMC bounds, audit, v0.1.0 |
+| C5 | Hardening | **Done** 2026-12-13: version and shared library with an exact export list, ABI fixture, install with C/C++/pkg-config consumers, gates target, lint, ASan/UBSan/TSan/libFuzzer, CBMC bounds proofs, CI workflow, independent audit fixed; 0.1.0 ([receipt](../validation/c5-hardening-2026-12-13.md)) |
 | C6 | Hull integration | in Hull: source over the provision store, check results in the pipeline |
 
 ## 12. Decisions and open questions

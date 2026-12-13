@@ -52,8 +52,8 @@ static cik_verdict check_in(const cik_context *cx, const cik_source *s, const ch
         v.verdict = 99;
         return v;
     }
-    cik_status st = cik_check(cx, s, cik_result_get(r, which), date, quote,
-                              quote ? strlen(quote) : 0, &v);
+    cik_status st =
+        cik_check(cx, s, cik_result_get(r, which), date, quote, quote ? strlen(quote) : 0, &v);
     EXPECT(st == CIK_OK, "%s: check failed: %s", text, cik_last_error());
     cik_result_free(r);
     return v;
@@ -64,8 +64,8 @@ static cik_verdict check(const char *text, const char *date, const char *quote) 
 }
 
 #define EXPECT_VERDICT(v, kind, why)                                                               \
-    EXPECT((v).verdict == (kind) && (v).reason == (why), "verdict %s/%s, expected %s/%s",         \
-           cik_verdict_string((v).verdict), cik_reason_string((v).reason),                        \
+    EXPECT((v).verdict == (kind) && (v).reason == (why), "verdict %s/%s, expected %s/%s",          \
+           cik_verdict_string((v).verdict), cik_reason_string((v).reason),                         \
            cik_verdict_string(kind), cik_reason_string(why))
 
 static void test_existence_and_force(void) {
@@ -162,8 +162,8 @@ static void test_resolution(void) {
     EXPECT_VERDICT(v, CIK_UNCHECKED, CIK_REASON_AMBIGUOUS);
     cik_context_free(c2);
     /* one entry per period: the date picks the act, then the check runs */
-    static const cik_abbreviation dated[] = {
-        {"Ptv.", "TV/2080/7", NULL, "2090-12-31"}, {"Ptv.", "TV/2090/1", "2091-01-01", NULL}};
+    static const cik_abbreviation dated[] = {{"Ptv.", "TV/2080/7", NULL, "2090-12-31"},
+                                             {"Ptv.", "TV/2090/1", "2091-01-01", NULL}};
     o.abbreviations = dated;
     EXPECT(cik_context_create(&o, &c2) == CIK_OK, "context: %s", cik_last_error());
     v = check_in(c2, &src, NULL, "a Ptv. 12. §-a", 0, "2092-01-01", NULL);
@@ -197,10 +197,27 @@ static void test_quotes(void) {
     EXPECT_VERDICT(v, CIK_VALID, CIK_CHECKED);
     v = check(NEW_ACT "16. § (1) bekezdés b) pontja", "2092-01-01", "a »Próba« elnevezésű");
     EXPECT_VERDICT(v, CIK_VALID, CIK_CHECKED);
+    /* one pair of quotation marks around the whole quote is ignored, with
+     * the spaces inside it; marks elsewhere count */
+    static const char *const wrapped[] = {"„harminc napon belül”", "\"harminc napon belül\"",
+                                          "» harminc napon belül «", "„A kérelmet … belül”"};
+    for (size_t i = 0; i < sizeof wrapped / sizeof *wrapped; i++) {
+        v = check(cite, "2094-01-01", wrapped[i]);
+        EXPECT_VERDICT(v, CIK_VALID, CIK_CHECKED);
+    }
+    v = check(cite, "2094-01-01", "„harminc” napon belül");
+    EXPECT_VERDICT(v, CIK_QUOTE_MISMATCH, CIK_CHECKED);
+    v = check(cite, "2094-01-01", "„harminc napon belül");
+    EXPECT_VERDICT(v, CIK_QUOTE_MISMATCH, CIK_CHECKED);
+    v = check(NEW_ACT "16. § (1) bekezdés b) pontja", "2092-01-01", "„Próba”");
+    EXPECT_VERDICT(v, CIK_VALID, CIK_CHECKED);
+    EXPECT(cik_check_address(ctx, &src, "TV/2090/1 § 1", "2092-01-01", "„”", strlen("„”"), &v) ==
+               CIK_ERROR_INVALID_ARGUMENT,
+           "a quote of only quotation marks has no text");
     /* an ellipsis stands for omitted text, in order */
-    static const char *const elided[] = {"A kérelmet […] hatvan napon belül", "A kérelmet ... benyújtani",
-                                         "(…) a döntés közlésétől (...) benyújtani.",
-                                         "… hatvan napon …"};
+    static const char *const elided[] = {
+        "A kérelmet […] hatvan napon belül", "A kérelmet ... benyújtani",
+        "(…) a döntés közlésétől (...) benyújtani.", "… hatvan napon …"};
     for (size_t i = 0; i < sizeof elided / sizeof *elided; i++) {
         v = check(cite, "2095-01-01", elided[i]);
         EXPECT_VERDICT(v, CIK_VALID, CIK_CHECKED);
@@ -231,8 +248,8 @@ static void test_quotes(void) {
 
 static void test_check_address(void) {
     cik_verdict v = fresh();
-    EXPECT(cik_check_address(ctx, &src, "TV/2090/1 § 16 (1) b)", "2092-01-01", "„Próba”", strlen("„Próba”"),
-                             &v) == CIK_OK,
+    EXPECT(cik_check_address(ctx, &src, "TV/2090/1 § 16 (1) b)", "2092-01-01", "„Próba”",
+                             strlen("„Próba”"), &v) == CIK_OK,
            "address: %s", cik_last_error());
     EXPECT_VERDICT(v, CIK_VALID, CIK_CHECKED);
     EXPECT(cik_check_address(ctx, &src, "TV/2090/1 § 16 (1) c)", "2092-01-01", NULL, 0, &v) ==
@@ -245,7 +262,8 @@ static void test_check_address(void) {
 
 static int mode;
 
-static cik_status bad_lookup(void *user, const char *address, const char *date, cik_provision *out) {
+static cik_status bad_lookup(void *user, const char *address, const char *date,
+                             cik_provision *out) {
     (void)user, (void)address, (void)date;
     switch (mode) {
     case 0:
@@ -286,6 +304,12 @@ static void test_failures(void) {
     EXPECT(cik_check_address(ctx, &src, addr, "2092-1-01", NULL, 0, &v) ==
                CIK_ERROR_INVALID_ARGUMENT,
            "bad date");
+    EXPECT(cik_check_address(ctx, &src, addr, "2093-02-29", NULL, 0, &v) ==
+               CIK_ERROR_INVALID_ARGUMENT,
+           "not a calendar date");
+    EXPECT(cik_check_address(ctx, &src, addr, "2092-02-29", NULL, 0, &v) == CIK_OK &&
+               cik_last_error()[0] == '\0',
+           "a leap day, and no stale message after a success");
     EXPECT(cik_check_address(ctx, &src, addr, "2092-01-01", "\xFF", 1, &v) ==
                CIK_ERROR_INVALID_ARGUMENT,
            "invalid quote");
@@ -328,10 +352,12 @@ static void *fail_alloc(void *c, size_t n) {
     (void)c;
     return budget-- > 0 ? malloc(n ? n : 1) : NULL;
 }
+
 static void *fail_realloc(void *c, void *p, size_t n) {
     (void)c;
     return budget-- > 0 ? realloc(p, n ? n : 1) : NULL;
 }
+
 static void fail_free(void *c, void *p) {
     (void)c;
     free(p);

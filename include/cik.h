@@ -86,8 +86,12 @@ typedef struct {
 } cik_options;
 
 #define CIK_OPTIONS_INIT                                                                           \
-    {sizeof(cik_options), CIK_API_VERSION, {sizeof(cik_allocator), NULL, NULL, NULL, NULL}, NULL,  \
-     0, 0}
+    {sizeof(cik_options),                                                                          \
+     CIK_API_VERSION,                                                                              \
+     {sizeof(cik_allocator), NULL, NULL, NULL, NULL},                                              \
+     NULL,                                                                                         \
+     0,                                                                                            \
+     0}
 
 /* Largest text one cik_scan call accepts, in bytes. */
 #define CIK_MAX_TEXT_BYTES ((size_t)64 << 20)
@@ -110,13 +114,13 @@ typedef struct {
 typedef uint32_t cik_citation_status;
 
 enum {
-    CIK_RESOLVED = 0,   /* every target has a known instrument */
-    CIK_PARTIAL = 1,    /* units known, instrument unknown ("?") */
-    CIK_AMBIGUOUS = 2,  /* several readings: an abbreviation with several
-                           table entries valid on the date ("Szt.") */
-    CIK_UNRESOLVED = 3  /* recognised, but no address can be formed: a local
-                           decree, a range above the last level ("21–28. §
-                           (1) bekezdése"), units deeper than the grammar */
+    CIK_RESOLVED = 0,  /* every target has a known instrument */
+    CIK_PARTIAL = 1,   /* units known, instrument unknown ("?") */
+    CIK_AMBIGUOUS = 2, /* several readings: an abbreviation with several
+                          table entries valid on the date ("Szt.") */
+    CIK_UNRESOLVED = 3 /* recognised, but no address can be formed: a local
+                          decree, a range above the last level ("21–28. §
+                          (1) bekezdése"), units deeper than the grammar */
 };
 
 /* One target: a provision, or a range of provisions when `to` is set.
@@ -158,13 +162,22 @@ typedef struct cik_context cik_context;
 typedef struct cik_result cik_result;
 
 /* A context is immutable after creation and may be shared across threads.
- * Invalid abbreviation entries fail with CIK_ERROR_INVALID_ARGUMENT. */
+ * Abbreviation entries are folded as the scanner folds text (no-break
+ * spaces, õ/û, typographic quotes). An entry the scanner could never match
+ * fails with CIK_ERROR_INVALID_ARGUMENT, as do malformed ones: it must be 1-3
+ * words separated by single spaces, start with a capital letter or "tv.",
+ * and no word may end in ",;:)]!?\"'" or hold a case suffix ("Art.-vel"). */
 CIK_API cik_status cik_context_create(const cik_options *options, cik_context **out);
 CIK_API void cik_context_free(cik_context *context); /* NULL is a no-op */
 
 /* Scans `length` bytes of UTF-8 (need not be NUL-terminated). Invalid UTF-8
- * fails with CIK_ERROR_INVALID_ARGUMENT; more than CIK_MAX_TEXT_BYTES with
- * CIK_ERROR_LIMIT. Work is linear in the length. On failure *out is NULL. */
+ * or a date that is not a calendar date fails with CIK_ERROR_INVALID_ARGUMENT;
+ * more than CIK_MAX_TEXT_BYTES with CIK_ERROR_LIMIT. On failure *out is NULL.
+ * Work is linear in the length: about 35 ns a byte for legislative text on
+ * a 2021 laptop core, and up to about 70 times that for text made of nothing
+ * but list labels ("1.-2., 1.-2., …"), so a caller scanning untrusted text
+ * should bound its length. Memory while scanning: about 10 bytes per input
+ * byte, plus the result. */
 CIK_API cik_status cik_scan(const cik_context *context, const char *text, size_t length,
                             const cik_scan_options *options, cik_result **out);
 CIK_API size_t cik_result_count(const cik_result *result);
@@ -237,12 +250,12 @@ enum {
 typedef uint32_t cik_unchecked_reason;
 
 enum {
-    CIK_CHECKED = 0,           /* the verdict is not CIK_UNCHECKED */
+    CIK_CHECKED = 0,             /* the verdict is not CIK_UNCHECKED */
     CIK_REASON_NOT_RESOLVED = 1, /* the citation is partial or unresolved */
-    CIK_REASON_AMBIGUOUS = 2,  /* the citation has several readings */
-    CIK_REASON_NO_DATA = 3,    /* the source lacks the provision */
-    CIK_REASON_NO_TEXT = 4,    /* a quote was given, but the source has no text */
-    CIK_REASON_RANGE = 5       /* a quote was given, but every target is a range */
+    CIK_REASON_AMBIGUOUS = 2,    /* the citation has several readings */
+    CIK_REASON_NO_DATA = 3,      /* the source lacks the provision */
+    CIK_REASON_NO_TEXT = 4,      /* a quote was given, but the source has no text */
+    CIK_REASON_RANGE = 5         /* a quote was given, but every target is a range */
 };
 
 /* The outcome of a check. Set struct_size before the call. */
@@ -273,10 +286,15 @@ typedef struct {
  * one space, quotation marks and dashes are unified, õ/û read as ő/ű, soft
  * hyphens and zero-width spaces are dropped, and an ellipsis in the quote
  * ("…", "...", "[…]", "(…)") stands for omitted text, its parts matching in
- * order. Anything else is a difference; case counts. A partial, unresolved
+ * order. One pair of quotation marks around the whole quote is ignored.
+ * Anything else is a difference; case counts. A partial, unresolved
  * or ambiguous citation is CIK_UNCHECKED without calling the source.
- * Invalid UTF-8 in the quote or the source's text, a malformed date, or a
- * source result out of contract fail with CIK_ERROR_INVALID_ARGUMENT. */
+ * Invalid UTF-8 in the quote or the source's text, a date that is not a
+ * calendar date, a quote with nothing to compare once normalised (" … ", or
+ * a non-NULL quote of length 0), or a source result out of contract fail
+ * with CIK_ERROR_INVALID_ARGUMENT; a quote longer than CIK_MAX_QUOTE_BYTES or
+ * a source text longer than CIK_MAX_TEXT_BYTES with CIK_ERROR_LIMIT. Memory:
+ * about ten times the quote's size plus the text's size, freed on return. */
 CIK_API cik_status cik_check(const cik_context *context, const cik_source *source,
                              const cik_citation *citation, const char *date, const char *quote,
                              size_t quote_length, cik_verdict *out);
@@ -289,8 +307,15 @@ CIK_API cik_status cik_check_address(const cik_context *context, const cik_sourc
 CIK_API const char *cik_verdict_string(cik_verdict_kind verdict);
 CIK_API const char *cik_reason_string(cik_unchecked_reason reason);
 
+/* The library's version ("0.1.0") and the CIK_API_VERSION it was built with.
+ * A program built against this header can compare cik_api_version() with
+ * CIK_API_VERSION to detect a different major ABI at run time. */
+CIK_API const char *cik_version(void);
+CIK_API uint32_t cik_api_version(void);
+
 CIK_API const char *cik_status_string(cik_status status);
-/* The calling thread's last error message, or "". */
+/* The message of the calling thread's last failed call, or "" when its last
+ * call into the library succeeded. */
 CIK_API const char *cik_last_error(void);
 
 #ifdef __cplusplus

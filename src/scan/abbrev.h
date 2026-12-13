@@ -24,9 +24,16 @@ typedef struct {
     char *strings; /* the caller's strings, copied */
 } cik_abbrev_table;
 
+/* The scanner's folding of one valid UTF-8 character s[0..k): its
+ * replacement (whitespace, dashes, quotation marks, õ/û), or NULL to keep it.
+ * Never longer than the character. */
+const char *cik_fold_char(const unsigned char *s, size_t k);
+/* Whether t[0..n) starts with a capital letter (ASCII or Hungarian). */
+int cik_upper_initial(const unsigned char *t, size_t n);
+
 /* An instrument key: printable ASCII without spaces, 1..CIK_KEY_MAX-1 bytes. */
 int cik_key_ok(const char *k);
-/* "YYYY-MM-DD" as YYYYMMDD; 0 when malformed. */
+/* "YYYY-MM-DD" as YYYYMMDD; 0 when malformed or not a calendar date. */
 uint32_t cik_date_parse(const char *s);
 
 /* The built-in table, then the caller's entries replacing it per

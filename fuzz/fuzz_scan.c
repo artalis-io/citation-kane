@@ -19,8 +19,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         static const cik_abbreviation add[] = {{"Mt.", "TV/2012/1", "2012-07-01", NULL},
                                                {"Xtv.", "R/2020/KORM/5", NULL, "2030-12-31"}};
         cik_options o = CIK_OPTIONS_INIT;
-        o.allocator = (cik_allocator){sizeof(cik_allocator), NULL, red_allocate, red_reallocate,
-                                      red_release};
+        o.allocator =
+            (cik_allocator){sizeof(cik_allocator), NULL, red_allocate, red_reallocate, red_release};
         o.abbreviations = add;
         o.abbreviation_count = 2;
         require(cik_context_create(&o, &ctx) == CIK_OK);
@@ -75,7 +75,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                 /* a range's ends share everything but the last label */
                 if (to) {
                     const char *sf = strrchr(f, ' '), *st_ = strrchr(to, ' ');
-                    require(sf && st_ && sf - f == st_ - to && memcmp(f, to, (size_t)(sf - f)) == 0);
+                    require(sf && st_ && sf - f == st_ - to &&
+                            memcmp(f, to, (size_t)(sf - f)) == 0);
                 }
             }
         }
