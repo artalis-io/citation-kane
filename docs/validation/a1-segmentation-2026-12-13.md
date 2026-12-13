@@ -96,14 +96,14 @@ decides:
 
 Results:
 
-| Instrument | Units | Numbering |
+| Instrument | Units (from the gold file) | Numbering |
 | --- | ---: | --- |
 | Mt. | 1,852 | complete: §§ 1–299, chapters I–XXIV, subtitles 1–118 |
-| Ptk. | 6,249 | complete over 8 books |
-| Btk. | 3,030 | complete; 4 audit suspects, all wrapped citations |
-| Nationalities Act | 1,043 | **known gap**: §§ 156–182 inside a moved quoted block |
-| `R/2012/VM/151` | 167 | **known gap**: points of § 3 after the gazette's dropped quotation mark |
-| the 15 others | 2,196 | complete |
+| Ptk. | 6,209 | complete over 8 books |
+| Btk. | 3,032 | complete; 4 audit suspects, all wrapped citations |
+| Nationalities Act | 1,026 | **known gap**: §§ 156–182 inside a moved quoted block |
+| `R/2012/VM/151` | 165 | **known gap**: points of § 3 after the gazette's dropped quotation mark |
+| the 15 others | 2,253 | complete |
 
 The two known gaps are recorded in the gold records' `known` field.
 
