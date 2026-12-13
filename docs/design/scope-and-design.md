@@ -452,6 +452,8 @@ Open:
 13. **ELI codes:** confirm the type and issuer codes on the NJT ELI pages
    before freezing the canonical key.
 14. **Amendment rules:** read Jszr. §§ 98–125 in full before designing version 2.
+    Done 2026-12-13 from Magyar Közlöny 2009/182; see
+    [v2-amendments.md](v2-amendments.md) § 2.
 
 ## Sources
 
