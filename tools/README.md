@@ -13,6 +13,7 @@ lives outside the repository, by default in `~/artalis.io/data/cite-swayze`.
 | `mk_text.py` | Extract text from the fetched PDFs with `pdftotext` |
 | `label_mk.py` | Build gold records from labelled Magyar Közlöny excerpts (by exact substring) |
 | `harvest_short_titles.py` | Collect `(a továbbiakban: …)` definitions of laws as abbreviation-table candidates |
+| `score.py` | Score `csw-scan` on gold sets: full level (the 0.1.0 gates) or instrument level (C1) |
 | `build_abbrev_table.py` | Build `data/abbreviations.json` from the candidates and `data/abbreviations.hand.json` by fixed review rules |
 
 `make gold-check` builds the generated sets into `build/gold/` and validates

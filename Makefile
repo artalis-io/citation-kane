@@ -1,14 +1,43 @@
-# Cite Swayze. The library does not exist yet (milestone C1); C0 provides the
-# gold sets and their checks. Python standard library only.
+# Cite Swayze. C11 library, thin CLI, tests; Python standard-library tools.
+#
+#   make              library, CLI and tests
+#   make check        unit tests and gold-set validation
+#   make score        score the scanner on the gold sets (tools/score.py)
+#   make sanitize     the tests and a scoring run under ASan + UBSan
+#   make fuzz-smoke   the scanner under random and mutated input (ASan + UBSan)
 
-PYTHON ?= python3
-BUILD  ?= build
+CC      ?= cc
+PYTHON  ?= python3
+BUILD   ?= build
+CFLAGS  ?= -O2 -g
+WARN     = -std=c11 -Wall -Wextra -pedantic -Werror -Wshadow -Wstrict-prototypes \
+           -Wmissing-prototypes -Wconversion -Wno-sign-conversion
+CPPFLAGS += -Iinclude
+LIB_CFLAGS = -fPIC -fvisibility=hidden
 
-GOLD_SOURCES = test/gold/edge_cases.marked.jsonl test/gold/mk_sample.jsonl
+# The single source inventory of the library.
+LIB_SRC = src/core/foundation.c src/scan/scan.c
+LIB_OBJ = $(LIB_SRC:%.c=$(BUILD)/%.o)
+LIB     = $(BUILD)/libcsw.a
 
-.PHONY: all gold gold-check clean
+.PHONY: all check gold gold-check score sanitize fuzz-smoke clean
 
-all: gold-check
+all: $(LIB) $(BUILD)/csw-scan $(BUILD)/test_scan
+
+$(BUILD)/%.o: %.c include/csw.h src/core/internal.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(LIB_CFLAGS) -c $< -o $@
+
+$(LIB): $(LIB_OBJ)
+	rm -f $@ && $(AR) rcs $@ $^
+
+$(BUILD)/csw-scan: cli/csw_scan.c $(LIB)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $< $(LIB) -o $@
+
+$(BUILD)/test_scan: test/test_scan.c $(LIB)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $< $(LIB) -o $@
+
+# ---- gold sets (C0) -----------------------------------------------------------
 
 $(BUILD)/gold:
 	mkdir -p $@
@@ -22,7 +51,35 @@ $(BUILD)/gold/synthetic.jsonl: tools/synth_citations.py | $(BUILD)/gold
 gold: $(BUILD)/gold/edge_cases.jsonl $(BUILD)/gold/synthetic.jsonl
 
 gold-check: gold
-	$(PYTHON) -I tools/check_gold.py $(BUILD)/gold/edge_cases.jsonl $(BUILD)/gold/synthetic.jsonl test/gold/mk_sample.jsonl
+	$(PYTHON) -I tools/check_gold.py $(BUILD)/gold/edge_cases.jsonl \
+	    $(BUILD)/gold/synthetic.jsonl test/gold/mk_sample.jsonl
+
+# ---- checks -----------------------------------------------------------------------
+
+check: all gold-check
+	$(BUILD)/test_scan
+
+SCORE_LEVEL ?= instrument
+score: $(BUILD)/csw-scan gold
+	$(PYTHON) -I tools/score.py --scanner $(BUILD)/csw-scan --level $(SCORE_LEVEL) \
+	    $(BUILD)/gold/synthetic.jsonl $(BUILD)/gold/edge_cases.jsonl test/gold/mk_sample.jsonl
+
+# AddressSanitizer hangs at start-up on macOS 26 with Apple clang 17 (even an
+# empty program), so on Darwin the sanitizer builds use UBSan; the fuzz target
+# adds its own redzone allocator on every platform.
+ifeq ($(shell uname -s),Darwin)
+SAN = -fsanitize=undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+else
+SAN = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+endif
+sanitize:
+	$(MAKE) BUILD=$(BUILD)/san CFLAGS="-O1 -g $(SAN)" check score
+
+fuzz-smoke:
+	@mkdir -p $(BUILD)/fuzz
+	$(CC) $(CPPFLAGS) $(WARN) -O1 -g $(SAN) fuzz/fuzz_scan.c fuzz/standalone.c $(LIB_SRC) \
+	    -o $(BUILD)/fuzz/fuzz_scan
+	$(BUILD)/fuzz/fuzz_scan 200000 test/gold/mk_sample.jsonl test/gold/edge_cases.marked.jsonl
 
 clean:
 	rm -rf $(BUILD)

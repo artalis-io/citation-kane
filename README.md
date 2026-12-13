@@ -7,4 +7,13 @@ provision exist, was it in force on the date, does the quote match.
 Part of the Artalis stack, beside Inkleberry Finn (generation), Jev Bush
 (decisions) and Xlm Rose (retrieval).
 
-Status: design. See [scope and design](docs/design/scope-and-design.md).
+Status: milestone C1 of C6. The library finds instrument identifiers (acts,
+decrees, resolutions, the Fundamental Law, EU acts); units, abbreviations and
+the check API follow. See [scope and design](docs/design/scope-and-design.md)
+and the [receipts](docs/validation/).
+
+```sh
+make check          # build, unit tests, gold-set validation
+make score          # score the scanner on the gold sets
+build/csw-scan FILE # one JSON line per citation
+```

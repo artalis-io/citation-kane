@@ -158,7 +158,8 @@ The parser never guesses silently. When context is missing it reports
 1. **Input:** UTF-8, validated. Spans always refer to the original bytes.
 2. **Normalisation view:** a read-only view folding the variants seen in real
    text (non-breaking spaces, `§` spacing, hyphen, en dash, minus, typographic
-   quotes), with a map back to original offsets.
+   quotes, and `õ`/`û` for `ő`/`ű` in older PDFs), with a map back to
+   original offsets.
 3. **Lexer:** numbers, Roman numerals, `§`, parenthesised numbers, point
    labels `a)` / `aa)`, the date part `(XII. 29.)`, dotted abbreviations, words
    with their suffixes.
@@ -304,7 +305,7 @@ receipt reports the measures restricted to instrument keys.
 | # | Milestone | Done when |
 | --- | --- | --- |
 | C0 | Gold sets and corpus tools | **Done** 2026-12-13: synthetic generator, 35 edge cases, 115-record Magyar Közlöny sample, abbreviation table, gates ([receipt](../validation/c0-gold-sets-2026-12-13.md)) |
-| C1 | Instrument citations | acts, decrees, Alaptörvény, EU forms, with the date part; fuzzed |
+| C1 | Instrument citations | **Done** 2026-12-13: acts, decrees and resolutions, Alaptörvény, EU forms; precision 1.000 on every set, fuzzed ([receipt](../validation/c1-instruments-2026-12-13.md)) |
 | C2 | Units | §, bekezdés, pont, alpont, book form, `/A`, suffixes, ranges, lists |
 | C3 | Resolution | abbreviation table with dates, document short titles, self-references, context |
 | C4 | Check API | source interface, verdicts, quote comparison, fixture source |
