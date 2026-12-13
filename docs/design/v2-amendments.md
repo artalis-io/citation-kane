@@ -101,6 +101,16 @@ Observations:
   places, and older ones use `õ`/`û`, so the text step needs a per-font fold.
 - **Pre-2010 texts** follow older drafting rules (the 1987 Jat. and its
   decree). Their amendment forms overlap but differ in details.
+- **Annex changes are carried by the amending act's own annexes.** In
+  18,740 instruments split by A0 (2009–2018 of the archive), forms of the
+  kind "`X. melléklete az 1. melléklet szerint módosul`" appear 3,538 times,
+  "`… melléklete helyébe az 1. melléklet lép`" 1,858 times, and "`… az 1.
+  melléklet szerinti 3. melléklettel egészül ki`" 418 times. The edits
+  themselves are in that annex, often as further formulas. Jszr. § 101(3),
+  added in 2014, makes both take effect together.
+- **Commencement can be at an hour**: 168 times "`… órakor lép hatályba`",
+  for example the Jszr.'s own 2014 amendment ("2014. február 25-én 19
+  órakor").
 
 ## 4. Scope
 
@@ -113,7 +123,9 @@ Observations:
 
    Each unit gets its address in v1's format and its byte span. It runs on
    base texts and on the amending acts themselves.
-2. **Amendment parser.** The amending act's sections become a list of edits:
+2. **Amendment parser.** The amending act's sections become a list of edits,
+   including those carried by its annexes ("`az 1. melléklet szerint
+   módosul`", "`helyébe az 1. melléklet lép`"):
    - the target address, resolved by v1's scanner;
    - the operation: replace text, re-enact, insert, repeal, repeal text,
      non-entry, or different-text entry;
@@ -280,6 +292,12 @@ Decided on 2026-12-13:
 Open:
 
 6. **Jszr. and Jat. amendments:** the Jat. was read from its promulgated
-   text (§ 2) on 2026-12-13. Still to do: the later amendments of both. One
-   candidate so far is `R/2013/KIM/25`. The search repeats when the archive
-   fetch is complete.
+   text (§ 2) on 2026-12-13. `tools/find_amendments.py` finds two
+   amendments of the Jszr. in 2009–2018:
+   - `R/2013/KIM/25`, which changes only references to the financial
+     supervisor;
+   - `R/2014/KIM/10`, which adds § 101(3), a rule on commencement provisions
+     (§ 79(1a)), and § 146 (the new rules apply from 2014-02-25).
+
+   Neither changes the formulas of § 2. The search over 2019–2026, and over
+   the Jat.'s own amendments, repeats when the archive fetch is complete.
