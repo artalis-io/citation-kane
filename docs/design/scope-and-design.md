@@ -295,10 +295,14 @@ Inherited from Xlm Rose's `AGENTS.md`, adapted:
   the scanner and the check (the abbreviation table is compiled in: decision
   6), ABI fixture, install check, CBMC; CI on Linux, macOS and Windows
   (MinGW-w64; MSVC not yet).
-- Formal: CBMC on the lexer and table bounds (`formal/`, `make formal-check`):
-  UTF-8 validation, date parsing, the table search, the text view, quote
-  normalisation and matching. A Lean model of the suffix and range grammar
-  is optional, if it proves cheap.
+- Formal (`formal/`, `make formal-check`):
+  - CBMC on the lexer and table bounds: UTF-8 validation, date parsing, the
+    table search, the text view, quote normalisation and matching;
+  - Lean models of the Roman numerals, the calendar check and the quote
+    matcher, tied to the C by exported tables and C mutants
+    ([receipt](../validation/formal-lean-2026-12-13.md));
+  - a model of the suffix and range grammar waits for version 2's amendment
+    grammar.
 - No law texts, corpora or fixtures from restricted sources in Git. Test
   fixtures are synthetic or from Magyar Közlöny, with their source recorded.
 

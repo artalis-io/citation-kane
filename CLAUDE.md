@@ -30,7 +30,8 @@ and report the behaviour, validation and remaining limits.
 - Run the relevant checks in AGENTS.md. On macOS use Homebrew LLVM for ASan,
   TSan and libFuzzer (Apple clang's ASan hangs). Distinguish what ran here
   from what only CI runs (Linux GCC, Windows).
-- Run CBMC one job at a time through `make formal-check` (memory-capped).
+- Run formal jobs (CBMC, Lean) one at a time through `make formal-check`
+  (memory-capped; `CIK_LEAN` points at Lean 4.19.0).
 - Never fetch from the Nemzeti Jogszabálytár. Corpora and downloaded issues
   stay outside Git (`~/artalis.io/data/citation-kane`).
 - Pushes to `main`, `feat/**` and `fix/**` start CI. Merge only with the

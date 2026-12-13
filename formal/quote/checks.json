@@ -8,5 +8,44 @@
       "function": "check_kmp",
       "unwind": 8
     }
-  ]
+  ],
+  "lean": {
+    "driver": "driver.c",
+    "data": "QuoteData.lean",
+    "main": "Quote.lean",
+    "namespace": "CikQuote",
+    "theorems": [
+      "find_some",
+      "find_leftmost",
+      "embeds_mono",
+      "greedy_sound",
+      "greedy_of_embeds",
+      "greedy_complete",
+      "matchCoverage",
+      "matchTable1",
+      "matchTable2",
+      "matchTable3",
+      "matchTable4",
+      "matchTable5",
+      "matchTable6"
+    ],
+    "axiom_free": [
+      "matchCoverage",
+      "matchTable1",
+      "matchTable2",
+      "matchTable3",
+      "matchTable4",
+      "matchTable5",
+      "matchTable6"
+    ],
+    "c_mutants": [
+      {
+        "name": "kmp-restart",
+        "file": "src/check/check.c",
+        "from": "            while (k && pat[k] != t[i])\n                k = fail[k - 1];",
+        "to": "            while (k && pat[k] != t[i])\n                k = 0;",
+        "theorem": "matchTable2"
+      }
+    ]
+  }
 }

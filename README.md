@@ -77,7 +77,10 @@ bundled, fetched or cached.
 - An injected allocator, recoverable errors, no global state.
 - A context shared freely across threads.
 - Linear work with documented bounds.
-- Tested under ASan, UBSan, TSan and libFuzzer, with CBMC bounds proofs.
+- Tested under ASan, UBSan, TSan and libFuzzer.
+- CBMC bounds proofs and Lean models in `formal/`, tied to the C by exported
+  tables. One theorem proves that the quote matcher's single forward pass is
+  a complete search.
 
 ## Quick start
 
@@ -157,7 +160,7 @@ appended without breaking callers. `test/fixtures/abi-1.json` pins the ABI.
 | `make fuzz-smoke`, `make fuzz` | both fuzz targets, under a mutation driver and under libFuzzer |
 | `make abi-check install-check` | the ABI fixture, the export list, C and C++ consumers of an installed copy |
 | `make lint` | library boundaries (no stdio, exit, environment or non-C11 calls) and formatting |
-| `make formal-check` | the CBMC bounds proofs, one at a time |
+| `make formal-check` | the CBMC proofs and Lean models of `formal/`, one job at a time |
 
 ## Verified on every push
 
@@ -169,7 +172,7 @@ GitHub Actions runs:
 - ASan + UBSan with leak detection, the mutation fuzzer and libFuzzer;
 - TSan;
 - lint;
-- CBMC.
+- CBMC and Lean (`make formal-check`).
 
 ## Status
 

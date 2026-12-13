@@ -119,9 +119,18 @@ separately, with host and toolchain.
 
 ## Formal work
 
-Run CBMC jobs one at a time; `tools/cbmc.py` caps memory and time. A change
-to a function a harness includes needs that harness rerun. Raise a loop bound
-only with its unwinding assertion still on.
+`formal/` follows the other Artalis libraries: one directory per area, with
+its CBMC harness, its Lean model and table, `checks.json` and
+`source-map.json` (`formal/README.md`). Run jobs one at a time;
+`tools/formal.py` caps memory and time. Lean 4.19.0 comes from `CIK_LEAN`
+or `tools/formal.py --fetch DIR`.
+- A change to a C file in an area's `source-map.json` needs the area
+  reviewed against it, the tables regenerated if the driver's output
+  changed, and `tools/formal.py --review`.
+- Raise a loop bound only with its unwinding assertion still on.
+- Table theorems are proved by `decide` and stay axiom-free. Keep each
+  `decide` under a few GB by splitting large tables.
+- Every model keeps at least one C mutant that its proof must reject.
 
 ## Style and repository hygiene
 

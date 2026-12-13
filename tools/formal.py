@@ -12,7 +12,8 @@ Each directory of formal/ is an area (formal/README.md) with:
 - checks.json: its CBMC checks (`cbmc`: a function of harness.c and its loop
   bound), and optionally its Lean model (`lean`: the driver that exports
   tables from the real C functions, the data file it writes, the main file,
-  the theorems it must prove).
+  the theorems it must prove, those that must use no axioms at all, and C
+  mutants: one-line edits of the library that must make a named theorem fail).
 
 CBMC runs every check with bounds, pointer, pointer-overflow, signed-overflow,
 shift, division and pointer-primitive checks and unwinding assertions, so a
@@ -26,7 +27,11 @@ compiled and run; its output must
 equal the committed data file (so the C cannot drift from the proofs), and
 the data and main files must check with the pinned Lean (CIK_LEAN, or
 `lean` on PATH) with a 64 MiB stack. Every listed theorem must appear in the
-main or data file.
+main or data file, and each `axiom_free` theorem (the tables, proved by
+`decide`) must depend on no axioms. Each C mutant is applied to a copy of
+the sources; the driver is rebuilt from it, the table regenerated, and Lean
+must then fail with an error in the named theorem, which shows the proof
+depends on that piece of C (--no-mutants skips them).
 
 Jobs run one at a time. Each is killed when its resident memory passes
 --rss-mb (default 6144) or it runs longer than --timeout seconds (default
@@ -127,6 +132,70 @@ def lean_binary():
     return lean
 
 
+def mutant_tree(tmp, edit):
+    """A copy of src/, include/ and formal/ under tmp with one edit applied."""
+    import shutil
+    for d in ("src", "include", "formal"):
+        shutil.copytree(ROOT / d, Path(tmp) / d)
+    f = Path(tmp) / edit["file"]
+    text = f.read_text(encoding="utf-8")
+    if text.count(edit["from"]) != 1:
+        sys.exit(f"formal: mutant edit not found exactly once in {edit['file']}: {edit['from']!r}")
+    f.write_text(text.replace(edit["from"], edit["to"]), encoding="utf-8")
+    return Path(tmp)
+
+
+def failing_theorems(main, log):
+    """The theorems enclosing the error lines Lean reported for main."""
+    decls = [(i + 1, line.split()[1]) for i, line in enumerate(main.read_text(encoding="utf-8").splitlines())
+             if line.startswith("theorem ")]
+    names = set()
+    for line in log.splitlines():
+        parts = line.split(":")
+        if len(parts) > 3 and parts[0].endswith(main.name) and parts[1].isdigit() and "error" in parts[3]:
+            at = int(parts[1])
+            names.update(n for ln, n in decls if ln <= at and not any(ln < l2 <= at for l2, _ in decls))
+    return sorted(names)
+
+
+def run_mutants(area, spec, a, lean):
+    """Each C mutant: rebuild the driver from mutated sources, regenerate the
+    table, and require Lean to fail in the named theorem."""
+    ok = True
+    for m in spec.get("c_mutants", []):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = mutant_tree(tmp, m)
+            d = root / "formal" / area
+            exe = root / "driver"
+            cc = os.environ.get("CC", "cc")
+            r = subprocess.run([cc, "-std=c11", "-O1", "-I", str(root / "include"),
+                                "-DCIK_VERSION_STRING=\"formal\"", str(d / spec["driver"]), "-o", str(exe)],
+                               capture_output=True, text=True)
+            if r.returncode:
+                print(f"formal {area}: mutant {m['name']}: driver does not build:\n{r.stderr[:1000]}")
+                ok = False
+                continue
+            (d / spec["data"]).write_text(subprocess.run([str(exe)], capture_output=True,
+                                                         text=True).stdout, encoding="utf-8")
+            out = root / "olean"
+            out.mkdir()
+            stem = spec["data"][: -len(".lean")]
+            env = dict(os.environ, LEAN_PATH=str(out))
+            code, log, _, _ = capped([lean, "-s", "65536", "-o", str(out / f"{stem}.olean"), spec["data"]],
+                                     a.rss_mb, a.timeout, cwd=d, env=env)
+            if code is None or code != 0:
+                print(f"formal {area}: mutant {m['name']}: its table does not elaborate")
+                ok = False
+                continue
+            code, log, secs, _ = capped([lean, "-s", "65536", spec["main"]], a.rss_mb, a.timeout, cwd=d, env=env)
+            failed_in = failing_theorems(d / spec["main"], log)
+            caught = code is not None and code != 0 and m["theorem"] in failed_in
+            print(f"formal {area}: mutant {m['name']}: {'rejected' if caught else 'NOT REJECTED'} "
+                  f"in {m['theorem']} ({secs:.0f} s)", flush=True)
+            ok &= caught
+    return ok
+
+
 def run_lean(area, spec, a):
     if a.only and a.only != "lean":
         return True
@@ -152,17 +221,32 @@ def run_lean(area, spec, a):
     with tempfile.TemporaryDirectory() as out:
         stem = spec["data"][: -len(".lean")]
         env = dict(os.environ, LEAN_PATH=out)
+        main = spec["main"][: -len(".lean")]
+        probe = Path(out) / "Axioms.lean"
+        probe.write_text(f"import {main}\n" + "".join(
+            f"#print axioms {spec['namespace']}.{t}\n" for t in spec.get("axiom_free", [])))
         for f, cmd in ((spec["data"], [lean, "-s", "65536", "-o", str(Path(out) / f"{stem}.olean"),
                                        spec["data"]]),
-                       (spec["main"], [lean, "-s", "65536", spec["main"]])):
+                       (spec["main"], [lean, "-s", "65536", "-o", str(Path(out) / f"{main}.olean"),
+                                       spec["main"]]),
+                       ("axioms", [lean, "-s", "65536", str(probe)])):
             code, log, secs, peak = capped(cmd, a.rss_mb, a.timeout, cwd=d, env=env)
             good = code == 0 and "error" not in log
             print(f"formal {area}: lean {f}: {'pass' if good else 'FAIL'} ({secs:.1f} s, peak {peak} MB)",
                   flush=True)
+            if f == "axioms":
+                clean = [t for t in spec.get("axiom_free", [])
+                         if f"'{spec['namespace']}.{t}' does not depend on any axioms" in log]
+                missing = sorted(set(spec.get("axiom_free", [])) - set(clean))
+                good = good and not missing
+                for t in missing:
+                    print(f"formal {area}: not shown axiom-free: {t}")
             if not good:
                 print(log[:4000])
                 ok = False
                 break
+    if ok and not a.no_mutants:
+        ok &= run_mutants(area, spec, a, lean)
     text = (d / spec["main"]).read_text(encoding="utf-8") + (d / spec["data"]).read_text(encoding="utf-8")
     missing = [t for t in spec["theorems"] if f"theorem {t}" not in text]
     if missing:
@@ -196,6 +280,7 @@ def main():
     ap.add_argument("--review", action="store_true",
                     help="after reviewing an area against changed C, record the new hashes and stop")
     ap.add_argument("--fetch")
+    ap.add_argument("--no-mutants", action="store_true", help="skip the C mutants (each reruns Lean)")
     ap.add_argument("--rss-mb", type=int, default=6144)
     ap.add_argument("--timeout", type=int, default=1800)
     a = ap.parse_args()
