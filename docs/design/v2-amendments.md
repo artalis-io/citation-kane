@@ -55,7 +55,8 @@ in force from 2011-01-01) sets the timing:
 | § 9(2) | Before it takes effect, a provision may come into force with different text, or not at all | the different-text and non-entry operations |
 | § 10(1), (7) | A provision ceases by repeal, replacement, the § 12(2) rule, or annulment by the Constitutional Court, at the start of the stated day | "hatályát veszti 2026. január 1-jén": in force until 2025-12-31 |
 | § 10(8) | An annulled provision ceases at the start of the day, unless the decision says otherwise | annulment dates come from the decision |
-| § 12 | Amending and repealing provisions are executed when they take effect and lapse the next day | the amending act leaves the statute book; its changes live on in the amended law |
+| § 12(1) | An amending or repealing provision is executed when it takes effect, or, if it ties the change to a date or a future condition, when that comes | execution is its own event: it can follow commencement, and wait for a condition |
+| § 12(2) | An executed provision lapses the day after its execution | lapse follows execution, not commencement; the change lives on in the amended law (non-revival) |
 
 Since 2011, the Jat. has itself been amended. Those amendments have not
 been read; the rules above are as promulgated.
@@ -111,6 +112,18 @@ Observations:
 - **Commencement can be at an hour**: 168 times "`… órakor lép hatályba`",
   for example the Jszr.'s own 2014 amendment ("2014. február 25-én 19
   órakor").
+
+### The Constitutional Court
+
+Annulments come as decisions published in Magyar Közlöny. They are edits
+with their own source and often their own expected result. For example,
+17/2014. (V. 30.) AB határozat (MK 2014/75) annuls the words "a felmondás
+közlését megelőzően" in Mt. § 65(5) and states the surviving paragraph
+verbatim: "A (3) bekezdés a) és e) pontban meghatározott körülményre a
+munkavállaló csak akkor hivatkozhat, ha erről a munkáltatót tájékoztatta."
+That makes it a fixture with an expected result the gazette itself supplies.
+The date an annulment takes effect (Abtv. § 45, unless the decision says
+otherwise) is still to be read from the promulgated text (open item 7).
 
 ## 4. Scope
 
@@ -171,11 +184,56 @@ Observations:
 
 ## 5. Data model
 
+### Events
+
+The replay works on an immutable log of legislative events. Every time is a
+timestamp, a day with an optional hour (Jat. § 7(2); 168 hour-level
+commencements so far), or **unresolved**: a condition (Jat. § 7(3), § 11)
+or another act's commencement that the parser has not resolved. Each
+instrument and each of its provisions carries times that are independent of
+each other:
+
+| Time | Meaning | Source |
+| --- | --- | --- |
+| promulgated | published in Magyar Közlöny | the issue date |
+| commences | takes effect | its commencement provisions, per unit |
+| executes | for an amending or repealing provision: when the change is made | commencement, or a date or condition the provision names (Jat. § 12(1)) |
+| lapses | an executed amending provision leaves the statute book | the day after execution (§ 12(2)) |
+| ceases | repealed, replaced or annulled | another event |
+| condition | the condition a time waits for, and the resolution that announced it, if any | Jat. § 11 |
+
+The rules themselves are versioned: the 1987 Jat. before 2011, the 2010
+Jat. as promulgated, and each of its later amendments from their dates.
+Each event records the rules applied.
+
+
+### Operations
+
+Operations are first-class: each carries its source, its target, its times,
+the content it expects to find, and the content it puts:
+
+| Operation | Basis | Expects | Puts |
+| --- | --- | --- | --- |
+| REPLACE_TEXT | Jszr. § 105 | the old text, once, in the unit in force | the new text |
+| REENACT | §§ 106–107 | the unit, in force; its opening text, if quoted | the unit's new text |
+| INSERT | §§ 108–109 | no unit with the label; its place in label order | the new unit |
+| REPEAL | §§ 118–121 | the unit, in force | nothing, from the time it ceases |
+| REPEAL_TEXT | § 119(3) | the text, once, in the unit | the unit without it |
+| PRE_COMMENCEMENT_CHANGE | Jat. § 9(2), Jszr. § 111 | the unit, promulgated but not in force | different text from its commencement |
+| CANCEL_COMMENCEMENT | Jat. § 9(2), Jszr. §§ 124–125 | the same | the unit never in force |
+| CHANGE_COMMENCEMENT | Jszr. § 112 | a commencement provision not yet in effect | a new time |
+| ANNUL | Abtv.; Jat. § 10(1) d) | the unit or text | as REPEAL or REPEAL_TEXT; the decision's stated surviving text, if any, is checked |
+| RENUMBER | (not provided for by the Jszr.; § 108(5)) | | recorded only: an unresolved obligation |
+
+Anything the parser recognises as an amendment but cannot represent
+becomes an **unresolved obligation**: kept, with its source and the reason.
+It is never dropped. A state that depends on an unresolved obligation is
+not qualified.
+
 ```text
 Edit {
   carrier:   address of the amending unit ("R/2026/KORM/350 § 7 (2) b)")
-  operation: replace_text | reenact | insert | repeal | repeal_text |
-             not_in_force | different_text
+  operation: (the table above)
   target:    address(es), ranges kept as ranges ("TV/2012/1 § 68 (2)")
   old_text:  replace_text / repeal_text: the quoted text, verbatim
   new_text:  replace_text: the quoted text; reenact / insert: the new
@@ -196,7 +254,44 @@ the same way (12 < 12/A < 12/B < 13), and book form keeps the book first
 (6:519 < 6:519/A). Insertion places a unit by this order, and the applier
 rejects an insertion that does not fit it.
 
-## 6. Correctness without the NJT
+## 6. Qualification
+
+### Targets
+
+The first end-to-end target is the Labour Code: replayed from its
+promulgated text (MK 2012/2) through 2026, checked at every historical
+state that can be obtained independently.
+
+| Measure | Target |
+| --- | ---: |
+| Unexplained differences from an independent state | 0 |
+| Amendments skipped silently | 0 |
+| Ambiguous targets accepted automatically | 0 |
+| Unresolved times accepted silently | 0 |
+| Text with a recorded origin (provenance) | 100% |
+| Replay that reproduces itself (determinism) | 100% |
+
+The replay writes machine-readable receipts: for each state, the events
+applied with their sources, the origin of each unit's text, the oracle
+checks passed, and every difference from an independent state.
+
+### Measured separately
+
+- **Discovery:** precision and recall of finding the amending provisions.
+- **Target resolution:** the right unit for each edit.
+- **Operation classification.**
+- **Times:** commencement, execution and ceasing.
+- **Reconstruction:** exact text per state.
+
+**Discovery recall is not measured with the finder.** A gold set drawn from
+`find_amendments.py` measures the parser, not the finder's recall. Recall
+needs an inventory found another way:
+- complete issues read by hand, listing every amendment of any act;
+- differences between replayed and independent states;
+- with permission, the NJT's list of an act's states and their amending
+  acts (open item 8).
+
+## 7. Correctness without the NJT
 
 The gazette checks itself. Replaying an act from its promulgated text
 gives four oracles that need no consolidated reference:
@@ -221,7 +316,7 @@ Human spot checks against the NJT website are reading, not automated
 access. Whether even that is acceptable before MKIFK answers is open
 item 2.
 
-## 7. Evaluation
+## 8. Evaluation
 
 | Set | Source | Measures |
 | --- | --- | --- |
@@ -236,7 +331,7 @@ An edit the parser is unsure of is reported as `partial`, like v1's
 citations. On replay, every oracle failure must have an explanation in the
 receipt.
 
-## 8. Milestones
+## 9. Milestones
 
 | # | Milestone | Done when |
 | --- | --- | --- |
@@ -244,11 +339,12 @@ receipt.
 | A1 | Segmenter | unit trees with addresses and spans on the sample, tables included; fuzzed |
 | A2 | Amendment parser | edits from every form in § 3, list forms included; gates on the sample |
 | A3 | Commencement | dates per amending unit, promulgation dates from the issues, relative forms flagged |
-| A4 | Applier and replay | the pure applier with its checks; replay of the prototype acts with the three oracles; Lean model of label order and of text replacement |
-| A5 | Store prototype | the states of the prototype acts as a `cik_source` in `docintel-qualification`; first real verdicts from `cik_check` |
+| A4 | Event log, applier and replay | the event model (§ 5); the pure applier with its checks; replay of the Labour Code with the four oracles, provenance and differential receipts, unresolved obligations explicit |
+| A5 | Qualification and store prototype | the Labour Code against every independent state (§ 6 targets); its states as a `cik_source` in `docintel-qualification`; first real verdicts from `cik_check` |
+| A5f | Formal | Lean models of the interpreter, small enough to prove: determinism, locality (an edit changes only its target), temporal isolation (no edit changes an earlier state without an explicit retroactive rule), exactly-once execution, non-revival (a lapse does not undo an execution), provenance completeness, replay equivalence (incremental equals complete), failure soundness (an unsupported operation yields no qualified state); label order; text replacement |
 | A6 | Hardening, 0.2.0 | API and ABI additions, fuzzing, formal checks, CI, receipts |
 
-## 9. API sketch
+## 10. API sketch
 
 The additions follow v1's conventions: struct_size, the injected allocator,
 caller-owned texts.
@@ -269,7 +365,7 @@ cik_status cik_apply(const cik_context *ctx, const cik_edit *edit,
                      const cik_unit_text *current, cik_applied *out);
 ```
 
-## 10. Decisions and open questions
+## 11. Decisions and open questions
 
 Decided on 2026-12-13:
 
@@ -301,3 +397,11 @@ Open:
 
    Neither changes the formulas of § 2. The search over 2019–2026, and over
    the Jat.'s own amendments, repeats when the archive fetch is complete.
+7. **Annulment dates:** read Abtv. § 45 (2011. évi CLI. törvény) from its
+   promulgated text.
+8. **Independent states of the Labour Code:** a full comparison with every
+   historical state means retrieving each state from the NJT, which its
+   terms forbid without MKIFK's permission. Decision 2 allows reading spot
+   checks only. Options: send the parked MKIFK letter; widen decision 2; or
+   qualify on the gazette's own oracles (§ 7), the AB decisions' stated
+   texts, and reading spot checks.
