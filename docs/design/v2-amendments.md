@@ -270,6 +270,59 @@ rejects an insertion that does not fit it.
 
 ## 6. Qualification
 
+### Three levels
+
+| Level | Claim | Owner |
+| --- | --- | --- |
+| **Q1 Extraction** | the text and structure promulgated in Magyar Közlöny were extracted correctly | Citation Kane |
+| **Q2 Reconstruction** | the text in force at a given instant was reconstructed correctly | Citation Kane |
+| **Q3 Applicability** | which provisions govern given facts: a repealed provision can still govern an older legal relationship, a transitional rule can keep the old text | a separate layer, not Citation Kane |
+
+Q2 rests on Q1 and Q3 on Q2. Each claim names its level, and a failure at
+one level fails every claim above it that depends on the affected material.
+
+### Completeness, conservation, anomalies (Q1)
+
+- **The archive manifest** records, per issue:
+  - expected and acquired;
+  - number and publication date;
+  - the PDF's SHA-256;
+  - extraction status, with garbled pages;
+  - the instruments split from it;
+  - segmentation status.
+
+  It also lists missing, duplicate and corrected issues, and known
+  unsupported content. Expected issues come from the serial numbers, which
+  run without gaps within a year. **A missing issue prevents any
+  completeness claim for its period**: a replay over that period is not
+  qualified.
+- **Text conservation:** every byte of an instrument belongs to a unit, to
+  recognised non-provision text (the heading and title, preamble, structure
+  headings, section titles, signatures), or to an enumerated unsupported
+  region (garbled pages, tables, treaty text). Nothing disappears silently;
+  unclassified text between units is an anomaly.
+- **Anomaly report, over the whole archive:** numbering gaps, duplicate
+  addresses, abnormally long units, unbalanced quotation marks,
+  unclassified text, and changes in segmentation between versions of the
+  segmenter (each version's units are kept and diffed). The 94-to-24 fault
+  in `TV/2015/223` is the kind this must catch.
+
+### Evaluation discipline
+
+- **Development and held-out data stay separate.** The amendment finder was
+  frozen (tag `finder-frozen-2026-12-13`) before it saw the held-out
+  amenders. The first held-out result keeps its own receipt, unchanged by
+  later fixes.
+- **Small samples prove little.** 11 of 11 held out gives a one-sided 95%
+  lower bound of 76% recall; 100 of 100 gives 97%. Whole unseen statutes
+  are the stronger test.
+- **Generalisation:** once the Labour Code reconstructs, the implementation
+  is frozen and tried on an unseen statute before the parser is adapted
+  further. The candidates are the Ptk. (deep hierarchy, book numbering), the
+  Btk. (nested definitions), the Áfa and Szja tv. (temporal exceptions,
+  annual amendments, annexes and numbers). Comparing them with the NJT
+  needs decision 8 extended to them.
+
 ### Targets
 
 The first end-to-end target is the Labour Code: replayed from its
