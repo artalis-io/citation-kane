@@ -533,7 +533,7 @@ Decided on 2026-12-13, in the evening:
     provision was unconstitutional, with an application ban (8/2023 AB), a
     rejection, an omission finding, a constitutional requirement. Those
     events matter for Q3 and are recorded, not replayed. (Proposed by
-    Claude when the user left the choice open; to confirm.)
+    Claude, confirmed by the user on 2026-12-14.)
 11. **Source authentication.** Issues after 2013-05-03 carry the
     publisher's digital signature in the PDF. Signature validation is
     recorded per issue, separately from the SHA-256: the hash establishes

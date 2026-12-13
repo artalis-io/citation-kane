@@ -77,7 +77,7 @@ Known draft defects, each to be corrected in review:
 - **Accepted:** the full Labour Code slice and a 100-unit random general
   slice (design decision 15).
 - **Accepted:** `REPLACE_TITLE` (decision 16).
-- **Left open by the user, proposed by Claude:** text-changing
+- **Proposed by Claude, confirmed by the user on 2026-12-14:** text-changing
   Constitutional Court decisions are `ANNUL` records in this set; the
   others go in a separate set of court events (decision 17). Of the four
   decision points, `H/2014/AB/17` (annuls a phrase of § 65(5)) belongs
