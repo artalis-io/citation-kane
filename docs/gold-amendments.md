@@ -34,7 +34,7 @@ this set (design § 6).
 | `source` | the issue the amending instrument was promulgated in |
 | `carrier` | the amending unit, as the segmenter addresses it |
 | `operation` | one of design § 5's operations: `REPLACE_TEXT`, `REENACT`, `INSERT`, `REPLACE_TITLE`, `REPEAL`, `REPEAL_TEXT`, `PRE_COMMENCEMENT_CHANGE`, `CANCEL_COMMENCEMENT`, `CHANGE_COMMENCEMENT`, `ANNUL`, or `UNRESOLVED` |
-| `targets` | the units the edit acts on, as addresses; ranges as `{"from", "to"}` |
+| `targets` | the units the edit acts on, as addresses; ranges as `{"from", "to"}`. For `INSERT`, the **new** unit's own address (`TV/2012/1 § 165 (3)`, a range for several), not its parent; the place it goes is `after` where the act names one, else label order (design § 5) |
 | `old_text` | `REPLACE_TEXT`, `REPEAL_TEXT`, `ANNUL` of words: the quoted text, verbatim |
 | `new_text` | `REPLACE_TITLE`: the quoted new title; `REPLACE_TEXT`: the quoted replacement; `REENACT`, `INSERT`, `PRE_COMMENCEMENT_CHANGE`: the quoted new wording with its labels, verbatim |
 | `opening`, `closing` | a point's opening or closing text, given in parentheses (Jszr. § 107(1) c), e)) |
