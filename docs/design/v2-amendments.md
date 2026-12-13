@@ -385,6 +385,21 @@ Decided on 2026-12-13:
 5. **Annulments:** Constitutional Court annulments are parsed only once a
    replay shows they matter.
 
+Decided on 2026-12-13, later the same day:
+
+8. **The NJT as reconstruction oracle:** the Labour Code's replay is compared
+   with every historical state the NJT publishes. The user chose this
+   knowing the NJT's terms forbid automated retrieval and processing without
+   MKIFK's permission. It replaces decision 2's reading-only limit for this
+   purpose. The limits:
+   - the Labour Code only;
+   - fetched politely (2.5 s between requests) under an honest client name;
+   - stored outside the repository (`~/artalis.io/data/citation-kane/njt/`,
+     with a README of this decision);
+   - used only as the comparison oracle;
+   - nothing from it in the repository, the gold sets or the store; the
+     receipts hold addresses, dates and differences only.
+
 Open:
 
 6. **Jszr. and Jat. amendments:** the Jat. was read from its promulgated
@@ -399,9 +414,3 @@ Open:
    the Jat.'s own amendments, repeats when the archive fetch is complete.
 7. **Annulment dates:** read Abtv. § 45 (2011. évi CLI. törvény) from its
    promulgated text.
-8. **Independent states of the Labour Code:** a full comparison with every
-   historical state means retrieving each state from the NJT, which its
-   terms forbid without MKIFK's permission. Decision 2 allows reading spot
-   checks only. Options: send the parked MKIFK letter; widen decision 2; or
-   qualify on the gazette's own oracles (§ 7), the AB decisions' stated
-   texts, and reading spot checks.
