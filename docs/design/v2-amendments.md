@@ -504,10 +504,14 @@ Decided on 2026-12-13, in the evening:
    frozen again first. The user authorised it **subject to permitted access
    and reuse conditions**. The NJT's terms forbid automated retrieval and
    processing without MKIFK's permission, so that condition is not yet met.
-   **Decided:** the Ptk.'s NJT states are not retrieved automatically until
-   MKIFK gives written permission or a licensed alternative exists (a
-   validation licence or historical snapshots). The primary corpus stays
-   reconstructed from Magyar Közlöny alone.
+   A reviewer advised waiting for MKIFK's written permission. **The user
+   then directed automated retrieval of the Ptk.'s NJT states** (later on
+   2026-12-13), extending decision 8's exception to the Ptk. with the same
+   limits. The states are stored outside the repository and not read by any
+   component until the Labour Code's held-out evaluation is complete and the
+   pipeline is frozen again. Seeking MKIFK's permission or a validation
+   licence remains advisable. The primary corpus stays reconstructed from
+   Magyar Közlöny alone.
 
    The Ptk. has shaped the segmenter (gold set, book addresses), so it is
    not an unseen end-to-end benchmark. It remains a held-out test of
