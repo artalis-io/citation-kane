@@ -40,7 +40,9 @@ this set (design § 6).
 | `opening`, `closing` | a point's opening or closing text, given in parentheses (Jszr. § 107(1) c), e)) |
 | `after` | `INSERT`: the unit named as the place, when the act names one (`a 12. §-t követően`) |
 | `commences`, `executes` | `{"date": "YYYY-MM-DD"}`, with `"hour"` if given, or `{"unresolved": "<reason>"}` |
-| `selected_by` | how the record came into the sample: `njt-inventory`, `random-issue`, `finder` |
+| `selected_by` | how the record came into the sample: `njt-inventory`, `random-section`, `finder` |
+| `amending` | general slice only: `false` for a drawn section that amends nothing (a labelled negative), with a `note` saying what it is |
+| `doubt` | `true` where the labeller was unsure; the doubt is in `note` |
 | `note` | free text: anything unusual, and every judgement the labeller made |
 
 Texts are verbatim from the gazette, after `mk_instruments.py`'s cleaning
@@ -59,9 +61,12 @@ decision 17).
 - **The Labour Code slice** (`mt-`): amending units the NJT's inventory
   names (decision 8). The NJT only selects the sample; every field is read
   from the gazette.
-- **The general slice** (`gen-`): amending units from issues picked at
-  random across 2012–2026 and read in full, so that slice does not depend
-  on any finder.
+- **The general slice** (`gen-`): sections drawn uniformly at random from
+  every act and decree segmented in 2012–2026 (`tools/gold_sample.py`,
+  seed 20261214), read in their drawn order until 100 contain an
+  amendment. The stopping rule was fixed before reading. Every section
+  read without an amendment is kept as a labelled negative. No finder or
+  formula selects anything.
 
 Every record is reviewed twice: once by the labeller, once independently,
 as the C0 sample was.
