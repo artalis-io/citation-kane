@@ -33,10 +33,10 @@ this set (design § 6).
 | `id` | unique; prefixed by the target act (`mt-` for the Labour Code) |
 | `source` | the issue the amending instrument was promulgated in |
 | `carrier` | the amending unit, as the segmenter addresses it |
-| `operation` | one of design § 5's operations: `REPLACE_TEXT`, `REENACT`, `INSERT`, `REPEAL`, `REPEAL_TEXT`, `PRE_COMMENCEMENT_CHANGE`, `CANCEL_COMMENCEMENT`, `CHANGE_COMMENCEMENT`, `ANNUL`, or `UNRESOLVED` |
+| `operation` | one of design § 5's operations: `REPLACE_TEXT`, `REENACT`, `INSERT`, `REPLACE_TITLE`, `REPEAL`, `REPEAL_TEXT`, `PRE_COMMENCEMENT_CHANGE`, `CANCEL_COMMENCEMENT`, `CHANGE_COMMENCEMENT`, `ANNUL`, or `UNRESOLVED` |
 | `targets` | the units the edit acts on, as addresses; ranges as `{"from", "to"}` |
 | `old_text` | `REPLACE_TEXT`, `REPEAL_TEXT`, `ANNUL` of words: the quoted text, verbatim |
-| `new_text` | `REPLACE_TEXT`: the quoted replacement; `REENACT`, `INSERT`, `PRE_COMMENCEMENT_CHANGE`: the quoted new wording with its labels, verbatim |
+| `new_text` | `REPLACE_TITLE`: the quoted new title; `REPLACE_TEXT`: the quoted replacement; `REENACT`, `INSERT`, `PRE_COMMENCEMENT_CHANGE`: the quoted new wording with its labels, verbatim |
 | `opening`, `closing` | a point's opening or closing text, given in parentheses (Jszr. § 107(1) c), e)) |
 | `after` | `INSERT`: the unit named as the place, when the act names one (`a 12. §-t követően`) |
 | `commences`, `executes` | `{"date": "YYYY-MM-DD"}`, with `"hour"` if given, or `{"unresolved": "<reason>"}` |
@@ -48,6 +48,11 @@ Texts are verbatim from the gazette, after `mk_instruments.py`'s cleaning
 single spaces. A text-replacement list ("a) …-ban a „X” szövegrész
 helyébe a „Y”, b) …") gives one record per item. Items that share one
 replacement across several units give one record per unit.
+
+Constitutional Court decisions that change no text (a finding on an
+already-repealed provision, a rejection, an omission finding) are not
+amendment records. They go in `test/gold/court-events.jsonl` (design
+decision 17).
 
 ## Sampling
 

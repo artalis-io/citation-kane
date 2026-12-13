@@ -72,7 +72,19 @@ Known draft defects, each to be corrected in review:
    the NJT is noted for the replay comparison, not changed.
 5. The format gains `REPLACE_TITLE` if the proposal above is accepted.
 
-## Decisions requested
+## Decisions (2026-12-13)
+
+- **Accepted:** the full Labour Code slice and a 100-unit random general
+  slice (design decision 15).
+- **Accepted:** `REPLACE_TITLE` (decision 16).
+- **Left open by the user, proposed by Claude:** text-changing
+  Constitutional Court decisions are `ANNUL` records in this set; the
+  others go in a separate set of court events (decision 17). Of the four
+  decision points, `H/2014/AB/17` (annuls a phrase of § 65(5)) belongs
+  here and `H/2023/AB/8` goes to the court events. `H/2023/AB/22` and
+  `H/2025/AB/1` are classified by reading them.
+
+## Decisions requested (as proposed)
 
 - Accept the full Labour Code slice (327 units) plus a 100-unit random
   general slice.

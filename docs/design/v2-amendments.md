@@ -231,6 +231,7 @@ the content it expects to find, and the content it puts:
 | REPLACE_TEXT | Jszr. § 105 | the old text, once, in the unit in force | the new text |
 | REENACT | §§ 106–107 | the unit, in force; its opening text, if quoted | the unit's new text |
 | INSERT | §§ 108–109 | no unit with the label; its place in label order | the new unit |
+| REPLACE_TITLE | none in the Jszr. as promulgated in 2009: its Annex 1 (14.1.1.2) only re-enacts a whole subtitle. Used in practice: "Az Mt. 5. alcímének címe helyébe a következő cím lép" (`TV/2013/252` § 175 (3)) | the structure unit (book, part, chapter, subtitle) or section title, in force | its new title; the units under it unchanged |
 | REPEAL | §§ 118–121 | the unit, in force | nothing, from the time it ceases |
 | REPEAL_TEXT | § 119(3) | the text, once, in the unit | the unit without it |
 | PRE_COMMENCEMENT_CHANGE | Jat. § 9(2), Jszr. § 111 | the unit, promulgated but not in force | different text from its commencement |
@@ -521,6 +522,18 @@ Decided on 2026-12-13, in the evening:
    instrument passes through. The reservation is named before the Ptk.
    stage.
 10. **Q3 is out of scope** for Citation Kane: no applicability semantics.
+15. **The Labour Code gold set** (2026-12-13) is the full NJT-selected
+    slice (327 carrier units) plus a 100-unit random general slice.
+16. **`REPLACE_TITLE`** joins the operations (§ 5).
+17. **Constitutional Court decisions:** a decision that changes the text
+    (annulling a unit or words, as 17/2014 AB does to Mt. § 65(5)) is an
+    `ANNUL` record in the amendment gold set. A decision that changes no
+    text goes in a separate set of court events, `test/gold/court-events.jsonl`,
+    as an event kind of its own. Examples: a finding that an already-repealed
+    provision was unconstitutional, with an application ban (8/2023 AB), a
+    rejection, an omission finding, a constitutional requirement. Those
+    events matter for Q3 and are recorded, not replayed. (Proposed by
+    Claude when the user left the choice open; to confirm.)
 11. **Source authentication.** Issues after 2013-05-03 carry the
     publisher's digital signature in the PDF. Signature validation is
     recorded per issue, separately from the SHA-256: the hash establishes
