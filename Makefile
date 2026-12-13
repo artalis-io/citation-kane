@@ -61,7 +61,7 @@ EXE = $(if $(filter windows,$(CIK_OS)),.exe)
 PROGRAM = $(CC) $(CPPFLAGS) $(WARN) $(PROGRAM_CFLAGS) $(HARDEN_CFLAGS) $(CFLAGS)
 LINK = $(PROGRAM_LDFLAGS) $(LDFLAGS)
 TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads$(EXE) \
-        $(BUILD)/segment-dump$(EXE)
+        $(BUILD)/test_segment$(EXE) $(BUILD)/segment-dump$(EXE)
 
 .PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check install \
         uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check clean
@@ -105,6 +105,9 @@ $(BUILD)/test_scan$(EXE): test/test_scan.c $(STATIC)
 $(BUILD)/test_check$(EXE): test/test_check.c cli/file_source.c cli/file_source.h $(STATIC)
 	$(PROGRAM) test/test_check.c cli/file_source.c $(STATIC) $(LINK) -o $@
 
+$(BUILD)/test_segment$(EXE): test/test_segment.c $(STATIC)
+	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
+
 # Version 2 development driver (internal header; not installed).
 $(BUILD)/segment-dump$(EXE): test/segment_dump.c $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
@@ -145,6 +148,7 @@ check: all gold-check abbrev-check
 	$(BUILD)/test_scan
 	$(BUILD)/test_check test/fixtures/check_source.tsv
 	$(BUILD)/test_threads test/fixtures/check_source.tsv
+	$(BUILD)/test_segment
 
 SCORE_SETS = $(BUILD)/gold/synthetic.jsonl $(BUILD)/gold/edge_cases.jsonl test/gold/mk_sample.jsonl
 SCORE_LEVEL ?= full
@@ -271,6 +275,9 @@ fuzz-smoke:
 	$(CC) $(CPPFLAGS) $(WARN) -O1 -g $(SAN) fuzz/fuzz_check.c fuzz/standalone.c $(FUZZ_SRC) \
 	    -o $(BUILD)/fuzz/fuzz_check
 	$(BUILD)/fuzz/fuzz_check 200000 test/fixtures/check_source.tsv test/gold/edge_cases.marked.jsonl
+	$(CC) $(CPPFLAGS) $(WARN) -O1 -g $(SAN) fuzz/fuzz_segment.c fuzz/standalone.c $(FUZZ_SRC) \
+	    -o $(BUILD)/fuzz/fuzz_segment
+	$(BUILD)/fuzz/fuzz_segment 200000 test/gold/mk_sample.jsonl test/gold/edge_cases.marked.jsonl
 
 # libFuzzer (clang with -fsanitize=fuzzer: Linux clang, Homebrew LLVM on macOS).
 # The seeds are written into a corpus directory per target; FUZZ_SECONDS each.

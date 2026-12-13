@@ -1,0 +1,197 @@
+/*
+ * Behavioural tests of the segmenter (version 2, A1), on small synthetic
+ * instrument texts: numbering, references that look like labels, quoted new
+ * wording, out-of-order headings, subtitles, signatures and annexes.
+ * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../src/segment/segment.h"
+
+static int failures;
+
+#define EXPECT(cond, ...)                                                                          \
+    do {                                                                                           \
+        if (!(cond)) {                                                                             \
+            failures++;                                                                            \
+            fprintf(stderr, "%s:%d: ", __FILE__, __LINE__);                                        \
+            fprintf(stderr, __VA_ARGS__);                                                          \
+            fputc('\n', stderr);                                                                   \
+        }                                                                                          \
+    } while (0)
+
+/* Segments text and compares the addresses, in order, with want (NULL-ended). */
+static void expect_units(const char *text, const char *const *want) {
+    cik_alloc a;
+    cik_alloc_init(&a, NULL);
+    seg_units s;
+    cik_status st = cik_seg_build(&a, (const unsigned char *)text, strlen(text), "TV/2099/1", &s);
+    EXPECT(st == CIK_OK, "segment failed: %s", cik_last_error());
+    if (st)
+        return;
+    size_t n = 0;
+    while (want[n])
+        n++;
+    int same = s.n == n;
+    for (size_t i = 0; same && i < n; i++)
+        same = strcmp(s.u[i].address, want[i]) == 0;
+    if (!same) {
+        failures++;
+        fprintf(stderr, "units differ for:\n%s\ngot %zu:\n", text, s.n);
+        for (size_t i = 0; i < s.n; i++)
+            fprintf(stderr, "  %s\n", s.u[i].address);
+        fprintf(stderr, "expected %zu:\n", n);
+        for (size_t i = 0; i < n; i++)
+            fprintf(stderr, "  %s\n", want[i]);
+    }
+    /* spans nest: every unit lies inside its parent */
+    for (size_t i = 0; i < s.n; i++) {
+        const seg_unit *u = &s.u[i];
+        EXPECT(u->start < u->end && u->end <= strlen(text), "%s: span %zu..%zu", u->address,
+               u->start, u->end);
+        if (u->parent != SIZE_MAX)
+            EXPECT(s.u[u->parent].start <= u->start && u->end <= s.u[u->parent].end,
+                   "%s outside its parent %s", u->address, s.u[u->parent].address);
+    }
+    cik_seg_free(&a, &s);
+}
+
+#define UNITS(text, ...)                                                                           \
+    do {                                                                                           \
+        static const char *const want_[] = {__VA_ARGS__, NULL};                                    \
+        expect_units(text, want_);                                                                 \
+    } while (0)
+
+static void test_structure(void) {
+    UNITS("2099. évi I. törvény\na próbáról\nELSŐ RÉSZ\nÁLTALÁNOS RENDELKEZÉSEK\nI. FEJEZET\n"
+          "BEVEZETŐ RENDELKEZÉSEK\n1. A törvény célja\n1. §\nE törvény célja a próba.\n"
+          "2. A törvény hatálya\n2. § (1) E törvény hatálya\na) a munkáltatóra,\nb) a "
+          "munkavállalóra\nterjed ki.\n(2) A (1) bekezdés\naa) nem így\n",
+          "TV/2099/1 resz:1", "TV/2099/1 fejezet:I", "TV/2099/1 alcim:1", "TV/2099/1 § 1",
+          "TV/2099/1 alcim:2", "TV/2099/1 § 2", "TV/2099/1 § 2 (1)", "TV/2099/1 § 2 (1) a)",
+          "TV/2099/1 § 2 (1) b)", "TV/2099/1 § 2 (2)");
+    /* tabs after the heading (2018 issues), a bracketed title (Ptk.-style) */
+    UNITS("1. §\t\t\n[Hatály]\n(1) Első.\n(2) Második.\n", "TV/2099/1 § 1", "TV/2099/1 § 1 (1)",
+          "TV/2099/1 § 1 (2)");
+    /* inserted units: 3a after 3, 12/A after 12 */
+    UNITS("12. § (1) A.\n(2) B.\n(2a) C.\n(3) D.\n12/A. § E.\n13. § F.\n", "TV/2099/1 § 12",
+          "TV/2099/1 § 12 (1)", "TV/2099/1 § 12 (2)", "TV/2099/1 § 12 (2a)", "TV/2099/1 § 12 (3)",
+          "TV/2099/1 § 12/A", "TV/2099/1 § 13");
+    /* numbered points */
+    UNITS("1. § E törvény alkalmazásában\n1. adat: valami,\n2. irat: más.\n", "TV/2099/1 § 1",
+          "TV/2099/1 § 1 1.", "TV/2099/1 § 1 2.");
+    /* subpoints */
+    UNITS("1. § A tag\na) az elnök,\naa) a rendes,\nab) a póttag,\nb) a titkár.\n", "TV/2099/1 § 1",
+          "TV/2099/1 § 1 a)", "TV/2099/1 § 1 a) aa)", "TV/2099/1 § 1 a) ab)", "TV/2099/1 § 1 b)");
+}
+
+static void test_references(void) {
+    /* wrapped lines that start like labels but cite */
+    UNITS("1. § (1) A munkáltató a 46. §\n(1) bekezdésében foglaltak szerint jár el.\n"
+          "(2) A 208. §\n(2) bekezdése szerint, továbbá a 277. § (1) bekezdés\n"
+          "a) pontjában foglaltak szerint.\n2. § A 150. §\n150. § (1) bekezdése szerint.\n",
+          "TV/2099/1 § 1", "TV/2099/1 § 1 (1)", "TV/2099/1 § 1 (2)", "TV/2099/1 § 2");
+    /* the reference here is the next label in sequence: only its lower-case
+       continuation tells it from the paragraph that follows */
+    UNITS("1. § (1) A munkáltató a 46. §\n(2) bekezdése szerint jár el.\n(3) Harmadik.\n",
+          "TV/2099/1 § 1", "TV/2099/1 § 1 (1)");
+    /* the same for a point: "b) pontja" */
+    UNITS("1. § Tagjai\na) a 3. § (1) bekezdés\nb) pontja szerinti tag,\nc) a titkár.\n",
+          "TV/2099/1 § 1", "TV/2099/1 § 1 a)");
+    /* a label out of sequence is text */
+    UNITS("1. § (1) Első.\n(3) Harmadik.\n", "TV/2099/1 § 1", "TV/2099/1 § 1 (1)");
+}
+
+static void test_quotes(void) {
+    /* new wording inside quotation marks belongs to the amended act */
+    UNITS("1. § A Tpvt. a következő 24/A. §-sal egészül ki:\n„24/A. § (1) A Kormány\n"
+          "a) első,\nb) második.\n(2) Más.”\n2. § Ez a törvény a kihirdetését követő napon "
+          "lép hatályba.\n",
+          "TV/2099/1 § 1", "TV/2099/1 § 2");
+}
+
+static void test_order(void) {
+    /* pdftotext -raw can move a block: a strong heading out of order is taken */
+    UNITS("27. § A.\n33. § B.\n28. § C.\n29. § D.\n", "TV/2099/1 § 27", "TV/2099/1 § 33",
+          "TV/2099/1 § 28", "TV/2099/1 § 29");
+    /* but never twice: a repeated heading is text (a cross-reference line) */
+    UNITS("1. § A.\n2. § B.\n2. § Ismét.\n3. § C.\n", "TV/2099/1 § 1", "TV/2099/1 § 2",
+          "TV/2099/1 § 3");
+    /* a subtitle's title can wrap over lines, one starting with a parenthesis */
+    UNITS("1. A közokiratok diplomáciai vagy konzuli hitelesítésének\n(felülhitelesítésének) "
+          "mellőzéséről szóló\nrendelet módosítása\n1. § A rendelet módosul.\n",
+          "TV/2099/1 alcim:1", "TV/2099/1 § 1");
+}
+
+static void test_end(void) {
+    /* signatures end the body; annexes follow */
+    UNITS("1. § Szöveg.\nÁder János s. k., Kövér László s. k.,\nköztársasági elnök\n"
+          "1. melléklet a 2099. évi I. törvényhez\n1. A táblázat\n2. melléklet a 2099. évi I. "
+          "törvényhez\nMás.\n",
+          "TV/2099/1 § 1", "TV/2099/1 melleklet:1", "TV/2099/1 melleklet:2");
+}
+
+/* ---- allocation failures -------------------------------------------------------------- */
+
+static long budget;
+
+static void *fail_alloc(void *c, size_t n) {
+    (void)c;
+    return budget-- > 0 ? malloc(n ? n : 1) : NULL;
+}
+
+static void *fail_realloc(void *c, void *p, size_t n) {
+    (void)c;
+    return budget-- > 0 ? realloc(p, n ? n : 1) : NULL;
+}
+
+static void fail_free(void *c, void *p) {
+    (void)c;
+    free(p);
+}
+
+static void test_allocation_failures(void) {
+    /* enough sections to grow both the unit array and the seen set */
+    size_t cap = 300 * 24, n = 0;
+    char *text = malloc(cap);
+    if (!text)
+        return;
+    for (int k = 1; k <= 300; k++)
+        n += (size_t)snprintf(text + n, cap - n, "%d. § A szöveg.\n", k);
+    cik_allocator pub = {sizeof pub, NULL, fail_alloc, fail_realloc, fail_free};
+    cik_alloc a;
+    cik_alloc_init(&a, &pub);
+    int done = 0;
+    for (long b = 0; b < 32 && !done; b++) {
+        budget = b;
+        seg_units s;
+        cik_status st = cik_seg_build(&a, (const unsigned char *)text, n, "TV/2099/1", &s);
+        EXPECT(st == CIK_OK || st == CIK_ERROR_OUT_OF_MEMORY, "budget %ld: status %u", b, st);
+        if (st == CIK_OK) {
+            EXPECT(s.n == 300, "300 sections, got %zu", s.n);
+            cik_seg_free(&a, &s);
+            done = 1;
+        } else {
+            EXPECT(s.u == NULL && s.n == 0, "budget %ld: units left after failure", b);
+        }
+    }
+    EXPECT(done, "no budget up to 32 allocations was enough");
+    free(text);
+}
+
+int main(void) {
+    test_structure();
+    test_references();
+    test_quotes();
+    test_order();
+    test_end();
+    test_allocation_failures();
+    if (failures) {
+        fprintf(stderr, "test_segment: %d failure(s)\n", failures);
+        return 1;
+    }
+    printf("test_segment: ok\n");
+    return 0;
+}
