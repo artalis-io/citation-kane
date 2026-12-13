@@ -109,6 +109,11 @@ Observations:
   melléklet szerinti 3. melléklettel egészül ki`" 418 times. The edits
   themselves are in that annex, often as further formulas. Jszr. § 101(3),
   added in 2014, makes both take effect together.
+- **The gazette does not always follow the Jszr.** "`… 2012. évi I. törvény
+  204. §-a az alábbiak szerint módosul:`" with the new text in quotes (2013.
+  évi CXCVI. törvény 27. §) re-enacts a section without § 107's formula. The
+  parser must accept the non-canonical forms the gazette actually uses, and
+  the discovery recall check below caught this one.
 - **Commencement can be at an hour**: 168 times "`… órakor lép hatályba`",
   for example the Jszr.'s own 2014 amendment ("2014. február 25-én 19
   órakor").

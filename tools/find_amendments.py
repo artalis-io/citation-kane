@@ -25,8 +25,10 @@ import re
 import subprocess
 from pathlib import Path
 
+# The Jszr. formulas, and the non-canonical ones the gazette also uses
+# ("… 204. §-a az alábbiak szerint módosul:", 2013. évi CXCVI. törvény 27. §).
 FORMULA = re.compile(r"helyébe|egészül ki|[Hh]atályát veszti|Nem lép hatályba|szövegrész|"
-                     r"hatályon kívül|eltérő szöveggel")
+                     r"hatályon kívül|eltérő szöveggel|szerint módosul")
 SENTENCE_END = re.compile(r"(?<=[.:;])\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ(„]|\d+\.\s*§)")
 
 
