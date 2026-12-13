@@ -41,10 +41,24 @@ amendments to the Jszr. itself have not been checked (open item 6).
 | §§ 118–123 | Repeal: `Hatályát veszti` + reference, for a law, a unit, or a quoted piece of text (`-ban/-ben a „…” szövegrész`). It takes effect when the repealing provision does, unless a law repeals itself with a date | repeal is an edit with the same dating rule |
 | §§ 124–125 | `Nem lép hatályba` + reference: a law, unit or text that never comes into force | removes a future state |
 
-Jat. (2010. évi CXXX. törvény) 12. § also makes amending and repealing
-provisions lapse the day after they take effect. The amending act then
-leaves the statute book, and its changes live on in the amended law. That
-section has not been read from its promulgated text yet (open item 6).
+The Jat. (2010. évi CXXX. törvény a jogalkotásról, Magyar Közlöny 2010/181,
+in force from 2011-01-01) sets the timing:
+
+| Rule | Content | Consequence |
+| --- | --- | --- |
+| § 7(1), (7) | A law takes effect on a day after its promulgation, at the start of that day | an interval starts on that day |
+| § 7(2) | Exceptionally on the day of promulgation, at a stated hour | dates may carry an hour; rare |
+| § 7(3), § 11 | On a future condition; the day it is met is then published in Magyar Közlöny as a resolution (unless it is tied to another law's commencement) | the replay must read those resolutions, or leave the date open |
+| § 7(5) | Provisions of one law may take effect on different days | dates per amending unit |
+| § 8(1) | Amendment only by naming the provision amended | every edit has a target |
+| § 9(1) | A provision not in force cannot be amended or repealed | a fourth oracle |
+| § 9(2) | Before it takes effect, a provision may come into force with different text, or not at all | the different-text and non-entry operations |
+| § 10(1), (7) | A provision ceases by repeal, replacement, the § 12(2) rule, or annulment by the Constitutional Court, at the start of the stated day | "hatályát veszti 2026. január 1-jén": in force until 2025-12-31 |
+| § 10(8) | An annulled provision ceases at the start of the day, unless the decision says otherwise | annulment dates come from the decision |
+| § 12 | Amending and repealing provisions are executed when they take effect and lapse the next day | the amending act leaves the statute book; its changes live on in the amended law |
+
+Since 2011, the Jat. has itself been amended. Those amendments have not
+been read; the rules above are as promulgated.
 
 ## 3. What the corpus shows
 
@@ -173,7 +187,7 @@ rejects an insertion that does not fit it.
 ## 6. Correctness without the NJT
 
 The gazette checks itself. Replaying an act from its promulgated text
-gives three oracles that need no consolidated reference:
+gives four oracles that need no consolidated reference:
 1. **Text replacement.** The old text quoted by every text replacement and
    text repeal must occur in the current state of its unit; § 105(3) says
    it always lies inside one unit. On the corpus scale, about 4,000 such
@@ -183,8 +197,10 @@ gives three oracles that need no consolidated reference:
 3. **Existence.** A re-enactment's target must exist and be in force
    (§ 106(3)); an insertion's label must be new and in order (§§ 108–109); a
    repeal's target must exist.
+4. **In force.** A provision not in force cannot be amended or repealed
+   (Jat. § 9(1)), except by the different-text and non-entry operations.
 
-A replay that passes all three for an act's whole history is strong
+A replay that passes all four for an act's whole history is strong
 evidence. A failure points at the exact edit. The causes so far: a
 segmentation error, a parsing error, an annulment the replay did not know,
 or a missing issue.
@@ -263,6 +279,7 @@ Decided on 2026-12-13:
 
 Open:
 
-6. **Jszr. amendments and Jat. 12. §:** read the Jszr.'s own later
-   amendments and the Jat.'s promulgated text in Magyar Közlöny, so § 2
-   rests on the current rules, before A2 fixes the grammar.
+6. **Jszr. and Jat. amendments:** the Jat. was read from its promulgated
+   text (§ 2) on 2026-12-13. Still to do: the later amendments of both. One
+   candidate so far is `R/2013/KIM/25`. The search repeats when the archive
+   fetch is complete.
