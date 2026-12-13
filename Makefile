@@ -41,7 +41,10 @@ SHARED = $(BUILD)/libcik.so
 SHARED_REAL = $(BUILD)/libcik.so.$(CIK_VERSION)
 SHARED_ABI = $(BUILD)/libcik.so.1
 SHARED_EXPORTS = $(BUILD)/cik.map
-SHARED_FLAGS = -shared -Wl,-soname,libcik.so.1 -Wl,--version-script,$(SHARED_EXPORTS) -Wl,-z,defs
+# -z defs: no undefined symbols; dropped for sanitizer builds, whose runtime
+# enters only at the executable's link.
+SHARED_DEFS ?= -Wl,-z,defs
+SHARED_FLAGS = -shared -Wl,-soname,libcik.so.1 -Wl,--version-script,$(SHARED_EXPORTS) $(SHARED_DEFS)
 else
 # MinGW-w64: libcik-1.dll with the import library libcik.dll.a.
 SHARED = $(BUILD)/libcik-1.dll
@@ -247,10 +250,10 @@ format:
 SAN_ASAN = $(if $(CIK_APPLE_CLANG),,address,)
 SAN = -fsanitize=$(SAN_ASAN)undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 sanitize:
-	$(MAKE) BUILD=$(BUILD)/san HARDEN=0 CFLAGS="-O1 -g $(SAN)" check score
+	$(MAKE) BUILD=$(BUILD)/san HARDEN=0 SHARED_DEFS= CFLAGS="-O1 -g $(SAN)" check score
 
 thread-sanitize:
-	$(MAKE) BUILD=$(BUILD)/tsan HARDEN=0 CFLAGS="-O1 -g -fsanitize=thread -fno-omit-frame-pointer" check
+	$(MAKE) BUILD=$(BUILD)/tsan HARDEN=0 SHARED_DEFS= CFLAGS="-O1 -g -fsanitize=thread -fno-omit-frame-pointer" check
 
 FUZZ_SRC = $(LIB_SRC) -DCIK_VERSION_STRING=\"$(CIK_VERSION)\"
 fuzz-smoke:
