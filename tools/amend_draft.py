@@ -33,7 +33,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MONTHS = ["január", "február", "március", "április", "május", "június", "július", "augusztus",
           "szeptember", "október", "november", "december"]
-DATE = re.compile(r"(\d{4})\. (" + "|".join(MONTHS) + r") (\d{1,2})-(?:j?[ée]n|án|én)")
+DATE = re.compile(r"(\d{4})\. (" + "|".join(MONTHS) + r") (\d{1,2})(?:-(?:j?[ée]n|án|én)|\. napján)")
+# a section the clause names, alone or in a range ("a 196–210. §"); not one
+# qualified by another act ("Az Mt. 85. §", "… törvény 12. §")
+SECTION_REF = re.compile(r"(?<![\w.])(\d+)(?:/[A-Z])?(?:\s*[–-]\s*(\d+)(?:/[A-Z])?)?\. §")
+QUALIFIED = re.compile(r"(?:[A-ZÁÉÍÓÖŐÚÜŰ][\w.]*\.|(?<![Ee] )(?<!Ez a )(?:törvény|rendelet))\s*$")  # "E törvény" is this act
+CONDITIONAL = re.compile(r"\w+(?:kor|esetén|napját követő)[^.]{0,60}lép hatályba|megszűnésekor|hatálybalépésével egyidejűleg")
 OPS = [(re.compile(r"cím(?:e|ének címe)? helyébe a következő cím lép"), "REPLACE_TITLE"),
        (re.compile(r"szövegrész(?:ek)? helyébe"), "REPLACE_TEXT"),
        (re.compile(r"szöveggel lép hatályba"), "PRE_COMMENCEMENT_CHANGE"),
@@ -69,6 +74,7 @@ ORDINALS = {"második": 2, "harmadik": 3, "negyedik": 4, "ötödik": 5, "hatodik
 def relative(s, promulgated):
     """A date relative to promulgation, as the commencement provision gives it."""
     day = datetime.date.fromisoformat(promulgated)
+    s = s.replace("kihirdetést ", "kihirdetését ")
     m = re.search(r"kihirdetését követő (\d+)\. napon", s)
     n = int(m.group(1)) if m else None
     if n is None:
@@ -89,7 +95,11 @@ def relative(s, promulgated):
     return None
 
 
-def commencement(text, section, promulgated):
+SUBTITLE_REF = re.compile(r"(?<![\w.])(\d+)(?:\s*[–-]\s*(\d+))?\. alcím")
+EXCEPTION = re.compile(r"–[^–]*kivétel[^–]*–")
+
+
+def commencement(text, section, promulgated, subtitle=None):
     """The carrier section's commencement, as the act states it, or None.
     Each "lép hatályba" is read back to the label of its paragraph or
     section, since dates hold periods ("2014. március 15-én")."""
@@ -97,6 +107,11 @@ def commencement(text, section, promulgated):
     clauses = []
     label = re.compile(r"(?:\(\d+[a-z]?\)|\d+(?:/[A-Z])?\. §)\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ])")
     for m in re.finditer(r"lép hatályba", flat):
+        # a clause inside quoted new wording is the amended act's, not this
+        # act's ("„298. § (1) E törvény … lép hatályba"): skip it
+        before = flat[max(0, m.start() - 3000):m.start()]
+        if before.rfind("„") > before.rfind("”"):
+            continue
         window = flat[max(0, m.start() - 800):m.end()]
         # back to the last real label ("(2) A …", "31. § (1) Ez …"), not a
         # citation inside the sentence ("a (2) bekezdésben")
@@ -104,16 +119,39 @@ def commencement(text, section, promulgated):
         clauses.append(window[starts[-1]:] if starts else window)
     general = None
     for s in clauses:
-        named = re.search(r"(?<![\d/:])" + re.escape(section) + r"\. §", s)
-        if named and "Ez a" not in s:
+        try:
+            num = int(re.match(r"\d+", section).group(0))
+        except AttributeError:
+            num = None
+        named = False
+        # the clause's own label ("14. § (1)") names nothing; nor do its exceptions
+        refs = EXCEPTION.sub(" ", re.sub(r"^\s*(?:\d+(?:/[A-Z])?\. §\s*)?(?:\(\d+[a-z]?\)\s*)?", "", s))
+        if subtitle is not None:
+            for m in SUBTITLE_REF.finditer(refs):
+                if not QUALIFIED.search(refs[:m.start()]) and int(m.group(1)) <= subtitle <= int(m.group(2) or m.group(1)):
+                    named = True
+        for m in SECTION_REF.finditer(refs):
+            if QUALIFIED.search(refs[:m.start()]):
+                continue
+            lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
+            if num is not None and lo <= num <= hi:
+                named = True
+        if named:
             m = DATE.search(s)
             if m:
                 return {"date": f"{m.group(1)}-{MONTHS.index(m.group(2)) + 1:02d}-{int(m.group(3)):02d}"}
+            if CONDITIONAL.search(s):
+                return {"unresolved": "conditional: " + s.strip()[:200]}
             return relative(s, promulgated) or {"unresolved": s.strip()[:200]}
-        if re.search(r"Ez a (?:törvény|rendelet)", s):
+        # the general clause names no section or subtitle of its own (its
+        # exceptions, "– a (2) bekezdésben foglalt kivétellel –", aside)
+        if (re.search(r"\bE(?:z a)? (?:törvény|rendelet)", s) and not SECTION_REF.search(refs)
+                and not SUBTITLE_REF.search(refs)):
             general = s
     if general is None:
         return {"unresolved": "no commencement provision found"}
+    if CONDITIONAL.search(general):
+        return {"unresolved": "conditional: " + general.strip()[:200]}
     rel = relative(general, promulgated)
     if rel:
         return rel
@@ -192,13 +230,16 @@ def main():
                 if x and (not a.target or x == a.target or x.startswith(a.target + " ")):
                     targets.append(t)
         section = re.match(r"\S+ § (\S+)", carrier)
+        # the subtitle holding the carrier: commencement clauses list subtitles too
+        sub = [x for x in us if x["kind"] == "subtitle" and x["start"] <= u["start"] < x["end"]]
+        subtitle = int(sub[-1]["label"]) if sub and sub[-1]["label"].isdigit() else None
         rec = {"id": "", "source": f"mk:{r['issue'].replace('-', '/')}", "carrier": carrier,
                "operation": op, "targets": [t.get("addr") or t for t in targets],
                "old_text": qs[0][2] if op in ("REPLACE_TEXT", "REPEAL_TEXT") and qs else None,
                "new_text": (qs[1][2] if len(qs) > 1 else None) if op == "REPLACE_TEXT"
                else (qs[0][2] if qs and op in ("REENACT", "INSERT", "PRE_COMMENCEMENT_CHANGE", "REPLACE_TITLE") else None),
                "opening": None, "closing": None, "after": None,
-               "commences": commencement(text, section.group(1), r["date"]) if section else
+               "commences": commencement(text, section.group(1), r["date"], subtitle) if section else
                {"unresolved": "no section in the carrier"},
                "selected_by": "", "note": "", "_text": flat[:3000],
                "_context": context[:3000] if opening or closing else None}
