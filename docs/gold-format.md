@@ -102,6 +102,9 @@ asides included, takes the nearest such instrument that has that kind of
 unit (an article: the Alaptörvény or an EU act; a section: an act or
 decree), and carries the note `carried`
 (`az Alaptörvény XV. cikk (1) bekezdése …, illetve a XV. cikk (2) bekezdése`).
+Carrying is C3 work: the scanner up to C2 reports such a unit `partial`,
+because the nearest instrument is not always the right one (`a Módtv.-vel
+megállapított 3. § (4) bekezdése` is a section of the amended act).
 
 A short-title definition is `{"start", "end", "abbr", "instrument"}`: the span
 covers the abbreviation inside the parentheses, and `instrument` is the key of
@@ -134,11 +137,11 @@ units       = [ structure " " ] section tail
             | article tail
             | point [ " " subpoint ]                  ; a resolution's numbered points: OGY határozat 1. pontja
             | structure
-            | annex
+            | annex [ " " point [ " " subpoint ] ]   ; 5. melléklet 24. pontja
 structure   = ("konyv:" | "resz:" | "fejezet:" | "alcim:") label
 section     = "§ " [ book ":" ] number [ "/" letters ]   ; § 68, § 6:519, § 12/A
 article     = "cikk:" label                              ; Alaptörvény and EU acts: cikk:XV, cikk:B, cikk:6
-annex       = "melleklet:" number                        ; 2. melléklet
+annex       = "melleklet:" ( number | roman )             ; 2. melléklet; an EU act's I. melléklet
 paragraph   = "(" number [ letters ] ")"                 ; (2), inserted (6a)
 point       = letters ")" | number "."                   ; b)  or  3.
 subpoint    = letters ")" | number "."                   ; ba), or a) under a numbered point, or 24.

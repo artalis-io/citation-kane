@@ -3,11 +3,12 @@
  * canonical provision addresses. The only public header.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  *
- * Status of this interface: milestone C1. It finds instrument identifiers
- * (acts, decrees, resolutions, the Fundamental Law, EU acts). Units,
- * abbreviations, context and the check API follow in C2-C4; their fields
- * will be appended to these structures, so code that sets struct_size keeps
- * working.
+ * Status of this interface: milestone C2. It finds instrument identifiers
+ * (acts, decrees, resolutions, the Fundamental Law, EU acts) and the units
+ * after them or on their own (sections, paragraphs, points, articles,
+ * annexes, structure; lists and ranges). Abbreviations, carried context and
+ * the check API follow in C3-C4; their fields will be appended to these
+ * structures, so code that sets struct_size keeps working.
  */
 #ifndef CSW_H
 #define CSW_H
@@ -72,7 +73,10 @@ typedef struct {
 typedef struct {
     size_t struct_size;
     /* The instrument the text belongs to, as an address key ("TV/2012/1"),
-     * or NULL. Used from C3 on (e törvény, bare units). Borrowed for the call. */
+     * or NULL: printable ASCII without spaces, shorter than 48 bytes. A bare
+     * unit ("a 12. § (3) bekezdése") resolves to it when it has such units and
+     * the sentence names no other instrument first; otherwise it is partial.
+     * Self-references (e törvény) use it from C3 on. Borrowed for the call. */
     const char *instrument;
     /* The document date, "YYYY-MM-DD", or NULL. Used from C3 on. */
     const char *date;
@@ -86,7 +90,9 @@ enum {
     CSW_RESOLVED = 0,   /* every target has a known instrument */
     CSW_PARTIAL = 1,    /* units known, instrument unknown ("?") */
     CSW_AMBIGUOUS = 2,  /* several readings (from C3) */
-    CSW_UNRESOLVED = 3  /* recognised, but no address can be formed */
+    CSW_UNRESOLVED = 3  /* recognised, but no address can be formed: a local
+                           decree, a range above the last level ("21–28. §
+                           (1) bekezdése"), units deeper than the grammar */
 };
 
 /* One target: a provision, or a range of provisions when `to` is set.

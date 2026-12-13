@@ -78,8 +78,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                                       red_release};
         require(csw_context_create(&o, &ctx) == CSW_OK);
     }
+    /* Every other input scans with a context instrument, to reach the
+     * resolution of bare units. */
+    csw_scan_options so = CSW_SCAN_OPTIONS_INIT;
+    so.instrument = size % 2 ? "TV/2012/1" : NULL;
     csw_result *r = NULL;
-    csw_status st = csw_scan(ctx, (const char *)data, size, NULL, &r);
+    csw_status st = csw_scan(ctx, (const char *)data, size, &so, &r);
     if (st != CSW_OK) {
         require(r == NULL && (st == CSW_ERROR_INVALID_ARGUMENT || st == CSW_ERROR_LIMIT));
         return 0;
@@ -92,11 +96,22 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         /* spans begin and end on character boundaries */
         require((data[c->start] & 0xC0) != 0x80);
         require(c->end == size || (data[c->end] & 0xC0) != 0x80);
-        if (c->status == CSW_RESOLVED) {
-            require(c->target_count >= 1 && c->targets && c->targets[0].from &&
-                    c->targets[0].from[0] != '\0');
+        if (c->status == CSW_UNRESOLVED) {
+            require(c->target_count == 0);
         } else {
-            require(c->status == CSW_UNRESOLVED && c->target_count == 0);
+            require(c->status == CSW_RESOLVED || c->status == CSW_PARTIAL);
+            require(c->target_count >= 1 && c->targets);
+            for (size_t t = 0; t < c->target_count; t++) {
+                const char *f = c->targets[t].from, *to = c->targets[t].to;
+                require(f && f[0] != '\0' && strlen(f) < 128 && (!to || strlen(to) < 128));
+                /* partial targets name no instrument; resolved ones do */
+                require((f[0] == '?') == (c->status == CSW_PARTIAL));
+                /* a range's ends share everything but the last label */
+                if (to) {
+                    const char *sf = strrchr(f, ' '), *st_ = strrchr(to, ' ');
+                    require(sf && st_ && sf - f == st_ - to && memcmp(f, to, (size_t)(sf - f)) == 0);
+                }
+            }
         }
         prev_end = c->end;
     }

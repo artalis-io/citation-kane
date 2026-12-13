@@ -7,9 +7,10 @@ provision exist, was it in force on the date, does the quote match.
 Part of the Artalis stack, beside Inkleberry Finn (generation), Jev Bush
 (decisions) and Xlm Rose (retrieval).
 
-Status: milestone C1 of C6. The library finds instrument identifiers (acts,
-decrees, resolutions, the Fundamental Law, EU acts); units, abbreviations and
-the check API follow. See [scope and design](docs/design/scope-and-design.md)
+Status: milestone C2 of C6. The library finds instrument identifiers (acts,
+decrees, resolutions, the Fundamental Law, EU acts) and their units:
+sections, paragraphs, points, articles, annexes, lists and ranges, also
+without an instrument. Abbreviations, short titles and the check API follow. See [scope and design](docs/design/scope-and-design.md)
 and the [receipts](docs/validation/).
 
 ```sh

@@ -2,9 +2,9 @@
 #
 #   make              library, CLI and tests
 #   make check        unit tests and gold-set validation
-#   make score        score the scanner on the gold sets (tools/score.py)
-#   make sanitize     the tests and a scoring run under ASan + UBSan
-#   make fuzz-smoke   the scanner under random and mutated input (ASan + UBSan)
+#   make score        score the scanner on the gold sets (tools/score.py, full level)
+#   make sanitize     the tests and a scoring run under sanitizers (UBSan on macOS)
+#   make fuzz-smoke   the scanner under random and mutated input, with and without context
 
 CC      ?= cc
 PYTHON  ?= python3
@@ -59,7 +59,7 @@ gold-check: gold
 check: all gold-check
 	$(BUILD)/test_scan
 
-SCORE_LEVEL ?= instrument
+SCORE_LEVEL ?= full
 score: $(BUILD)/csw-scan gold
 	$(PYTHON) -I tools/score.py --scanner $(BUILD)/csw-scan --level $(SCORE_LEVEL) \
 	    $(BUILD)/gold/synthetic.jsonl $(BUILD)/gold/edge_cases.jsonl test/gold/mk_sample.jsonl

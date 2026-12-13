@@ -1,5 +1,5 @@
 /*
- * Behavioural tests of the C1 scanner and its failure boundaries.
+ * Behavioural tests of the scanner (C1 instruments, C2 units) and its failure boundaries.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  */
 #include <stdio.h>
@@ -22,12 +22,16 @@ static int failures;
 
 static csw_context *ctx;
 
-/* Scans text and checks the citations against "span|address" expectations,
- * where span is the expected substring and address the expected key ("" for
- * an unresolved citation). */
-static void expect_scan(const char *text, size_t n, const char *const *want) {
+/* Scans text (with an optional context instrument) and checks the citations
+ * against "span|targets" expectations: targets separated by ';', a range
+ * written "from..to"; a target starting with '?' means partial, no targets
+ * means unresolved, otherwise resolved. */
+static void expect_scan_ctx(const char *context, const char *text, size_t n,
+                            const char *const *want) {
     csw_result *r = NULL;
-    csw_status st = csw_scan(ctx, text, strlen(text), NULL, &r);
+    csw_scan_options o = CSW_SCAN_OPTIONS_INIT;
+    o.instrument = context;
+    csw_status st = csw_scan(ctx, text, strlen(text), &o, &r);
     EXPECT(st == CSW_OK, "scan failed: %s", csw_last_error());
     if (st)
         return;
@@ -40,28 +44,38 @@ static void expect_scan(const char *text, size_t n, const char *const *want) {
         EXPECT(c->end - c->start == span_len && memcmp(text + c->start, want[i], span_len) == 0,
                "%s: citation %zu is '%.*s', expected '%.*s'", text, i, (int)(c->end - c->start),
                text + c->start, (int)span_len, want[i]);
+        /* Render the citation's targets in the expectation syntax. */
+        char got[1024] = "";
+        size_t len = 0;
+        for (size_t t = 0; t < c->target_count; t++)
+            len += (size_t)snprintf(got + len, sizeof got - len, "%s%s%s%s", t ? ";" : "",
+                                    c->targets[t].from, c->targets[t].to ? ".." : "",
+                                    c->targets[t].to ? c->targets[t].to : "");
         const char *addr = bar + 1;
-        if (*addr) {
-            EXPECT(c->status == CSW_RESOLVED && c->target_count == 1 &&
-                       strcmp(c->targets[0].from, addr) == 0 && c->targets[0].to == NULL,
-                   "%s: citation %zu address %s, expected %s", text, i,
-                   c->target_count ? c->targets[0].from : "(none)", addr);
-        } else {
-            EXPECT(c->status == CSW_UNRESOLVED && c->target_count == 0,
-                   "%s: citation %zu should be unresolved", text, i);
-        }
+        csw_citation_status want_status = !*addr ? CSW_UNRESOLVED
+                                          : *addr == '?' ? CSW_PARTIAL
+                                                         : CSW_RESOLVED;
+        EXPECT(strcmp(got, addr) == 0 && c->status == want_status,
+               "%s: citation %zu is %s [%u], expected %s [%u]", text, i, got, c->status, addr,
+               want_status);
     }
     csw_result_free(r);
 }
 
-#define SCAN(text, ...)                                                                            \
+#define SCAN_CTX(context, text, ...)                                                               \
     do {                                                                                           \
         static const char *const want_[] = {__VA_ARGS__};                                          \
-        expect_scan(text, sizeof want_ / sizeof want_[0], want_);                                  \
+        expect_scan_ctx(context, text, sizeof want_ / sizeof want_[0], want_);                     \
     } while (0)
 
+#define SCAN(text, ...) SCAN_CTX(NULL, text, __VA_ARGS__)
+
+static void expect_none_ctx(const char *context, const char *text) {
+    expect_scan_ctx(context, text, 0, NULL);
+}
+
 static void expect_none(const char *text) {
-    expect_scan(text, 0, NULL);
+    expect_none_ctx(NULL, text);
 }
 
 static void test_instruments(void) {
@@ -69,7 +83,7 @@ static void test_instruments(void) {
          "2013. évi V. törvény|TV/2013/5");
     SCAN("a 2011. évi CXCV. törvényben", "2011. évi CXCV. törvényben|TV/2011/195");
     SCAN("A 2004. évi CIX. törvénnyel kihirdetett", "2004. évi CIX. törvénnyel|TV/2004/109");
-    SCAN("A 338/2011. (XII. 29.) Korm. rendelet 2. §-a", "338/2011. (XII. 29.) Korm. rendelet|R/2011/KORM/338");
+    SCAN("A 338/2011. (XII. 29.) Korm. rendelet szerint", "338/2011. (XII. 29.) Korm. rendelet|R/2011/KORM/338");
     SCAN("A 338/2011.(XII.29.) Korm. rendelet", "338/2011.(XII.29.) Korm. rendelet|R/2011/KORM/338");
     SCAN("90/2026. (V. 13.)\nKorm. rendelet", "90/2026. (V. 13.)\nKorm. rendelet|R/2026/KORM/90");
     SCAN("Az egészségügyi miniszter 13/2026. (XII. 7.) EüM rendelete",
@@ -78,17 +92,146 @@ static void test_instruments(void) {
     SCAN("1383/2026. (XI. 24.) Korm. határozathoz", "1383/2026. (XI. 24.) Korm. határozathoz|H/2026/KORM/1383");
     SCAN("a 14/2014. (V. 13.) AB határozat szerint", "14/2014. (V. 13.) AB határozat|H/2014/AB/14");
     SCAN("szóló 14/2025. (XI.15.) önkormányzati rendeletét", "14/2025. (XI.15.) önkormányzati rendeletét|");
-    SCAN("az Alaptörvény XV. cikk (2) bekezdése", "Alaptörvény|ALAPTV");
-    SCAN("[29] Magyarország Alaptörvényének (a továbbiakban: Alaptörvény) 25. cikk",
-         "Magyarország Alaptörvényének|ALAPTV", "Alaptörvény|ALAPTV");
-    SCAN("az (EU) 2016/679 európai parlamenti és tanácsi rendelet 6. cikk",
+    SCAN("az Alaptörvény alapján", "Alaptörvény|ALAPTV");
+    SCAN("[29] Magyarország Alaptörvényének (a továbbiakban: Alaptörvény) rendelkezései",
+         "Magyarország Alaptörvényének|ALAPTV"); /* a short title is not a citation */
+    SCAN("az (EU) 2016/679 európai parlamenti és tanácsi rendelet alapján",
          "(EU) 2016/679 európai parlamenti és tanácsi rendelet|EU/32016R0679");
     SCAN("az (EU) 2019/1024 európai parlamenti és tanácsi irányelvet",
          "(EU) 2019/1024 európai parlamenti és tanácsi irányelvet|EU/32019L1024");
-    SCAN("a 651/2014/EU bizottsági rendelet 2. cikk", "651/2014/EU bizottsági rendelet|EU/32014R0651");
+    SCAN("a 651/2014/EU bizottsági rendelet szerint", "651/2014/EU bizottsági rendelet|EU/32014R0651");
     SCAN("A 2011/83/EU európai parlamenti és tanácsi irányelv",
          "2011/83/EU európai parlamenti és tanácsi irányelv|EU/32011L0083");
     SCAN("A Büntetõ Törvénykönyvrõl szóló 1978. évi IV. törvény", "1978. évi IV. törvény|TV/1978/4");
+}
+
+
+static void test_units(void) {
+    /* sections, paragraphs, points, subpoints; suffixes on every level */
+    SCAN("a 2011. évi CXCV. törvény 33. § (2) bekezdésében",
+         "2011. évi CXCV. törvény 33. § (2) bekezdésében|TV/2011/195 § 33 (2)");
+    SCAN("az 1988. évi I. törvény 48. § (3) bekezdés a) pont 24. alpontjában",
+         "1988. évi I. törvény 48. § (3) bekezdés a) pont 24. alpontjában|TV/1988/1 § 48 (3) a) 24.");
+    SCAN("a 2011. évi CLXII. törvény 90. § h) pont ha) alpontja",
+         "2011. évi CLXII. törvény 90. § h) pont ha) alpontja|TV/2011/162 § 90 h) ha)");
+    SCAN("a 2012. évi I. törvény 68. §-ának (2) bekezdése",
+         "2012. évi I. törvény 68. §-ának (2) bekezdése|TV/2012/1 § 68 (2)");
+    SCAN("a 2013. évi V. törvény 6:519. §-a", "2013. évi V. törvény 6:519. §-a|TV/2013/5 § 6:519");
+    SCAN("a 2012. évi I. törvény 12/A. §-a", "2012. évi I. törvény 12/A. §-a|TV/2012/1 § 12/A");
+    SCAN("a 2011. évi CXCV. törvény 36. § (4c) bekezdés a) pontja",
+         "2011. évi CXCV. törvény 36. § (4c) bekezdés a) pontja|TV/2011/195 § 36 (4c) a)");
+    SCAN("a 2015. évi XLII. törvény 341. § (1) bekezdés 21. pont f ) alpontjában",
+         "2015. évi XLII. törvény 341. § (1) bekezdés 21. pont f ) alpontjában|TV/2015/42 § 341 (1) 21. f)");
+    SCAN("a 2013. évi V. törvény Hatodik Könyve", "2013. évi V. törvény Hatodik Könyve|TV/2013/5 konyv:6");
+    /* lists and ranges, on one level and across chains */
+    SCAN("a 2012. évi I. törvény 68. és 69. §-a", "2012. évi I. törvény 68. és 69. §-a|TV/2012/1 § 68;TV/2012/1 § 69");
+    SCAN("a 2012. évi I. törvény 12–15. §-a", "2012. évi I. törvény 12–15. §-a|TV/2012/1 § 12..TV/2012/1 § 15");
+    SCAN("a 2012. évi I. törvény 12/A–12/C. §-a",
+         "2012. évi I. törvény 12/A–12/C. §-a|TV/2012/1 § 12/A..TV/2012/1 § 12/C");
+    SCAN("a 2013. évi XXXIV. törvény 9. § a), b) és d)–g) pontjában",
+         "2013. évi XXXIV. törvény 9. § a), b) és d)–g) pontjában|TV/2013/34 § 9 a);TV/2013/34 § 9 b);"
+         "TV/2013/34 § 9 d)..TV/2013/34 § 9 g)");
+    SCAN("a 2018. évi I. törvény 180. § (1) és\n(2) bekezdése",
+         "2018. évi I. törvény 180. § (1) és\n(2) bekezdése|TV/2018/1 § 180 (1);TV/2018/1 § 180 (2)");
+    SCAN("a 2020. évi CXXX. törvény 27. § (1) bekezdése és 70. § (2) bekezdés d) pontja szerint",
+         "2020. évi CXXX. törvény 27. § (1) bekezdése és 70. § (2) bekezdés d) pontja|"
+         "TV/2020/130 § 27 (1);TV/2020/130 § 70 (2) d)");
+    SCAN("a 2017. évi I. törvény 116. § d) pontja és a 146. § (5) bekezdése",
+         "2017. évi I. törvény 116. § d) pontja és a 146. § (5) bekezdése|TV/2017/1 § 116 d);TV/2017/1 § 146 (5)");
+    SCAN("a 2018. évi CXXV. törvény 96. § (3) bekezdés b) pontjában, valamint c) pontjában",
+         "2018. évi CXXV. törvény 96. § (3) bekezdés b) pontjában, valamint c) pontjában|"
+         "TV/2018/125 § 96 (3) b);TV/2018/125 § 96 (3) c)");
+    SCAN("a 2012. évi I. törvény 68. és 69. § (1) bekezdése",
+         "2012. évi I. törvény 68. és 69. § (1) bekezdése|TV/2012/1 § 68 (1);TV/2012/1 § 69 (1)");
+    SCAN("a 2012. évi I. törvény 21–28. § (1) bekezdése",
+         "2012. évi I. törvény 21–28. § (1) bekezdése|"); /* a range above the last level */
+    /* Alaptörvény and EU articles, annexes, resolutions' points */
+    SCAN("az Alaptörvény IX. cikk (6) bekezdése és 23. cikke",
+         "Alaptörvény IX. cikk (6) bekezdése és 23. cikke|ALAPTV cikk:IX (6);ALAPTV cikk:23");
+    SCAN("az Alaptörvény B) cikk (1) bekezdése", "Alaptörvény B) cikk (1) bekezdése|ALAPTV cikk:B (1)");
+    SCAN("[29] Magyarország Alaptörvényének (a továbbiakban: Alaptörvény) 25. cikk (3) bekezdése",
+         "Magyarország Alaptörvényének (a továbbiakban: Alaptörvény) 25. cikk (3) bekezdése|ALAPTV cikk:25 (3)");
+    SCAN("a 651/2014/EU bizottsági rendelet 2. cikk 122. pontja",
+         "651/2014/EU bizottsági rendelet 2. cikk 122. pontja|EU/32014R0651 cikk:2 122.");
+    SCAN("a 651/2014/EU bizottsági rendelet I. melléklete",
+         "651/2014/EU bizottsági rendelet I. melléklete|EU/32014R0651 melleklet:I");
+    SCAN("a 17/2026. (V. 9.) OGY határozat (a továbbiakban: OGY határozat) 1. pontja",
+         "17/2026. (V. 9.) OGY határozat (a továbbiakban: OGY határozat) 1. pontja|H/2026/OGY/17 1.");
+    SCAN("a 2006. évi CXXVII. törvény 5. mellékletének 24. pontjában",
+         "2006. évi CXXVII. törvény 5. mellékletének 24. pontjában|TV/2006/127 melleklet:5 24.");
+    SCAN("1. melléklet az 1383/2026. (XI. 24.) Korm. határozathoz\nSorszám",
+         "1. melléklet az 1383/2026. (XI. 24.) Korm. határozathoz|H/2026/KORM/1383 melleklet:1");
+    SCAN("„2. melléklet a 356/2007. (XII. 23.) Korm. rendelethez",
+         "2. melléklet a 356/2007. (XII. 23.) Korm. rendelethez|R/2007/KORM/356 melleklet:2");
+    SCAN("A 384/2016. (XII. 2.) Korm. rendelet 3. melléklet 6. pont 6.2. alpont 6.2.9. pontja",
+         "384/2016. (XII. 2.) Korm. rendelet 3. melléklet 6. pont|"); /* deeper than the grammar */
+    SCAN("a 14/2025. (XI.15.) önkormányzati rendelete 3. § (1) bekezdésének",
+         "14/2025. (XI.15.) önkormányzati rendelete 3. § (1) bekezdésének|");
+}
+
+static void test_list_ends(void) {
+    /* a preamble: the 10. § after a bare comma is the decree's own */
+    SCAN("az 1995. évi LVII. törvény 45. § (7) bekezdés n) pontjában, a 10. § tekintetében",
+         "1995. évi LVII. törvény 45. § (7) bekezdés n) pontjában|TV/1995/57 § 45 (7) n)", "10. §|? § 10");
+    SCAN("az 1995. évi LVII. törvény 45. § (7) bekezdés n) pontjában, a 10. § és a 11. § tekintetében",
+         "1995. évi LVII. törvény 45. § (7) bekezdés n) pontjában|TV/1995/57 § 45 (7) n)",
+         "10. § és a 11. §|? § 10;? § 11");
+    /* a list closed by a conjunction stays one citation */
+    SCAN_CTX("TV/2026/73", "(3) A Megállapodás, a 2. §, a 3. §, valamint az 1. melléklet és a 2. melléklet hatálybalépése",
+             "2. §, a 3. §, valamint az 1. melléklet és a 2. melléklet|"
+             "TV/2026/73 § 2;TV/2026/73 § 3;TV/2026/73 melleklet:1;TV/2026/73 melleklet:2");
+}
+
+static void test_bare_units(void) {
+    /* resolved to the context instrument, partial without one */
+    SCAN_CTX("TV/2010/185", "annak a 212. § (7) bekezdése szerinti folyósításakor.",
+             "212. § (7) bekezdése|TV/2010/185 § 212 (7)");
+    SCAN("annak a 212. § (7) bekezdése szerinti folyósításakor.", "212. § (7) bekezdése|? § 212 (7)");
+    SCAN_CTX("R/2026/AEM/27", "a 2. alcím tekintetében", "2. alcím|R/2026/AEM/27 alcim:2");
+    SCAN_CTX("H/2026/KORM/1426", "az 1. mellékletben rögzített ütemezés",
+             "1. mellékletben|H/2026/KORM/1426 melleklet:1");
+    /* the context must have such units: an act has no articles */
+    SCAN_CTX("TV/2010/185", "a XV. cikk (2) bekezdése szerint", "XV. cikk (2) bekezdése|? cikk:XV (2)");
+    /* an instrument named earlier in the sentence: partial, not the context */
+    SCAN_CTX("TV/2011/162", "a 2019. évi CIX. törvénnyel (a továbbiakban: Módtv.) megállapított 3. § (4) bekezdését",
+             "2019. évi CIX. törvénnyel|TV/2019/109", "3. § (4) bekezdését|? § 3 (4)");
+    SCAN_CTX("R/2011/KORM/1", "A PM6. rendelet\n1. 3. § (1) bekezdés g) pontjában a szöveg",
+             "3. § (1) bekezdés g) pontjában|? § 3 (1) g)");
+    /* ... but not across a sentence end; "vö." does not end one */
+    SCAN_CTX("TV/2012/1", "A 2013. évi V. törvény szerint jár el. A 12. § szerint",
+             "2013. évi V. törvény|TV/2013/5", "12. §|TV/2012/1 § 12");
+    SCAN_CTX("TV/2012/1", "A 2013. évi V. törvény, vö. a 12. § szerint",
+             "2013. évi V. törvény|TV/2013/5", "12. §|? § 12");
+    /* a type word names an unknown instrument */
+    SCAN_CTX("TV/2012/1", "rendelet 22., 32. és 53. cikke szerinti",
+             "22., 32. és 53. cikke|? cikk:22;? cikk:32;? cikk:53");
+    /* amendment items after a label */
+    SCAN("b)\n8/B. § (1) bekezdésében a szöveg", "8/B. § (1) bekezdésében|? § 8/B (1)");
+}
+
+static void test_not_units(void) {
+    /* abbreviations and self-references are C3: nothing reported, and the
+     * units after them are not reported on their own */
+    expect_none_ctx("TV/2012/1", "Az Mt. 68. § (2) bekezdés b) pontja szerint");
+    expect_none_ctx("TV/2012/1", "Az Mt. 68. §-a és a 70. § szerint");
+    expect_none_ctx("TV/2012/1", "E törvény 12. § (3) bekezdése szerint");
+    expect_none_ctx("TV/2012/1", "Az Áfa tv. 268. §-a szerint");
+    expect_none_ctx("TV/2012/1", "a Ptk.-ban 5. §-a szerint");
+    expect_none_ctx("TV/2012/1", "[Htv. 52. § 24.]");
+    expect_none_ctx("TV/2012/1", "a GDPR 6. cikke szerint");
+    /* headings and labels */
+    expect_none_ctx("TV/2012/1", "41. § (1) A 30 év alatti anya");
+    expect_none_ctx("TV/2012/1", "„29. § (1) Ha a kormánytisztviselő");
+    expect_none_ctx("TV/2012/1", "szöveg lép.\n68. §\n(1) A munkáltató");
+    expect_none_ctx("TV/2012/1", "(2) A munkáltató a felmondást köteles megindokolni.");
+    expect_none_ctx("TV/2012/1", "a (2) bekezdésben foglalt");
+    expect_none_ctx("TV/2012/1", "a szerződés 3. pontja");
+    /* units an amendment inserts; budget chapters */
+    expect_none_ctx("TV/2012/1", "a következő 12/A. §-sal egészül ki");
+    expect_none_ctx("TV/2025/69", "fejezet, 20. Fejezeti kezelésű előirányzatok cím");
+    /* not unit words */
+    expect_none_ctx("TV/2012/1", "a 3. pontosan meghatározott");
+    expect_none_ctx("TV/2012/1", "A § jelet a szöveg nem használja.");
 }
 
 static void test_negatives(void) {
@@ -149,6 +292,11 @@ static void test_errors(void) {
     csw_scan_options small = CSW_SCAN_OPTIONS_INIT;
     small.struct_size = 1;
     EXPECT(csw_scan(ctx, "a", 1, &small, &r) == CSW_ERROR_INVALID_ARGUMENT, "struct_size");
+    csw_scan_options bad = CSW_SCAN_OPTIONS_INIT;
+    bad.instrument = "TV/2012 1";
+    EXPECT(csw_scan(ctx, "a", 1, &bad, &r) == CSW_ERROR_INVALID_ARGUMENT, "instrument with a space");
+    bad.instrument = "";
+    EXPECT(csw_scan(ctx, "a", 1, &bad, &r) == CSW_ERROR_INVALID_ARGUMENT, "empty instrument");
     csw_options o = CSW_OPTIONS_INIT;
     o.api_version = 99;
     csw_context *c2 = NULL;
@@ -161,8 +309,8 @@ static void test_errors(void) {
 }
 
 static void test_allocation_failures(void) {
-    const char *t = "A 2013. évi V. törvény és a 338/2011. (XII. 29.) Korm. rendelet és az "
-                    "Alaptörvény, valamint a 2011/83/EU irányelv.";
+    const char *t = "A 2013. évi V. törvény 6:519. §-a és a 338/2011. (XII. 29.) Korm. rendelet 2. § "
+                    "a)–c) pontja és az Alaptörvény, valamint a 2011/83/EU irányelv.";
     int succeeded = 0;
     for (size_t b = 0; b < 64 && !succeeded; b++) {
         csw_options o = CSW_OPTIONS_INIT;
@@ -195,6 +343,10 @@ int main(void) {
         return 1;
     }
     test_instruments();
+    test_units();
+    test_list_ends();
+    test_bare_units();
+    test_not_units();
     test_negatives();
     test_offsets_are_original_bytes();
     test_errors();

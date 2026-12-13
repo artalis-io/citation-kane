@@ -76,7 +76,7 @@ document text ──► Cite Swayze: find + resolve ──► citations with add
 | pont | `a) pont`, `3. pont` |
 | alpont | `aa) alpont`, a letter under a numbered point, or a number (`a) pont 24. alpontja`) |
 | cikk | the Alaptörvény and EU acts: `XV. cikk`, `B) cikk`, `6. cikk` |
-| melléklet | annexes: `2. melléklet` |
+| melléklet | annexes: `2. melléklet`, an EU act's `I. melléklete`, points under an annex (`5. mellékletének 24. pontja`), and an annex before its instrument (`1. melléklet az 1383/2026. (XI. 24.) Korm. határozathoz`) |
 
 Real text adds forms the drafting decree does not list: a point directly
 under a section (`116. § d) pontja`), inserted paragraphs (`(6a) bekezdés`),
@@ -91,7 +91,11 @@ statute text are structure, not citations.
   `§-ában`, `bekezdésének b) pontja`. Jszr. § 19(1) allows them only there, so
   they are a closed set;
 - ranges with a hyphen or en dash: `a)–c) pontja`, `12–15. §` (Jszr. § 19(3));
-- lists with `,`, `és`, `valamint`, `vagy`.
+- lists with `,`, `és`, `valamint`, `illetve`, `vagy`, on one level
+  (`a), b) és d)–g) pontja`) or across chains (`27. § (1) bekezdése és 70. §
+  (2) bekezdés d) pontja`, `96. § (3) bekezdés b) pontjában, valamint c)
+  pontjában`). A list closes with a conjunction: a single unit after a bare
+  comma is a new clause (`…n) pontjában, a 10. § tekintetében`).
 
 **EU acts inside Hungarian text:** recognised and typed (`EUMSZ`, `EUSZ`,
 `(EU) 2016/679 rendelet`, `2019/1024/EU irányelv`) and mapped to a CELEX
@@ -306,8 +310,8 @@ receipt reports the measures restricted to instrument keys.
 | --- | --- | --- |
 | C0 | Gold sets and corpus tools | **Done** 2026-12-13: synthetic generator, 35 edge cases, 115-record Magyar Közlöny sample, abbreviation table, gates ([receipt](../validation/c0-gold-sets-2026-12-13.md)) |
 | C1 | Instrument citations | **Done** 2026-12-13: acts, decrees and resolutions, Alaptörvény, EU forms; precision 1.000 on every set, fuzzed ([receipt](../validation/c1-instruments-2026-12-13.md)) |
-| C2 | Units | §, bekezdés, pont, alpont, book form, `/A`, suffixes, ranges, lists |
-| C3 | Resolution | abbreviation table with dates, document short titles, self-references, context |
+| C2 | Units | **Done** 2026-12-13: §, bekezdés, pont, alpont, cikk, melléklet, structure, book form, `/A`, suffixes, ranges, lists; bare units with the context instrument; span precision 1.000 and no wrong confident answers on every set ([receipt](../validation/c2-units-2026-12-13.md)) |
+| C3 | Resolution | abbreviation table with dates, document short titles, self-references, units carried within a sentence |
 | C4 | Check API | source interface, verdicts, quote comparison, fixture source |
 | C5 | Hardening | ABI, install, CI matrix, CBMC bounds, audit, v0.1.0 |
 | C6 | Hull integration | in Hull: source over the provision store, check results in the pipeline |
@@ -333,11 +337,20 @@ Decided on 2026-12-12:
    decisions, because it unlocks building our own consolidated texts from
    Magyar Közlöny.
 
+Decided on 2026-12-13:
+
+5. **No carrying in C2:** a bare unit after an instrument named earlier in
+   the same sentence is reported `partial`, not resolved to that instrument.
+   In the corpus the nearest instrument was wrong in three of about thirty
+   sampled cases (`a Módtv.-vel megállapított 3. § (4) bekezdése`, a
+   decree's preamble `…alapján; a 6. §`), so carrying needs C3's evidence
+   (the abbreviation table, short titles, amendment patterns).
+
 Open:
 
-5. **ELI codes:** confirm the type and issuer codes on the NJT ELI pages
+6. **ELI codes:** confirm the type and issuer codes on the NJT ELI pages
    before freezing the canonical key.
-6. **Amendment rules:** read Jszr. §§ 98–125 in full before designing version 2.
+7. **Amendment rules:** read Jszr. §§ 98–125 in full before designing version 2.
 
 ## Sources
 

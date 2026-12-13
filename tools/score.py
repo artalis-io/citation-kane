@@ -6,16 +6,16 @@ Usage: score.py --scanner build/csw-scan [--level instrument|full] [--show N] GO
 Runs every record of each gold file through `csw-scan --frames` (one process
 per file) and compares its citations with the gold.
 
---level full (the 0.1.0 gates): a reported citation matches a gold one when
+--level full (from C2; the 0.1.0 gates): a reported citation matches a gold one when
   the byte spans are identical. Span precision and recall; resolution
   accuracy over matched citations (status and targets or alternatives equal);
   wrong confident answers: reported `resolved` with a target that differs
   from the gold, or `resolved` where the gold is partial or ambiguous, or a
   resolved report that matches no gold citation.
 
---level instrument (milestone C1, which finds instrument identifiers only):
+--level instrument (milestone C1, which found instrument identifiers only):
   a report matches a gold citation when its span lies inside the gold span
-  and its address is one of the gold's instruments. Recall over gold
+  and the instrument of one of its addresses is one of the gold's. Recall over gold
   citations with a known instrument; precision over reports; wrong confident
   answers: reports inside a gold span naming an instrument the gold does not.
 
@@ -38,6 +38,10 @@ def instruments(cit):
                 if k != "?":
                     keys.add(k)
     return keys
+
+
+def report_instruments(r):
+    return {t.get("addr", t.get("from")).split(" ", 1)[0] for t in r["targets"]} - {"?"}
 
 
 def run(scanner, records):
@@ -99,8 +103,7 @@ def score_instrument(records, reports, show):
                 continue
             gold_n += 1
             hit = any(c["start"] <= r["start"] and r["end"] <= c["end"] and
-                      any(t.get("addr", t.get("from")) in keys for t in r["targets"])
-                      for r in rep)
+                      report_instruments(r) & keys for r in rep)
             if hit:
                 found += 1
             elif show:
@@ -109,7 +112,7 @@ def score_instrument(records, reports, show):
                              f"{b[c['start']:c['end']].decode()!r}")
         for r in rep:
             rep_n += 1
-            addrs = {t.get("addr", t.get("from")) for t in r["targets"]}
+            addrs = report_instruments(r)
             inside = [(c, keys) for c, keys in golds
                       if c["start"] <= r["start"] and r["end"] <= c["end"]]
             if any(addrs & keys for _, keys in inside):
