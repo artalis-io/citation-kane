@@ -1,0 +1,22 @@
+{
+  "lean": {
+    "version": "4.19.0",
+    "linux": {
+      "url": "https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-linux.tar.zst",
+      "sha256": "6fe3ce97a58f44e2b3567d455b994eacec5bfe9ae7774f2a573444480ba813fe",
+      "dir": "lean-4.19.0-linux"
+    },
+    "darwin_aarch64": {
+      "url": "https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-darwin_aarch64.tar.zst",
+      "sha256": "94d4246fd90a152a4819419498d3e45c941a31638a57a0a8e32561494ab6cea7",
+      "dir": "lean-4.19.0-darwin_aarch64"
+    }
+  },
+  "cbmc": {
+    "version": "6.11.0",
+    "linux": {
+      "url": "https://github.com/diffblue/cbmc/releases/download/cbmc-6.11.0/ubuntu-24.04-cbmc-6.11.0-Linux.deb",
+      "sha256": "b3721aa541038384d7801ea3aeabbcddc3e8845ac8f1cbff637cf8dec7481ac8"
+    }
+  }
+}

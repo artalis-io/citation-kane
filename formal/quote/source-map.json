@@ -1,0 +1,6 @@
+{
+  "scope": "normalise, ellipsis_at, locate and find_parts (src/check/check.c), the quote side of cik_check and cik_check_address.",
+  "files": {
+    "src/check/check.c": "30e977802561710a720026d7b2fc8d6c6a5d71e609895d671fe348ddc4556d9c"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "cbmc": [
+    {
+      "function": "check_utf8_valid",
+      "unwind": 6
+    },
+    {
+      "function": "check_view_build",
+      "unwind": 8
+    }
+  ],
+  "lean": {
+    "driver": "driver.c",
+    "data": "RomanData.lean",
+    "main": "Roman.lean",
+    "namespace": "CikRoman",
+    "theorems": [
+      "writeCoverage",
+      "writeTable1",
+      "writeTable2",
+      "readCoverage",
+      "readTable1",
+      "readTable4",
+      "canonTable",
+      "roundTrip1",
+      "roundTrip2",
+      "roundTrip3",
+      "roundTrip4",
+      "digit_length",
+      "toRoman_length",
+      "thousands_spec",
+      "parseDigit_spec",
+      "parse_canonical"
+    ],
+    "axiom_free": [
+      "writeCoverage",
+      "writeTable1",
+      "writeTable2",
+      "readCoverage",
+      "readTable1",
+      "readTable4",
+      "canonTable",
+      "roundTrip1",
+      "roundTrip2",
+      "roundTrip3",
+      "roundTrip4"
+    ],
+    "c_mutants": [
+      {
+        "name": "no-canonical-check",
+        "file": "src/scan/scan.c",
+        "from": "    if (strlen(canon) != j - i || memcmp(canon, c->b + i, j - i) != 0)\n        return 0;",
+        "to": "",
+        "theorem": "readTable1"
+      }
+    ]
+  }
+}

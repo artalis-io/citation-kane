@@ -1,0 +1,87 @@
+{
+ "about": "Hand additions to the abbreviation table, maintained by Claude: validity dates and notes. The abbreviations themselves are sourced by tools/harvest_short_titles.py; an entry whose abbreviation has no harvested source stays unverified and never resolves a citation. dates_source gives the Magyar Közlöny line that fixes the date, or says the date is still unsourced.",
+ "entries": [
+  {
+   "abbr": "Ptk.",
+   "instrument": "TV/2013/5",
+   "valid_from": "2014-03-15",
+   "valid_to": null,
+   "note": "2013. évi V. törvény, the Civil Code in force from 2014-03-15",
+   "dates_source": "mk:2013/31#L19406 (E törvény 2014. március 15-én lép hatályba)"
+  },
+  {
+   "abbr": "Ptk.",
+   "instrument": "TV/1959/4",
+   "valid_from": null,
+   "valid_to": "2014-03-14",
+   "note": "1959. évi IV. törvény, the earlier Civil Code",
+   "dates_source": "ends the day before its successor entered into force: mk:2013/31#L19406"
+  },
+  {
+   "abbr": "Btk.",
+   "instrument": "TV/2012/100",
+   "valid_from": "2013-07-01",
+   "valid_to": null,
+   "note": "2012. évi C. törvény, the Criminal Code in force from 2013-07-01",
+   "dates_source": "mk:2012/92#L7058 (E törvény 2013. július 1-jén lép hatályba)"
+  },
+  {
+   "abbr": "Btk.",
+   "instrument": "TV/1978/4",
+   "valid_from": null,
+   "valid_to": "2013-06-30",
+   "note": "1978. évi IV. törvény, the earlier Criminal Code",
+   "dates_source": "ends the day before its successor entered into force: mk:2012/92#L7058"
+  },
+  {
+   "abbr": "Mt.",
+   "instrument": "TV/2012/1",
+   "valid_from": "2012-07-01",
+   "valid_to": null,
+   "note": "2012. évi I. törvény, the Labour Code in force from 2012-07-01",
+   "dates_source": "mk:2012/2#L3956 (E törvény 2012. július 1. napján lép hatályba)"
+  },
+  {
+   "abbr": "Mt.",
+   "instrument": "TV/1992/22",
+   "valid_from": null,
+   "valid_to": "2012-06-30",
+   "note": "1992. évi XXII. törvény, the earlier Labour Code",
+   "dates_source": "ends the day before its successor entered into force: mk:2012/2#L3956"
+  },
+  {
+   "abbr": "Pp.",
+   "instrument": "TV/2016/130",
+   "valid_from": "2018-01-01",
+   "valid_to": null,
+   "note": "2016. évi CXXX. törvény, the Code of Civil Procedure in force from 2018-01-01",
+   "dates_source": "unsourced: the promulgating issue is not fetched yet"
+  },
+  {
+   "abbr": "Pp.",
+   "instrument": "TV/1952/3",
+   "valid_from": null,
+   "valid_to": "2017-12-31",
+   "note": "1952. évi III. törvény, the earlier Code of Civil Procedure",
+   "dates_source": "unsourced: depends on the 2016 Pp.'s date"
+  },
+  {
+   "abbr": "Infotv.",
+   "instrument": "TV/2011/112",
+   "note": "2011. évi CXII. törvény on informational self-determination"
+  },
+  {
+   "abbr": "Kit.",
+   "instrument": "TV/2018/125",
+   "note": "2018. évi CXXV. törvény on government administration"
+  },
+  {
+   "abbr": "Kvtv.",
+   "instrument": "TV/2025/69",
+   "valid_from": "2026-01-01",
+   "valid_to": "2026-12-31",
+   "note": "the budget act of the document's year: 2026; every year needs its own entry",
+   "dates_source": "the budget year named in the act's title"
+  }
+ ]
+}

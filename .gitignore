@@ -1,0 +1,10 @@
+build/
+build-*/
+__pycache__/
+*.pyc
+*.dSYM/
+# libFuzzer artefacts
+crash-*
+leak-*
+timeout-*
+oom-*

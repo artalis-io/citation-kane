@@ -1,0 +1,290 @@
+# Citation Kane. C11 library, thin CLI, tests; Python standard-library tools.
+#
+#   make                 library (static and shared), CLI and tests
+#   make check           unit tests, thread test, gold-set validation, generated table current
+#   make gates           score the gold sets and fail below the 0.1.0 gates (design § 10)
+#   make score           print the scores only (tools/score.py, full level)
+#   make abi-check       public layouts and values against the ABI fixture; exported symbols
+#   make install         PREFIX=/usr/local DESTDIR=; make uninstall removes it again
+#   make install-check   stage an install and build C and C++ consumers against it
+#   make lint            source boundaries (tools/lint.py) and formatting (tools/format.sh)
+#   make sanitize        tests and scores under AddressSanitizer + UBSan (UBSan only with Apple clang)
+#   make thread-sanitize the tests under ThreadSanitizer
+#   make fuzz-smoke      both fuzz targets under the standalone mutation driver
+#   make fuzz            both fuzz targets under libFuzzer (FUZZ_SECONDS each; clang)
+#   make formal-check    the formal checks in formal/: CBMC and Lean, one job at a time
+#   make abbrev-table    regenerate the compiled-in table from data/
+
+include mk/toolchain.mk
+
+PYTHON  ?= python3
+BUILD   ?= build
+CIK_VERSION := $(shell cat VERSION)
+CPPFLAGS += -Iinclude $(HARDEN_CPPFLAGS)
+
+# The single source inventory of the library.
+LIB_SRC = src/core/foundation.c src/scan/abbrev.c src/scan/scan.c src/check/check.c
+LIB_OBJ = $(LIB_SRC:%.c=$(BUILD)/%.o)
+LIB_HDR = include/cik.h src/core/internal.h src/scan/abbrev.h src/scan/abbrev_builtin.h
+STATIC  = $(BUILD)/libcik.a
+
+# Shared library: ABI major 1 (CIK_API_VERSION); exports exactly config/cik.exports.
+ifeq ($(CIK_OS),darwin)
+SHARED = $(BUILD)/libcik.dylib
+SHARED_REAL = $(BUILD)/libcik.$(CIK_VERSION).dylib
+SHARED_ABI = $(BUILD)/libcik.1.dylib
+SHARED_EXPORTS = $(BUILD)/cik.exports.darwin
+SHARED_FLAGS = -dynamiclib -Wl,-install_name,@rpath/libcik.1.dylib \
+               -Wl,-exported_symbols_list,$(SHARED_EXPORTS)
+else ifeq ($(CIK_OS),linux)
+SHARED = $(BUILD)/libcik.so
+SHARED_REAL = $(BUILD)/libcik.so.$(CIK_VERSION)
+SHARED_ABI = $(BUILD)/libcik.so.1
+SHARED_EXPORTS = $(BUILD)/cik.map
+# -z defs: no undefined symbols; dropped for sanitizer builds, whose runtime
+# enters only at the executable's link.
+SHARED_DEFS ?= -Wl,-z,defs
+SHARED_FLAGS = -shared -Wl,-soname,libcik.so.1 -Wl,--version-script,$(SHARED_EXPORTS) $(SHARED_DEFS)
+else
+# MinGW-w64: libcik-1.dll with the import library libcik.dll.a.
+SHARED = $(BUILD)/libcik-1.dll
+SHARED_REAL = $(SHARED)
+SHARED_ABI = $(SHARED)
+IMPLIB = $(BUILD)/libcik.dll.a
+SHARED_EXPORTS = $(BUILD)/cik.def
+SHARED_FLAGS = -shared -Wl,--out-implib,$(IMPLIB) $(SHARED_EXPORTS)
+endif
+EXE = $(if $(filter windows,$(CIK_OS)),.exe)
+
+PROGRAM = $(CC) $(CPPFLAGS) $(WARN) $(PROGRAM_CFLAGS) $(HARDEN_CFLAGS) $(CFLAGS)
+LINK = $(PROGRAM_LDFLAGS) $(LDFLAGS)
+TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads$(EXE)
+
+.PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check install \
+        uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check clean
+
+all: $(STATIC) $(sort $(SHARED) $(SHARED_ABI)) $(BUILD)/cik-scan$(EXE) $(TESTS)
+
+$(BUILD)/%.o: %.c $(LIB_HDR) VERSION
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) -DCIK_VERSION_STRING=\"$(CIK_VERSION)\" $(WARN) $(LIB_CFLAGS) \
+	    $(HARDEN_CFLAGS) $(CFLAGS) -c $< -o $@
+
+$(STATIC): $(LIB_OBJ)
+	rm -f $@ && $(AR) rcs $@ $^
+
+EXPORTS = $(shell sed -e '/^[[:punct:]]/d' config/cik.exports)
+$(BUILD)/cik.map: config/cik.exports
+	@mkdir -p $(BUILD)
+	{ echo 'CIK_1 {'; echo '  global:'; for s in $(EXPORTS); do echo "    $$s;"; done; \
+	  echo '  local: *;'; echo '};'; } > $@
+$(BUILD)/cik.exports.darwin: config/cik.exports
+	@mkdir -p $(BUILD)
+	for s in $(EXPORTS); do echo "_$$s"; done > $@
+$(BUILD)/cik.def: config/cik.exports
+	@mkdir -p $(BUILD)
+	{ echo 'LIBRARY $(notdir $(SHARED))'; echo 'EXPORTS'; \
+	  for s in $(EXPORTS); do echo "    $$s"; done; } > $@
+
+$(SHARED_REAL): $(LIB_OBJ) $(SHARED_EXPORTS)
+	$(CC) $(SHARED_FLAGS) $(LDFLAGS) $(CFLAGS) $(LIB_OBJ) -o $@
+ifneq ($(SHARED_REAL),$(SHARED))
+$(SHARED_ABI) $(SHARED): $(SHARED_REAL)
+	ln -sf $(notdir $<) $@
+endif
+
+$(BUILD)/cik-scan$(EXE): cli/cik_scan.c cli/file_source.c cli/file_source.h $(STATIC)
+	$(PROGRAM) cli/cik_scan.c cli/file_source.c $(STATIC) $(LINK) -o $@
+
+$(BUILD)/test_scan$(EXE): test/test_scan.c $(STATIC)
+	$(PROGRAM) -DCIK_EXPECT_VERSION=\"$(CIK_VERSION)\" $< $(STATIC) $(LINK) -o $@
+
+$(BUILD)/test_check$(EXE): test/test_check.c cli/file_source.c cli/file_source.h $(STATIC)
+	$(PROGRAM) test/test_check.c cli/file_source.c $(STATIC) $(LINK) -o $@
+
+$(BUILD)/test_threads$(EXE): test/test_threads.c cli/file_source.c cli/file_source.h $(STATIC)
+	$(PROGRAM) test/test_threads.c cli/file_source.c $(STATIC) $(LINK) $(THREAD_LIBS) -o $@
+
+# ---- gold sets (C0) -----------------------------------------------------------
+
+$(BUILD)/gold:
+	mkdir -p $@
+
+$(BUILD)/gold/edge_cases.jsonl: test/gold/edge_cases.marked.jsonl tools/mark_gold.py | $(BUILD)/gold
+	$(PYTHON) -I tools/mark_gold.py $< --out $@
+
+$(BUILD)/gold/synthetic.jsonl: tools/synth_citations.py | $(BUILD)/gold
+	$(PYTHON) -I tools/synth_citations.py --out $@
+
+gold: $(BUILD)/gold/edge_cases.jsonl $(BUILD)/gold/synthetic.jsonl
+
+gold-check: gold
+	$(PYTHON) -I tools/check_gold.py $(BUILD)/gold/edge_cases.jsonl \
+	    $(BUILD)/gold/synthetic.jsonl test/gold/mk_sample.jsonl
+
+# ---- abbreviation table (C3) ----------------------------------------------------
+# The compiled-in table is generated from data/abbreviations.json and committed;
+# abbrev-check fails when it is out of date.
+
+abbrev-table:
+	$(PYTHON) -I tools/gen_abbrev_builtin.py data/abbreviations.json src/scan/abbrev_builtin.h
+
+abbrev-check:
+	$(PYTHON) -I tools/gen_abbrev_builtin.py --check data/abbreviations.json src/scan/abbrev_builtin.h
+
+# ---- checks -----------------------------------------------------------------------
+
+check: all gold-check abbrev-check
+	$(BUILD)/test_scan
+	$(BUILD)/test_check test/fixtures/check_source.tsv
+	$(BUILD)/test_threads test/fixtures/check_source.tsv
+
+SCORE_SETS = $(BUILD)/gold/synthetic.jsonl $(BUILD)/gold/edge_cases.jsonl test/gold/mk_sample.jsonl
+SCORE_LEVEL ?= full
+score: $(BUILD)/cik-scan$(EXE) gold
+	$(PYTHON) -I tools/score.py --scanner $(BUILD)/cik-scan$(EXE) --level $(SCORE_LEVEL) $(SCORE_SETS)
+
+# The 0.1.0 gates of design § 10, per set.
+gates: $(BUILD)/cik-scan$(EXE) gold
+	$(PYTHON) -I tools/score.py --scanner $(BUILD)/cik-scan$(EXE) --gates $(SCORE_SETS)
+
+# ---- ABI, exports, install (C5) -------------------------------------------------------
+
+$(BUILD)/abi_contract$(EXE): test/abi_contract.c include/cik.h
+	@mkdir -p $(BUILD)
+	$(PROGRAM) $< $(LINK) -o $@
+
+# Public layouts and values against test/fixtures/abi-1.json; exported symbols
+# against config/cik.exports.
+abi-check: $(BUILD)/abi_contract$(EXE) $(STATIC) $(SHARED_REAL)
+	$(BUILD)/abi_contract > $(BUILD)/abi-current.json
+	$(PYTHON) -I tools/check_abi.py test/fixtures/abi-1.json $(BUILD)/abi-current.json include/cik.h
+	$(PYTHON) -I tools/check_exports.py --os $(CIK_OS) include/cik.h config/cik.exports \
+	    $(STATIC) $(SHARED_REAL)
+
+PREFIX ?= /usr/local
+LIBDIR ?= $(PREFIX)/lib
+INCLUDEDIR ?= $(PREFIX)/include
+BINDIR ?= $(PREFIX)/bin
+PKGCONFIGDIR ?= $(LIBDIR)/pkgconfig
+# pkg-config paths relative to ${prefix} when they lie under it (relocatable).
+pc_path = $(if $(filter $(PREFIX)/%,$(1)),$${prefix}$(patsubst $(PREFIX)%,%,$(1)),$(1))
+
+$(BUILD)/cik.pc: config/cik.pc.in VERSION
+	@mkdir -p $(BUILD)
+	sed -e 's|@PREFIX@|$(PREFIX)|' -e 's|@LIBDIR@|$(call pc_path,$(LIBDIR))|' \
+	    -e 's|@INCLUDEDIR@|$(call pc_path,$(INCLUDEDIR))|' -e 's|@VERSION@|$(CIK_VERSION)|' $< > $@
+
+install: all $(BUILD)/cik.pc
+	mkdir -p $(DESTDIR)$(INCLUDEDIR) $(DESTDIR)$(LIBDIR) $(DESTDIR)$(BINDIR) $(DESTDIR)$(PKGCONFIGDIR)
+	cp include/cik.h $(DESTDIR)$(INCLUDEDIR)/
+	cp $(STATIC) $(DESTDIR)$(LIBDIR)/
+ifeq ($(CIK_OS),windows)
+	cp $(SHARED) $(DESTDIR)$(BINDIR)/
+	cp $(IMPLIB) $(DESTDIR)$(LIBDIR)/
+else
+	cp $(SHARED_REAL) $(DESTDIR)$(LIBDIR)/
+	ln -sf $(notdir $(SHARED_REAL)) $(DESTDIR)$(LIBDIR)/$(notdir $(SHARED_ABI))
+	ln -sf $(notdir $(SHARED_REAL)) $(DESTDIR)$(LIBDIR)/$(notdir $(SHARED))
+endif
+	cp $(BUILD)/cik-scan$(EXE) $(DESTDIR)$(BINDIR)/
+	cp $(BUILD)/cik.pc $(DESTDIR)$(PKGCONFIGDIR)/
+
+uninstall:
+	rm -f $(DESTDIR)$(INCLUDEDIR)/cik.h $(DESTDIR)$(LIBDIR)/$(notdir $(STATIC)) \
+	    $(DESTDIR)$(PKGCONFIGDIR)/cik.pc $(DESTDIR)$(BINDIR)/cik-scan$(EXE)
+ifeq ($(CIK_OS),windows)
+	rm -f $(DESTDIR)$(BINDIR)/$(notdir $(SHARED)) $(DESTDIR)$(LIBDIR)/$(notdir $(IMPLIB))
+else
+	rm -f $(addprefix $(DESTDIR)$(LIBDIR)/,$(notdir $(SHARED_REAL) $(SHARED_ABI) $(SHARED)))
+endif
+
+# Stage an install, then build test/installed_consumer.c as C11 and C++
+# against the staged header only, linked statically and against the shared
+# library (on Windows through the import library, with CIK_SHARED so the
+# header declares the functions dllimport), and through pkg-config; run each.
+STAGE = $(CURDIR)/$(BUILD)/stage
+SLIB = $(STAGE)/usr/local/lib
+SINC = -I$(STAGE)/usr/local/include -DCIK_EXPECT_VERSION=\"$(CIK_VERSION)\"
+PKG_CONFIG ?= pkg-config
+install-check:
+	rm -rf $(STAGE)
+	$(MAKE) install DESTDIR=$(STAGE) PREFIX=/usr/local
+	$(CONSUMER_C) $(SINC) test/installed_consumer.c $(SLIB)/libcik.a -o $(BUILD)/installed-static
+	$(BUILD)/installed-static
+	$(CONSUMER_CXX) $(SINC) test/installed_consumer.c -x none $(SLIB)/libcik.a -o $(BUILD)/installed-cxx
+	$(BUILD)/installed-cxx
+ifeq ($(CIK_OS),windows)
+	$(CONSUMER_C) -DCIK_SHARED $(SINC) test/installed_consumer.c $(SLIB)/$(notdir $(IMPLIB)) \
+	    -o $(BUILD)/installed-shared
+	PATH="$(STAGE)/usr/local/bin:$$PATH" $(BUILD)/installed-shared
+else
+	$(CONSUMER_C) $(SINC) test/installed_consumer.c -L$(SLIB) -Wl,-rpath,$(SLIB) -lcik \
+	    -o $(BUILD)/installed-shared
+	$(BUILD)/installed-shared
+endif
+	@if command -v $(PKG_CONFIG) >/dev/null 2>&1; then \
+	    flags=$$(PKG_CONFIG_PATH=$(SLIB)/pkgconfig $(PKG_CONFIG) \
+	        --define-variable=prefix=$(STAGE)/usr/local --cflags --libs cik) && \
+	    echo "pkg-config: $$flags" && \
+	    $(CONSUMER_C) -DCIK_EXPECT_VERSION=\"$(CIK_VERSION)\" test/installed_consumer.c $$flags \
+	        $(if $(filter windows,$(CIK_OS)),-static,-Wl,-rpath,$(SLIB)) -o $(BUILD)/installed-pkgconfig && \
+	    $(BUILD)/installed-pkgconfig; \
+	else echo "pkg-config: skipped (not installed)"; fi
+
+# ---- lint -----------------------------------------------------------------------------
+
+lint:
+	$(PYTHON) -I tools/lint.py --self-test
+	$(PYTHON) -I tools/lint.py
+	tools/format.sh --check
+
+format:
+	tools/format.sh
+
+# ---- sanitizers and fuzzing -------------------------------------------------------------
+# Apple clang's AddressSanitizer hangs at start-up on macOS 26 (even an empty
+# program), so with Apple clang sanitize uses UBSan alone; Homebrew LLVM's
+# clang runs the full set on macOS (CC=$(brew --prefix llvm)/bin/clang).
+
+SAN_ASAN = $(if $(CIK_APPLE_CLANG),,address,)
+SAN = -fsanitize=$(SAN_ASAN)undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+sanitize:
+	$(MAKE) BUILD=$(BUILD)/san HARDEN=0 SHARED_DEFS= CFLAGS="-O1 -g $(SAN)" check score
+
+thread-sanitize:
+	$(MAKE) BUILD=$(BUILD)/tsan HARDEN=0 SHARED_DEFS= CFLAGS="-O1 -g -fsanitize=thread -fno-omit-frame-pointer" check
+
+FUZZ_SRC = $(LIB_SRC) -DCIK_VERSION_STRING=\"$(CIK_VERSION)\"
+fuzz-smoke:
+	@mkdir -p $(BUILD)/fuzz
+	$(CC) $(CPPFLAGS) $(WARN) -O1 -g $(SAN) fuzz/fuzz_scan.c fuzz/standalone.c $(FUZZ_SRC) \
+	    -o $(BUILD)/fuzz/fuzz_scan
+	$(BUILD)/fuzz/fuzz_scan 200000 test/gold/mk_sample.jsonl test/gold/edge_cases.marked.jsonl
+	$(CC) $(CPPFLAGS) $(WARN) -O1 -g $(SAN) fuzz/fuzz_check.c fuzz/standalone.c $(FUZZ_SRC) \
+	    -o $(BUILD)/fuzz/fuzz_check
+	$(BUILD)/fuzz/fuzz_check 200000 test/fixtures/check_source.tsv test/gold/edge_cases.marked.jsonl
+
+# libFuzzer (clang with -fsanitize=fuzzer: Linux clang, Homebrew LLVM on macOS).
+# The seeds are written into a corpus directory per target; FUZZ_SECONDS each.
+FUZZ_SECONDS ?= 60
+FUZZ_FLAGS = -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+fuzz:
+	@mkdir -p $(BUILD)/libfuzzer/scan $(BUILD)/libfuzzer/check
+	$(CC) $(CPPFLAGS) $(WARN) -O1 -g $(FUZZ_FLAGS) fuzz/fuzz_scan.c $(FUZZ_SRC) -o $(BUILD)/libfuzzer/fuzz_scan
+	$(CC) $(CPPFLAGS) $(WARN) -O1 -g $(FUZZ_FLAGS) fuzz/fuzz_check.c $(FUZZ_SRC) -o $(BUILD)/libfuzzer/fuzz_check
+	$(PYTHON) -I tools/fuzz_seeds.py $(BUILD)/libfuzzer/scan test/gold/mk_sample.jsonl test/gold/edge_cases.marked.jsonl
+	$(PYTHON) -I tools/fuzz_seeds.py $(BUILD)/libfuzzer/check test/fixtures/check_source.tsv
+	LSAN_OPTIONS=suppressions=fuzz/lsan.supp $(BUILD)/libfuzzer/fuzz_scan -max_total_time=$(FUZZ_SECONDS) -max_len=4096 -print_final_stats=1 \
+	    $(BUILD)/libfuzzer/scan
+	LSAN_OPTIONS=suppressions=fuzz/lsan.supp $(BUILD)/libfuzzer/fuzz_check -max_total_time=$(FUZZ_SECONDS) -max_len=4096 -print_final_stats=1 \
+	    $(BUILD)/libfuzzer/check
+
+# ---- formal -----------------------------------------------------------------------------
+
+# FORMAL_ARGS: --area A, --skip A, --only CHECK (tools/formal.py).
+formal-check:
+	$(PYTHON) -I tools/formal.py $(FORMAL_ARGS)
+
+clean:
+	rm -rf $(BUILD)

@@ -1,0 +1,26 @@
+# Fixture source for the check tests (test/test_check.c) and cik-scan --source.
+# Synthetic: the instruments (2080. évi VII., 2090. évi I. törvény) and every
+# text are invented, so no law text is copied. Format: cli/file_source.h.
+
+covers	TV/2080/7
+covers	TV/2090/1
+
+# The old act, repealed when the new one came into force.
+TV/2080/7	2081-01-01	2090-12-31
+TV/2080/7 § 5	2081-01-01	2090-12-31	A próbát évente egyszer kell megtartani.
+
+# The new act.
+TV/2090/1	2091-01-01	-
+TV/2090/1 § 1	2091-01-01	-	Ez a törvény a próbák rendjét szabályozza.
+# Amended on 2094-07-01: thirty days became sixty.
+TV/2090/1 § 12	2091-01-01	-
+TV/2090/1 § 12 (1)	2091-01-01	2094-06-30	A kérelmet a döntés közlésétől számított harminc napon belül kell benyújtani.
+TV/2090/1 § 12 (1)	2094-07-01	-	A kérelmet a döntés közlésétől számított hatvan napon belül kell benyújtani.
+# In force, but the source has no text for it.
+TV/2090/1 § 12 (2)	2091-01-01	-
+TV/2090/1 § 13	2091-01-01	-	A próbabizottság elnökét – a tagok közül – a miniszter nevezi ki.\nA megbízatás öt évre szól.
+# Repealed with effect from 2094-01-01.
+TV/2090/1 § 14	2091-01-01	2093-12-31	A próbát nyilvánosan kell megtartani.
+# Inserted with effect from 2095-01-01.
+TV/2090/1 § 15/A	2095-01-01	-	A próbáról jegyzőkönyvet kell felvenni.
+TV/2090/1 § 16 (1) b)	2091-01-01	-	b) a „Próba” elnevezésű kiadványt

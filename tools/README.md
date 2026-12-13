@@ -1,0 +1,27 @@
+# Tools
+
+Development tools: Python standard library only (plus Poppler's `pdftotext`
+for `mk_text.py`), never a runtime dependency. Data they download or derive
+lives outside the repository, by default in `~/artalis.io/data/citation-kane`.
+
+| Tool | Purpose |
+| --- | --- |
+| `check_gold.py` | Validate gold files against [docs/gold-format.md](../docs/gold-format.md) |
+| `synth_citations.py` | Generate the synthetic gold set from the citation grammar (deterministic seed) |
+| `mark_gold.py` | Turn hand cases written with ⟦…⟧ / ⟪…⟫ markers into gold records |
+| `mk_fetch.py` | Fetch Magyar Közlöny issues from the official RSS feed, politely, with a manifest |
+| `mk_text.py` | Extract text from the fetched PDFs with `pdftotext` |
+| `label_mk.py` | Build gold records from labelled Magyar Közlöny excerpts (by exact substring) |
+| `harvest_short_titles.py` | Collect `(a továbbiakban: …)` definitions of laws as abbreviation-table candidates |
+| `score.py` | Score `cik-scan` on gold sets: full level or instrument level (C1); `--gates` fails below the 0.1.0 gates (`make gates`) |
+| `build_abbrev_table.py` | Build `data/abbreviations.json` from the candidates and `data/abbreviations.hand.json` by fixed review rules |
+| `gen_abbrev_builtin.py` | Generate `src/scan/abbrev_builtin.h`, the compiled-in table, from `data/abbreviations.json` (`make abbrev-table`; `make check` verifies it is current) |
+| `check_abi.py` | Compare the ABI probe's output with `test/fixtures/abi-1.json`, and require the probe to cover every public member and constant (`make abi-check`) |
+| `check_exports.py` | Require the export list, the header's `CIK_API` functions and the shared library's exports to agree, and the static archive to stay in `cik_` (`make abi-check`) |
+| `lint.py` | Library boundaries: no stdio, exit, environment, direct allocation or non-C11 calls in `src/`; header and CLI includes (`make lint`, with `--self-test`) |
+| `format.sh` | clang-format 22.1.8 over the handwritten C (`make format`; `--check` in `make lint`) |
+| `fuzz_seeds.py` | Write the gold texts and fixture lines into libFuzzer corpus directories (`make fuzz`) |
+| `formal.py` | Run the formal checks of `formal/`: source-map review, CBMC, Lean tables and proofs, one job at a time with memory and time caps (`make formal-check`); `--fetch` the pinned Lean |
+
+`make gold-check` builds the generated sets into `build/gold/` and validates
+them with the committed `test/gold/mk_sample.jsonl`.

@@ -1,8 +1,8 @@
-# Cite Swayze: scope and design
+# Citation Kane: scope and design
 
 Draft, 2026-12-12. Status: proposed, not yet implemented.
 
-Cite Swayze is a C11 library that finds citations of Hungarian law in text,
+Citation Kane is a C11 library that finds citations of Hungarian law in text,
 resolves each one to a canonical provision address, and checks it against a
 dated legislation source that the caller supplies: does the provision exist,
 was it in force on a given date, and does a quoted text match. It holds no law
@@ -21,13 +21,13 @@ provision addresses it produces are what retrieval (Xlm Rose), judgement
 ## 2. Place in the stack
 
 ```text
-document text ──► Cite Swayze: find + resolve ──► citations with addresses
+document text ──► Citation Kane: find + resolve ──► citations with addresses
                           │
                           ▼ check (exists, in force on date, quote)
                   caller's source (Hull: dated provision store)
 ```
 
-- **Cite Swayze computes; the application stores.** As in Xlm Rose, storage,
+- **Citation Kane computes; the application stores.** As in Xlm Rose, storage,
   fetching, provenance and the user interface belong to Hull. The dated
   provision store is prototyped in `docintel-qualification` and lands in Hull
   as a shared read-only SQLite database.
@@ -48,6 +48,7 @@ document text ──► Cite Swayze: find + resolve ──► citations with add
 | Act | `a Polgári Törvénykönyvről szóló 2013. évi V. törvény` |
 | Government decree | `338/2011. (XII. 29.) Korm. rendelet` |
 | Ministerial and other decrees | `5/2019. (III. 13.) IM rendelet` |
+| Resolution or decision | `1383/2026. (XI. 24.) Korm. határozat`, `14/2014. (V. 13.) AB határozat` |
 | Local government decree | `…/2020. (….) önkormányzati rendelet`: recognised; resolution needs the issuer, so usually reported as partial |
 
 **Short titles and abbreviations:**
@@ -73,14 +74,28 @@ document text ──► Cite Swayze: find + resolve ──► citations with add
 | szakasz (§) | `12. §`, inserted `12/A. §`, book form `6:519. §` (Ptk.) |
 | bekezdés | `(2) bekezdés` (never abbreviated, Jszr. § 45) |
 | pont | `a) pont`, `3. pont` |
-| alpont | `aa) alpont`, or a letter under a numbered point |
+| alpont | `aa) alpont`, a letter under a numbered point, or a number (`a) pont 24. alpontja`) |
+| cikk | the Alaptörvény and EU acts: `XV. cikk`, `B) cikk`, `6. cikk` |
+| melléklet | annexes: `2. melléklet`, an EU act's `I. melléklete`, points under an annex (`5. mellékletének 24. pontja`), and an annex before its instrument (`1. melléklet az 1383/2026. (XI. 24.) Korm. határozathoz`) |
+
+Real text adds forms the drafting decree does not list: a point directly
+under a section (`116. § d) pontja`), inserted paragraphs (`(6a) bekezdés`),
+and a suffix on a higher unit (`68. §-ának (2) bekezdése`). A paragraph or
+point cited without its section (`a (2) bekezdésben`, `a szerződés 3. pontja`)
+is not reported: it refers to the surrounding section or to the document
+itself. Section headings and paragraph labels at the start of a line in
+statute text are structure, not citations.
 
 **Grammar around units:**
 - Hungarian case and possessive suffixes on the last unit: `§-a`, `§-ának`,
   `§-ában`, `bekezdésének b) pontja`. Jszr. § 19(1) allows them only there, so
   they are a closed set;
 - ranges with a hyphen or en dash: `a)–c) pontja`, `12–15. §` (Jszr. § 19(3));
-- lists with `,`, `és`, `valamint`, `vagy`.
+- lists with `,`, `és`, `valamint`, `illetve`, `vagy`, on one level
+  (`a), b) és d)–g) pontja`) or across chains (`27. § (1) bekezdése és 70. §
+  (2) bekezdés d) pontja`, `96. § (3) bekezdés b) pontjában, valamint c)
+  pontjában`). A list closes with a conjunction: a single unit after a bare
+  comma is a new clause (`…n) pontjában, a 10. § tekintetében`).
 
 **EU acts inside Hungarian text:** recognised and typed (`EUMSZ`, `EUSZ`,
 `(EU) 2016/679 rendelet`, `2019/1024/EU irányelv`) and mapped to a CELEX
@@ -147,7 +162,8 @@ The parser never guesses silently. When context is missing it reports
 1. **Input:** UTF-8, validated. Spans always refer to the original bytes.
 2. **Normalisation view:** a read-only view folding the variants seen in real
    text (non-breaking spaces, `§` spacing, hyphen, en dash, minus, typographic
-   quotes), with a map back to original offsets.
+   quotes, and `õ`/`û` for `ő`/`ű` in older PDFs), with a map back to
+   original offsets.
 3. **Lexer:** numbers, Roman numerals, `§`, parenthesised numbers, point
    labels `a)` / `aa)`, the date part `(XII. 29.)`, dotted abbreviations, words
    with their suffixes.
@@ -164,8 +180,11 @@ Unknown abbreviations are not errors: the parser reports the citation as
 
 ## 6. Abbreviation table
 
-- A data file (strict JSON), versioned and hash-checked like Xlm Rose's
-  manifests, loaded at run time or compiled in.
+- A data file (strict JSON), `data/abbreviations.json`, compiled into the
+  library: `tools/gen_abbrev_builtin.py` turns its sourced entries into
+  `src/scan/abbrev_builtin.h`, and `make check` fails when the two differ.
+  Callers add entries, or replace the built-in table, as an array in
+  `cik_options` (decision 6).
 - Each entry: abbreviation, instrument key, valid-from, valid-to, source.
 - Built and maintained by a `tools/` script from the acts' own
   `(a továbbiakban: …)` definitions in Magyar Közlöny, plus a reviewed
@@ -174,58 +193,91 @@ Unknown abbreviations are not errors: the parser reports the citation as
 
 ## 7. Check API
 
-The caller implements a small source interface; Cite Swayze calls it:
+The caller implements a small source interface; Citation Kane calls it
+(`include/cik.h`, C4):
 
 ```c
-typedef struct csw_source {
+typedef struct {
     size_t struct_size;
     void *user;
-    /* Look up one provision as in force on date (YYYY-MM-DD).
-       Fills *out; returns CSW_OK, CSW_NOT_FOUND or an error. */
-    csw_status (*lookup)(void *user, const csw_address *addr,
-                         csw_date date, csw_provision *out);
-} csw_source;
+    /* Look up one address ("TV/2013/5 § 6:519 (1)") as on date (YYYY-MM-DD).
+       Fills *out and returns CIK_OK; any other status aborts the check. */
+    cik_status (*lookup)(void *user, const char *address, const char *date,
+                         cik_provision *out);
+} cik_source;
 ```
 
-`csw_provision` reports whether the provision exists at all, its in-force
-interval, and a borrowed span of its text as in force on that date. The
-verdicts:
+`cik_provision` reports whether the provision exists (`FOUND`, `NOT_FOUND`,
+or `NO_DATA` when the source cannot say), the in-force interval containing
+the date or else the nearest one (inclusive ends, `NULL` for open), and a
+borrowed span of its text as in force on that date. The library decides
+whether the date lies in the interval, and validates every result: an
+unknown existence value, a malformed or inverted interval, or text that is
+not UTF-8 fails the call rather than producing a verdict. The verdicts:
 
 | Verdict | Meaning |
 | --- | --- |
-| `CSW_VALID` | exists and in force on the date; quote, if any, matches |
-| `CSW_NO_SUCH_PROVISION` | the instrument or unit does not exist |
-| `CSW_NOT_IN_FORCE` | exists, but not in force on the date (with the interval) |
-| `CSW_QUOTE_MISMATCH` | in force, but the quote differs (with the first difference) |
-| `CSW_UNCHECKED` | the citation was not fully resolved, or the source lacks the data |
+| `CIK_VALID` | exists and in force on the date; quote, if any, matches |
+| `CIK_NO_SUCH_PROVISION` | the instrument or unit does not exist |
+| `CIK_NOT_IN_FORCE` | exists, but not in force on the date (with the interval) |
+| `CIK_QUOTE_MISMATCH` | in force, but the quote differs (with the first difference) |
+| `CIK_UNCHECKED` | the citation was not fully resolved, or the source lacks the data |
 
-Quote comparison is exact after a documented normalisation: whitespace runs,
-quote characters, dash variants. Anything else counts as a difference.
+Quote comparison is exact after a documented normalisation: whitespace runs
+(including no-break and thin spaces) are one space and trimmed at the ends,
+quotation marks and dashes are unified, `õ`/`û` read as `ő`/`ű`, soft
+hyphens and zero-width spaces are dropped. Anything else counts as a
+difference, case included. A quote matches when it occurs in the provision's
+text; an ellipsis in the quote (`…`, `...`, `[…]`, `(…)`) stands for omitted
+text, and the parts around it must occur in order (decision 9). One pair of
+quotation marks around the whole quote is ignored (`„…”` as cut from a
+document); marks inside it count. A mismatch
+reports the end of the longest part of the quote found, as byte offsets into
+the quote and the text. Matching is linear (KMP per part, the text scanned
+once); quotes are limited to 1 MiB (`CIK_MAX_QUOTE_BYTES`), texts to
+`CIK_MAX_TEXT_BYTES`.
 
-Hull implements `lookup` over its SQLite store. The test suite implements it
-over small fixture files.
+A citation's verdict combines its targets (both ends of a range), the most
+definite finding first: `NO_SUCH_PROVISION`, then `NOT_IN_FORCE`, then
+`UNCHECKED` (no data), then the quote. The verdict names the target it is
+about. A quote is compared with each single-provision target and matches if
+one contains it; it is not compared with a range (`UNCHECKED`, reason
+`range`), and if a candidate target has no text the verdict is `UNCHECKED`
+(`no_text`) rather than a mismatch. Partial, unresolved and ambiguous
+citations are `UNCHECKED` without asking the source. `cik_check_address`
+checks one address the caller already has.
+
+Hull implements `lookup` over its SQLite store. The tests and
+`cik-scan --source` implement it over a small tab-separated fixture
+(`cli/file_source.h`, `test/fixtures/check_source.tsv`), whose instruments
+and texts are invented.
 
 ## 8. Public API sketch
 
-Prefix `csw_` / `CSW_`. `cs_` is taken by the Capstone disassembler.
+Prefix `cik_` / `CIK_`. `ck_` is taken by Concurrency Kit and `cs_` by the
+Capstone disassembler.
 
 ```c
-csw_status csw_context_create(const csw_options *opts, csw_context **out);
-csw_status csw_abbrev_load(csw_context *ctx, const void *data, size_t len);
-csw_status csw_scan(csw_context *ctx, const char *text, size_t len,
-                    const csw_scan_options *opts,   /* instrument, date */
-                    csw_result **out);
-size_t     csw_result_count(const csw_result *r);
-const csw_citation *csw_result_get(const csw_result *r, size_t i);
-csw_status csw_check(csw_context *ctx, const csw_source *src,
-                     const csw_citation *c, csw_date date,
-                     const char *quote, size_t quote_len,
-                     csw_verdict *out);
-void       csw_result_free(csw_result *r);
-void       csw_context_free(csw_context *ctx);
+cik_status cik_context_create(const cik_options *opts,   /* allocator, abbreviations */
+                              cik_context **out);
+cik_status cik_scan(cik_context *ctx, const char *text, size_t len,
+                    const cik_scan_options *opts,   /* instrument, date */
+                    cik_result **out);
+size_t     cik_result_count(const cik_result *r);
+const cik_citation *cik_result_get(const cik_result *r, size_t i);
+cik_status cik_check(const cik_context *ctx, const cik_source *src,
+                     const cik_citation *c, const char *date,
+                     const char *quote, size_t quote_len,  /* NULL, 0: none */
+                     cik_verdict *out);
+cik_status cik_check_address(const cik_context *ctx, const cik_source *src,
+                             const char *address, const char *date,
+                             const char *quote, size_t quote_len,
+                             cik_verdict *out);
+void       cik_result_free(cik_result *r);
+void       cik_context_free(cik_context *ctx);
 ```
 
-A context is immutable after loading and may be shared across threads. Each
+A context is immutable after creation and may be shared across threads. Each
 scan owns its result. There is no global state.
 
 ## 9. Engineering contract
@@ -239,11 +291,18 @@ Inherited from Xlm Rose's `AGENTS.md`, adapted:
 - Bounded work: maximum input length per call, maximum citation length, list
   and nesting limits, all documented and tested at the boundary.
 - No runtime dependencies. Python only in `tools/`, never at run time.
-- Gates: `make check`, `lint`, ASan + UBSan, TSan, libFuzzer on the scanner
-  and the table loader, ABI fixture, install check; CI on Linux, macOS and
-  Windows as in Xlm Rose.
-- Formal: CBMC on the lexer and table loader bounds. A Lean model of the
-  suffix and range grammar is optional, if it proves cheap.
+- Gates: `make check`, `gates`, `lint`, ASan + UBSan, TSan, libFuzzer on
+  the scanner and the check (the abbreviation table is compiled in: decision
+  6), ABI fixture, install check, CBMC; CI on Linux, macOS and Windows
+  (MinGW-w64; MSVC not yet).
+- Formal (`formal/`, `make formal-check`):
+  - CBMC on the lexer and table bounds: UTF-8 validation, date parsing, the
+    table search, the text view, quote normalisation and matching;
+  - Lean models of the Roman numerals, the calendar check and the quote
+    matcher, tied to the C by exported tables and C mutants
+    ([receipt](../validation/formal-lean-2026-12-13.md));
+  - a model of the suffix and range grammar waits for version 2's amendment
+    grammar.
 - No law texts, corpora or fixtures from restricted sources in Git. Test
   fixtures are synthetic or from Magyar Közlöny, with their source recorded.
 
@@ -257,20 +316,47 @@ Inherited from Xlm Rose's `AGENTS.md`, adapted:
 | Practitioner | the legal questions and answers in `docintel-qualification`, rebuilt on clean sources | end-to-end usefulness |
 | Check | fixture source with known repealed and amended provisions | each verdict, including boundary dates |
 
-Gates (to be fixed once the sets exist): span precision and recall, address
-accuracy, and zero `resolved` citations with a wrong address on the gold set.
-A wrong but confident answer is worse than `partial`.
+### Measures
+
+Scored per set by `tools/score.py` (C1), citation by citation:
+
+- **Span precision and recall:** a reported citation matches a gold one when
+  the byte spans are identical. Reports in negative records count against
+  precision.
+- **Resolution accuracy:** of the matched citations, the share whose status
+  and targets (or alternatives) equal the gold exactly.
+- **Wrong confident answers:** reported `resolved` with any target that
+  differs from the gold, or `resolved` where the gold is `partial` or
+  `ambiguous`. Counted over every reported citation, matched or not.
+
+### Gates for version 0.1.0 (C5)
+
+| Set | Span precision | Span recall | Resolution accuracy | Wrong confident answers |
+| --- | --- | --- | --- | --- |
+| Synthetic | 1.00 | 1.00 | 1.00 | 0 |
+| Edge cases | every case passes, except those waiting for an abbreviation source (receipt) | | | 0 |
+| Magyar Közlöny sample | ≥ 0.98 | ≥ 0.95 | ≥ 0.97 | **0** |
+
+The synthetic set comes from the grammar, so anything short of perfect is a
+bug. The Magyar Közlöny thresholds leave room for real-text oddities the
+grammar has not met. Wrong confident answers have no allowance anywhere: a
+wrong but confident answer is worse than `partial`. A gold set may be
+corrected only with a recorded reason, never to make a gate pass.
+
+Milestones before C5 measure and record these numbers in their receipts
+without gating on them: C1 covers instrument identifiers only, so its
+receipt reports the measures restricted to instrument keys.
 
 ## 11. Milestones
 
 | # | Milestone | Done when |
 | --- | --- | --- |
-| C0 | Gold sets and corpus tools | synthetic generator, Magyar Közlöny sample with labelled citations, negatives |
-| C1 | Instrument citations | acts, decrees, Alaptörvény, EU forms, with the date part; fuzzed |
-| C2 | Units | §, bekezdés, pont, alpont, book form, `/A`, suffixes, ranges, lists |
-| C3 | Resolution | abbreviation table with dates, document short titles, self-references, context |
-| C4 | Check API | source interface, verdicts, quote comparison, fixture source |
-| C5 | Hardening | ABI, install, CI matrix, CBMC bounds, audit, v0.1.0 |
+| C0 | Gold sets and corpus tools | **Done** 2026-12-13: synthetic generator, 35 edge cases, 115-record Magyar Közlöny sample, abbreviation table, gates ([receipt](../validation/c0-gold-sets-2026-12-13.md)) |
+| C1 | Instrument citations | **Done** 2026-12-13: acts, decrees and resolutions, Alaptörvény, EU forms; precision 1.000 on every set, fuzzed ([receipt](../validation/c1-instruments-2026-12-13.md)) |
+| C2 | Units | **Done** 2026-12-13: §, bekezdés, pont, alpont, cikk, melléklet, structure, book form, `/A`, suffixes, ranges, lists; bare units with the context instrument; span precision 1.000 and no wrong confident answers on every set ([receipt](../validation/c2-units-2026-12-13.md)) |
+| C3 | Resolution | **Done** 2026-12-13: dated abbreviation table compiled in, caller entries, document short titles, self-references, carrying within a sentence, ambiguity; precision and recall 1.000 and no wrong confident answers on every set ([receipt](../validation/c3-resolution-2026-12-13.md)) |
+| C4 | Check API | **Done** 2026-12-13: source interface, five verdicts with boundary dates, quote comparison with normalisation and ellipses, fixture source, `cik-scan --source`, fuzzed ([receipt](../validation/c4-check-2026-12-13.md)) |
+| C5 | Hardening | **Done** 2026-12-13: version and shared library with an exact export list, ABI fixture, install with C/C++/pkg-config consumers, gates target, lint, ASan/UBSan/TSan/libFuzzer, CBMC bounds proofs, CI workflow, independent audit fixed; 0.1.0 ([receipt](../validation/c5-hardening-2026-12-13.md)) |
 | C6 | Hull integration | in Hull: source over the provision store, check results in the pipeline |
 
 ## 12. Decisions and open questions
@@ -280,7 +366,7 @@ Decided on 2026-12-12:
 1. **Licence:** Apache-2.0, like Xlm Rose.
 2. **Shared code:** copy from Xlm Rose with the source recorded: strict UTF-8,
    strict JSON, the injected allocator and error handling. The code is renamed
-   to `csw_`. `THIRD_PARTY.md` (or a `PROVENANCE.md`) records each copied file,
+   to `cik_`. `THIRD_PARTY.md` (or a `PROVENANCE.md`) records each copied file,
    the Xlm Rose commit and the changes made. The JSON parser's Lean and CBMC
    models come with it. A shared foundation library is not started yet:
    reconsider when a third sibling needs the same code.
@@ -294,11 +380,78 @@ Decided on 2026-12-12:
    decisions, because it unlocks building our own consolidated texts from
    Magyar Közlöny.
 
+Decided on 2026-12-13:
+
+5. **No carrying in C2:** a bare unit after an instrument named earlier in
+   the same sentence is reported `partial`, not resolved to that instrument.
+   In the corpus the nearest instrument was wrong in three of about thirty
+   sampled cases (`a Módtv.-vel megállapított 3. § (4) bekezdése`, a
+   decree's preamble `…alapján; a 6. §`), so carrying needs C3's evidence
+   (the abbreviation table, short titles, amendment patterns).
+
+Decided on 2026-12-13, during C3:
+
+6. **The table is compiled in, not loaded:** the library carries no JSON
+   parser. The sourced entries of `data/abbreviations.json` are generated into
+   a C array, and callers pass extra entries as `cik_abbreviation` structs in
+   `cik_options` (an entry replaces every built-in one for its abbreviation;
+   `CIK_ABBREVIATIONS_NO_BUILTIN` drops the built-in table). A caller with a
+   JSON table parses it itself. This replaces the strict-JSON loader of
+   decision 2, so the JSON parser and its models are not copied.
+7. **Carrying** (gold format, "Context"): a bare unit takes the nearest
+   instrument named earlier in its clause (the sentence, or the text after a
+   `;` outside braces) that has such units, except:
+   - a section only across list material (labels, conjunctions, other units).
+     In legislative text a bare section is the text's own (Jszr. § 18(3)), and
+     in the corpus every carry across other words that was checked was wrong
+     (`az MRP tv. szerinti … a 15. § (3)`); articles carry across free text,
+     as court decisions write them;
+   - never past an unknown instrument, an amending one (instrumental case,
+     `által`), amendment or empowerment words (`megállapított`, `helyébe`,
+     `alapján`, `eljárva`, `következő`), a quote, or before `tekintetében`;
+   - annexes and structure units are never carried;
+   - a name right before the unit that the scanner does not resolve
+     (`az Alkotmány 59. §`, `szóló szerződés 107. cikke`) makes the unit
+     partial;
+   - when `cik_scan_options.instrument` also has such units and differs, both
+     are readings and the citation is ambiguous.
+8. **Abbreviations:** the text's own definition first, the latest before the
+   use; a definition after something that is not a recognised instrument
+   makes the name unknown rather than falling back to the table. An unknown
+   abbreviation is reported, partial, only with units and after an article
+   (`a GDPR 6. cikke`). An abbreviation alone is a citation only when it
+   resolves and is dotted or of several words (`Art.-vel`, `a Tpt.`).
+   Generic and document-local forms are excluded from the table by rule
+   (`R`, `Tv.`, `Korm.r.`, `Rend.`, `Vr.`, `Kr.`, amending acts).
+
+Decided on 2026-12-13, during C4:
+
+9. **Quotes are excerpts:** a quote matches when it occurs in the
+   provision's text, not only when it equals the whole text, since documents
+   quote parts of provisions. An ellipsis in the quote marks omitted text.
+   With a list citation, one target containing the quote is enough; which
+   one is not reported.
+10. **Addresses are strings:** the source receives the address string the
+    scanner produces (gold format, "Addresses"), not a parsed structure, so
+    the source keys its store by the same canonical form. The format stays
+    provisional until the ELI codes are confirmed (item 13).
+11. **The source reports, the library judges:** the source gives existence,
+    an interval and text; the library compares the date with the interval
+    and the quote with the text, so every source applies the same rules.
+
+Decided on 2026-12-13, after C4:
+
+12. **Renamed to Citation Kane:** the project was Cite Swayze until
+    2026-12-13, with the prefix `csw_`. It is now Citation Kane, prefix
+    `cik_` / `CIK_`, header `cik.h`, `libcik`, `cik-scan`, abbreviation
+    table format `citation-kane-abbreviations/1`. Dated receipts keep the
+    old name and are not rewritten.
+
 Open:
 
-5. **ELI codes:** confirm the type and issuer codes on the NJT ELI pages
+13. **ELI codes:** confirm the type and issuer codes on the NJT ELI pages
    before freezing the canonical key.
-6. **Amendment rules:** read Jszr. §§ 98–125 in full before designing version 2.
+14. **Amendment rules:** read Jszr. §§ 98–125 in full before designing version 2.
 
 ## Sources
 

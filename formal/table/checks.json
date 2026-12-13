@@ -1,0 +1,39 @@
+{
+  "cbmc": [
+    {
+      "function": "check_date_parse",
+      "unwind": 13
+    },
+    {
+      "function": "check_abbrev_find",
+      "unwind": 6
+    }
+  ],
+  "lean": {
+    "driver": "driver.c",
+    "data": "DatesData.lean",
+    "main": "Dates.lean",
+    "namespace": "CikDates",
+    "theorems": [
+      "febCoverage",
+      "febTable",
+      "leap_period",
+      "febDays_period",
+      "centuries"
+    ],
+    "axiom_free": [
+      "febCoverage",
+      "febTable",
+      "centuries"
+    ],
+    "c_mutants": [
+      {
+        "name": "no-century-rule",
+        "file": "src/scan/abbrev.c",
+        "from": "    int leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;",
+        "to": "    int leap = y % 4 == 0;",
+        "theorem": "febTable"
+      }
+    ]
+  }
+}
