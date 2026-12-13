@@ -10,7 +10,7 @@ abbreviation, instrument key, how often each pairing was seen, and where
 (issue and line). Definitions naming bodies or other things are counted but
 not proposed. The candidates feed the abbreviation table (design § 6); a
 candidate becomes an entry only after review, with its source recorded.
-Default DIR: ~/artalis.io/data/cite-swayze. Python standard library only.
+Default DIR: ~/artalis.io/data/citation-kane. Python standard library only.
 """
 
 import argparse
@@ -54,7 +54,7 @@ def instrument_before(prefix):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/cite-swayze"))
+    ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/citation-kane"))
     ap.add_argument("--out")
     a = ap.parse_args()
     seen = collections.defaultdict(list)

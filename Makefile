@@ -1,4 +1,4 @@
-# Cite Swayze. C11 library, thin CLI, tests; Python standard-library tools.
+# Citation Kane. C11 library, thin CLI, tests; Python standard-library tools.
 #
 #   make              library, CLI and tests
 #   make check        unit tests and gold-set validation
@@ -20,21 +20,21 @@ LIB_CFLAGS = -fPIC -fvisibility=hidden
 # The single source inventory of the library.
 LIB_SRC = src/core/foundation.c src/scan/abbrev.c src/scan/scan.c src/check/check.c
 LIB_OBJ = $(LIB_SRC:%.c=$(BUILD)/%.o)
-LIB     = $(BUILD)/libcsw.a
+LIB     = $(BUILD)/libcik.a
 
 .PHONY: all check gold gold-check abbrev-table abbrev-check score sanitize fuzz-smoke clean
 
-all: $(LIB) $(BUILD)/csw-scan $(BUILD)/test_scan $(BUILD)/test_check
+all: $(LIB) $(BUILD)/cik-scan $(BUILD)/test_scan $(BUILD)/test_check
 
-$(BUILD)/%.o: %.c include/csw.h src/core/internal.h src/scan/abbrev.h src/scan/abbrev_builtin.h
+$(BUILD)/%.o: %.c include/cik.h src/core/internal.h src/scan/abbrev.h src/scan/abbrev_builtin.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(LIB_CFLAGS) -c $< -o $@
 
 $(LIB): $(LIB_OBJ)
 	rm -f $@ && $(AR) rcs $@ $^
 
-$(BUILD)/csw-scan: cli/csw_scan.c cli/file_source.c cli/file_source.h $(LIB)
-	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) cli/csw_scan.c cli/file_source.c $(LIB) -o $@
+$(BUILD)/cik-scan: cli/cik_scan.c cli/file_source.c cli/file_source.h $(LIB)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) cli/cik_scan.c cli/file_source.c $(LIB) -o $@
 
 $(BUILD)/test_scan: test/test_scan.c $(LIB)
 	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $< $(LIB) -o $@
@@ -76,8 +76,8 @@ check: all gold-check abbrev-check
 	$(BUILD)/test_check test/fixtures/check_source.tsv
 
 SCORE_LEVEL ?= full
-score: $(BUILD)/csw-scan gold
-	$(PYTHON) -I tools/score.py --scanner $(BUILD)/csw-scan --level $(SCORE_LEVEL) \
+score: $(BUILD)/cik-scan gold
+	$(PYTHON) -I tools/score.py --scanner $(BUILD)/cik-scan --level $(SCORE_LEVEL) \
 	    $(BUILD)/gold/synthetic.jsonl $(BUILD)/gold/edge_cases.jsonl test/gold/mk_sample.jsonl
 
 # AddressSanitizer hangs at start-up on macOS 26 with Apple clang 17 (even an

@@ -9,38 +9,38 @@
 #include "../core/internal.h"
 #include "../scan/abbrev.h"
 
-#define ADDRESS_MAX 1024u /* longest address csw_check_address accepts, in bytes */
+#define ADDRESS_MAX 1024u /* longest address cik_check_address accepts, in bytes */
 
-const char *csw_verdict_string(csw_verdict_kind verdict) {
+const char *cik_verdict_string(cik_verdict_kind verdict) {
     switch (verdict) {
-    case CSW_VALID:
+    case CIK_VALID:
         return "valid";
-    case CSW_NO_SUCH_PROVISION:
+    case CIK_NO_SUCH_PROVISION:
         return "no_such_provision";
-    case CSW_NOT_IN_FORCE:
+    case CIK_NOT_IN_FORCE:
         return "not_in_force";
-    case CSW_QUOTE_MISMATCH:
+    case CIK_QUOTE_MISMATCH:
         return "quote_mismatch";
-    case CSW_UNCHECKED:
+    case CIK_UNCHECKED:
         return "unchecked";
     default:
         return "unknown";
     }
 }
 
-const char *csw_reason_string(csw_unchecked_reason reason) {
+const char *cik_reason_string(cik_unchecked_reason reason) {
     switch (reason) {
-    case CSW_CHECKED:
+    case CIK_CHECKED:
         return "checked";
-    case CSW_REASON_NOT_RESOLVED:
+    case CIK_REASON_NOT_RESOLVED:
         return "not_resolved";
-    case CSW_REASON_AMBIGUOUS:
+    case CIK_REASON_AMBIGUOUS:
         return "ambiguous";
-    case CSW_REASON_NO_DATA:
+    case CIK_REASON_NO_DATA:
         return "no_data";
-    case CSW_REASON_NO_TEXT:
+    case CIK_REASON_NO_TEXT:
         return "no_text";
-    case CSW_REASON_RANGE:
+    case CIK_REASON_RANGE:
         return "range";
     default:
         return "unknown";
@@ -180,7 +180,7 @@ static void normalise(norm *z, const unsigned char *s, size_t n) {
             i += e;
             continue;
         }
-        size_t k = csw_utf8_valid(s + i, n - i); /* the input was validated */
+        size_t k = cik_utf8_valid(s + i, n - i); /* the input was validated */
         if (k == 0)
             k = 1;
         uint32_t c = decode(s + i, k);
@@ -267,8 +267,8 @@ static int find_parts(const unsigned char *q, const part *parts, size_t nparts,
 /* ---- checking ----------------------------------------------------------------- */
 
 typedef struct {
-    const csw_alloc *a;
-    const csw_source *src;
+    const cik_alloc *a;
+    const cik_source *src;
     const char *date;
     uint32_t day;
     /* the quote, normalised; nparts 0 without one */
@@ -278,7 +278,7 @@ typedef struct {
     part *parts;
     size_t nparts;
     size_t *fail;
-    /* findings, in the order of csw_check's verdicts */
+    /* findings, in the order of cik_check's verdicts */
     int no_such, not_in_force, no_data;
     size_t no_such_at, not_in_force_at, no_data_at;
     uint32_t no_such_end, not_in_force_end, no_data_end;
@@ -289,7 +289,7 @@ typedef struct {
 } checker;
 
 static int date_ok(const char *s) {
-    return s == NULL || csw_date_parse(s) != 0;
+    return s == NULL || cik_date_parse(s) != 0;
 }
 
 static void copy_date(char dst[11], const char *s) {
@@ -301,7 +301,7 @@ static void copy_date(char dst[11], const char *s) {
 
 static int utf8_ok(const unsigned char *s, size_t n) {
     for (size_t i = 0; i < n;) {
-        size_t k = csw_utf8_valid(s + i, n - i);
+        size_t k = cik_utf8_valid(s + i, n - i);
         if (!k)
             return 0;
         i += k;
@@ -311,15 +311,15 @@ static int utf8_ok(const unsigned char *s, size_t n) {
 
 /* Compares the quote with one provision text, recording a match or the best
  * mismatch so far. */
-static csw_status compare(checker *c, const csw_provision *pv, size_t target) {
-    if (pv->text_length > CSW_MAX_TEXT_BYTES)
-        return csw_fail(CSW_ERROR_LIMIT, "the source's text is longer than CSW_MAX_TEXT_BYTES");
+static cik_status compare(checker *c, const cik_provision *pv, size_t target) {
+    if (pv->text_length > CIK_MAX_TEXT_BYTES)
+        return cik_fail(CIK_ERROR_LIMIT, "the source's text is longer than CIK_MAX_TEXT_BYTES");
     const unsigned char *s = (const unsigned char *)pv->text;
     if (!utf8_ok(s, pv->text_length))
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "the source's text is not valid UTF-8");
-    unsigned char *t = csw_malloc(c->a, pv->text_length ? pv->text_length : 1);
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "the source's text is not valid UTF-8");
+    unsigned char *t = cik_malloc(c->a, pv->text_length ? pv->text_length : 1);
     if (!t)
-        return csw_fail(CSW_ERROR_OUT_OF_MEMORY, "out of memory normalising a provision text");
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "out of memory normalising a provision text");
     norm z = {0};
     z.out = t;
     z.want = SIZE_MAX;
@@ -335,47 +335,47 @@ static csw_status compare(checker *c, const csw_provision *pv, size_t target) {
         c->best_t = locate(s, pv->text_length, 0, tpos);
         c->best_at = target;
     }
-    csw_free(c->a, t);
-    return CSW_OK;
+    cik_free(c->a, t);
+    return CIK_OK;
 }
 
 /* Looks up one address and records what it shows. */
-static csw_status probe(checker *c, const char *address, size_t target, uint32_t end,
+static cik_status probe(checker *c, const char *address, size_t target, uint32_t end,
                         int single) {
-    csw_provision pv;
+    cik_provision pv;
     memset(&pv, 0, sizeof pv);
     pv.struct_size = sizeof pv;
-    csw_clear_error();
-    csw_status st = c->src->lookup(c->src->user, address, c->date, &pv);
-    if (st != CSW_OK) {
-        if (!*csw_last_error())
-            csw_fail(st, "the source failed looking up %s", address);
+    cik_clear_error();
+    cik_status st = c->src->lookup(c->src->user, address, c->date, &pv);
+    if (st != CIK_OK) {
+        if (!*cik_last_error())
+            cik_fail(st, "the source failed looking up %s", address);
         return st;
     }
-    if (pv.existence > CSW_SOURCE_NO_DATA || !date_ok(pv.in_force_from) ||
+    if (pv.existence > CIK_SOURCE_NO_DATA || !date_ok(pv.in_force_from) ||
         !date_ok(pv.in_force_to) || (!pv.text && pv.text_length))
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "the source returned an invalid result for %s",
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "the source returned an invalid result for %s",
                         address);
-    uint32_t from = pv.in_force_from ? csw_date_parse(pv.in_force_from) : 0;
-    uint32_t to = pv.in_force_to ? csw_date_parse(pv.in_force_to) : CSW_DATE_OPEN_END;
+    uint32_t from = pv.in_force_from ? cik_date_parse(pv.in_force_from) : 0;
+    uint32_t to = pv.in_force_to ? cik_date_parse(pv.in_force_to) : CIK_DATE_OPEN_END;
     if (from > to)
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT,
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT,
                         "the source returned an interval ending before it starts for %s", address);
     switch (pv.existence) {
-    case CSW_SOURCE_NOT_FOUND:
+    case CIK_SOURCE_NOT_FOUND:
         if (!c->no_such) {
             c->no_such = 1;
             c->no_such_at = target;
             c->no_such_end = end;
         }
-        return CSW_OK;
-    case CSW_SOURCE_NO_DATA:
+        return CIK_OK;
+    case CIK_SOURCE_NO_DATA:
         if (!c->no_data) {
             c->no_data = 1;
             c->no_data_at = target;
             c->no_data_end = end;
         }
-        return CSW_OK;
+        return CIK_OK;
     default:
         break;
     }
@@ -387,19 +387,19 @@ static csw_status probe(checker *c, const char *address, size_t target, uint32_t
             copy_date(c->from, pv.in_force_from);
             copy_date(c->to, pv.in_force_to);
         }
-        return CSW_OK;
+        return CIK_OK;
     }
     if (!c->nparts || !single)
-        return CSW_OK;
+        return CIK_OK;
     c->singles = 1;
     if (!pv.text) {
         c->lacks_text = 1;
-        return CSW_OK;
+        return CIK_OK;
     }
     return compare(c, &pv, target);
 }
 
-static void verdict(csw_verdict *out, csw_verdict_kind v, csw_unchecked_reason r, size_t target,
+static void verdict(cik_verdict *out, cik_verdict_kind v, cik_unchecked_reason r, size_t target,
                     uint32_t end) {
     size_t size = out->struct_size;
     memset(out, 0, sizeof *out);
@@ -410,70 +410,70 @@ static void verdict(csw_verdict *out, csw_verdict_kind v, csw_unchecked_reason r
     out->range_end = end;
 }
 
-static void conclude(const checker *c, csw_verdict *out) {
+static void conclude(const checker *c, cik_verdict *out) {
     if (c->no_such) {
-        verdict(out, CSW_NO_SUCH_PROVISION, CSW_CHECKED, c->no_such_at, c->no_such_end);
+        verdict(out, CIK_NO_SUCH_PROVISION, CIK_CHECKED, c->no_such_at, c->no_such_end);
     } else if (c->not_in_force) {
-        verdict(out, CSW_NOT_IN_FORCE, CSW_CHECKED, c->not_in_force_at, c->not_in_force_end);
+        verdict(out, CIK_NOT_IN_FORCE, CIK_CHECKED, c->not_in_force_at, c->not_in_force_end);
         memcpy(out->in_force_from, c->from, sizeof c->from);
         memcpy(out->in_force_to, c->to, sizeof c->to);
     } else if (c->no_data) {
-        verdict(out, CSW_UNCHECKED, CSW_REASON_NO_DATA, c->no_data_at, c->no_data_end);
+        verdict(out, CIK_UNCHECKED, CIK_REASON_NO_DATA, c->no_data_at, c->no_data_end);
     } else if (!c->nparts || c->matched) {
-        verdict(out, CSW_VALID, CSW_CHECKED, 0, 0);
+        verdict(out, CIK_VALID, CIK_CHECKED, 0, 0);
     } else if (c->lacks_text) {
-        verdict(out, CSW_UNCHECKED, CSW_REASON_NO_TEXT, 0, 0);
+        verdict(out, CIK_UNCHECKED, CIK_REASON_NO_TEXT, 0, 0);
     } else if (c->compared) {
-        verdict(out, CSW_QUOTE_MISMATCH, CSW_CHECKED, c->best_at, 0);
+        verdict(out, CIK_QUOTE_MISMATCH, CIK_CHECKED, c->best_at, 0);
         out->quote_offset = locate(c->quote, c->quote_len, 1, c->best_q);
         out->text_offset = c->best_t;
     } else {
-        verdict(out, CSW_UNCHECKED, c->singles ? CSW_REASON_NO_TEXT : CSW_REASON_RANGE, 0, 0);
+        verdict(out, CIK_UNCHECKED, c->singles ? CIK_REASON_NO_TEXT : CIK_REASON_RANGE, 0, 0);
     }
 }
 
 static void release(checker *c) {
-    csw_free(c->a, c->q);
-    csw_free(c->a, c->parts);
-    csw_free(c->a, c->fail);
+    cik_free(c->a, c->q);
+    cik_free(c->a, c->parts);
+    cik_free(c->a, c->fail);
 }
 
 /* Validates the arguments shared by both entry points and prepares the quote. */
-static csw_status begin(checker *c, const csw_context *context, const csw_source *source,
+static cik_status begin(checker *c, const cik_context *context, const cik_source *source,
                         const char *date, const char *quote, size_t quote_length,
-                        csw_verdict *out) {
+                        cik_verdict *out) {
     memset(c, 0, sizeof *c);
     if (!context || !source || !date || !out)
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_check: NULL argument");
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_check: NULL argument");
     if (out->struct_size < sizeof *out)
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_verdict.struct_size is too small");
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_verdict.struct_size is too small");
     if (source->struct_size < sizeof *source || !source->lookup)
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_source is incomplete");
-    c->day = csw_date_parse(date);
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_source is incomplete");
+    c->day = cik_date_parse(date);
     if (!c->day)
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "the date must be YYYY-MM-DD");
-    c->a = csw_context_alloc(context);
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "the date must be YYYY-MM-DD");
+    c->a = cik_context_alloc(context);
     c->src = source;
     c->date = date;
     if (!quote) {
         if (quote_length)
-            return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "the quote is NULL but has a length");
-        return CSW_OK;
+            return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "the quote is NULL but has a length");
+        return CIK_OK;
     }
-    if (quote_length > CSW_MAX_QUOTE_BYTES)
-        return csw_fail(CSW_ERROR_LIMIT, "the quote is longer than CSW_MAX_QUOTE_BYTES");
+    if (quote_length > CIK_MAX_QUOTE_BYTES)
+        return cik_fail(CIK_ERROR_LIMIT, "the quote is longer than CIK_MAX_QUOTE_BYTES");
     const unsigned char *s = (const unsigned char *)quote;
     if (!utf8_ok(s, quote_length))
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "the quote is not valid UTF-8");
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "the quote is not valid UTF-8");
     c->quote = s;
     c->quote_len = quote_length;
     size_t n = quote_length ? quote_length : 1;
-    c->q = csw_malloc(c->a, n);
-    c->parts = csw_calloc(c->a, n / 3 + 2, sizeof *c->parts); /* an ellipsis is >= 3 bytes */
-    c->fail = csw_calloc(c->a, n, sizeof *c->fail);
+    c->q = cik_malloc(c->a, n);
+    c->parts = cik_calloc(c->a, n / 3 + 2, sizeof *c->parts); /* an ellipsis is >= 3 bytes */
+    c->fail = cik_calloc(c->a, n, sizeof *c->fail);
     if (!c->q || !c->parts || !c->fail) {
         release(c);
-        return csw_fail(CSW_ERROR_OUT_OF_MEMORY, "out of memory preparing the quote");
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "out of memory preparing the quote");
     }
     norm z = {0};
     z.out = c->q;
@@ -485,9 +485,9 @@ static csw_status begin(checker *c, const csw_context *context, const csw_source
     c->nparts = z.nparts;
     if (!c->nparts) {
         release(c);
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "the quote has no text to compare");
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "the quote has no text to compare");
     }
-    return CSW_OK;
+    return CIK_OK;
 }
 
 static int address_ok(const char *s) {
@@ -495,7 +495,7 @@ static int address_ok(const char *s) {
     if (n == 0 || n == ADDRESS_MAX)
         return 0;
     for (size_t i = 0; i < n;) {
-        size_t k = csw_utf8_valid((const unsigned char *)s + i, n - i);
+        size_t k = cik_utf8_valid((const unsigned char *)s + i, n - i);
         if (!k || (unsigned char)s[i] < 0x20 || s[i] == 0x7F)
             return 0;
         i += k;
@@ -503,53 +503,53 @@ static int address_ok(const char *s) {
     return 1;
 }
 
-csw_status csw_check_address(const csw_context *context, const csw_source *source,
+cik_status cik_check_address(const cik_context *context, const cik_source *source,
                              const char *address, const char *date, const char *quote,
-                             size_t quote_length, csw_verdict *out) {
+                             size_t quote_length, cik_verdict *out) {
     if (!address || !address_ok(address))
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_check_address: invalid address");
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_check_address: invalid address");
     checker c;
-    csw_status st = begin(&c, context, source, date, quote, quote_length, out);
+    cik_status st = begin(&c, context, source, date, quote, quote_length, out);
     if (st)
         return st;
     st = probe(&c, address, 0, 0, 1);
-    if (st == CSW_OK)
+    if (st == CIK_OK)
         conclude(&c, out);
     release(&c);
     return st;
 }
 
-csw_status csw_check(const csw_context *context, const csw_source *source,
-                     const csw_citation *citation, const char *date, const char *quote,
-                     size_t quote_length, csw_verdict *out) {
+cik_status cik_check(const cik_context *context, const cik_source *source,
+                     const cik_citation *citation, const char *date, const char *quote,
+                     size_t quote_length, cik_verdict *out) {
     if (!citation)
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_check: citation is NULL");
-    if (citation->struct_size < offsetof(csw_citation, reading_count) ||
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_check: citation is NULL");
+    if (citation->struct_size < offsetof(cik_citation, reading_count) ||
         (citation->target_count && !citation->targets))
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_check: invalid citation");
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_check: invalid citation");
     checker c;
-    csw_status st = begin(&c, context, source, date, quote, quote_length, out);
+    cik_status st = begin(&c, context, source, date, quote, quote_length, out);
     if (st)
         return st;
-    if (citation->status != CSW_RESOLVED || citation->target_count == 0) {
-        verdict(out, CSW_UNCHECKED,
-                citation->status == CSW_AMBIGUOUS ? CSW_REASON_AMBIGUOUS
-                                                  : CSW_REASON_NOT_RESOLVED,
+    if (citation->status != CIK_RESOLVED || citation->target_count == 0) {
+        verdict(out, CIK_UNCHECKED,
+                citation->status == CIK_AMBIGUOUS ? CIK_REASON_AMBIGUOUS
+                                                  : CIK_REASON_NOT_RESOLVED,
                 0, 0);
         release(&c);
-        return CSW_OK;
+        return CIK_OK;
     }
-    for (size_t i = 0; i < citation->target_count && st == CSW_OK && !c.no_such; i++) {
-        const csw_target *t = &citation->targets[i];
+    for (size_t i = 0; i < citation->target_count && st == CIK_OK && !c.no_such; i++) {
+        const cik_target *t = &citation->targets[i];
         if (!t->from || !address_ok(t->from) || (t->to && !address_ok(t->to))) {
-            st = csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_check: invalid target %zu", i);
+            st = cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_check: invalid target %zu", i);
             break;
         }
         st = probe(&c, t->from, i, 0, t->to == NULL);
-        if (st == CSW_OK && t->to && !c.no_such)
+        if (st == CIK_OK && t->to && !c.no_such)
             st = probe(&c, t->to, i, 1, 0);
     }
-    if (st == CSW_OK)
+    if (st == CIK_OK)
         conclude(&c, out);
     release(&c);
     return st;

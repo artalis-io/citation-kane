@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "csw.h"
+#include "cik.h"
 
 static int failures;
 
@@ -22,27 +22,27 @@ static int failures;
         }                                                                                          \
     } while (0)
 
-static csw_context *ctx;
+static cik_context *ctx;
 
 /* Scans text (with an optional context instrument and date) and checks the
  * citations against "span|targets" expectations: targets separated by ';', a
  * range written "from..to"; a target starting with '?' means partial, a '~'
  * before the targets ambiguous (every reading's targets in turn), no targets
  * unresolved, otherwise resolved. */
-static void expect_scan_with(const csw_context *cx, const char *context, const char *date,
+static void expect_scan_with(const cik_context *cx, const char *context, const char *date,
                              const char *text, size_t n, const char *const *want) {
-    csw_result *r = NULL;
-    csw_scan_options o = CSW_SCAN_OPTIONS_INIT;
+    cik_result *r = NULL;
+    cik_scan_options o = CIK_SCAN_OPTIONS_INIT;
     o.instrument = context;
     o.date = date;
-    csw_status st = csw_scan(cx, text, strlen(text), &o, &r);
-    EXPECT(st == CSW_OK, "scan failed: %s", csw_last_error());
+    cik_status st = cik_scan(cx, text, strlen(text), &o, &r);
+    EXPECT(st == CIK_OK, "scan failed: %s", cik_last_error());
     if (st)
         return;
-    EXPECT(csw_result_count(r) == n, "%s: %zu citations, expected %zu", text, csw_result_count(r),
+    EXPECT(cik_result_count(r) == n, "%s: %zu citations, expected %zu", text, cik_result_count(r),
            n);
-    for (size_t i = 0; i < n && i < csw_result_count(r); i++) {
-        const csw_citation *c = csw_result_get(r, i);
+    for (size_t i = 0; i < n && i < cik_result_count(r); i++) {
+        const cik_citation *c = cik_result_get(r, i);
         const char *bar = strchr(want[i], '|');
         size_t span_len = (size_t)(bar - want[i]);
         EXPECT(c->end - c->start == span_len && memcmp(text + c->start, want[i], span_len) == 0,
@@ -56,15 +56,15 @@ static void expect_scan_with(const csw_context *cx, const char *context, const c
                                     c->targets[t].from, c->targets[t].to ? ".." : "",
                                     c->targets[t].to ? c->targets[t].to : "");
         const char *addr = bar + 1;
-        csw_citation_status want_status = !*addr ? CSW_UNRESOLVED
-                                          : *addr == '~' ? CSW_AMBIGUOUS
-                                          : *addr == '?' ? CSW_PARTIAL
-                                                         : CSW_RESOLVED;
+        cik_citation_status want_status = !*addr ? CIK_UNRESOLVED
+                                          : *addr == '~' ? CIK_AMBIGUOUS
+                                          : *addr == '?' ? CIK_PARTIAL
+                                                         : CIK_RESOLVED;
         if (*addr == '~')
             addr++;
-        EXPECT(c->reading_count == (c->status == CSW_AMBIGUOUS ? c->reading_count
+        EXPECT(c->reading_count == (c->status == CIK_AMBIGUOUS ? c->reading_count
                                     : c->target_count ? 1u : 0u) &&
-                   (c->status != CSW_AMBIGUOUS ||
+                   (c->status != CIK_AMBIGUOUS ||
                     (c->reading_count > 1 && c->target_count % c->reading_count == 0)),
                "%s: citation %zu has %zu readings of %zu targets", text, i, c->reading_count,
                c->target_count);
@@ -72,7 +72,7 @@ static void expect_scan_with(const csw_context *cx, const char *context, const c
                "%s: citation %zu is %s [%u], expected %s [%u]", text, i, got, c->status, addr,
                want_status);
     }
-    csw_result_free(r);
+    cik_result_free(r);
 }
 
 #define SCAN_AT(context, date, text, ...)                                                          \
@@ -94,16 +94,16 @@ static void expect_none_ctx(const char *context, const char *text) {
 
 /* The basis of citation i of text. */
 static void expect_basis(const char *context, const char *date, const char *text, size_t i,
-                         csw_basis want) {
-    csw_result *r = NULL;
-    csw_scan_options o = CSW_SCAN_OPTIONS_INIT;
+                         cik_basis want) {
+    cik_result *r = NULL;
+    cik_scan_options o = CIK_SCAN_OPTIONS_INIT;
     o.instrument = context;
     o.date = date;
-    EXPECT(csw_scan(ctx, text, strlen(text), &o, &r) == CSW_OK, "scan failed");
-    const csw_citation *c = csw_result_get(r, i);
+    EXPECT(cik_scan(ctx, text, strlen(text), &o, &r) == CIK_OK, "scan failed");
+    const cik_citation *c = cik_result_get(r, i);
     EXPECT(c && c->basis == want, "%s: citation %zu has basis %u, expected %u", text, i,
            c ? c->basis : 99u, want);
-    csw_result_free(r);
+    cik_result_free(r);
 }
 
 static void expect_none(const char *text) {
@@ -293,8 +293,8 @@ static void test_abbreviations(void) {
     expect_none("A GDPR szerint jogszerű.");
     /* Roman numerals are unit labels, not abbreviations */
     SCAN("az Alaptörvény I. cikk (3) bekezdése szerint", "Alaptörvény I. cikk (3) bekezdése|ALAPTV cikk:I (3)");
-    expect_basis(NULL, "2024-05-10", "Az Mt. 68. §-a", 0, CSW_BASIS_TABLE);
-    expect_basis(NULL, "2024-05-10", "A Xyztv. 5. §-a", 0, CSW_BASIS_NONE);
+    expect_basis(NULL, "2024-05-10", "Az Mt. 68. §-a", 0, CIK_BASIS_TABLE);
+    expect_basis(NULL, "2024-05-10", "A Xyztv. 5. §-a", 0, CIK_BASIS_NONE);
 }
 
 static void test_short_titles(void) {
@@ -306,7 +306,7 @@ static void test_short_titles(void) {
     SCAN_AT(NULL, "2026-11-30", "a 2000. évi C. törvény (a továbbiakban: Szt.) szerint. Az Szt. 177. §-a szerint",
             "2000. évi C. törvény|TV/2000/100", "Szt. 177. §-a|TV/2000/100 § 177");
     expect_basis(NULL, "2026-11-30", "a 2000. évi C. törvény (a továbbiakban: Szt.) szerint. Az Szt. 177. §-a", 1,
-                 CSW_BASIS_DEFINITION);
+                 CIK_BASIS_DEFINITION);
     /* units after the definition belong to the instrument */
     SCAN("a 2010. évi CLXXXV. törvény (a továbbiakban: Mttv.) 108. § (1) bekezdése. Az Mttv. 212. §-a",
          "2010. évi CLXXXV. törvény (a továbbiakban: Mttv.) 108. § (1) bekezdése|TV/2010/185 § 108 (1)",
@@ -339,7 +339,7 @@ static void test_self_references(void) {
     SCAN_CTX("EU/32016R0679", "a jelen rendelet 6. cikke", "jelen rendelet 6. cikke|EU/32016R0679 cikk:6");
     expect_none_ctx("TV/2012/1", "Ez a törvény a kihirdetését követő napon lép hatályba.");
     expect_none_ctx("TV/2012/1", "E törvény alkalmazásában vállalkozás a társaság.");
-    expect_basis("TV/2012/1", NULL, "E törvény 12. §-a", 0, CSW_BASIS_CONTEXT);
+    expect_basis("TV/2012/1", NULL, "E törvény 12. §-a", 0, CIK_BASIS_CONTEXT);
 }
 
 static void test_carrying(void) {
@@ -350,7 +350,7 @@ static void test_carrying(void) {
          "vö. a 42/2012. (XII. 20.) AB határozat szerint a XV. cikk (2) bekezdése",
          "Alaptörvény I. cikk (3) bekezdése|ALAPTV cikk:I (3)", "14/2014. (V. 13.) AB határozat|H/2014/AB/14",
          "42/2012. (XII. 20.) AB határozat|H/2012/AB/42", "XV. cikk (2) bekezdése|ALAPTV cikk:XV (2)");
-    expect_basis(NULL, NULL, "Az Alaptörvény XV. cikke szerint, illetve a XVI. cikk szerint", 1, CSW_BASIS_CARRIED);
+    expect_basis(NULL, NULL, "Az Alaptörvény XV. cikke szerint, illetve a XVI. cikk szerint", 1, CIK_BASIS_CARRIED);
     /* sections carry across list material only */
     SCAN_AT(NULL, "2026-11-30", "Hatályát veszti a Tpt. a) 21. § (2) bekezdés c) pontja, b) 215. § (1) bekezdése.",
             "Tpt.|TV/2001/120", "21. § (2) bekezdés c) pontja|TV/2001/120 § 21 (2) c)",
@@ -393,55 +393,55 @@ static void test_carrying(void) {
 
 static void test_abbreviation_options(void) {
     /* the caller's entries replace the built-in ones per abbreviation */
-    csw_abbreviation add[] = {{"Mt.", "TV/1992/22", NULL, NULL}, {"Xyztv.", "TV/2020/5", "2020-01-01", NULL}};
-    csw_options o = CSW_OPTIONS_INIT;
+    cik_abbreviation add[] = {{"Mt.", "TV/1992/22", NULL, NULL}, {"Xyztv.", "TV/2020/5", "2020-01-01", NULL}};
+    cik_options o = CIK_OPTIONS_INIT;
     o.abbreviations = add;
     o.abbreviation_count = 2;
-    csw_context *c2 = NULL;
-    EXPECT(csw_context_create(&o, &c2) == CSW_OK, "create with abbreviations: %s", csw_last_error());
+    cik_context *c2 = NULL;
+    EXPECT(cik_context_create(&o, &c2) == CIK_OK, "create with abbreviations: %s", cik_last_error());
     static const char *const w1[] = {"Mt. 5. §-a|TV/1992/22 § 5", "Xyztv. 3. §|TV/2020/5 § 3", "Ptk. 6:519. §|TV/2013/5 § 6:519"};
     expect_scan_with(c2, NULL, "2024-05-10", "Az Mt. 5. §-a, a Xyztv. 3. § és a Ptk. 6:519. §", 3, w1);
     static const char *const w2[] = {"Xyztv. 3. §|? § 3"};
     expect_scan_with(c2, NULL, "2019-05-10", "A Xyztv. 3. § szerint", 1, w2); /* not yet valid */
-    csw_context_free(c2);
+    cik_context_free(c2);
     /* without the built-in table */
-    o.abbreviation_flags = CSW_ABBREVIATIONS_NO_BUILTIN;
-    EXPECT(csw_context_create(&o, &c2) == CSW_OK, "create without the built-in table");
+    o.abbreviation_flags = CIK_ABBREVIATIONS_NO_BUILTIN;
+    EXPECT(cik_context_create(&o, &c2) == CIK_OK, "create without the built-in table");
     static const char *const w3[] = {"Ptk. 6:519. §|? § 6:519"};
     expect_scan_with(c2, NULL, "2024-05-10", "A Ptk. 6:519. § szerint", 1, w3);
-    csw_context_free(c2);
+    cik_context_free(c2);
     /* invalid entries */
-    csw_abbreviation bad[][1] = {{{"Mt.", "TV 2012", NULL, NULL}},     {{"", "TV/2012/1", NULL, NULL}},
+    cik_abbreviation bad[][1] = {{{"Mt.", "TV 2012", NULL, NULL}},     {{"", "TV/2012/1", NULL, NULL}},
                                  {{"Mt.", "TV/2012/1", "2012-13-01", NULL}}, {{NULL, "TV/2012/1", NULL, NULL}},
                                  {{"Mt.", "TV/2012/1", "2013-01-01", "2012-01-01"}}};
     for (size_t k = 0; k < sizeof bad / sizeof bad[0]; k++) {
-        o = (csw_options)CSW_OPTIONS_INIT;
+        o = (cik_options)CIK_OPTIONS_INIT;
         o.abbreviations = bad[k];
         o.abbreviation_count = 1;
-        c2 = (csw_context *)&o;
-        EXPECT(csw_context_create(&o, &c2) == CSW_ERROR_INVALID_ARGUMENT && c2 == NULL, "bad entry %zu", k);
+        c2 = (cik_context *)&o;
+        EXPECT(cik_context_create(&o, &c2) == CIK_ERROR_INVALID_ARGUMENT && c2 == NULL, "bad entry %zu", k);
     }
-    o = (csw_options)CSW_OPTIONS_INIT;
+    o = (cik_options)CIK_OPTIONS_INIT;
     o.abbreviation_count = 1; /* NULL array */
-    EXPECT(csw_context_create(&o, &c2) == CSW_ERROR_INVALID_ARGUMENT, "NULL abbreviations");
-    o = (csw_options)CSW_OPTIONS_INIT;
+    EXPECT(cik_context_create(&o, &c2) == CIK_ERROR_INVALID_ARGUMENT, "NULL abbreviations");
+    o = (cik_options)CIK_OPTIONS_INIT;
     o.abbreviation_flags = 8;
-    EXPECT(csw_context_create(&o, &c2) == CSW_ERROR_INVALID_ARGUMENT, "unknown flag");
+    EXPECT(cik_context_create(&o, &c2) == CIK_ERROR_INVALID_ARGUMENT, "unknown flag");
     /* a caller built before C3: options end before the abbreviations */
-    o = (csw_options)CSW_OPTIONS_INIT;
-    o.struct_size = offsetof(csw_options, abbreviations);
+    o = (cik_options)CIK_OPTIONS_INIT;
+    o.struct_size = offsetof(cik_options, abbreviations);
     o.abbreviation_count = 5; /* beyond struct_size: ignored */
-    EXPECT(csw_context_create(&o, &c2) == CSW_OK, "pre-C3 struct_size");
+    EXPECT(cik_context_create(&o, &c2) == CIK_OK, "pre-C3 struct_size");
     static const char *const w4[] = {"Mt. 5. §-a|TV/2012/1 § 5"};
     expect_scan_with(c2, NULL, "2024-05-10", "Az Mt. 5. §-a", 1, w4);
-    csw_context_free(c2);
+    cik_context_free(c2);
     /* the scan date */
-    csw_result *r = NULL;
-    csw_scan_options so = CSW_SCAN_OPTIONS_INIT;
+    cik_result *r = NULL;
+    cik_scan_options so = CIK_SCAN_OPTIONS_INIT;
     const char *dates[] = {"2024-5-10", "2024-05-32", "20240510", "2024-00-10", "x"};
     for (size_t k = 0; k < sizeof dates / sizeof dates[0]; k++) {
         so.date = dates[k];
-        EXPECT(csw_scan(ctx, "a", 1, &so, &r) == CSW_ERROR_INVALID_ARGUMENT && r == NULL, "date %s", dates[k]);
+        EXPECT(cik_scan(ctx, "a", 1, &so, &r) == CIK_ERROR_INVALID_ARGUMENT && r == NULL, "date %s", dates[k]);
     }
 }
 
@@ -461,16 +461,16 @@ static void test_offsets_are_original_bytes(void) {
     /* Non-breaking spaces and en dashes are folded in the view; spans must
      * still index the caller's bytes. */
     const char *t = "Lásd: 2013.\xC2\xA0" "évi\xC2\xA0V. törvény.";
-    csw_result *r = NULL;
-    EXPECT(csw_scan(ctx, t, strlen(t), NULL, &r) == CSW_OK, "scan failed");
-    EXPECT(csw_result_count(r) == 1, "expected one citation");
-    const csw_citation *c = csw_result_get(r, 0);
+    cik_result *r = NULL;
+    EXPECT(cik_scan(ctx, t, strlen(t), NULL, &r) == CIK_OK, "scan failed");
+    EXPECT(cik_result_count(r) == 1, "expected one citation");
+    const cik_citation *c = cik_result_get(r, 0);
     if (c) {
         EXPECT(c->start == 7, "start %zu", c->start);
         EXPECT(c->end == strlen(t) - 1, "end %zu", c->end);
     }
-    EXPECT(csw_result_get(r, 1) == NULL, "out-of-range get must be NULL");
-    csw_result_free(r);
+    EXPECT(cik_result_get(r, 1) == NULL, "out-of-range get must be NULL");
+    cik_result_free(r);
 }
 
 /* An allocator that fails after a budget of calls, to reach every
@@ -490,33 +490,33 @@ static void fail_free(void *c, void *p) {
 }
 
 static void test_errors(void) {
-    csw_result *r = (csw_result *)&r;
-    EXPECT(csw_scan(ctx, "a\xC3", 2, NULL, &r) == CSW_ERROR_INVALID_ARGUMENT && r == NULL,
+    cik_result *r = (cik_result *)&r;
+    EXPECT(cik_scan(ctx, "a\xC3", 2, NULL, &r) == CIK_ERROR_INVALID_ARGUMENT && r == NULL,
            "truncated UTF-8 must fail and clear out");
-    EXPECT(csw_scan(ctx, "\xED\xA0\x80", 3, NULL, &r) == CSW_ERROR_INVALID_ARGUMENT,
+    EXPECT(cik_scan(ctx, "\xED\xA0\x80", 3, NULL, &r) == CIK_ERROR_INVALID_ARGUMENT,
            "a surrogate must fail");
-    EXPECT(csw_scan(ctx, NULL, 1, NULL, &r) == CSW_ERROR_INVALID_ARGUMENT, "NULL text");
-    EXPECT(csw_scan(ctx, "", CSW_MAX_TEXT_BYTES + 1, NULL, &r) == CSW_ERROR_LIMIT, "limit");
-    EXPECT(csw_scan(NULL, "a", 1, NULL, &r) == CSW_ERROR_INVALID_ARGUMENT, "NULL context");
-    EXPECT(csw_scan(ctx, NULL, 0, NULL, &r) == CSW_OK && csw_result_count(r) == 0, "empty text");
-    csw_result_free(r);
-    csw_scan_options small = CSW_SCAN_OPTIONS_INIT;
+    EXPECT(cik_scan(ctx, NULL, 1, NULL, &r) == CIK_ERROR_INVALID_ARGUMENT, "NULL text");
+    EXPECT(cik_scan(ctx, "", CIK_MAX_TEXT_BYTES + 1, NULL, &r) == CIK_ERROR_LIMIT, "limit");
+    EXPECT(cik_scan(NULL, "a", 1, NULL, &r) == CIK_ERROR_INVALID_ARGUMENT, "NULL context");
+    EXPECT(cik_scan(ctx, NULL, 0, NULL, &r) == CIK_OK && cik_result_count(r) == 0, "empty text");
+    cik_result_free(r);
+    cik_scan_options small = CIK_SCAN_OPTIONS_INIT;
     small.struct_size = 1;
-    EXPECT(csw_scan(ctx, "a", 1, &small, &r) == CSW_ERROR_INVALID_ARGUMENT, "struct_size");
-    csw_scan_options bad = CSW_SCAN_OPTIONS_INIT;
+    EXPECT(cik_scan(ctx, "a", 1, &small, &r) == CIK_ERROR_INVALID_ARGUMENT, "struct_size");
+    cik_scan_options bad = CIK_SCAN_OPTIONS_INIT;
     bad.instrument = "TV/2012 1";
-    EXPECT(csw_scan(ctx, "a", 1, &bad, &r) == CSW_ERROR_INVALID_ARGUMENT, "instrument with a space");
+    EXPECT(cik_scan(ctx, "a", 1, &bad, &r) == CIK_ERROR_INVALID_ARGUMENT, "instrument with a space");
     bad.instrument = "";
-    EXPECT(csw_scan(ctx, "a", 1, &bad, &r) == CSW_ERROR_INVALID_ARGUMENT, "empty instrument");
-    csw_options o = CSW_OPTIONS_INIT;
+    EXPECT(cik_scan(ctx, "a", 1, &bad, &r) == CIK_ERROR_INVALID_ARGUMENT, "empty instrument");
+    cik_options o = CIK_OPTIONS_INIT;
     o.api_version = 99;
-    csw_context *c2 = NULL;
-    EXPECT(csw_context_create(&o, &c2) == CSW_ERROR_INVALID_ARGUMENT && c2 == NULL, "api_version");
-    o = (csw_options)CSW_OPTIONS_INIT;
+    cik_context *c2 = NULL;
+    EXPECT(cik_context_create(&o, &c2) == CIK_ERROR_INVALID_ARGUMENT && c2 == NULL, "api_version");
+    o = (cik_options)CIK_OPTIONS_INIT;
     o.allocator.allocate = fail_alloc; /* only one of three set */
-    EXPECT(csw_context_create(&o, &c2) == CSW_ERROR_INVALID_ARGUMENT, "partial allocator");
-    csw_result_free(NULL);
-    csw_context_free(NULL);
+    EXPECT(cik_context_create(&o, &c2) == CIK_ERROR_INVALID_ARGUMENT, "partial allocator");
+    cik_result_free(NULL);
+    cik_context_free(NULL);
 }
 
 static void test_allocation_failures(void) {
@@ -524,40 +524,40 @@ static void test_allocation_failures(void) {
                     "a)–c) pontja és az Alaptörvény, valamint a 2011/83/EU irányelv. A 2001. évi I. "
                     "törvény (a továbbiakban: Xtv.) szerint. Az Xtv. 3. §-a és az Mt. 5. §-a, "
                     "valamint az e törvény 2. §-a.";
-    csw_abbreviation add[] = {{"Mt.", "TV/2012/1", "2012-07-01", NULL}};
+    cik_abbreviation add[] = {{"Mt.", "TV/2012/1", "2012-07-01", NULL}};
     int succeeded = 0;
     for (size_t b = 0; b < 64 && !succeeded; b++) {
-        csw_options o = CSW_OPTIONS_INIT;
+        cik_options o = CIK_OPTIONS_INIT;
         o.abbreviations = add;
         o.abbreviation_count = 1;
-        o.allocator = (csw_allocator){sizeof(csw_allocator), NULL, fail_alloc, fail_realloc,
+        o.allocator = (cik_allocator){sizeof(cik_allocator), NULL, fail_alloc, fail_realloc,
                                       fail_free};
         budget = b;
-        csw_context *c = NULL;
-        if (csw_context_create(&o, &c) != CSW_OK) {
+        cik_context *c = NULL;
+        if (cik_context_create(&o, &c) != CIK_OK) {
             EXPECT(c == NULL, "failed create must leave out NULL");
             continue;
         }
-        csw_result *r = NULL;
-        csw_scan_options so = CSW_SCAN_OPTIONS_INIT;
+        cik_result *r = NULL;
+        cik_scan_options so = CIK_SCAN_OPTIONS_INIT;
         so.instrument = "TV/2020/1";
-        csw_status st = csw_scan(c, t, strlen(t), &so, &r);
-        if (st == CSW_OK) {
-            EXPECT(csw_result_count(r) == 8, "%zu citations under budget %zu", csw_result_count(r), b);
+        cik_status st = cik_scan(c, t, strlen(t), &so, &r);
+        if (st == CIK_OK) {
+            EXPECT(cik_result_count(r) == 8, "%zu citations under budget %zu", cik_result_count(r), b);
             succeeded = 1;
         } else {
-            EXPECT(st == CSW_ERROR_OUT_OF_MEMORY && r == NULL, "budget %zu: status %u", b, st);
+            EXPECT(st == CIK_ERROR_OUT_OF_MEMORY && r == NULL, "budget %zu: status %u", b, st);
         }
-        csw_result_free(r);
-        csw_context_free(c);
+        cik_result_free(r);
+        cik_context_free(c);
     }
     EXPECT(succeeded, "no budget up to 64 allocations was enough");
 }
 
 int main(void) {
-    csw_options o = CSW_OPTIONS_INIT;
-    if (csw_context_create(&o, &ctx) != CSW_OK) {
-        fprintf(stderr, "context: %s\n", csw_last_error());
+    cik_options o = CIK_OPTIONS_INIT;
+    if (cik_context_create(&o, &ctx) != CIK_OK) {
+        fprintf(stderr, "context: %s\n", cik_last_error());
         return 1;
     }
     test_instruments();
@@ -574,7 +574,7 @@ int main(void) {
     test_offsets_are_original_bytes();
     test_errors();
     test_allocation_failures();
-    csw_context_free(ctx);
+    cik_context_free(ctx);
     if (failures) {
         fprintf(stderr, "test_scan: %d failure(s)\n", failures);
         return 1;

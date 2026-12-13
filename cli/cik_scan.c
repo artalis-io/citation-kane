@@ -1,14 +1,14 @@
 /*
- * csw-scan: a thin command-line client of the public API.
+ * cik-scan: a thin command-line client of the public API.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  *
- *   csw-scan [--date YYYY-MM-DD] [--instrument KEY]
+ *   cik-scan [--date YYYY-MM-DD] [--instrument KEY]
  *            [--source FIXTURE --check-date YYYY-MM-DD] [FILE]
  *                         scan one text (stdin if no file); one JSON line per citation.
  *                         With --source, each citation also carries "check": the
- *                         verdict of csw_check against a fixture source
+ *                         verdict of cik_check against a fixture source
  *                         (cli/file_source.h) on the check date (default: --date)
- *   csw-scan --frames     read frames from stdin and write one JSON line per frame:
+ *   cik-scan --frames     read frames from stdin and write one JSON line per frame:
  *                         {"citations":[{"start":..,"end":..,"status":"..","basis":"..",
  *                         "targets":[..]}]}, with "alternatives" instead of "targets"
  *                         for an ambiguous citation
@@ -22,20 +22,20 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "csw.h"
+#include "cik.h"
 #include "file_source.h"
 
 /* The source and date of --source, or NULL. */
-static const csw_source *check_source;
+static const cik_source *check_source;
 static const char *check_date;
 
-static const char *status_name(csw_citation_status s) {
+static const char *status_name(cik_citation_status s) {
     switch (s) {
-    case CSW_RESOLVED:
+    case CIK_RESOLVED:
         return "resolved";
-    case CSW_PARTIAL:
+    case CIK_PARTIAL:
         return "partial";
-    case CSW_AMBIGUOUS:
+    case CIK_AMBIGUOUS:
         return "ambiguous";
     default:
         return "unresolved";
@@ -56,15 +56,15 @@ static void put_json_string(FILE *f, const char *s) {
     fputc('"', f);
 }
 
-static const char *basis_name(csw_basis b) {
+static const char *basis_name(cik_basis b) {
     static const char *const names[] = {"none", "written", "table", "definition", "context", "carried"};
     return b < sizeof names / sizeof names[0] ? names[b] : "none";
 }
 
-static void put_targets(FILE *f, const csw_target *targets, size_t n) {
+static void put_targets(FILE *f, const cik_target *targets, size_t n) {
     fputc('[', f);
     for (size_t t = 0; t < n; t++) {
-        const csw_target *x = &targets[t];
+        const cik_target *x = &targets[t];
         fputs(t ? ",{" : "{", f);
         if (x->to) {
             fputs("\"from\":", f);
@@ -81,10 +81,10 @@ static void put_targets(FILE *f, const csw_target *targets, size_t n) {
 }
 
 /* Writes the citation's fields; the caller closes the object. */
-static void put_citation(FILE *f, const csw_citation *c) {
+static void put_citation(FILE *f, const cik_citation *c) {
     fprintf(f, "{\"start\":%zu,\"end\":%zu,\"status\":\"%s\",\"basis\":\"%s\",", c->start,
             c->end, status_name(c->status), basis_name(c->basis));
-    if (c->status == CSW_AMBIGUOUS && c->reading_count) {
+    if (c->status == CIK_AMBIGUOUS && c->reading_count) {
         size_t per = c->target_count / c->reading_count;
         fputs("\"alternatives\":[", f);
         for (size_t r = 0; r < c->reading_count; r++) {
@@ -99,47 +99,47 @@ static void put_citation(FILE *f, const csw_citation *c) {
     put_targets(f, c->targets, c->target_count);
 }
 
-static int put_check(const csw_context *ctx, FILE *f, const csw_citation *c) {
-    csw_verdict v;
+static int put_check(const cik_context *ctx, FILE *f, const cik_citation *c) {
+    cik_verdict v;
     memset(&v, 0, sizeof v);
     v.struct_size = sizeof v;
-    csw_status st = csw_check(ctx, check_source, c, check_date, NULL, 0, &v);
+    cik_status st = cik_check(ctx, check_source, c, check_date, NULL, 0, &v);
     if (st) {
-        fprintf(stderr, "csw-scan: check: %s: %s\n", csw_status_string(st), csw_last_error());
+        fprintf(stderr, "cik-scan: check: %s: %s\n", cik_status_string(st), cik_last_error());
         return 1;
     }
-    fprintf(f, ",\"check\":{\"verdict\":\"%s\"", csw_verdict_string(v.verdict));
-    if (v.verdict == CSW_UNCHECKED)
-        fprintf(f, ",\"reason\":\"%s\"", csw_reason_string(v.reason));
-    if (v.verdict != CSW_VALID && v.reason != CSW_REASON_NOT_RESOLVED &&
-        v.reason != CSW_REASON_AMBIGUOUS)
+    fprintf(f, ",\"check\":{\"verdict\":\"%s\"", cik_verdict_string(v.verdict));
+    if (v.verdict == CIK_UNCHECKED)
+        fprintf(f, ",\"reason\":\"%s\"", cik_reason_string(v.reason));
+    if (v.verdict != CIK_VALID && v.reason != CIK_REASON_NOT_RESOLVED &&
+        v.reason != CIK_REASON_AMBIGUOUS)
         fprintf(f, ",\"target\":%zu%s", v.target, v.range_end ? ",\"range_end\":\"to\"" : "");
-    if (v.verdict == CSW_NOT_IN_FORCE)
+    if (v.verdict == CIK_NOT_IN_FORCE)
         fprintf(f, ",\"in_force\":[\"%s\",\"%s\"]", v.in_force_from, v.in_force_to);
     fputc('}', f);
     return 0;
 }
 
-static int scan_one(const csw_context *ctx, const char *text, size_t n, const char *date,
+static int scan_one(const cik_context *ctx, const char *text, size_t n, const char *date,
                     const char *instrument, int framed) {
-    csw_scan_options opt = CSW_SCAN_OPTIONS_INIT;
+    cik_scan_options opt = CIK_SCAN_OPTIONS_INIT;
     opt.date = date;
     opt.instrument = instrument;
-    csw_result *r = NULL;
-    csw_status st = csw_scan(ctx, text, n, &opt, &r);
+    cik_result *r = NULL;
+    cik_status st = cik_scan(ctx, text, n, &opt, &r);
     if (st) {
-        fprintf(stderr, "csw-scan: %s: %s\n", csw_status_string(st), csw_last_error());
+        fprintf(stderr, "cik-scan: %s: %s\n", cik_status_string(st), cik_last_error());
         return 1;
     }
     if (framed)
         fputs("{\"citations\":[", stdout);
-    for (size_t i = 0; i < csw_result_count(r); i++) {
+    for (size_t i = 0; i < cik_result_count(r); i++) {
         if (framed && i)
             fputc(',', stdout);
-        const csw_citation *c = csw_result_get(r, i);
+        const cik_citation *c = cik_result_get(r, i);
         put_citation(stdout, c);
         if (check_source && put_check(ctx, stdout, c)) {
-            csw_result_free(r);
+            cik_result_free(r);
             return 1;
         }
         fputc('}', stdout);
@@ -148,7 +148,7 @@ static int scan_one(const csw_context *ctx, const char *text, size_t n, const ch
     }
     if (framed)
         fputs("]}\n", stdout);
-    csw_result_free(r);
+    cik_result_free(r);
     return 0;
 }
 
@@ -160,7 +160,7 @@ static char *read_all(FILE *f, size_t *n) {
         len += got;
         if (len < cap)
             break;
-        char *nb = cap > CSW_MAX_TEXT_BYTES ? NULL : realloc(b, cap * 2);
+        char *nb = cap > CIK_MAX_TEXT_BYTES ? NULL : realloc(b, cap * 2);
         if (!nb) {
             free(b);
             return NULL;
@@ -174,7 +174,7 @@ static char *read_all(FILE *f, size_t *n) {
 
 /* Abbreviations of one frame: "<abbreviation>\t<instrument>\n" lines. */
 typedef struct {
-    csw_abbreviation *e;
+    cik_abbreviation *e;
     char *lines;
     size_t n;
 } frame_abbreviations;
@@ -196,37 +196,37 @@ static int read_frame_abbreviations(size_t n, frame_abbreviations *fa) {
             return 0;
         *tab = '\0';
         line[strcspn(tab + 1, "\r\n") + (size_t)(tab + 1 - line)] = '\0';
-        fa->e[k] = (csw_abbreviation){line, tab + 1, NULL, NULL};
+        fa->e[k] = (cik_abbreviation){line, tab + 1, NULL, NULL};
     }
     return 1;
 }
 
-static int frames(const csw_context *ctx) {
+static int frames(const cik_context *ctx) {
     char header[256];
     int rc = 0;
     while (fgets(header, sizeof header, stdin)) {
         char date[64], inst[128];
         size_t n, nabbr = 0;
         int got = sscanf(header, "%zu %63s %127s %zu", &n, date, inst, &nabbr);
-        if (got < 3 || n > CSW_MAX_TEXT_BYTES || nabbr > 4096) {
-            fprintf(stderr, "csw-scan: bad frame header\n");
+        if (got < 3 || n > CIK_MAX_TEXT_BYTES || nabbr > 4096) {
+            fprintf(stderr, "cik-scan: bad frame header\n");
             return 1;
         }
         frame_abbreviations fa = {0};
-        const csw_context *use = ctx;
-        csw_context *own = NULL;
+        const cik_context *use = ctx;
+        cik_context *own = NULL;
         if (nabbr) {
-            csw_options o = CSW_OPTIONS_INIT;
+            cik_options o = CIK_OPTIONS_INIT;
             if (!read_frame_abbreviations(nabbr, &fa)) {
-                fprintf(stderr, "csw-scan: bad frame abbreviations\n");
+                fprintf(stderr, "cik-scan: bad frame abbreviations\n");
                 frame_abbreviations_free(&fa);
                 return 1;
             }
             o.abbreviations = fa.e;
             o.abbreviation_count = fa.n;
-            o.abbreviation_flags = CSW_ABBREVIATIONS_NO_BUILTIN;
-            if (csw_context_create(&o, &own)) {
-                fprintf(stderr, "csw-scan: %s\n", csw_last_error());
+            o.abbreviation_flags = CIK_ABBREVIATIONS_NO_BUILTIN;
+            if (cik_context_create(&o, &own)) {
+                fprintf(stderr, "cik-scan: %s\n", cik_last_error());
                 frame_abbreviations_free(&fa);
                 return 1;
             }
@@ -234,26 +234,26 @@ static int frames(const csw_context *ctx) {
         }
         char *text = malloc(n ? n : 1);
         if (!text || fread(text, 1, n, stdin) != n) {
-            fprintf(stderr, "csw-scan: short frame\n");
+            fprintf(stderr, "cik-scan: short frame\n");
             free(text);
-            csw_context_free(own);
+            cik_context_free(own);
             frame_abbreviations_free(&fa);
             return 1;
         }
         rc |= scan_one(use, text, n, strcmp(date, "-") ? date : NULL,
                        strcmp(inst, "-") ? inst : NULL, 1);
         free(text);
-        csw_context_free(own);
+        cik_context_free(own);
         frame_abbreviations_free(&fa);
     }
     return rc;
 }
 
 int main(int argc, char **argv) {
-    csw_context *ctx = NULL;
-    csw_options opt = CSW_OPTIONS_INIT;
-    if (csw_context_create(&opt, &ctx)) {
-        fprintf(stderr, "csw-scan: %s\n", csw_last_error());
+    cik_context *ctx = NULL;
+    cik_options opt = CIK_OPTIONS_INIT;
+    if (cik_context_create(&opt, &ctx)) {
+        fprintf(stderr, "cik-scan: %s\n", cik_last_error());
         return 1;
     }
     const char *date = NULL, *instrument = NULL, *path = NULL, *source_path = NULL;
@@ -276,16 +276,16 @@ int main(int argc, char **argv) {
     }
     int rc;
     file_source *fs = NULL;
-    csw_source src;
+    cik_source src;
     if (check_date && !source_path)
         bad = 1;
     if (source_path && !check_date)
         check_date = date;
     if (bad || (framed && (path || date || instrument || source_path)) ||
         (source_path && !check_date)) {
-        fprintf(stderr, "usage: csw-scan [--date YYYY-MM-DD] [--instrument KEY] "
+        fprintf(stderr, "usage: cik-scan [--date YYYY-MM-DD] [--instrument KEY] "
                         "[--source FIXTURE [--check-date YYYY-MM-DD]] [FILE] | "
-                        "csw-scan --frames\n");
+                        "cik-scan --frames\n");
         rc = 2;
     } else if (source_path && !(fs = file_source_load(source_path))) {
         rc = 1;
@@ -298,7 +298,7 @@ int main(int argc, char **argv) {
         if (f && f != stdin)
             fclose(f);
         if (!text) {
-            fprintf(stderr, "csw-scan: cannot read input\n");
+            fprintf(stderr, "cik-scan: cannot read input\n");
             rc = 1;
         } else {
             if (fs) {
@@ -310,6 +310,6 @@ int main(int argc, char **argv) {
         }
     }
     file_source_free(fs);
-    csw_context_free(ctx);
+    cik_context_free(ctx);
     return rc;
 }

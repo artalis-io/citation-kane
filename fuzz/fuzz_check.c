@@ -1,5 +1,5 @@
 /*
- * Fuzz target for csw_check_address: quote normalisation and matching
+ * Fuzz target for cik_check_address: quote normalisation and matching
  * against a source whose result comes from the input, hostile results
  * included. libFuzzer entry point; fuzz/standalone.c drives it elsewhere.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
@@ -12,7 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "csw.h"
+#include "cik.h"
 #include "redzone.h"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
@@ -26,7 +26,7 @@ typedef struct {
 static const char *const dates[] = {NULL, "2090-01-01", "2092-06-15", "2099-12-31", "2092-13-01",
                                     "garbage", "2092-06-14"};
 
-static csw_status lookup(void *user, const char *address, const char *date, csw_provision *out) {
+static cik_status lookup(void *user, const char *address, const char *date, cik_provision *out) {
     const fake *f = user;
     (void)address, (void)date;
     require(out->struct_size == sizeof *out && out->text == NULL && out->in_force_from == NULL);
@@ -35,7 +35,7 @@ static csw_status lookup(void *user, const char *address, const char *date, csw_
     out->in_force_to = dates[(f->mode >> 4) % 4 ? 3 : 0];
     out->text = f->text;
     out->text_length = f->n;
-    return CSW_OK;
+    return CIK_OK;
 }
 
 static int utf8(const unsigned char *s, size_t n) {
@@ -63,12 +63,12 @@ static int boundary(const unsigned char *s, size_t n, size_t at) {
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-    static csw_context *ctx;
+    static cik_context *ctx;
     if (!ctx) {
-        csw_options o = CSW_OPTIONS_INIT;
-        o.allocator = (csw_allocator){sizeof(csw_allocator), NULL, red_allocate, red_reallocate,
+        cik_options o = CIK_OPTIONS_INIT;
+        o.allocator = (cik_allocator){sizeof(cik_allocator), NULL, red_allocate, red_reallocate,
                                       red_release};
-        require(csw_context_create(&o, &ctx) == CSW_OK);
+        require(cik_context_create(&o, &ctx) == CIK_OK);
     }
     if (size < 3)
         return 0;
@@ -97,27 +97,27 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     memcpy(q, quote, qn);
     memcpy(t, text, tn);
     fake f = {t, tn, mode};
-    csw_source src = {sizeof src, &f, lookup};
-    csw_verdict v;
+    cik_source src = {sizeof src, &f, lookup};
+    cik_verdict v;
     memset(&v, 0, sizeof v);
     v.struct_size = sizeof v;
-    csw_status st = csw_check_address(ctx, &src, "TV/2090/1 § 1", "2092-06-15", q, qn, &v);
+    cik_status st = cik_check_address(ctx, &src, "TV/2090/1 § 1", "2092-06-15", q, qn, &v);
     int qok = utf8((const unsigned char *)q, qn), tok = utf8((const unsigned char *)t, tn);
     if (!qok)
-        require(st == CSW_ERROR_INVALID_ARGUMENT);
-    if (st == CSW_OK) {
-        require(v.verdict <= CSW_UNCHECKED);
-        require((v.verdict == CSW_UNCHECKED) == (v.reason != CSW_CHECKED));
-        if (v.verdict == CSW_QUOTE_MISMATCH) {
+        require(st == CIK_ERROR_INVALID_ARGUMENT);
+    if (st == CIK_OK) {
+        require(v.verdict <= CIK_UNCHECKED);
+        require((v.verdict == CIK_UNCHECKED) == (v.reason != CIK_CHECKED));
+        if (v.verdict == CIK_QUOTE_MISMATCH) {
             require(tok && v.quote_offset <= qn && v.text_offset <= tn);
             require(boundary((const unsigned char *)q, qn, v.quote_offset) &&
                     boundary((const unsigned char *)t, tn, v.text_offset));
         }
-        if (v.verdict == CSW_NOT_IN_FORCE)
+        if (v.verdict == CIK_NOT_IN_FORCE)
             require(v.in_force_from[0] == '\0' || strlen(v.in_force_from) == 10);
         /* in force on the date with its text: a slice of the text matches */
         if (slice && (mode >> 2) % 7 != 3) /* dates[3] starts after the date */
-            require(v.verdict == CSW_VALID);
+            require(v.verdict == CIK_VALID);
     }
     free(q);
     free(t);

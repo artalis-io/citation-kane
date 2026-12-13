@@ -6,7 +6,7 @@ Usage: mk_text.py [--data DIR]
 Writes DIR/mk/text/<key>.txt for every DIR/mk/pdf/<key>.pdf that has no text
 yet, in reading order (no -layout). pdftotext is a development tool only,
 never a runtime dependency of the library.
-Default DIR: ~/artalis.io/data/cite-swayze.
+Default DIR: ~/artalis.io/data/citation-kane.
 """
 
 import argparse
@@ -19,7 +19,7 @@ from pathlib import Path
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/cite-swayze"))
+    ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/citation-kane"))
     a = ap.parse_args()
     if not shutil.which("pdftotext"):
         sys.exit("pdftotext not found (install Poppler)")

@@ -1,4 +1,4 @@
-# Fixture source for the check tests (test/test_check.c) and csw-scan --source.
+# Fixture source for the check tests (test/test_check.c) and cik-scan --source.
 # Synthetic: the instruments (2080. évi VII., 2090. évi I. törvény) and every
 # text are invented, so no law text is copied. Format: cli/file_source.h.
 

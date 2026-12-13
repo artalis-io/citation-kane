@@ -2,8 +2,8 @@
  * The fuzz targets' assertion and redzone allocator. Included by each target.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  */
-#ifndef CSW_FUZZ_REDZONE_H
-#define CSW_FUZZ_REDZONE_H
+#ifndef CIK_FUZZ_REDZONE_H
+#define CIK_FUZZ_REDZONE_H
 
 #include <stdlib.h>
 #include <string.h>
@@ -67,4 +67,4 @@ static void *red_reallocate(void *c, void *p, size_t n) {
     return q;
 }
 
-#endif /* CSW_FUZZ_REDZONE_H */
+#endif /* CIK_FUZZ_REDZONE_H */

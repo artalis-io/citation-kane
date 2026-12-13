@@ -1,8 +1,8 @@
-# Cite Swayze: scope and design
+# Citation Kane: scope and design
 
 Draft, 2026-12-12. Status: proposed, not yet implemented.
 
-Cite Swayze is a C11 library that finds citations of Hungarian law in text,
+Citation Kane is a C11 library that finds citations of Hungarian law in text,
 resolves each one to a canonical provision address, and checks it against a
 dated legislation source that the caller supplies: does the provision exist,
 was it in force on a given date, and does a quoted text match. It holds no law
@@ -21,13 +21,13 @@ provision addresses it produces are what retrieval (Xlm Rose), judgement
 ## 2. Place in the stack
 
 ```text
-document text ──► Cite Swayze: find + resolve ──► citations with addresses
+document text ──► Citation Kane: find + resolve ──► citations with addresses
                           │
                           ▼ check (exists, in force on date, quote)
                   caller's source (Hull: dated provision store)
 ```
 
-- **Cite Swayze computes; the application stores.** As in Xlm Rose, storage,
+- **Citation Kane computes; the application stores.** As in Xlm Rose, storage,
   fetching, provenance and the user interface belong to Hull. The dated
   provision store is prototyped in `docintel-qualification` and lands in Hull
   as a shared read-only SQLite database.
@@ -184,7 +184,7 @@ Unknown abbreviations are not errors: the parser reports the citation as
   library: `tools/gen_abbrev_builtin.py` turns its sourced entries into
   `src/scan/abbrev_builtin.h`, and `make check` fails when the two differ.
   Callers add entries, or replace the built-in table, as an array in
-  `csw_options` (decision 6).
+  `cik_options` (decision 6).
 - Each entry: abbreviation, instrument key, valid-from, valid-to, source.
 - Built and maintained by a `tools/` script from the acts' own
   `(a továbbiakban: …)` definitions in Magyar Közlöny, plus a reviewed
@@ -193,21 +193,21 @@ Unknown abbreviations are not errors: the parser reports the citation as
 
 ## 7. Check API
 
-The caller implements a small source interface; Cite Swayze calls it
-(`include/csw.h`, C4):
+The caller implements a small source interface; Citation Kane calls it
+(`include/cik.h`, C4):
 
 ```c
 typedef struct {
     size_t struct_size;
     void *user;
     /* Look up one address ("TV/2013/5 § 6:519 (1)") as on date (YYYY-MM-DD).
-       Fills *out and returns CSW_OK; any other status aborts the check. */
-    csw_status (*lookup)(void *user, const char *address, const char *date,
-                         csw_provision *out);
-} csw_source;
+       Fills *out and returns CIK_OK; any other status aborts the check. */
+    cik_status (*lookup)(void *user, const char *address, const char *date,
+                         cik_provision *out);
+} cik_source;
 ```
 
-`csw_provision` reports whether the provision exists (`FOUND`, `NOT_FOUND`,
+`cik_provision` reports whether the provision exists (`FOUND`, `NOT_FOUND`,
 or `NO_DATA` when the source cannot say), the in-force interval containing
 the date or else the nearest one (inclusive ends, `NULL` for open), and a
 borrowed span of its text as in force on that date. The library decides
@@ -217,11 +217,11 @@ not UTF-8 fails the call rather than producing a verdict. The verdicts:
 
 | Verdict | Meaning |
 | --- | --- |
-| `CSW_VALID` | exists and in force on the date; quote, if any, matches |
-| `CSW_NO_SUCH_PROVISION` | the instrument or unit does not exist |
-| `CSW_NOT_IN_FORCE` | exists, but not in force on the date (with the interval) |
-| `CSW_QUOTE_MISMATCH` | in force, but the quote differs (with the first difference) |
-| `CSW_UNCHECKED` | the citation was not fully resolved, or the source lacks the data |
+| `CIK_VALID` | exists and in force on the date; quote, if any, matches |
+| `CIK_NO_SUCH_PROVISION` | the instrument or unit does not exist |
+| `CIK_NOT_IN_FORCE` | exists, but not in force on the date (with the interval) |
+| `CIK_QUOTE_MISMATCH` | in force, but the quote differs (with the first difference) |
+| `CIK_UNCHECKED` | the citation was not fully resolved, or the source lacks the data |
 
 Quote comparison is exact after a documented normalisation: whitespace runs
 (including no-break and thin spaces) are one space and trimmed at the ends,
@@ -232,8 +232,8 @@ text; an ellipsis in the quote (`…`, `...`, `[…]`, `(…)`) stands for omitt
 text, and the parts around it must occur in order (decision 9). A mismatch
 reports the end of the longest part of the quote found, as byte offsets into
 the quote and the text. Matching is linear (KMP per part, the text scanned
-once); quotes are limited to 1 MiB (`CSW_MAX_QUOTE_BYTES`), texts to
-`CSW_MAX_TEXT_BYTES`.
+once); quotes are limited to 1 MiB (`CIK_MAX_QUOTE_BYTES`), texts to
+`CIK_MAX_TEXT_BYTES`.
 
 A citation's verdict combines its targets (both ends of a range), the most
 definite finding first: `NO_SUCH_PROVISION`, then `NOT_IN_FORCE`, then
@@ -242,36 +242,37 @@ about. A quote is compared with each single-provision target and matches if
 one contains it; it is not compared with a range (`UNCHECKED`, reason
 `range`), and if a candidate target has no text the verdict is `UNCHECKED`
 (`no_text`) rather than a mismatch. Partial, unresolved and ambiguous
-citations are `UNCHECKED` without asking the source. `csw_check_address`
+citations are `UNCHECKED` without asking the source. `cik_check_address`
 checks one address the caller already has.
 
 Hull implements `lookup` over its SQLite store. The tests and
-`csw-scan --source` implement it over a small tab-separated fixture
+`cik-scan --source` implement it over a small tab-separated fixture
 (`cli/file_source.h`, `test/fixtures/check_source.tsv`), whose instruments
 and texts are invented.
 
 ## 8. Public API sketch
 
-Prefix `csw_` / `CSW_`. `cs_` is taken by the Capstone disassembler.
+Prefix `cik_` / `CIK_`. `ck_` is taken by Concurrency Kit and `cs_` by the
+Capstone disassembler.
 
 ```c
-csw_status csw_context_create(const csw_options *opts,   /* allocator, abbreviations */
-                              csw_context **out);
-csw_status csw_scan(csw_context *ctx, const char *text, size_t len,
-                    const csw_scan_options *opts,   /* instrument, date */
-                    csw_result **out);
-size_t     csw_result_count(const csw_result *r);
-const csw_citation *csw_result_get(const csw_result *r, size_t i);
-csw_status csw_check(const csw_context *ctx, const csw_source *src,
-                     const csw_citation *c, const char *date,
+cik_status cik_context_create(const cik_options *opts,   /* allocator, abbreviations */
+                              cik_context **out);
+cik_status cik_scan(cik_context *ctx, const char *text, size_t len,
+                    const cik_scan_options *opts,   /* instrument, date */
+                    cik_result **out);
+size_t     cik_result_count(const cik_result *r);
+const cik_citation *cik_result_get(const cik_result *r, size_t i);
+cik_status cik_check(const cik_context *ctx, const cik_source *src,
+                     const cik_citation *c, const char *date,
                      const char *quote, size_t quote_len,  /* NULL, 0: none */
-                     csw_verdict *out);
-csw_status csw_check_address(const csw_context *ctx, const csw_source *src,
+                     cik_verdict *out);
+cik_status cik_check_address(const cik_context *ctx, const cik_source *src,
                              const char *address, const char *date,
                              const char *quote, size_t quote_len,
-                             csw_verdict *out);
-void       csw_result_free(csw_result *r);
-void       csw_context_free(csw_context *ctx);
+                             cik_verdict *out);
+void       cik_result_free(cik_result *r);
+void       cik_context_free(cik_context *ctx);
 ```
 
 A context is immutable after creation and may be shared across threads. Each
@@ -345,7 +346,7 @@ receipt reports the measures restricted to instrument keys.
 | C1 | Instrument citations | **Done** 2026-12-13: acts, decrees and resolutions, Alaptörvény, EU forms; precision 1.000 on every set, fuzzed ([receipt](../validation/c1-instruments-2026-12-13.md)) |
 | C2 | Units | **Done** 2026-12-13: §, bekezdés, pont, alpont, cikk, melléklet, structure, book form, `/A`, suffixes, ranges, lists; bare units with the context instrument; span precision 1.000 and no wrong confident answers on every set ([receipt](../validation/c2-units-2026-12-13.md)) |
 | C3 | Resolution | **Done** 2026-12-13: dated abbreviation table compiled in, caller entries, document short titles, self-references, carrying within a sentence, ambiguity; precision and recall 1.000 and no wrong confident answers on every set ([receipt](../validation/c3-resolution-2026-12-13.md)) |
-| C4 | Check API | **Done** 2026-12-13: source interface, five verdicts with boundary dates, quote comparison with normalisation and ellipses, fixture source, `csw-scan --source`, fuzzed ([receipt](../validation/c4-check-2026-12-13.md)) |
+| C4 | Check API | **Done** 2026-12-13: source interface, five verdicts with boundary dates, quote comparison with normalisation and ellipses, fixture source, `cik-scan --source`, fuzzed ([receipt](../validation/c4-check-2026-12-13.md)) |
 | C5 | Hardening | ABI, install, CI matrix, CBMC bounds, audit, v0.1.0 |
 | C6 | Hull integration | in Hull: source over the provision store, check results in the pipeline |
 
@@ -356,7 +357,7 @@ Decided on 2026-12-12:
 1. **Licence:** Apache-2.0, like Xlm Rose.
 2. **Shared code:** copy from Xlm Rose with the source recorded: strict UTF-8,
    strict JSON, the injected allocator and error handling. The code is renamed
-   to `csw_`. `THIRD_PARTY.md` (or a `PROVENANCE.md`) records each copied file,
+   to `cik_`. `THIRD_PARTY.md` (or a `PROVENANCE.md`) records each copied file,
    the Xlm Rose commit and the changes made. The JSON parser's Lean and CBMC
    models come with it. A shared foundation library is not started yet:
    reconsider when a third sibling needs the same code.
@@ -383,9 +384,9 @@ Decided on 2026-12-13, during C3:
 
 6. **The table is compiled in, not loaded:** the library carries no JSON
    parser. The sourced entries of `data/abbreviations.json` are generated into
-   a C array, and callers pass extra entries as `csw_abbreviation` structs in
-   `csw_options` (an entry replaces every built-in one for its abbreviation;
-   `CSW_ABBREVIATIONS_NO_BUILTIN` drops the built-in table). A caller with a
+   a C array, and callers pass extra entries as `cik_abbreviation` structs in
+   `cik_options` (an entry replaces every built-in one for its abbreviation;
+   `CIK_ABBREVIATIONS_NO_BUILTIN` drops the built-in table). A caller with a
    JSON table parses it itself. This replaces the strict-JSON loader of
    decision 2, so the JSON parser and its models are not copied.
 7. **Carrying** (gold format, "Context"): a bare unit takes the nearest
@@ -403,7 +404,7 @@ Decided on 2026-12-13, during C3:
    - a name right before the unit that the scanner does not resolve
      (`az Alkotmány 59. §`, `szóló szerződés 107. cikke`) makes the unit
      partial;
-   - when `csw_scan_options.instrument` also has such units and differs, both
+   - when `cik_scan_options.instrument` also has such units and differs, both
      are readings and the citation is ambiguous.
 8. **Abbreviations:** the text's own definition first, the latest before the
    use; a definition after something that is not a recognised instrument
@@ -424,16 +425,24 @@ Decided on 2026-12-13, during C4:
 10. **Addresses are strings:** the source receives the address string the
     scanner produces (gold format, "Addresses"), not a parsed structure, so
     the source keys its store by the same canonical form. The format stays
-    provisional until the ELI codes are confirmed (item 12).
+    provisional until the ELI codes are confirmed (item 13).
 11. **The source reports, the library judges:** the source gives existence,
     an interval and text; the library compares the date with the interval
     and the quote with the text, so every source applies the same rules.
 
+Decided on 2026-12-13, after C4:
+
+12. **Renamed to Citation Kane:** the project was Cite Swayze until
+    2026-12-13, with the prefix `csw_`. It is now Citation Kane, prefix
+    `cik_` / `CIK_`, header `cik.h`, `libcik`, `cik-scan`, abbreviation
+    table format `citation-kane-abbreviations/1`. Dated receipts keep the
+    old name and are not rewritten.
+
 Open:
 
-12. **ELI codes:** confirm the type and issuer codes on the NJT ELI pages
+13. **ELI codes:** confirm the type and issuer codes on the NJT ELI pages
    before freezing the canonical key.
-13. **Amendment rules:** read Jszr. §§ 98–125 in full before designing version 2.
+14. **Amendment rules:** read Jszr. §§ 98–125 in full before designing version 2.
 
 ## Sources
 

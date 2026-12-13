@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Score the scanner on gold sets (design § 10).
 
-Usage: score.py --scanner build/csw-scan [--level instrument|full] [--show N] GOLD.jsonl ...
+Usage: score.py --scanner build/cik-scan [--level instrument|full] [--show N] GOLD.jsonl ...
 
-Runs every record of each gold file through `csw-scan --frames` (one process
+Runs every record of each gold file through `cik-scan --frames` (one process
 per file) and compares its citations with the gold. A record's
 context.abbreviations replace the abbreviation table for that record.
 

@@ -131,7 +131,7 @@ def main():
                     if inst not in group:
                         group.append(inst)
     out = {
-        "format": "cite-swayze-abbreviations/1",
+        "format": "citation-kane-abbreviations/1",
         "rules": "tools/build_abbrev_table.py",
         "entries": rows,
         "collisions": names,   # same abbreviation, overlapping validity

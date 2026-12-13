@@ -15,7 +15,7 @@
 #include "abbrev.h"
 
 #define MATCH_MAX 1200u   /* bytes a single match may span in the view */
-#define INST_MAX CSW_KEY_MAX /* longest instrument key, with its NUL */
+#define INST_MAX CIK_KEY_MAX /* longest instrument key, with its NUL */
 #define READINGS_MAX 8u   /* instruments an ambiguous abbreviation may stand for */
 #define NAMED_MAX 8u      /* instruments of the current sentence kept for carrying */
 #define CARRY_MAX 600u    /* bytes between an instrument and a unit carried to it */
@@ -45,18 +45,18 @@ static int seq_is(const unsigned char *p, size_t avail, const char *s) {
     return avail >= n && memcmp(p, s, n) == 0;
 }
 
-static csw_status view_build(const csw_alloc *a, const unsigned char *t, size_t n, view *v) {
+static cik_status view_build(const cik_alloc *a, const unsigned char *t, size_t n, view *v) {
     size_t cap = n + 1; /* folding never grows the text */
-    v->b = csw_malloc(a, cap);
-    v->map = csw_calloc(a, cap, sizeof(size_t));
+    v->b = cik_malloc(a, cap);
+    v->map = cik_calloc(a, cap, sizeof(size_t));
     v->len = 0;
     if (!v->b || !v->map)
-        return csw_fail(CSW_ERROR_OUT_OF_MEMORY, "out of memory building the text view");
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "out of memory building the text view");
     size_t i = 0;
     while (i < n) {
-        size_t k = csw_utf8_valid(t + i, n - i);
+        size_t k = cik_utf8_valid(t + i, n - i);
         if (k == 0)
-            return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "invalid UTF-8 at byte %zu", i);
+            return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "invalid UTF-8 at byte %zu", i);
         const char *rep = NULL;
         const unsigned char *s = t + i;
         if (k == 1 && (s[0] == '\t' || s[0] == '\n' || s[0] == '\r' || s[0] == '\f' || s[0] == '\v'))
@@ -90,12 +90,12 @@ static csw_status view_build(const csw_alloc *a, const unsigned char *t, size_t 
         i += k;
     }
     v->map[v->len] = n;
-    return CSW_OK;
+    return CIK_OK;
 }
 
-static void view_free(const csw_alloc *a, view *v) {
-    csw_free(a, v->b);
-    csw_free(a, v->map);
+static void view_free(const cik_alloc *a, view *v) {
+    cik_free(a, v->b);
+    cik_free(a, v->map);
 }
 
 /* ---- character classes and readers over the view --------------------------- */
@@ -242,15 +242,15 @@ typedef struct {
 typedef struct {
     size_t start, end;  /* view offsets */
     size_t ident_end;   /* where the instrument's name ends */
-    csw_citation_status status;
-    csw_basis basis;
+    cik_citation_status status;
+    cik_basis basis;
     unsigned ninst;
     char inst[READINGS_MAX][INST_MAX];
     size_t ntargets;
     mtarget t[TARGETS_MAX];
 } match;
 
-static void set_inst(match *m, const char *key, csw_basis basis) {
+static void set_inst(match *m, const char *key, cik_basis basis) {
     m->ninst = 1;
     m->basis = basis;
     snprintf(m->inst[0], INST_MAX, "%s", key);
@@ -259,15 +259,15 @@ static void set_inst(match *m, const char *key, csw_basis basis) {
 /* The status the readings and targets give. */
 static void settle(match *m) {
     if (m->ninst == 0 || (m->ntargets == 0 && strcmp(m->inst[0], "?") == 0)) {
-        m->status = CSW_UNRESOLVED;
+        m->status = CIK_UNRESOLVED;
         m->ntargets = 0;
     } else if (m->ninst > 1) {
-        m->status = CSW_AMBIGUOUS;
+        m->status = CIK_AMBIGUOUS;
     } else {
-        m->status = strcmp(m->inst[0], "?") ? CSW_RESOLVED : CSW_PARTIAL;
+        m->status = strcmp(m->inst[0], "?") ? CIK_RESOLVED : CIK_PARTIAL;
     }
-    if (m->status == CSW_UNRESOLVED || m->status == CSW_PARTIAL)
-        m->basis = CSW_BASIS_NONE;
+    if (m->status == CIK_UNRESOLVED || m->status == CIK_PARTIAL)
+        m->basis = CIK_BASIS_NONE;
 }
 
 /* The instruments themselves as targets, for a citation without units. */
@@ -309,8 +309,8 @@ static int match_act(const cursor *c, size_t i, match *m) {
     snprintf(key, INST_MAX, "TV/%u/%u", year, number);
     m->start = i;
     m->end = j + n;
-    m->status = CSW_RESOLVED;
-    set_inst(m, key, CSW_BASIS_WRITTEN);
+    m->status = CIK_RESOLVED;
+    set_inst(m, key, CIK_BASIS_WRITTEN);
     return 1;
 }
 
@@ -412,14 +412,14 @@ static int match_decree(const cursor *c, size_t i, match *m) {
     m->start = i;
     m->end = j + n;
     if (local) {
-        m->status = CSW_UNRESOLVED;
+        m->status = CIK_UNRESOLVED;
         m->ninst = 0;
-        m->basis = CSW_BASIS_NONE;
+        m->basis = CIK_BASIS_NONE;
     } else {
         char key[INST_MAX];
         snprintf(key, INST_MAX, "%s/%u/%s/%u", kind, year, issuer, number);
-        m->status = CSW_RESOLVED;
-        set_inst(m, key, CSW_BASIS_WRITTEN);
+        m->status = CIK_RESOLVED;
+        set_inst(m, key, CIK_BASIS_WRITTEN);
     }
     return 1;
 }
@@ -476,8 +476,8 @@ static int match_eu_new(const cursor *c, size_t i, match *m) {
     snprintf(key, INST_MAX, "EU/3%u%c%04u", year, letter, number);
     m->start = i;
     m->end = end;
-    m->status = CSW_RESOLVED;
-    set_inst(m, key, CSW_BASIS_WRITTEN);
+    m->status = CIK_RESOLVED;
+    set_inst(m, key, CIK_BASIS_WRITTEN);
     return 1;
 }
 
@@ -515,8 +515,8 @@ static int match_eu_old(const cursor *c, size_t i, match *m) {
     snprintf(key, INST_MAX, "EU/3%u%c%04u", year, letter, number);
     m->start = i;
     m->end = end;
-    m->status = CSW_RESOLVED;
-    set_inst(m, key, CSW_BASIS_WRITTEN);
+    m->status = CIK_RESOLVED;
+    set_inst(m, key, CIK_BASIS_WRITTEN);
     return 1;
 }
 
@@ -536,8 +536,8 @@ static int match_alaptorveny(const cursor *c, size_t i, match *m) {
         return 0;
     m->start = i;
     m->end = j + n;
-    m->status = CSW_RESOLVED;
-    set_inst(m, "ALAPTV", CSW_BASIS_WRITTEN);
+    m->status = CIK_RESOLVED;
+    set_inst(m, "ALAPTV", CIK_BASIS_WRITTEN);
     return 1;
 }
 
@@ -1125,7 +1125,7 @@ static int definition_abbr(const cursor *c, size_t i, size_t len, size_t *s, siz
     size_t q = i + len - 1; /* the closing parenthesis */
     while (q > p && (c->b[q - 1] == ' ' || c->b[q - 1] == '"'))
         q--;
-    if (q <= p || q - p >= CSW_ABBR_MAX)
+    if (q <= p || q - p >= CIK_ABBR_MAX)
         return 0;
     *s = p;
     *e = q;
@@ -1139,9 +1139,9 @@ static int definition_abbr(const cursor *c, size_t i, size_t len, size_t *s, siz
 static int read_token(const cursor *c, size_t i, size_t *base, size_t *full, int *suffixed,
                       int *clean) {
     size_t e = i;
-    while (at(c, e) > ' ' && e - i < CSW_ABBR_MAX)
+    while (at(c, e) > ' ' && e - i < CIK_ABBR_MAX)
         e++;
-    if (e == i || e - i >= CSW_ABBR_MAX)
+    if (e == i || e - i >= CIK_ABBR_MAX)
         return 0;
     size_t f = e;
     while (f > i && strchr(",;:)]!?\"'", c->b[f - 1]))
@@ -1177,10 +1177,10 @@ typedef struct {
 typedef struct {
     const unsigned char *text; /* the caller's bytes */
     const size_t *map;         /* view offset -> text offset */
-    const char *context;       /* csw_scan_options.instrument, or NULL */
-    const csw_abbrev_table *table;
-    uint32_t date;   /* csw_scan_options.date as YYYYMMDD, or 0 */
-    csw_defs *defs;  /* the text's short titles */
+    const char *context;       /* cik_scan_options.instrument, or NULL */
+    const cik_abbrev_table *table;
+    uint32_t date;   /* cik_scan_options.date as YYYYMMDD, or 0 */
+    cik_defs *defs;  /* the text's short titles */
     size_t sentence; /* view offset where the current sentence starts */
     size_t clause;   /* view offset after the latest ';' outside braces */
     unsigned depth;  /* braces open in the sentence: "{…; vö. …}" */
@@ -1387,12 +1387,12 @@ static void resolve_bare(const cursor *c, const scan_state *st, const units *u, 
         else
             other = 1;
     }
-    set_inst(m, "?", CSW_BASIS_NONE);
+    set_inst(m, "?", CIK_BASIS_NONE);
     const char *ctx = st->context;
     int ctx_fits = ctx && !(sections && !has_sections(ctx)) && !(articles && !has_articles(ctx));
     if (!in_sentence(st, st->named_at)) {
         if (ctx_fits)
-            set_inst(m, ctx, CSW_BASIS_CONTEXT);
+            set_inst(m, ctx, CIK_BASIS_CONTEXT);
         return;
     }
     size_t scope = st->sentence > st->clause ? st->sentence : st->clause;
@@ -1416,7 +1416,7 @@ static void resolve_bare(const cursor *c, const scan_state *st, const units *u, 
             return;
         m->ninst = nm->n;
         memcpy(m->inst, nm->key, sizeof m->inst);
-        m->basis = CSW_BASIS_CARRIED;
+        m->basis = CIK_BASIS_CARRIED;
         if (ctx_fits && m->ninst == 1 && strcmp(m->inst[0], ctx)) {
             snprintf(m->inst[1], INST_MAX, "%s", ctx);
             m->ninst = 2;
@@ -1604,9 +1604,9 @@ static int match_self(const cursor *c, size_t i, scan_state *st, scratch *sc, si
     m->start = i;
     m->end = m->ident_end = name_end;
     if (self_type_fits(st->context, type))
-        set_inst(m, st->context, CSW_BASIS_CONTEXT);
+        set_inst(m, st->context, CIK_BASIS_CONTEXT);
     else
-        set_inst(m, "?", CSW_BASIS_NONE);
+        set_inst(m, "?", CIK_BASIS_NONE);
     note_named(st, c, i, name_end, m);
     *skip_to = name_end;
     size_t k = skip_spaces(c, name_end), u_n;
@@ -1628,9 +1628,9 @@ static int type_token(const unsigned char *t, size_t n) {
 }
 
 static int lookup_definition(const scan_state *st, const unsigned char *key, size_t len, match *m) {
-    const char *def = csw_defs_get(st->defs, key, len);
+    const char *def = cik_defs_get(st->defs, key, len);
     if (def)
-        set_inst(m, def, CSW_BASIS_DEFINITION);
+        set_inst(m, def, CIK_BASIS_DEFINITION);
     return def != NULL;
 }
 
@@ -1641,13 +1641,13 @@ static int lookup_abbreviation(const scan_state *st, const unsigned char *key, s
                                match *m) {
     if (lookup_definition(st, key, len, m))
         return 1;
-    size_t first, count = csw_abbrev_find(st->table, key, len, &first);
+    size_t first, count = cik_abbrev_find(st->table, key, len, &first);
     if (!count)
         return 0;
     m->ninst = 0;
-    m->basis = CSW_BASIS_TABLE;
+    m->basis = CIK_BASIS_TABLE;
     for (size_t e = first; e < first + count; e++) {
-        const csw_abbrev_entry *x = &st->table->e[e];
+        const cik_abbrev_entry *x = &st->table->e[e];
         if (st->date && (st->date < x->from || st->date > x->to))
             continue;
         int dup = 0;
@@ -1662,7 +1662,7 @@ static int lookup_abbreviation(const scan_state *st, const unsigned char *key, s
         snprintf(m->inst[m->ninst++], INST_MAX, "%s", x->inst);
     }
     if (m->ninst == 0)
-        set_inst(m, "?", CSW_BASIS_NONE); /* known, but not on this date */
+        set_inst(m, "?", CIK_BASIS_NONE); /* known, but not on this date */
     return 1;
 }
 
@@ -1695,7 +1695,7 @@ static int match_abbrev(const cursor *c, size_t i, scan_state *st, scratch *sc, 
     if (!nt)
         return 0;
     match *m = &sc->m;
-    unsigned char key[3 * CSW_ABBR_MAX];
+    unsigned char key[3 * CIK_ABBR_MAX];
     int found = 0;
     unsigned last = 0;
     for (unsigned l = nt; l-- > 0 && !found;) {
@@ -1707,7 +1707,7 @@ static int match_abbrev(const cursor *c, size_t i, scan_state *st, scratch *sc, 
             memcpy(key + len, c->b + start[k], tl);
             len += tl;
         }
-        if (len < CSW_ABBR_MAX && (numbered ? lookup_definition(st, key, len, m)
+        if (len < CIK_ABBR_MAX && (numbered ? lookup_definition(st, key, len, m)
                                             : lookup_abbreviation(st, key, len, m))) {
             found = 1;
             last = l;
@@ -1721,7 +1721,7 @@ static int match_abbrev(const cursor *c, size_t i, scan_state *st, scratch *sc, 
     if (unknown) { /* not a unit label: "a XV. cikk", "IV. Fejezet" */
         if (!abbreviation_like(c->b + i, full[0] - i) || (rn && (rn == full[0] - i || rn + 1 == full[0] - i)))
             return 0;
-        set_inst(m, "?", CSW_BASIS_NONE);
+        set_inst(m, "?", CIK_BASIS_NONE);
         if (nt > 1 && type_token(c->b + start[1], base[1] - start[1]))
             last = 1;
     }
@@ -1774,9 +1774,9 @@ static int match_bare(const cursor *c, size_t i, scan_state *st, scratch *sc, si
     size_t k = skip_spaces(c, end), a;
     if (lone && g0->kind == K_ANNEX && k > end && (a = article_word(c, k))) {
         match *im = &sc->im;
-        if (match_at(c, k + a, im) && im->status == CSW_RESOLVED && allative(c, im->end)) {
+        if (match_at(c, k + a, im) && im->status == CIK_RESOLVED && allative(c, im->end)) {
             m->end = im->end;
-            set_inst(m, im->inst[0], CSW_BASIS_WRITTEN);
+            set_inst(m, im->inst[0], CIK_BASIS_WRITTEN);
             finish(c, m, u, end);
             return 1;
         }
@@ -1794,7 +1794,7 @@ static int match_bare(const cursor *c, size_t i, scan_state *st, scratch *sc, si
     if (kind_level[g0->kind] == 0 && lead != LEAD_ARTICLE)
         return 0; /* "a 2. alcím" only; budget chapters and titles are not citations */
     if (lead == LEAD_TYPE)
-        set_inst(m, "?", CSW_BASIS_NONE);
+        set_inst(m, "?", CIK_BASIS_NONE);
     else
         resolve_bare(c, st, u, i, end, m);
     finish(c, m, u, end);
@@ -1806,86 +1806,86 @@ static int record_definition(scan_state *st, const cursor *c, size_t i, size_t l
     size_t s, e;
     if (!definition_abbr(c, i, len, &s, &e))
         return 1;
-    return csw_defs_put(st->defs, c->b + s, e - s, key);
+    return cik_defs_put(st->defs, c->b + s, e - s, key);
 }
 
 /* ---- results ----------------------------------------------------------------- */
 
-struct csw_context {
-    csw_alloc alloc;
-    csw_abbrev_table table;
+struct cik_context {
+    cik_alloc alloc;
+    cik_abbrev_table table;
 };
 
-struct csw_result {
-    csw_alloc alloc;
-    csw_citation *citations;
+struct cik_result {
+    cik_alloc alloc;
+    cik_citation *citations;
     size_t count;
-    csw_target *targets;
+    cik_target *targets;
     char *strings;
 };
 
-const csw_alloc *csw_context_alloc(const csw_context *context) {
+const cik_alloc *cik_context_alloc(const cik_context *context) {
     return &context->alloc;
 }
 
-csw_status csw_context_create(const csw_options *options, csw_context **out) {
+cik_status cik_context_create(const cik_options *options, cik_context **out) {
     if (!out)
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_context_create: out is NULL");
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_context_create: out is NULL");
     *out = NULL;
     /* Callers built before C3 end their options before the abbreviations. */
-    if (options && options->struct_size < offsetof(csw_options, abbreviations))
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_options.struct_size is too small");
-    int has_abbreviations = options && options->struct_size >= sizeof(csw_options);
-    if (options && options->api_version != CSW_API_VERSION)
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_options.api_version %u is not %u",
-                        options->api_version, CSW_API_VERSION);
-    csw_alloc a;
-    csw_status st = csw_alloc_init(&a, options ? &options->allocator : NULL);
+    if (options && options->struct_size < offsetof(cik_options, abbreviations))
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_options.struct_size is too small");
+    int has_abbreviations = options && options->struct_size >= sizeof(cik_options);
+    if (options && options->api_version != CIK_API_VERSION)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_options.api_version %u is not %u",
+                        options->api_version, CIK_API_VERSION);
+    cik_alloc a;
+    cik_status st = cik_alloc_init(&a, options ? &options->allocator : NULL);
     if (st)
         return st;
-    csw_context *ctx = csw_malloc(&a, sizeof *ctx);
+    cik_context *ctx = cik_malloc(&a, sizeof *ctx);
     if (!ctx)
-        return csw_fail(CSW_ERROR_OUT_OF_MEMORY, "out of memory creating the context");
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "out of memory creating the context");
     ctx->alloc = a;
-    st = csw_abbrev_build(&ctx->alloc, has_abbreviations ? options->abbreviations : NULL,
+    st = cik_abbrev_build(&ctx->alloc, has_abbreviations ? options->abbreviations : NULL,
                           has_abbreviations ? options->abbreviation_count : 0,
                           has_abbreviations ? options->abbreviation_flags : 0, &ctx->table);
     if (st) {
-        csw_free(&a, ctx);
+        cik_free(&a, ctx);
         return st;
     }
     *out = ctx;
-    return CSW_OK;
+    return CIK_OK;
 }
 
-void csw_context_free(csw_context *context) {
+void cik_context_free(cik_context *context) {
     if (context) {
-        csw_alloc a = context->alloc;
-        csw_abbrev_free(&a, &context->table);
-        csw_free(&a, context);
+        cik_alloc a = context->alloc;
+        cik_abbrev_free(&a, &context->table);
+        cik_free(&a, context);
     }
 }
 
-void csw_result_free(csw_result *r) {
+void cik_result_free(cik_result *r) {
     if (!r)
         return;
-    csw_alloc a = r->alloc;
-    csw_free(&a, r->citations);
-    csw_free(&a, r->targets);
-    csw_free(&a, r->strings);
-    csw_free(&a, r);
+    cik_alloc a = r->alloc;
+    cik_free(&a, r->citations);
+    cik_free(&a, r->targets);
+    cik_free(&a, r->strings);
+    cik_free(&a, r);
 }
 
-size_t csw_result_count(const csw_result *r) {
+size_t cik_result_count(const cik_result *r) {
     return r ? r->count : 0;
 }
 
-const csw_citation *csw_result_get(const csw_result *r, size_t i) {
+const cik_citation *cik_result_get(const cik_result *r, size_t i) {
     return r && i < r->count ? &r->citations[i] : NULL;
 }
 
 /* Grows *p to hold at least need elements of size bytes. */
-static int grow(const csw_alloc *a, void **p, size_t *cap, size_t need, size_t size) {
+static int grow(const cik_alloc *a, void **p, size_t *cap, size_t need, size_t size) {
     if (need <= *cap)
         return 1;
     size_t next = *cap ? *cap : 16;
@@ -1895,9 +1895,9 @@ static int grow(const csw_alloc *a, void **p, size_t *cap, size_t need, size_t s
         next *= 2;
     }
     size_t bytes;
-    if (csw_mul_overflow(next, size, &bytes))
+    if (cik_mul_overflow(next, size, &bytes))
         return 0;
-    void *q = csw_realloc(a, *p, bytes);
+    void *q = cik_realloc(a, *p, bytes);
     if (!q)
         return 0;
     *p = q;
@@ -1908,8 +1908,8 @@ static int grow(const csw_alloc *a, void **p, size_t *cap, size_t need, size_t s
 /* Collects citations while scanning. Target strings live in one buffer and
  * are referred to by offset until nothing moves any more. */
 typedef struct {
-    const csw_alloc *a;
-    csw_result *r;
+    const cik_alloc *a;
+    cik_result *r;
     size_t cap_c, cap_f, cap_s, used_s, cap_t, used_t;
     size_t *toff;  /* per target: from offset, to offset (SIZE_MAX: none) */
     size_t *first; /* per citation: index of its first target */
@@ -1926,13 +1926,13 @@ static int add_string(collector *col, const char *s, size_t *off) {
 }
 
 static int collect(collector *col, const view *v, const match *m) {
-    csw_result *r = col->r;
-    if (!grow(col->a, (void **)&r->citations, &col->cap_c, r->count + 1, sizeof(csw_citation)) ||
+    cik_result *r = col->r;
+    if (!grow(col->a, (void **)&r->citations, &col->cap_c, r->count + 1, sizeof(cik_citation)) ||
         !grow(col->a, (void **)&col->first, &col->cap_f, r->count + 1, sizeof(size_t)) ||
         !grow(col->a, (void **)&col->toff, &col->cap_t, 2 * (col->used_t + m->ntargets), sizeof(size_t)))
         return 0;
-    size_t readings = m->status == CSW_AMBIGUOUS ? m->ninst : m->ntargets ? 1 : 0;
-    r->citations[r->count] = (csw_citation){sizeof(csw_citation), v->map[m->start], v->map[m->end],
+    size_t readings = m->status == CIK_AMBIGUOUS ? m->ninst : m->ntargets ? 1 : 0;
+    r->citations[r->count] = (cik_citation){sizeof(cik_citation), v->map[m->start], v->map[m->end],
                                             m->status, m->ntargets, NULL, readings, m->basis};
     col->first[r->count] = col->used_t;
     for (size_t k = 0; k < m->ntargets; k++) {
@@ -1946,36 +1946,36 @@ static int collect(collector *col, const view *v, const match *m) {
     return 1;
 }
 
-csw_status csw_scan(const csw_context *ctx, const char *text, size_t length,
-                    const csw_scan_options *options, csw_result **out) {
+cik_status cik_scan(const cik_context *ctx, const char *text, size_t length,
+                    const cik_scan_options *options, cik_result **out) {
     if (!out)
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_scan: out is NULL");
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_scan: out is NULL");
     *out = NULL;
     if (!ctx || (!text && length))
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_scan: context or text is NULL");
-    if (options && options->struct_size < sizeof(csw_scan_options))
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_scan_options.struct_size is too small");
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_scan: context or text is NULL");
+    if (options && options->struct_size < sizeof(cik_scan_options))
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_scan_options.struct_size is too small");
     const char *context = options ? options->instrument : NULL;
-    if (context && !csw_key_ok(context))
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT,
-                        "csw_scan_options.instrument is not an instrument key");
+    if (context && !cik_key_ok(context))
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT,
+                        "cik_scan_options.instrument is not an instrument key");
     uint32_t date = 0;
-    if (options && options->date && !(date = csw_date_parse(options->date)))
-        return csw_fail(CSW_ERROR_INVALID_ARGUMENT, "csw_scan_options.date is not YYYY-MM-DD");
-    if (length > CSW_MAX_TEXT_BYTES)
-        return csw_fail(CSW_ERROR_LIMIT, "text of %zu bytes exceeds CSW_MAX_TEXT_BYTES", length);
-    const csw_alloc *a = &ctx->alloc;
-    csw_result *r = csw_calloc(a, 1, sizeof *r);
+    if (options && options->date && !(date = cik_date_parse(options->date)))
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_scan_options.date is not YYYY-MM-DD");
+    if (length > CIK_MAX_TEXT_BYTES)
+        return cik_fail(CIK_ERROR_LIMIT, "text of %zu bytes exceeds CIK_MAX_TEXT_BYTES", length);
+    const cik_alloc *a = &ctx->alloc;
+    cik_result *r = cik_calloc(a, 1, sizeof *r);
     if (!r)
-        return csw_fail(CSW_ERROR_OUT_OF_MEMORY, "out of memory creating the result");
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "out of memory creating the result");
     r->alloc = *a;
     view v = {0};
     collector col = {a, r, 0, 0, 0, 0, 0, 0, NULL, NULL};
-    csw_defs defs = {a, NULL, 0, NULL, 0, 0, NULL, 0, 0};
-    scratch *sc = csw_malloc(a, sizeof *sc);
+    cik_defs defs = {a, NULL, 0, NULL, 0, 0, NULL, 0, 0};
+    scratch *sc = cik_malloc(a, sizeof *sc);
     match *m = sc ? &sc->m : NULL;
-    csw_status st = sc ? view_build(a, (const unsigned char *)(text ? text : ""), length, &v)
-                       : csw_fail(CSW_ERROR_OUT_OF_MEMORY, "out of memory scanning");
+    cik_status st = sc ? view_build(a, (const unsigned char *)(text ? text : ""), length, &v)
+                       : cik_fail(CIK_ERROR_OUT_OF_MEMORY, "out of memory scanning");
     if (st)
         goto fail;
     scan_state *ss = &sc->ss;
@@ -2032,9 +2032,9 @@ csw_status csw_scan(const csw_context *ctx, const char *text, size_t length,
         ss->scanned = i;
     }
     if (col.used_t) {
-        r->targets = csw_calloc(a, col.used_t, sizeof(csw_target));
+        r->targets = cik_calloc(a, col.used_t, sizeof(cik_target));
         if (!r->targets) {
-            st = csw_fail(CSW_ERROR_OUT_OF_MEMORY, "out of memory recording targets");
+            st = cik_fail(CIK_ERROR_OUT_OF_MEMORY, "out of memory recording targets");
             goto fail;
         }
         for (size_t k = 0; k < col.used_t; k++) {
@@ -2043,24 +2043,24 @@ csw_status csw_scan(const csw_context *ctx, const char *text, size_t length,
         }
     }
     for (size_t k = 0; k < r->count; k++) {
-        csw_citation *ci = &r->citations[k];
+        cik_citation *ci = &r->citations[k];
         ci->targets = ci->target_count ? r->targets + col.first[k] : NULL;
     }
-    csw_free(a, col.toff);
-    csw_free(a, col.first);
-    csw_free(a, sc);
-    csw_defs_free(&defs);
+    cik_free(a, col.toff);
+    cik_free(a, col.first);
+    cik_free(a, sc);
+    cik_defs_free(&defs);
     view_free(a, &v);
     *out = r;
-    return CSW_OK;
+    return CIK_OK;
 oom:
-    st = csw_fail(CSW_ERROR_OUT_OF_MEMORY, "out of memory recording citations");
+    st = cik_fail(CIK_ERROR_OUT_OF_MEMORY, "out of memory recording citations");
 fail:
-    csw_defs_free(&defs);
-    csw_free(a, col.toff);
-    csw_free(a, col.first);
-    csw_free(a, sc);
+    cik_defs_free(&defs);
+    cik_free(a, col.toff);
+    cik_free(a, col.first);
+    cik_free(a, sc);
     view_free(a, &v);
-    csw_result_free(r);
+    cik_result_free(r);
     return st;
 }

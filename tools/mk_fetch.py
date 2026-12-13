@@ -16,7 +16,7 @@ and retrieval time.
 Magyar Közlöny publishes no terms of use and its robots.txt allows all
 crawling (docintel-qualification licences/legislation-sources-2026-12-12.md).
 The files are data: keep them outside the repository.
-Default DIR: ~/artalis.io/data/cite-swayze. Python standard library only.
+Default DIR: ~/artalis.io/data/citation-kane. Python standard library only.
 """
 
 import argparse
@@ -32,7 +32,7 @@ from pathlib import Path
 
 FEED = "https://magyarkozlony.hu/feed"
 NS = "{https://magyarkozlony.hu/rss}"
-USER_AGENT = "cite-swayze-dev/0.1 (legal citation research; polite, cached)"
+USER_AGENT = "citation-kane-dev/0.1 (legal citation research; polite, cached)"
 _last = 0.0
 
 
@@ -87,7 +87,7 @@ def month_issues(month, delay, max_pages=10):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/cite-swayze"))
+    ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/citation-kane"))
     ap.add_argument("--limit", type=int, default=10, help="issues to fetch (newest first)")
     ap.add_argument("--delay", type=float, default=5.0)
     ap.add_argument("--month", help="YYYY-MM: fetch from the archive listing instead of the feed")

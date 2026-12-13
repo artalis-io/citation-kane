@@ -21,7 +21,7 @@ a title (only inside "(a továbbiakban: …)") from the start of the previous
 mark, so it may sit inside a citation. "nth" skips earlier matches. The
 output records carry the excerpt text, so the gold file works without the
 downloaded issues.
-Default DIR: ~/artalis.io/data/cite-swayze. Python standard library only.
+Default DIR: ~/artalis.io/data/citation-kane. Python standard library only.
 """
 
 import argparse
@@ -91,7 +91,7 @@ def build(label, data):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("labels")
-    ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/cite-swayze"))
+    ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/citation-kane"))
     ap.add_argument("--out")
     a = ap.parse_args()
     out = open(a.out, "w", encoding="utf-8") if a.out else sys.stdout

@@ -1,5 +1,5 @@
 /*
- * A csw_source over a small tab-separated file (see file_source.h).
+ * A cik_source over a small tab-separated file (see file_source.h).
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  */
 #include <stdio.h>
@@ -121,7 +121,7 @@ static int before(const char *a, const char *b) { /* a < b, both set */
     return strcmp(a, b) < 0;
 }
 
-static csw_status lookup(void *user, const char *address, const char *date, csw_provision *out) {
+static cik_status lookup(void *user, const char *address, const char *date, cik_provision *out) {
     const file_source *fs = user;
     const state *hit = NULL, *prev = NULL, *next = NULL;
     for (size_t i = 0; i < fs->n; i++) {
@@ -141,23 +141,23 @@ static csw_status lookup(void *user, const char *address, const char *date, csw_
     const state *s = hit ? hit : prev ? prev : next;
     if (!s) {
         size_t inst = strcspn(address, " ");
-        out->existence = CSW_SOURCE_NO_DATA;
+        out->existence = CIK_SOURCE_NO_DATA;
         for (size_t i = 0; i < fs->ncovers; i++)
             if (strlen(fs->covers[i]) == inst && strncmp(fs->covers[i], address, inst) == 0)
-                out->existence = CSW_SOURCE_NOT_FOUND;
-        return CSW_OK;
+                out->existence = CIK_SOURCE_NOT_FOUND;
+        return CIK_OK;
     }
-    out->existence = CSW_SOURCE_FOUND;
+    out->existence = CIK_SOURCE_FOUND;
     out->in_force_from = s->from;
     out->in_force_to = s->to;
     if (hit) { /* the text is the one in force on the date */
         out->text = s->text;
         out->text_length = s->text_length;
     }
-    return CSW_OK;
+    return CIK_OK;
 }
 
-csw_source file_source_api(file_source *fs) {
-    csw_source src = {sizeof src, fs, lookup};
+cik_source file_source_api(file_source *fs) {
+    cik_source src = {sizeof src, fs, lookup};
     return src;
 }
