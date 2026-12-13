@@ -46,6 +46,32 @@ def announced_annexes(text):
             for m in ANNOUNCED.finditer(text)]
 
 
+NO_INSTRUMENTS = [  # (class, test on the table of contents), first match wins
+    ("FAILURE: lists acts or decrees", re.compile(r"\d{4}\. évi [IVXLCDM]+\. törvény|\d+/\d{4}\. \([IVX]+\. \d+\.\) [\w.]+ rendelet")),
+    ("consolidated Fundamental Law", re.compile(r"Alapt\S*rv\S*nye.{0,12}\(egys\S*ges szerkezetben\)")),
+    ("election results notice", re.compile(r"NVB közlemény")),
+    ("court decision", re.compile(r"végzés|ítélet|Kúria")),
+    ("resolutions or declarations only", re.compile(r"határozat|nyilatkozat")),
+]
+CORRECTED = re.compile(r"technikai hiba folytán hibásan jelent meg|[Hh]elyesbítés")
+
+
+def toc_of(text):
+    """The cover page's table of contents (the first page only: the body
+    cites acts too)."""
+    i = text.find("Tartalomjegyzék")
+    if i < 0:
+        return ""
+    j = text.find("\f", i)
+    return " ".join(text[i:j if j > 0 else i + 3000].split())
+
+
+def classify_empty(text):
+    """Why an issue yielded no instruments, from its table of contents."""
+    toc = toc_of(text)
+    return next((c for c, rx in NO_INSTRUMENTS if rx.search(toc)), "unclassified")
+
+
 def page_range(path, year, serial):
     """The first and last running page numbers of an issue's text, or None.
     Only footers naming this issue count (a correction quotes another
@@ -93,6 +119,7 @@ def main():
         tpath = mk / "text-raw" / f"{key}.txt"
         ann = announced_annexes(tpath.read_text(encoding="utf-8", errors="replace")) if tpath.exists() else []
         have = set(annex_files.get(key, {}).get("files", {}))
+        raw = tpath.read_text(encoding="utf-8", errors="replace") if tpath.exists() else ""
         e = {"acquired": True, "bytes": pdf.stat().st_size, "sha256": h,
              "fetch_sha_matches": (fetched[key].get("sha256") == h) if key in fetched and fetched[key].get("sha256") else None,
              "date": recs[0]["date"] if recs else None,
@@ -101,6 +128,8 @@ def main():
              "instruments": len(recs),
              "garbled_pages": sum(r.get("garbled_pages", 0) for r in recs),
              "split": bool(recs),
+             "no_instruments": classify_empty(raw) if raw and not recs else None,
+             "corrects_earlier": bool(CORRECTED.search(toc_of(raw))),
              "annexes": [dict(x, acquired=x["file"] in have) for x in ann]}
         if e["pages"] and ann:  # the separate annexes' pages belong to the issue
             e["pages"] = (min([e["pages"][0]] + [x["pages"][0] for x in ann]),
@@ -132,12 +161,14 @@ def main():
                     "complete": not missing and not breaks,
                     "last_date": last.get("date"),
                     "final_issue_known": (y + 1) in by_year}
-    unsplit = sorted(k for k, e in issues.items() if e.get("acquired") and e["extracted"] and not e["split"])
+    unsplit = {k: e["no_instruments"] for k, e in sorted(issues.items())
+               if e.get("acquired") and e["extracted"] and not e["split"]}
+    corrections = sorted(k for k, e in issues.items() if e.get("corrects_earlier"))
     unextracted = sorted(k for k, e in issues.items() if e.get("acquired") and not e["extracted"])
     annex_missing = sorted(k for k, e in issues.items() if any(not x["acquired"] for x in e.get("annexes", [])))
     mismatched = sorted(k for k, e in issues.items() if e.get("fetch_sha_matches") is False)
     out = {"years": years, "issues": dict(sorted(issues.items())),
-           "unsplit": unsplit, "unextracted": unextracted, "annexes_missing": annex_missing, "sha_mismatch": mismatched}
+           "unsplit": unsplit, "unextracted": unextracted, "annexes_missing": annex_missing, "corrections": corrections, "sha_mismatch": mismatched}
     path = Path(a.out) if a.out else mk / "archive-manifest.json"
     path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"mk_manifest: {sum(1 for e in issues.values() if e.get('acquired'))} issues acquired, "
@@ -147,7 +178,13 @@ def main():
                                                 if v["missing"] else f"PAGE BREAKS {v['page_breaks'][:3]}")
         print(f"  {y}: {v['acquired']:4d} issues, serials 1..{v['last_serial']}, {flag}"
               + ("" if v["final_issue_known"] else " (final issue not yet known)"))
-    for name, ks in (("no instruments split (consolidated texts, notices, court orders: check)", unsplit),
+    classes = collections.Counter(unsplit.values())
+    if unsplit:
+        print(f"  issues yielding no instruments: {dict(classes)}")
+        for k, c in unsplit.items():
+            if c.startswith("FAILURE") or c == "unclassified":
+                print(f"    {k}: {c}")
+    for name, ks in (("issues correcting an earlier publication", corrections),
                      ("not extracted", unextracted),
                      ("separately published annexes not acquired", annex_missing), ("SHA-256 differs from the fetch manifest", mismatched)):
         if ks:

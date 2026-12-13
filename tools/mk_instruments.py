@@ -23,7 +23,7 @@ gives citations. Cleaning:
   ("* A törvényt az Országgyűlés …") at a page's foot;
 - a page whose text is more than 5% control characters (a font without a
   usable encoding) becomes the line "[[garbled page]]", counted per
-  instrument as garbled_pages; an issue with mostly such pages is skipped
+  instrument as garbled_pages; an issue with mostly such pages is still split
   and listed.
 
 Line breaks are kept: the segmenter reads unit labels at line starts.
@@ -91,12 +91,6 @@ def clean_pages(text, year):
     return "\n".join(out)
 
 
-def garbled(text):
-    """Most pages unreadable: the issue is skipped."""
-    pages = text.split("\f")
-    return sum(1 for p in pages if ctrl_share(p) > 0.05) > len(pages) / 2
-
-
 def keys_for(scanner, headings):
     """Address keys for the headings, through cik-scan --frames."""
     frames = []
@@ -116,8 +110,9 @@ def split_issue(path, scanner):
     issue = path.stem
     year = issue[:4]
     raw = path.read_text(encoding="utf-8", errors="replace")
-    if garbled(raw):
-        return issue, None, []
+    # a mostly unreadable issue is still split: its readable instruments
+    # count, and its garbled pages are extraction failures, counted per
+    # instrument, not a reason to drop the issue
     text = clean_pages(raw, year)
     lines = text.split("\n")
     date = None
