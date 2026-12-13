@@ -58,8 +58,17 @@ in force from 2011-01-01) sets the timing:
 | § 12(1) | An amending or repealing provision is executed when it takes effect, or, if it ties the change to a date or a future condition, when that comes | execution is its own event: it can follow commencement, and wait for a condition |
 | § 12(2) | An executed provision lapses the day after its execution | lapse follows execution, not commencement; the change lives on in the amended law (non-revival) |
 
-Since 2011, the Jat. has itself been amended. Those amendments have not
-been read; the rules above are as promulgated.
+The Jat. has itself been amended since 2011. The changes to these rules,
+read from the amending acts in the archive (`find_amendments.py
+TV/2010/130`):
+
+| From | Source | Change |
+| --- | --- | --- |
+| 2012-07-01 | 2012. évi LXXVI. törvény (MK 2012/82) | § 12(3): a law left with only executed provisions, commencement provisions or EU references lapses the day after its last provision is executed |
+| 2019-03-15 | 2019. évi II. törvény (MK 2019/41) | § 12/A: a pre-commencement change or a cancelled commencement (§ 9(2)) is executed when the provision would have taken effect, and lapses the next day. § 12/B: a law left with only titles, preambles, commencement provisions, cardinality or EU references lapses after its last such lapse. § 9(3): such a change takes effect when the provision would have. § 14: a repeal or lapse of an amending provision does not affect the provision it amended (non-revival). The new § 36 excludes provisions that took effect before 2019-03-15. |
+
+So the rules an event is replayed under depend on its date: decision
+recorded per event (§ 5).
 
 ## 3. What the corpus shows
 
@@ -408,7 +417,8 @@ Decided on 2026-12-13, later the same day:
 Open:
 
 6. **Jszr. and Jat. amendments:** the Jat. was read from its promulgated
-   text (§ 2) on 2026-12-13. `tools/find_amendments.py` finds two
+   text (§ 2) on 2026-12-13, and its amendments of §§ 9, 12, 12/A, 12/B and
+   14 through 2021 (§ 2). `tools/find_amendments.py` finds two
    amendments of the Jszr. in 2009–2018:
    - `R/2013/KIM/25`, which changes only references to the financial
      supervisor;
