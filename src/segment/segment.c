@@ -478,6 +478,15 @@ static int section_soon(span text, size_t from) {
 static void quotes(span line, int *depth, int *block) {
     for (size_t i = 0; i + 2 < line.n; i++) {
         if (line.t[i] == 0xE2 && line.t[i + 1] == 0x80 && line.t[i + 2] == 0x9E) {
+            /* a quoted block of several paragraphs opens each of them and
+               closes once ("„Munkahelyi bölcsőde" / "„44. § …”"): a mark
+               opening a line inside an open block continues it */
+            if (i == 0 && *depth > 0 && *block)
+                continue;
+            /* "„ XII. FEJEZET": a stray mark; an opening quote never has a
+               space after it */
+            if (i + 3 < line.n && line.t[i + 3] == ' ')
+                continue;
             if (*depth == 0)
                 *block = i == 0;
             (*depth)++;

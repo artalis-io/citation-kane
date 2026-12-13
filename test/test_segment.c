@@ -140,6 +140,14 @@ static void test_resync(void) {
     UNITS("1. § A Tv. 2. §-ában a „régi” szövegrész helyébe a „új szöveg,\nlép.\n"
           "2. § Ez a törvény hatályba lép.\n3. § Vége.\n",
           "TV/2099/1 § 1", "TV/2099/1 § 2", "TV/2099/1 § 3");
+    /* a stray opening mark with a space after it opens nothing */
+    UNITS(
+        "1. § Eskü: „Isten engem úgy segéljen!”\n„ XII. FEJEZET\nZáró rendelkezések\n2. § Vége.\n",
+        "TV/2099/1 § 1", "TV/2099/1 § 2");
+    /* a quoted block of several paragraphs opens each one and closes once */
+    UNITS("1. § A Tv. alcíme helyébe a következő alcím lép:\n„Munkahelyi bölcsőde\n„44. § (1) A "
+          "bölcsőde.\n„(2) Más.”\n2. § Vége.\n",
+          "TV/2099/1 § 1", "TV/2099/1 § 2");
     /* but a heading inside new wording that is not this act's next section
        stays quoted */
     {

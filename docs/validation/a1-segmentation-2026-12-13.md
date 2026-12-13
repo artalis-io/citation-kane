@@ -139,3 +139,20 @@ instruments gave 578,504 units, including 110,659 sections. The audit found:
   only to inline quotes. New wording can hold any heading, so the moved block
   is not cut short.
 - **Pre-2010 drafting** has not been reviewed.
+
+## Addendum, later on 2026-12-13: a wrong diagnosis corrected
+
+The Nationalities Act's gap above (§§ 156–182) was **not** a block moved
+by `pdftotext -raw`. Two things in the gazette caused it, both found while
+drafting amending-provision records (A0):
+- **Multi-paragraph quotes.** A quoted block of several paragraphs opens
+  each paragraph with `„` and closes only once at the end (`„Munkahelyi
+  bölcsőde` / `„44. § …”`, 2015. évi CCXXIII. törvény § 24). Counting depth
+  left the quote open. A `„` opening a line inside an open block quote now
+  continues it. The same fault cut `TV/2015/223` from 94 sections to 24.
+- **A stray mark.** `„ XII. FEJEZET` has an opening mark followed by a
+  space, which a real opening mark never has. It is now ignored.
+
+Both rules have tests. The Nationalities Act now has 244 sections. § 224 has
+no heading in the extracted text, and § 33 is out of order and taken as
+such. The gold was re-frozen: 20 instruments and 14,692 units (the Nationalities Act 1,181); the other 19 are unchanged.

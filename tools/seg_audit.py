@@ -37,8 +37,16 @@ OPEN, CLOSE = "„".encode(), "”".encode()
 
 def quoted_line_starts(t):
     depth, q = 0, set()
+    block = False
     for m in re.finditer(OPEN + b"|" + CLOSE + b"|\n", t):
         if m.group(0) == OPEN:
+            at_line_start = t[t.rfind(b"\n", 0, m.start()) + 1:m.start()].strip() == b""
+            if depth > 0 and block and at_line_start:  # a multi-paragraph quote's next paragraph
+                continue
+            if t[m.end():m.end() + 1] == b" ":  # "„ XII. FEJEZET": a stray mark
+                continue
+            if depth == 0:
+                block = at_line_start
             depth += 1
         elif m.group(0) == CLOSE:
             depth = max(0, depth - 1)
