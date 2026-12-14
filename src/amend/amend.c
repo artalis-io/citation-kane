@@ -309,7 +309,7 @@ static void add_target(am_targets *ts, const char *from, const char *to, const c
  * szóló 102/2017. … rendelet 9. § (3) bekezdése": the second), else the
  * first instrument cited at all, else "". */
 static void subject(const cik_result *cits, const am_quotes *qs, size_t from, size_t to,
-                    const char *self, char *out) {
+                    const char *self, bool ambiguous, char *out) {
     out[0] = '\0';
     char first[AM_ADDRESS_MAX] = "";
     size_t n = cik_result_count(cits);
@@ -336,7 +336,7 @@ static void subject(const cik_result *cits, const am_quotes *qs, size_t from, si
         }
     }
     memcpy(out, first, sizeof first);
-    if (out[0])
+    if (out[0] || !ambiguous)
         return;
     /* nothing cited outright ("A Rendelet a) 1. § (3) …", a short name the
      * scanner does not take for a citation): an ambiguous citation whose
@@ -429,6 +429,120 @@ static void targets_in(am_text x, const cik_result *cits, const am_quotes *qs, s
             ts->n--;
         } else
             i++;
+    }
+}
+
+/* ---- the instrument's own short names: a scoped symbol table ------------------- */
+
+#define AM_SYMBOLS_MAX 64u
+
+typedef struct {
+    char name[48];
+    char inst[AM_ADDRESS_MAX];
+    size_t decl; /* the declaration's position: the name's scope starts here */
+} am_symbol;
+
+typedef struct {
+    am_symbol s[AM_SYMBOLS_MAX];
+    size_t n;
+} am_symbols;
+
+/* "(a továbbiakban: Hvt.vhr.)": the name binds the instrument cited just
+ * before it, from the declaration on. Declarations inside quotations are
+ * the amended act's, not this one's. */
+static void declarations(am_text x, const cik_result *cits, const am_quotes *qs, am_symbols *out) {
+    out->n = 0;
+    size_t n = cik_result_count(cits);
+    for (size_t pos = 0;;) {
+        size_t k = find(x, pos, x.n, "(a továbbiakban: ");
+        if (k == SIZE_MAX || out->n == AM_SYMBOLS_MAX)
+            return;
+        pos = k + 1;
+        if (quote_at(qs, k))
+            continue;
+        size_t b = match_at(x.t, x.n, k, "(a továbbiakban: "), e = b;
+        while (e < x.n && x.t[e] != ')' && x.t[e] != '\n' && e - b < 47)
+            e++;
+        if (e >= x.n || x.t[e] != ')' || e == b)
+            continue;
+        /* the citation ending right before the declaration */
+        const cik_citation *best = NULL;
+        for (size_t i = 0; i < n; i++) {
+            const cik_citation *c = cik_result_get(cits, i);
+            /* ending just before the declaration, or spanning it ("… Korm.
+             * rendelet (a továbbiakban: Hvt.vhr.) II. Fejezete") */
+            if (c->start < k && (c->end >= k || k - c->end <= 3) && c->status == CIK_RESOLVED &&
+                c->target_count && c->targets[0].from[0] != '?')
+                best = c;
+        }
+        if (!best)
+            continue;
+        am_symbol *sy = &out->s[out->n++];
+        memcpy(sy->name, x.t + b, e - b);
+        sy->name[e - b] = '\0';
+        size_t il = instrument_len(best->targets[0].from);
+        if (il >= AM_ADDRESS_MAX)
+            il = AM_ADDRESS_MAX - 1;
+        memcpy(sy->inst, best->targets[0].from, il);
+        sy->inst[il] = '\0';
+        sy->decl = k;
+    }
+}
+
+static unsigned char fold(unsigned char c) {
+    return c >= 'A' && c <= 'Z' ? (unsigned char)(c + 32) : c;
+}
+
+/* Is name written at t[i..] as a word (exactly, or without letter case)? */
+static bool name_at(am_text x, size_t i, const char *name, bool caseless) {
+    size_t k = strlen(name);
+    if (i + k > x.n || (i > 0 && !is_space(x.t[i - 1]) && x.t[i - 1] != '('))
+        return false;
+    for (size_t j = 0; j < k; j++)
+        if (caseless ? fold(x.t[i + j]) != fold((unsigned char)name[j])
+                     : x.t[i + j] != (unsigned char)name[j])
+            return false;
+    unsigned char after = i + k < x.n ? x.t[i + k] : ' ';
+    return is_space(after) || after == ',' || after == '-' || after == ')';
+}
+
+/* The act a declared short name in [from, to) binds, in scope: an exact
+ * match, else a unique match without letter case (recorded). A name declared
+ * for two instruments in scope is a collision, not a guess. */
+static void bound_name(am_text x, const am_quotes *qs, const am_symbols *sy, size_t from, size_t to,
+                       char *out, uint32_t *incomplete) {
+    out[0] = '\0';
+    for (int pass = 0; pass < 2 && !out[0]; pass++) {
+        const am_symbol *hit = NULL;
+        bool collision = false;
+        for (size_t i = from; i < to; i++) {
+            if (quote_at(qs, i))
+                continue;
+            for (size_t k = 0; k < sy->n; k++) {
+                const am_symbol *s = &sy->s[k];
+                if (s->decl >= i || !name_at(x, i, s->name, pass == 1))
+                    continue;
+                /* the innermost declaration in scope: the latest before i */
+                if (!hit || s->decl > hit->decl) {
+                    if (hit && strcmp(hit->name, s->name) == 0 && strcmp(hit->inst, s->inst) != 0 &&
+                        pass == 1)
+                        collision = true;
+                    hit = s;
+                } else if (pass == 1 && strcmp(hit->inst, s->inst) != 0)
+                    collision = true;
+            }
+            if (hit)
+                break;
+        }
+        if (hit && collision) {
+            *incomplete |= AM_INC_NAME_COLLISION;
+            return;
+        }
+        if (hit) {
+            snprintf(out, AM_ADDRESS_MAX, "%s", hit->inst);
+            if (pass == 1)
+                *incomplete |= AM_INC_NAME_CASE_FOLDED;
+        }
     }
 }
 
@@ -1229,6 +1343,9 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
     am_text x = {text, len};
     am_quotes qs = {0};
     cik_status st = quotations(a, x, &qs);
+    am_symbols syms;
+    if (st == CIK_OK)
+        declarations(x, citations, &qs, &syms);
     uint32_t source_op = 0;
     for (size_t i = 0; st == CIK_OK && i < units->n; i++) {
         const seg_unit *u = &units->u[i];
@@ -1260,12 +1377,20 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
             continue;
         /* the amended act: the opening's first instrument, else the carrier's */
         char act[AM_ADDRESS_MAX];
-        subject(citations, &qs, c.open_start, c.open_end, key, act);
+        uint32_t name_inc = 0;
+        /* the act: cited outright, else a declared short name, else an
+         * ambiguous citation's one other reading */
+        subject(citations, &qs, c.open_start, c.open_end, key, false, act);
         if (!act[0])
-            subject(citations, &qs, c.body_start, c.body_end, key, act);
+            subject(citations, &qs, c.body_start, c.body_end, key, false, act);
+        if (!act[0])
+            bound_name(x, &qs, &syms, c.open_end > c.open_start ? c.open_start : c.body_start,
+                       c.body_end, act, &name_inc);
+        if (!act[0])
+            subject(citations, &qs, c.body_start, c.body_end, key, true, act);
         if (!act[0] && c.open_end > c.open_start)
             /* the whole instruction: a sibling item may name the act */
-            subject(citations, &qs, c.open_start, c.close_end, key, act);
+            subject(citations, &qs, c.open_start, c.close_end, key, true, act);
         if (!act[0] && op != AM_ANNUL) {
             /* no other act cited: an own commencement clause or a self reference */
             if (op == AM_UNRESOLVED || op == AM_CANCEL_COMMENCEMENT ||
@@ -1287,7 +1412,7 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         e.carrier_unit = i;
         copy_addr(e.carrier, u->address);
         e.source_operation = ++source_op;
-        e.incomplete = ts.incomplete;
+        e.incomplete = ts.incomplete | name_inc;
         /* where the carrier sits: section, paragraph, subtitle */
         am_where w = {0, 0, 0, 0};
         for (size_t k = i;; k = units->u[k].parent) {

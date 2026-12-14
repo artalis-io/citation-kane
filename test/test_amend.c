@@ -228,6 +228,33 @@ static void test_insert_headings(void) {
     done(&p);
 }
 
+static void test_short_names(void) {
+    parse_t p;
+    /* "(a továbbiakban: Hvt.vhr.)" declared inside a spanning citation, used as
+     * "Hvt.Vhr.": bound without letter case, recorded */
+    parse(
+        &p,
+        "1. § A honvédelemről szóló 2011. évi CXIII. törvény egyes rendelkezéseinek "
+        "végrehajtásáról "
+        "szóló 290/2011. (XII. 22.) Korm. rendelet (a továbbiakban: Hvt.vhr.) II. Fejezete helyébe "
+        "a "
+        "következő fejezet lép:\n„II. FEJEZET\nÚj szöveg.”\n2. § A Hvt.Vhr. 1. § d) pontjában az "
+        "„a” "
+        "szövegrész helyébe a „b” szöveg lép.\n3. § A Hvt.vhr. 2. § e) pontjában a „c” szövegrész "
+        "helyébe a „d” szöveg lép." CLOSING,
+        "R/2099/KORM/1", "2020-01-10", NULL);
+    EXPECT(p.e.n >= 3, "%zu edits, want at least 3", p.e.n);
+    if (p.e.n >= 3) {
+        expect_edit(&p, p.e.n - 2, AM_REPLACE_TEXT, "R/2011/KORM/290 § 1 d)", "a", "b", NULL);
+        EXPECT(p.e.e[p.e.n - 2].incomplete & AM_INC_NAME_CASE_FOLDED,
+               "case-folded binding not recorded");
+        expect_edit(&p, p.e.n - 1, AM_REPLACE_TEXT, "R/2011/KORM/290 § 2 e)", "c", "d", NULL);
+        EXPECT(!(p.e.e[p.e.n - 1].incomplete & AM_INC_NAME_CASE_FOLDED),
+               "exact binding marked case-folded");
+    }
+    done(&p);
+}
+
 static void test_context(void) {
     parse_t p;
     /* the Mt. cited inside quoted new wording and inside bracketed opening
@@ -390,6 +417,7 @@ int main(void) {
     test_expansion();
     test_insert_targets();
     test_insert_headings();
+    test_short_names();
     test_context();
     test_unsupported_and_time();
     test_determinism_and_provenance();

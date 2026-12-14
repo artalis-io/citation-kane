@@ -62,20 +62,24 @@ typedef enum {
 
 /* Why a stage left its part of an edit incomplete: a bit set. */
 enum {
-    AM_INC_NO_TARGET = 1u << 0,        /* target resolution found no target */
-    AM_INC_TARGET_PARTIAL = 1u << 1,   /* a target without its instrument */
-    AM_INC_NO_QUOTE = 1u << 2,         /* the operation needs a quotation that is missing */
-    AM_INC_QUOTE_UNBALANCED = 1u << 3, /* a quotation mark without its partner */
-    AM_INC_TIME_CONDITIONAL = 1u << 4, /* commencement depends on an event */
-    AM_INC_TIME_UNREAD = 1u << 5,      /* no commencement clause could be read */
-    AM_INC_TABLE = 1u << 6,            /* the target is a table, row, column or cell */
-    AM_INC_TITLE = 1u << 7,            /* the target is a title the grammar cannot address */
-    AM_INC_ANNEX_DIVISION = 1u << 8,   /* an annex division the grammar cannot address */
-    AM_INC_ANNEX_CARRIED = 1u << 9,    /* the content is in the amending instrument's annex */
-    AM_INC_FORMULA_UNKNOWN = 1u << 10, /* recognition: a formula word, no recogniser */
-    AM_INC_TWO_READINGS = 1u << 11,    /* two readings remain */
-    AM_INC_TIME_TARGET = 1u << 12      /* takes its target's commencement (a pre-commencement
-                                          change): resolved with the target's text, after A2 */
+    AM_INC_NO_TARGET = 1u << 0,         /* target resolution found no target */
+    AM_INC_TARGET_PARTIAL = 1u << 1,    /* a target without its instrument */
+    AM_INC_NO_QUOTE = 1u << 2,          /* the operation needs a quotation that is missing */
+    AM_INC_QUOTE_UNBALANCED = 1u << 3,  /* a quotation mark without its partner */
+    AM_INC_TIME_CONDITIONAL = 1u << 4,  /* commencement depends on an event */
+    AM_INC_TIME_UNREAD = 1u << 5,       /* no commencement clause could be read */
+    AM_INC_TABLE = 1u << 6,             /* the target is a table, row, column or cell */
+    AM_INC_TITLE = 1u << 7,             /* the target is a title the grammar cannot address */
+    AM_INC_ANNEX_DIVISION = 1u << 8,    /* an annex division the grammar cannot address */
+    AM_INC_ANNEX_CARRIED = 1u << 9,     /* the content is in the amending instrument's annex */
+    AM_INC_FORMULA_UNKNOWN = 1u << 10,  /* recognition: a formula word, no recogniser */
+    AM_INC_TWO_READINGS = 1u << 11,     /* two readings remain */
+    AM_INC_NAME_CASE_FOLDED = 1u << 13, /* the act was bound through a declared short name
+                                           matched without letter case ("Hvt.vhr." /
+                                           "Hvt.Vhr."): unique, recorded, not a guess */
+    AM_INC_NAME_COLLISION = 1u << 14,   /* a short name declared for two instruments */
+    AM_INC_TIME_TARGET = 1u << 12       /* takes its target's commencement (a pre-commencement
+                                           change): resolved with the target's text, after A2 */
 };
 
 #define AM_ADDRESS_MAX SEG_ADDRESS_MAX
