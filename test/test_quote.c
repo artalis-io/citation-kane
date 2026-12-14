@@ -130,7 +130,8 @@ static void test_recovered(void) {
            NULL, "explicit", 0);
     expect("a reference broken over a line is not a label",
            "1. § (1) Az R. 5. § (1) bekezdése helyébe a következő rendelkezés lép:\n„(1) Az a "
-           "37/A. §\n(2) bekezdése szerint jár el, ha az R. 7. §-ában az „x” szövegrész helyébe az „y” "
+           "37/A. §\n(2) bekezdése szerint jár el, ha az R. 7. §-ában az „x” szövegrész helyébe az "
+           "„y” "
            "szöveg lép.”\n",
            NULL, "explicit", 0);
     expect("unresolved: never closed",
@@ -161,6 +162,67 @@ static void test_gaps(void) {
            "szövegrész helyébe az "
            "„y” szöveg lép.”\n",
            NULL, "explicit", 1);
+}
+
+static void test_review_2026_12_15(void) {
+    /* an unlabelled instruction line (an annex's single instruction) inside a
+     * quotation is a gap */
+    expect("an unlabelled instruction inside a quotation is a gap",
+           "1. § Az R1. 1. melléklete helyébe a következő melléklet lép:\n„1. melléklet\nA B\nAz "
+           "R1. 2. számú "
+           "mellékletében foglalt táblázat 3. sora helyébe a következő sor lép:\nC D”\n",
+           NULL, "explicit", 1);
+    expect("quoted law opening with an article and no instruction is not a gap",
+           "1. § Az R. 5. §-a helyébe a következő rendelkezés lép:\n„5. § (1) A díj.\nA Kormány a "
+           "díjat évente "
+           "felülvizsgálja.”\n",
+           NULL, "explicit", 0);
+    /* an act's own annex heading closes an open quotation */
+    expect("an act's own annex heading (placeholder number)",
+           "1. § A Számlaképtv. 6. melléklete helyébe a 7. melléklet lép.\n7. melléklet a 2014. "
+           "évi … törvényhez\n"
+           "„6. melléklet a 2013. évi CLXXXVIII. törvényhez\nA B\n8. melléklet a 2014. évi … "
+           "törvényhez\nC D\n",
+           "TV/2014/11", "own_annex", 0);
+    expect("an act's own annex heading (its own number)",
+           "1. § A Kttv. 1. melléklete helyébe a 2. melléklet lép.\n„1. melléklet a 2011. évi "
+           "CXCIX. törvényhez\nA B\n"
+           "3. melléklet a 2015. évi LXXVI. törvényhez\nC D\n",
+           "TV/2015/76", "own_annex", 0);
+    expect("another act's annex heading is quoted wording",
+           "1. § A Kttv. 1. melléklete helyébe a 2. melléklet lép.\n„1. melléklet a 2011. évi "
+           "CXCIX. törvényhez\nA B\n"
+           "3. melléklet a 2015. évi LXXVII. törvényhez\nC D”\n",
+           "TV/2015/76", "explicit", 0);
+    /* a short name ending in a period at a line end ends no clause */
+    expect("an abbreviation's period ends no clause",
+           "7. § (7) A közszolgáltatásról szóló 2012. évi XC. törvény (a továbbiakban: Ksktv.) 3. "
+           "§-a a következő "
+           "rendelkezéssel egészül ki:\n„l) a szabályokat.\"\n(8) A Ksktv.\na) 8. §-a a „x” "
+           "szövegrész helyett a "
+           "„y” szöveggel lép hatályba.\n",
+           NULL, "structural,explicit,explicit", 0);
+}
+
+static void test_titles_and_wrapped_references(void) {
+    /* an instruction naming its act by a title in lowercase, inside a
+     * quotation a misprinted mark opened: a gap */
+    expect("an instruction with a lowercase title inside a quotation",
+           "1. § Az R. 1. melléklete helyébe a következő melléklet lép:\n„1. melléklet\nA "
+           "B”\n„\n\nA távhőszolgáltatási "
+           "támogatásról szóló 51/2011. (IX. 30.) NFM rendelet 1. melléklet 1. pontja\nhelyébe az "
+           "alábbi rendelkezés "
+           "lép:\n„1. Új pont.”\n",
+           NULL, "explicit,explicit", 1);
+    /* "2. számú mellékletében" on the next line continues the clause, so the
+     * line reads as the next own instruction and the quotation closes before it */
+    expect("a numbered reference wrapped onto the next line continues the clause",
+           "1. § Az R. 1. melléklete helyébe a következő melléklet lép:\n„\nA B\n1. A Kecskemét "
+           "fejlesztéséről szóló "
+           "192/2008. (VII. 30.) Korm. rendelet\n2. számú mellékletében foglalt táblázat 3. sora "
+           "helyébe a következő "
+           "sor lép:\nC D”\n",
+           NULL, "structural", 0);
 }
 
 static void *fail_alloc(void *ctx, size_t n);
@@ -219,6 +281,8 @@ int main(void) {
     test_explicit();
     test_recovered();
     test_gaps();
+    test_review_2026_12_15();
+    test_titles_and_wrapped_references();
     test_allocation_failures();
     if (failures) {
         fprintf(stderr, "test_quote: %d failure(s)\n", failures);

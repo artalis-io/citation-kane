@@ -30,7 +30,7 @@ from pathlib import Path
 
 # The Jszr. formulas, and the non-canonical ones the gazette also uses
 # ("… 204. §-a az alábbiak szerint módosul:", 2013. évi CXCVI. törvény 27. §).
-FORMULA = re.compile(r"helyébe|egészül ki|[Hh]atályát veszti|[Nn]em lép hatályba|szövegrész|"
+FORMULA = re.compile(r"helyébe|egészül ki|kiegészül|[Hh]atályát veszti|[Nn]em lép hatályba|szövegrész|"
                      r"hatályon kívül|eltérő szöveggel|szerint módosul|megsemmisít")
 # The end of the citation's own sentence: a period before a capital, or a
 # colon before quoted wording or a new line ("(a továbbiakban: Mth.)" is not one).
@@ -49,6 +49,38 @@ def own_end(text):
     return None
 
 
+SENTENCE_STOP = re.compile(rb"(?:[a-z)]|\xc3[\xa0-\xbf]|\xc5[\x91\xb1]|\xe2\x80\x9d)\.[ \t]*\n")
+
+
+def abbreviation_before(b, k):
+    """Is the word ending at the period k of bytes b an abbreviation
+    ("Ksktv.", "KöViM.", "Számlaképtv.", "R2.", "Szja tv.")? As in
+    src/quote/quote.c: a capitalised word of at most six bytes, or with a
+    digit, an inner capital or the ending "tv"; a lowercase word of at most
+    three letters."""
+    w = k
+    while w > 0 and (chr(b[w - 1]).isalnum() or b[w - 1] >= 0x80 or b[w - 1] in b"_-"):
+        w -= 1
+    word = b[w:k]
+    if not word:
+        return False
+    if any(65 <= c <= 90 or 48 <= c <= 57 for c in word[1:]):
+        return True
+    text = word.decode("utf-8", "replace")
+    if text[:1].isupper():
+        return len(word) <= 6 or word.endswith(b"tv")
+    return len(text) <= 3
+
+
+def sentence_stop(masked_b, start):
+    """The first sentence end at or after start: a period after a lowercase
+    letter, ")" or a closing mark, before a line end, not after an
+    abbreviation (quoted contents already masked)."""
+    for m in SENTENCE_STOP.finditer(masked_b, start):
+        k = masked_b.index(b".", m.start())
+        if not abbreviation_before(masked_b, k):
+            return m
+    return None
 SENTENCE_END = re.compile(r"(?<=[.:;])\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ(„]|\d+\.\s*§)")
 
 
@@ -136,6 +168,10 @@ def amending_sentences(key, t, cs, quoted_subjects=False, qa=None):
     if qa is None:
         qa = quote_analysis([(t, None)])[0]
     gap_quotes = [(g[0], g[1], g[2]) for g in qa["gaps"]]
+    masked_b = bytearray(b)
+    for q0 in qa["quotes"]:
+        masked_b[q0[0]:q0[1]] = b" " * (q0[1] - q0[0])
+    masked_b = bytes(masked_b)
     # quoted wording, and opening or closing words in square brackets
     # ("[A rendszeres illetménypótlékot az Mt. 147. §-ában …;]"), are context:
     # never a target, never a subject
@@ -184,7 +220,10 @@ def amending_sentences(key, t, cs, quoted_subjects=False, qa=None):
         # also a quotation closing a sentence at a line end (".”") and a
         # section heading opening a line ("318. §")
         ends = list(re.finditer(r"\.(?=[ \t]*\n(?![ \t]*(?:[a-z]{1,2}\)|\d+\.\s)))|\.\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ])"
-                                r"|\.”(?=[ \t]*\n)|\n(?=\d+(?:/[A-Z])?\.[ \t]*§)", lead_all))
+                                r"|\.”(?=[ \t]*\n)|\n(?=\d+(?:/[A-Z])?\.[ \t]*§)"
+                                # an annex heading line ends what precedes it
+                                # ("5. melléklet a …/2024. (…) EM rendelethez")
+                                r"|(?:rendelethez|törvényhez|határozathoz)[ \t]*\n", lead_all))
         lead_own = lead_all[ends[-1].end():] if ends else lead_all
         formula_first = re.search(r"Hatályát veszti|Nem lép hatályba", lead_own)
         # the citation counts when its own sentence applies a formula to
@@ -224,8 +263,12 @@ def amending_sentences(key, t, cs, quoted_subjects=False, qa=None):
         # the sentence around the citation, in bytes: from where its own
         # sentence starts (as for formula_first above)
         start = c["start"] - len(lead_own.encode("utf-8"))
-        end = b.find(b".\n", c["end"])
-        end = len(b) if end < 0 else end + 1
+        # where it ends: a period after a lowercase letter, ")" or a closing
+        # mark, before a line end, outside quotation marks ("szóló 2004.\névi",
+        # "az Szt.\nszerinti", "1.\nmelléklet" end nothing; 2014. évi XCIX.
+        # törvény, 80/2014. Korm. rendelet)
+        m_end = sentence_stop(masked_b, c["end"])
+        end = len(b) if not m_end else m_end.end()
         s = b[max(0, start):min(end, c["end"] + 1200)].decode("utf-8", "replace")
         if FORMULA.search(s):
             sentences.append({"at": c["start"], "text": s.strip()[:1500]})
@@ -348,6 +391,27 @@ FIXTURES = [
      "bekezdésében a közjegyzőkről szóló 1991. évi XLI. törvény 175. §-át módosító rendelkezése a „x” szövegrész "
      "helyett az „y” szöveggel lép hatályba.\n",
      "2024-05-10", ["2021. évi CXLVI. törvény", "Átmeneti tv. 8. § (2)"], []),
+    ("a period inside quoted old text ends no sentence (80/2014. Korm. rendelet 20. § (2))",
+     "R/2009/KORM/132",
+     "(2) A 132/2009. (VI. 19.) Korm. rendelet 4. § (5) bekezdésében az „[A közigazgatási hatósági eljárásról "
+     "szóló 2004.\névi CXL. törvény 172. § g) pontja]” szövegrész helyébe az „[x]” szöveg lép.\n",
+     "2014-03-20", ["132/2009. (VI. 19.) Korm. rendelet 4. § (5)"], []),
+    ("an instruction after the amending decree's own annex heading (44/2024. EM rendelet 5. melléklet)",
+     "R/2016/NFM/67",
+     "1. § A felajánlásról szóló 67/2016. (XII. 29.) NFM rendelet (a továbbiakban: Felajánlási rendelet) 8. "
+     "melléklete az 5. melléklet szerint módosul.\n4. melléklet a 44/2024. (XII. 31.) EM rendelethez\n„6. melléklet "
+     "a 67/2016. (XII. 29.) NFM rendelethez”\n5. melléklet a …/2024. (... …) EM rendelethez\nA Felajánlási "
+     "rendelet 8. melléklet 1. pontja helyébe a következő rendelkezés lép:\n„1. Új pont.”\n",
+     "2024-12-31", ["Felajánlási rendelet 8. melléklet 1."], []),
+    ("'kiegészül' is an amendment formula (62/2014. Korm. rendelet 42. § (2))",
+     "R/2012/KORM/393",
+     "(2) A 393/2012. (XII. 20.) Korm. rendelet kiegészül\na) a 6. melléklet szerinti 8. melléklettel.\n",
+     "2014-03-10", ["393/2012. (XII. 20.) Korm. rendelet"], []),
+    ("a period after an abbreviation at a line end ends no sentence",
+     "TV/2012/90",
+     "(8) A közszolgáltatásról szóló 2012. évi XC. törvény 8. §-a a Ptk.\nszerinti „x” szövegrész helyett a „y” "
+     "szöveggel lép hatályba.\n",
+     "2012-11-30", ["2012. évi XC. törvény 8. §-a"], []),
     ("a citation inside quoted new wording is content, not a target",
      "TV/2012/1",
      "1. § A közszolgálati tisztviselőkről szóló 2011. évi CXCIX. törvény 5. §-a helyébe a következő "

@@ -162,9 +162,53 @@ static bool tabbed_heading(qt_text x, size_t i) {
 /* "2. melléklet a …/2013. (… . …) NGM rendelethez" at the line start i: an
  * annex heading of this instrument (its own number, or the gazette's
  * placeholder), never of the instrument it amends. */
+/* "8. melléklet a 2014. évi … törvényhez", "… a 2014. évi LXXVI. törvényhez":
+ * an annex heading of this act (its own year, its own number or the
+ * placeholder). */
+static bool own_act_annex(qt_text x, size_t i, const char *key) {
+    if (strncmp(key, "TV/", 3) != 0)
+        return false;
+    size_t k = skip_hs(x, i), d = k;
+    while (d < x.n && digit(x.t[d]))
+        d++;
+    if (d == k || !at(x, d, ". mell\xC3\xA9klet a"))
+        return false;
+    k = d + strlen(". mell\xC3\xA9klet a");
+    if (at(x, k, "z"))
+        k++;
+    k = skip_hs(x, k);
+    if (memcmp(key + 3, x.t + k, 4) != 0 || k + 4 > x.n || !at(x, k + 4, ". \xC3\xA9vi "))
+        return false;
+    k += 4 + strlen(". \xC3\xA9vi ");
+    size_t r = k;
+    while (r < x.n && strchr("IVXLCDM", x.t[r]))
+        r++;
+    if (r > k) {
+        /* the act's own number, in Roman numerals */
+        unsigned v = 0, prev = 0;
+        for (size_t q = r; q > k; q--) {
+            unsigned c = x.t[q - 1] == 'I'   ? 1
+                         : x.t[q - 1] == 'V' ? 5
+                         : x.t[q - 1] == 'X' ? 10
+                         : x.t[q - 1] == 'L' ? 50
+                         : x.t[q - 1] == 'C' ? 100
+                         : x.t[q - 1] == 'D' ? 500
+                                             : 1000;
+            v = c < prev ? v - c : v + c;
+            prev = c > prev ? c : prev;
+        }
+        if (v != (unsigned)strtoul(key + 8, NULL, 10))
+            return false;
+    } else if (!at(x, k, "\xE2\x80\xA6"))
+        return false; /* neither a number nor the placeholder */
+    return true;
+}
+
 static bool own_annex(qt_text x, size_t i, const char *key) {
     if (!key)
         return false;
+    if (own_act_annex(x, i, key))
+        return true;
     size_t k = skip_hs(x, i), d = k;
     while (d < x.n && digit(x.t[d]))
         d++;
@@ -205,6 +249,29 @@ static bool own_annex(qt_text x, size_t i, const char *key) {
 
 /* ---- the instruction test: a strict frame and a named act ------------------ */
 
+/* Is the word ending at the period k an abbreviation ("Ksktv.", "KöViM.",
+ * "Számlaképtv.", "R2.", "Szja tv.")? A capitalised word of at most six
+ * bytes, or one with a digit, a capital after its first letter, or the
+ * ending "tv"; or a lowercase word of at most three letters. None of them
+ * ends a clause; "a Kormány." does. */
+static bool abbreviation_before(qt_text x, size_t k) {
+    size_t w = k;
+    while (w > 0 && (wordb(x.t[w - 1]) || x.t[w - 1] >= 0x80 || x.t[w - 1] == '-'))
+        w--;
+    size_t len = k - w;
+    if (!len)
+        return false;
+    for (size_t q = w + 1; q < k; q++)
+        if ((x.t[q] >= 'A' && x.t[q] <= 'Z') || digit(x.t[q]))
+            return true;
+    if (upper_at(x, w))
+        return len <= 6 || (len >= 2 && x.t[k - 2] == 't' && x.t[k - 1] == 'v');
+    size_t letters = 0;
+    for (size_t q = w; q < k; q++)
+        letters += !(x.t[q] & 0x80) || (x.t[q] & 0xC0) == 0xC0;
+    return letters <= 3;
+}
+
 #define CLAUSE_MAX 600u
 
 /* The line's own clause from i into buf (quoted contents masked with spaces):
@@ -232,7 +299,7 @@ static size_t clause(qt_text x, size_t i, size_t end, unsigned char *buf) {
             bool before = (p1 >= 'a' && p1 <= 'z') || p1 == ')' || (p2 == 0xC3 && p1 >= 0xA0) ||
                           (p2 == 0xC5 && (p1 == 0x91 || p1 == 0xB1)) ||
                           (k >= 3 && at(x, k - 3, CLOSE_Q));
-            if (before && h < x.n && x.t[h] == '\n') {
+            if (before && h < x.n && x.t[h] == '\n' && !abbreviation_before(x, k)) {
                 stop = h + 1;
                 break;
             }
@@ -246,34 +313,13 @@ static size_t clause(qt_text x, size_t i, size_t end, unsigned char *buf) {
                     break;
                 }
             }
-            if (h < x.n && (x.t[h] == '(' || digit(x.t[h]))) {
-                /* a section, a paragraph "(2) ", a numbered item "2. x" */
-                size_t d = h;
-                if (x.t[d] == '(') {
-                    d++;
-                    while (d < x.n && digit(x.t[d]))
-                        d++;
-                    if (d < x.n && x.t[d] >= 'a' && x.t[d] <= 'z')
-                        d++;
-                    if (d > h + 1 && d + 1 < x.n && x.t[d] == ')' && sp(x.t[d + 1])) {
-                        stop = k + 1;
-                        break;
-                    }
-                } else {
-                    while (d < x.n && digit(x.t[d]))
-                        d++;
-                    size_t s2 = d;
-                    if (s2 + 1 < x.n && x.t[s2] == '/' && x.t[s2 + 1] >= 'A' && x.t[s2 + 1] <= 'Z')
-                        s2 += 2;
-                    if (s2 < x.n && x.t[s2] == '.') {
-                        size_t a2 = skip_sp(x, s2 + 1);
-                        if (at(x, a2, "\xC2\xA7") || (s2 == d && s2 + 2 < x.n && sp(x.t[s2 + 1]) &&
-                                                      !sp(x.t[skip_sp(x, s2 + 1)]))) {
-                            stop = k + 1;
-                            break;
-                        }
-                    }
-                }
+            /* the next line opens with a label of a provision (the label
+             * reader rejects "2. számú", "18. és", "(3a)–(4b)": references) */
+            unsigned v;
+            size_t le;
+            if (label_of(x, k + 1, &v, &le) != LB_NONE) {
+                stop = k + 1;
+                break;
             }
         }
     }
@@ -566,6 +612,27 @@ static bool names_an_act(qt_text x, size_t p) {
     return false;
 }
 
+/* An unlabelled line that may open an instruction: an article before a
+ * capital or a digit ("A távhőszolgáltatási támogatásról szóló 51/2011. …",
+ * "Az R1. 2. számú mellékletében …"), a stray mark before it ignored: any
+ * word, a title opening in lowercase. The strict instruction test (a frame,
+ * an act named before it) decides. */
+static bool subject_line(qt_text x, size_t i) {
+    size_t k = skip_hs(x, i);
+    if (at(x, k, OPEN_Q))
+        k = skip_hs(x, k + 3);
+    if (k >= x.n || x.t[k] != 'A')
+        return false;
+    size_t a = k + 1;
+    if (a < x.n && x.t[a] == 'z')
+        a++;
+    if (a >= x.n || x.t[a] != ' ')
+        return false;
+    a = skip_hs(x, a);
+    /* a title opens in lowercase: "A távhőszolgáltatási támogatásról szóló …" */
+    return a < x.n && (upper_at(x, a) || lower_at(x, a) || digit(x.t[a]));
+}
+
 /* "(a továbbiakban: Mt.)", "[a továbbiakban: …]": the short names declared. */
 static cik_status declared(const cik_alloc *a, qt_text x, qt_names *out) {
     static const char decl[] = "a tov\xC3\xA1"
@@ -717,9 +784,11 @@ cik_status cik_quote_build(const cik_alloc *a, const unsigned char *text, size_t
             if (!depth && k != LB_NONE) {
                 last[k] = v;
                 if (k == LB_SEC) {
-                    /* "22. § (1) …": the section opens with its first paragraph */
+                    /* "22. § (1) …", "7. § (7) …": the section line opens with that paragraph */
                     size_t p = skip_hs(x, le);
-                    last[LB_PAR] = at(x, p, "(1)") ? 1 : 0;
+                    unsigned pv = 0;
+                    size_t pe = 0;
+                    last[LB_PAR] = label_of(x, p, &pv, &pe) == LB_PAR ? pv : 0;
                 }
             }
             if (st)
@@ -798,7 +867,8 @@ cik_status cik_quote_build(const cik_alloc *a, const unsigned char *text, size_t
                 continue;
             unsigned v;
             size_t le;
-            if (label_of(x, i + 1, &v, &le) != LB_NONE && instruction_line(x, i + 1, bound, &nm)) {
+            if ((label_of(x, i + 1, &v, &le) != LB_NONE || subject_line(x, i + 1)) &&
+                instruction_line(x, i + 1, bound, &nm)) {
                 st = push_gap(a, out, qq, i + 1);
                 break;
             }
