@@ -990,21 +990,41 @@ static int names_carrier(am_text x, size_t from, size_t to, const am_where *w, b
                     }
             }
             np = 0;
-            /* "(4) és (8) bekezdése": paragraphs of the last section only */
+            /* "(1)–(3) bekezdése, (5)–(7) bekezdése, valamint (9)–(29) bekezdése":
+             * the paragraphs of the last section, until the next section
+             * reference ("a 9. §") begins */
             size_t j = i + 2;
             while (j < to && is_space(x.t[j]))
                 j++;
             if (j < to && x.t[j] == '(' && last_named_section && w->paragraph) {
                 bool para = false;
-                for (size_t k = j; k < to && k < j + 80; k++) {
-                    unsigned pv;
-                    if (x.t[k] == '(') {
-                        size_t e = read_uint(x, k + 1, to, &pv);
-                        if (e && pv == w->paragraph)
-                            para = true;
-                    }
-                    if (x.t[k] == 'b' && match_at(x.t, to, k, "bekezd"))
+                size_t pend = to < j + 600 ? to : j + 600; /* a paragraph list is short */
+                for (size_t k = j; k < pend; k++) {
+                    unsigned char ck = x.t[k];
+                    if (ck >= '0' && ck <= '9' && (k == j || x.t[k - 1] != '('))
+                        break; /* a number outside parentheses: the next reference */
+                    if (ck == 0xC2 && k + 1 < to && x.t[k + 1] == 0xA7)
                         break;
+                    if (ck != '(')
+                        continue;
+                    unsigned lo2, hi2;
+                    size_t e = read_uint(x, k + 1, to, &lo2);
+                    if (!e)
+                        continue;
+                    while (e < to && x.t[e] >= 'a' && x.t[e] <= 'z')
+                        e++;
+                    hi2 = lo2;
+                    if (e + 5 < to && x.t[e] == ')' &&
+                        memcmp(x.t + e + 1, "\xE2\x80\x93(", 4) == 0) {
+                        size_t e2 = read_uint(x, e + 5, to, &hi2);
+                        if (!e2)
+                            hi2 = lo2;
+                        else
+                            e = e2;
+                    }
+                    if (lo2 <= w->paragraph && w->paragraph <= hi2)
+                        para = true;
+                    k = e;
                 }
                 if (!para)
                     named = false;
