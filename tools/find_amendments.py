@@ -188,7 +188,10 @@ def amending_sentences(key, t, cs, quoted_subjects=False):
         # before a capital or at a line end ends a sentence; "13. §", "2010.
         # évi" do not)
         lead_all = b[max(0, c["start"] - 3000):c["start"]].decode("utf-8", "replace")
-        ends = list(re.finditer(r"\.(?=[ \t]*\n(?![ \t]*(?:[a-z]{1,2}\)|\d+\.\s)))|\.\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ])", lead_all))
+        # also a quotation closing a sentence at a line end (".”") and a
+        # section heading opening a line ("318. §")
+        ends = list(re.finditer(r"\.(?=[ \t]*\n(?![ \t]*(?:[a-z]{1,2}\)|\d+\.\s)))|\.\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ])"
+                                r"|\.”(?=[ \t]*\n)|\n(?=\d+(?:/[A-Z])?\.[ \t]*§)", lead_all))
         lead_own = lead_all[ends[-1].end():] if ends else lead_all
         formula_first = re.search(r"Hatályát veszti|Nem lép hatályba", lead_own)
         # the citation counts when its own sentence applies a formula to
@@ -202,7 +205,12 @@ def amending_sentences(key, t, cs, quoted_subjects=False):
             re.match(r"\s*-?\w*n[ae]k\s+az?\b", after)
         established = genitive and f and re.search(
             r"(?:által|-?\w*(?:val|vel))\s+(?:megállapított|módosított|beiktatott)", after[:f.start()])
-        if not formula_first and (not f or (TITLE_OF.search(after[:f.start()]) and not established)):
+        # another act's title, read outside quotation marks: a title inside
+        # quoted old text ("az „… szóló 2013. évi CCXXXV. törvény” szövegrész")
+        # is wording, not a subject (2014. évi XXV. törvény 17. §)
+        before_f = after[:f.start()] if f else ""
+        bare = re.sub(r"„[^„”]*”", lambda m: " " * len(m.group()), before_f)
+        if not formula_first and (not f or (TITLE_OF.search(bare) and not established)):
             continue
         # the amended act is the formula's subject: the first instrument the
         # sentence cites, or what follows "Hatályát veszti". Citations inside
@@ -210,7 +218,8 @@ def amending_sentences(key, t, cs, quoted_subjects=False):
         # citing the Alaptörvény must not hide § 35's "Az Abtv. 45. § (1)
         # bekezdésében …" (2022. évi I. törvény; regression fixture)
         lead = b[max(0, c["start"] - 220):c["start"]].decode("utf-8", "replace")
-        prev = [instr(x) for x in cs[:k] if x["end"] > c["start"] - 400 and instr(x)
+        own_start = c["start"] - len(lead_own.encode("utf-8"))
+        prev = [instr(x) for x in cs[:k] if x["end"] > max(c["start"] - 400, own_start) and instr(x)
                 and (quoted_subjects or not inq(x))]
         own = lead_own  # the citation's own sentence, as above
         if prev and prev[-1] != key and "Hatályát veszti" not in own and "Nem lép hatályba" not in own:
@@ -305,6 +314,19 @@ FIXTURES = [
      "melléklete a következő táblázattal egészül ki:\n„\nE e kiem. főti., főti., ti., alti.\n„\n2. § Az R. 2. "
      "számú melléklet 10. sora helyébe a következő rendelkezés lép:\n„X x vezénylő altiszt”\n",
      "2013-01-20", ["20/2002. (III. 22.) HM rendelet", "R. 2."], []),
+    ("another act's title inside quoted old text does not block the subject (2014. évi XXV. törvény 17. §)",
+     "TV/2013/139",
+     "17. §\t\t\nA Magyar Nemzeti Bankról szóló 2013. évi CXXXIX. törvény\na) 159. § (1) bekezdés c) pontjában az "
+     "„az egyes fizetési szolgáltatókról szóló 2013. évi CCXXXV. törvény\n(a továbbiakban: Fszt.)” szövegrész "
+     "helyébe az „a Hpt.”,\nb) 171. § (2) bekezdésében az „x” szövegrész helyébe az „y”\nszöveg lép.\n",
+     "2014-06-20", ["2013. évi CXXXIX. törvény"], []),
+    ("the previous section's act is not the subject after a bracketed heading (2018. évi CXXV. törvény 318. §)",
+     "TV/2010/75",
+     "317. §\t\t\nA kormányzati igazgatásról szóló 2010. évi I. törvény 3. §-a a következő w) ponttal egészül ki:\n"
+     "(E törvény alkalmazásában)\n„w) hivatali munkaidő: munkaidő.”\n318. §\t\t\n[Az egyszerűsített "
+     "foglalkoztatásról szóló 2010. évi LXXV. törvény módosítása]\nAz egyszerűsített foglalkoztatásról szóló "
+     "2010. évi LXXV. törvény 3. § (4) bekezdésében az „a” szövegrész helyébe az „b” szöveg lép.\n",
+     "2018-12-20", ["2010. évi LXXV. törvény 3. § (4)"], []),
     ("a citation inside quoted new wording is content, not a target",
      "TV/2012/1",
      "1. § A közszolgálati tisztviselőkről szóló 2011. évi CXCIX. törvény 5. §-a helyébe a következő "
