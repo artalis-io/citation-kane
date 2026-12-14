@@ -97,3 +97,21 @@ Scoring each covered edit by its covering record's support and date:
 
 This bears out the reserve's failure inventory: the commencement reader,
 not the validator, decides these dates.
+
+## Corrected scoring (a separate commit, after review; the result above stands as run)
+
+`tools/partial_eval.py` now lets a record whose range or unit contains a
+labelled unit cover it, without consuming the record. `--legacy` keeps the
+first run's scoring, and reproduces its `report.json` and
+`outcomes.jsonl` byte for byte.
+
+Corrected run, same frozen parser:
+`eval/reserve-a2b-results/2026-12-15-partial-corrected/` (report
+`ef67348c3e7958fb…`).
+
+| Set | Old: correct / wrong accepted / refused / missing | Corrected: correct / wrong accepted / refused / missing |
+| --- | --- | --- |
+| organic (84) | 35 / 8 / 5 / 36 | 70 / **8** / 5 / 1 |
+| synthetic (51) | 27 / 5 / 2 / 17 | 35 / **7** / 9 / 0 |
+
+The corrected figures equal the analysis after the result above.
