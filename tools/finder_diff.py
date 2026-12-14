@@ -15,7 +15,10 @@ difference:
 - "lost_sentence": one the baseline accepted and the current finder does
   not (explain before qualification);
 - "new_instrument" / "lost_instrument": the same at the level of an
-  (amending instrument, amended act) pair.
+  (amending instrument, amended act) pair;
+- "refused_by_norms": a pair the baseline accepted that the hierarchy of
+  norms (find_amendments.can_amend) now refuses: an EU act or the
+  Fundamental Law as target. Counted apart; not a loss.
 Each line holds the instrument, the act, the citation's byte offset and
 the first words at it.
 
@@ -76,7 +79,13 @@ def work(args):
         keys = {x.split(" ")[0] for c in cs if not any(s <= c["start"] < e for s, e in q)
                 for x in cur.targets_of(c) if x}
         for key in sorted(keys):
-            if key == r["key"] or not cur.can_amend(r["key"], key):
+            if key == r["key"]:
+                continue
+            if not cur.can_amend(r["key"], key):
+                # refused by the hierarchy of norms: reported apart, so the
+                # baseline's such pairs are counted, not silently dropped
+                if _baseline(key, t, cs):
+                    out.append({"kind": "refused_by_norms", "instrument": r["key"], "act": key})
                 continue
             old = {x["at"] for x in _baseline(key, t, cs)}
             new = {x["at"] for x in cur.amending_sentences(key, t, cs)}

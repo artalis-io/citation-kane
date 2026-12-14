@@ -67,7 +67,7 @@ TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads
 
 .PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check install \
         uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check \
-        seg-gold-check amend-gold-check clean
+        seg-gold-check amend-gold-check finder-gate clean
 
 all: $(STATIC) $(sort $(SHARED) $(SHARED_ABI)) $(BUILD)/cik-scan$(EXE) $(TESTS)
 
@@ -283,6 +283,14 @@ format:
 
 SAN_ASAN = $(if $(CIK_APPLE_CLANG),,address,)
 SAN = -fsanitize=$(SAN_ASAN)undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+# The corpus-wide finder gate (A0/A2): every loss against the frozen finder
+# must be explained in test/finder/explained-*.jsonl. Needs the archive
+# (DATA, default ~/artalis.io/data/citation-kane); about 40 minutes on 4 cores.
+FINDER_EXPLAINED ?= $(lastword $(sort $(wildcard test/finder/explained-*.jsonl)))
+finder-gate: $(BUILD)/cik-scan$(EXE)
+	$(PYTHON) -I tools/finder_diff.py --scanner $(BUILD)/cik-scan$(EXE) --explained $(FINDER_EXPLAINED) \
+	    --out $(BUILD)/finder-diff.jsonl
+
 sanitize:
 	$(MAKE) BUILD=$(BUILD)/san HARDEN=0 SHARED_DEFS= CFLAGS="-O1 -g $(SAN)" check score
 
