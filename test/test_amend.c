@@ -412,6 +412,15 @@ static void test_bracket_declaration(void) {
     expect_edit(&p, 0, AM_REENACT, "TV/2012/1 § 1 (4)", NULL, "(4) Új szöveg.", NULL);
     expect_edit(&p, 1, AM_REPEAL_TEXT, "TV/2012/1 § 36 (2)", "régi", NULL, NULL);
     done(&p);
+    /* the article dropped: "helyébe következő rendelkezés lép" */
+    parse(&p,
+          "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény 3. § (1) bekezdése helyébe "
+          "következő "
+          "rendelkezés lép:\n„(1) Új szöveg.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 1, "%zu edits, want 1", p.e.n);
+    expect_edit(&p, 0, AM_REENACT, "TV/2012/1 § 3 (1)", NULL, "(1) Új szöveg.", NULL);
+    done(&p);
 }
 
 static void test_context(void) {

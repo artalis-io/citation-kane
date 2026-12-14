@@ -254,7 +254,9 @@ static am_operation recognise(am_text x, const am_quotes *qs, const am_range *r,
         return HAS("szövegrész") ? AM_REPEAL_TEXT : AM_REPEAL;
     if (HAS("szövegrész helyébe") || HAS("szövegrészek helyébe") || HAS("szövegrész helyett"))
         return AM_REPLACE_TEXT;
-    if (HAS("helyébe a következő") || HAS("szerint módosul") || HAS("helyébe az alábbi"))
+    /* "helyébe következő": the article dropped (41/2012. VM rendelet, by 68/2013.) */
+    if (HAS("helyébe a következő") || HAS("helyébe következő") || HAS("szerint módosul") ||
+        HAS("helyébe az alábbi"))
         return AM_REENACT;
     if (HAS("egészül ki"))
         return AM_INSERT;
