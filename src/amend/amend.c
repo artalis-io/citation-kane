@@ -248,7 +248,9 @@ static am_operation recognise(am_text x, const am_quotes *qs, const am_range *r,
         return AM_PRE_COMMENCEMENT_CHANGE;
     if (HAS("Nem lép hatályba") || HAS("nem lép hatályba"))
         return AM_CANCEL_COMMENCEMENT;
-    if (HAS("Hatályát veszti") || HAS("hatályát veszti"))
+    /* "veszti", "veszíti" (both in use), "hatályukat vesztik" */
+    if (HAS("atályát veszti") || HAS("atályát veszíti") || HAS("atályukat veszti") ||
+        HAS("atályukat veszíti"))
         return HAS("szövegrész") ? AM_REPEAL_TEXT : AM_REPEAL;
     if (HAS("szövegrész helyébe") || HAS("szövegrészek helyébe") || HAS("szövegrész helyett"))
         return AM_REPLACE_TEXT;
@@ -377,8 +379,8 @@ static void subject(const cik_result *cits, const am_quotes *qs, size_t from, si
     }
 }
 
-/* Unit targets cited in [from, to) outside quotations and square brackets,
- * of the act `act` (partial ones completed with it). */
+/* Unit targets cited in [from, to) outside quotations and bracketed opening
+ * words, of the act `act` (partial ones completed with it). */
 static void targets_in(am_text x, const cik_result *cits, const am_quotes *qs, size_t from,
                        size_t to, const char *act, am_targets *ts) {
     size_t n = cik_result_count(cits);
@@ -389,8 +391,9 @@ static void targets_in(am_text x, const cik_result *cits, const am_quotes *qs, s
             continue;
         /* inside "[...]" opening words: context, not a target */
         size_t lb = rfind(x, from, c->start, "["), rb = rfind(x, from, c->start, "]");
-        if (lb != SIZE_MAX && (rb == SIZE_MAX || rb < lb))
-            continue;
+        if (lb != SIZE_MAX && (rb == SIZE_MAX || rb < lb) &&
+            !match_at(x.t, to, lb, "[a továbbiakban"))
+            continue; /* a "[a továbbiakban: …]" declaration is not opening words */
         if (c->basis == CIK_BASIS_CONTEXT && c->status == CIK_RESOLVED && alen &&
             !(strncmp(c->targets[0].from, act, alen) == 0 &&
               (c->targets[0].from[alen] == ' ' || !c->targets[0].from[alen]))) {
@@ -1065,6 +1068,51 @@ static am_label_kind last_label(const char *addr, char lab[16]) {
     return L_NONE;
 }
 
+/* "… rendelet [a továbbiakban: …] 1. § (4) bekezdése": the scanner gives no
+ * unit after a declaration bracket (a scanner gap, recorded in the A2
+ * receipt); read one unit reference there, "N. §", "(M)", "x)". Returns
+ * whether one was read. */
+static bool unit_after_declaration(am_text x, const am_quotes *qs, size_t from, size_t to,
+                                   const char *act, am_targets *ts) {
+    size_t d = find_unquoted(x, qs, from, to, "[a továbbiakban");
+    if (d == SIZE_MAX)
+        return false;
+    size_t k = d;
+    while (k < to && x.t[k] != ']')
+        k++;
+    if (k >= to)
+        return false;
+    k++;
+    while (k < to && is_space(x.t[k]))
+        k++;
+    char lab[16], addr[AM_ADDRESS_MAX];
+    size_t e;
+    if (label_at(x, k, to, lab, &e) != L_SECTION)
+        return false;
+    snprintf(addr, sizeof addr, "%s \xC2\xA7 %s", act, lab);
+    while (e < to && is_space(x.t[e]))
+        e++;
+    if (label_at(x, e, to, lab, &k) == L_PARA) {
+        size_t l = strlen(addr);
+        snprintf(addr + l, sizeof addr - l, " (%s)", lab);
+        e = k;
+        while (e < to && is_space(x.t[e]))
+            e++;
+        if (match_at(x.t, to, e, "bekezdés")) {
+            while (e < to && !is_space(x.t[e]))
+                e++;
+            while (e < to && is_space(x.t[e]))
+                e++;
+        }
+    }
+    if (label_at(x, e, to, lab, &k) == L_LETTER && match_at(x.t, to, k, " pont")) {
+        size_t l = strlen(addr);
+        snprintf(addr + l, sizeof addr - l, " %s)", lab);
+    }
+    add_target(ts, addr, NULL, act);
+    return true;
+}
+
 /* A re-enactment whose quotation goes on to units the instruction did not
  * cite ("(3)–(5) … helyébe …: „(3) … (6) …”"): the position of the first new
  * label's line, or SIZE_MAX. */
@@ -1725,6 +1773,8 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         targets_in(x, citations, &qs, c.body_start, c.body_end, act, &ts);
         if (ts.n == 0 && c.open_end > c.open_start)
             targets_in(x, citations, &qs, c.open_start, c.open_end, act, &ts);
+        if (ts.n == 0)
+            unit_after_declaration(x, &qs, c.body_start, c.body_end, act, &ts);
 
         am_edit e;
         memset(&e, 0, sizeof e);

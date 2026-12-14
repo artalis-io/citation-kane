@@ -397,6 +397,23 @@ static void test_opening_words_named(void) {
     done(&p);
 }
 
+static void test_bracket_declaration(void) {
+    parse_t p;
+    /* the 2025 gazette declares short names in square brackets; the unit cited
+     * after one is the target. "Hatályát veszíti" is a repeal. */
+    parse(&p,
+          "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény [a továbbiakban: 2012. évi I. "
+          "törvény] 1. § "
+          "(4) bekezdése helyébe a következő rendelkezés lép:\n„(4) Új szöveg.”\n2. § Hatályát "
+          "veszíti a 2012. "
+          "évi I. törvény 36. § (2) bekezdésében a „régi” szövegrész." CLOSING,
+          "TV/2099/1", "2026-01-10", NULL);
+    EXPECT(p.e.n == 2, "%zu edits, want 2", p.e.n);
+    expect_edit(&p, 0, AM_REENACT, "TV/2012/1 § 1 (4)", NULL, "(4) Új szöveg.", NULL);
+    expect_edit(&p, 1, AM_REPEAL_TEXT, "TV/2012/1 § 36 (2)", "régi", NULL, NULL);
+    done(&p);
+}
+
 static void test_context(void) {
     parse_t p;
     /* the Mt. cited inside quoted new wording and inside bracketed opening
@@ -566,6 +583,7 @@ int main(void) {
     test_openings_and_siblings();
     test_broken_references();
     test_opening_words_named();
+    test_bracket_declaration();
     test_context();
     test_unsupported_and_time();
     test_determinism_and_provenance();
