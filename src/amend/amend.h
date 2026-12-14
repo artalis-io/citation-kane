@@ -120,6 +120,9 @@ typedef struct {
     am_target targets[AM_TARGETS_MAX];
     char within[64]; /* a division the grammar cannot express, or "" */
     am_text_ref old_text, new_text, opening, closing;
+    am_text_ref stated_result; /* ANNUL: the text the decision says remains */
+    uint32_t
+        sentences; /* bit k-1: the target is limited to its k-th sentence ("második mondatában") */
     char after[AM_ADDRESS_MAX];
     char
         source_annex[AM_ADDRESS_MAX]; /* the amending instrument's annex carrying the edit, or "" */

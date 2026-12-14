@@ -255,6 +255,43 @@ static void test_short_names(void) {
     done(&p);
 }
 
+static void test_court(void) {
+    parse_t p;
+    /* the operative part only; an annulment, not a rejection; the stated
+     * surviving text; the statutory default, the day after publication */
+    parse(
+        &p,
+        "Az Alkotmánybíróság 9/2099. (I. 9.) AB határozata\nmeghozta a következő h a t á r o z a t "
+        "o t:\n"
+        "1. Az Alkotmánybíróság megállapítja, hogy a munka törvénykönyvéről szóló 2012. évi I. "
+        "törvény "
+        "146. § (2) bekezdés második mondatának utolsó fordulata („ , vagy egyébként alkalmatlan”) "
+        "alaptörvény-ellenes, és azt megsemmisíti. A munka törvénykönyvéről szóló 2012. évi I. "
+        "törvény "
+        "146. § (2) bekezdése a következő szöveggel marad hatályban: „Marad.”\n2. Az "
+        "Alkotmánybíróság "
+        "a 2012. évi I. törvény 55. §-a megsemmisítésére irányuló indítványt "
+        "elutasítja.\nIndokolás\n"
+        "A megsemmisíti szó itt nem számít.\n",
+        "H/2099/AB/9", "2099-01-09", NULL);
+    EXPECT(p.e.n == 1, "%zu edits, want 1", p.e.n);
+    if (p.e.n == 1) {
+        expect_edit(&p, 0, AM_ANNUL, "TV/2012/1 § 146 (2)", NULL, NULL, "2099-01-10");
+        EXPECT(strcmp(p.e.e[0].carrier, "H/2099/AB/9 1.") == 0, "carrier %s", p.e.e[0].carrier);
+        EXPECT(p.e.e[0].commences.kind == AM_TIME_STATUTORY_DEFAULT, "time kind %d",
+               (int)p.e.e[0].commences.kind);
+        EXPECT(p.e.e[0].sentences == 2u, "sentences %#x", p.e.e[0].sentences);
+        char buf[128];
+        text_of(&p, &p.e.e[0].stated_result, buf, sizeof buf);
+        EXPECT(strcmp(buf, "Marad.") == 0, "stated result \"%s\"", buf);
+        text_of(&p, &p.e.e[0].old_text, buf, sizeof buf);
+        EXPECT(strcmp(buf, " , vagy egyébként alkalmatlan") == 0 ||
+                   strcmp(buf, ", vagy egyébként alkalmatlan") == 0,
+               "annulled words \"%s\"", buf);
+    }
+    done(&p);
+}
+
 static void test_context(void) {
     parse_t p;
     /* the Mt. cited inside quoted new wording and inside bracketed opening
@@ -418,6 +455,7 @@ int main(void) {
     test_insert_targets();
     test_insert_headings();
     test_short_names();
+    test_court();
     test_context();
     test_unsupported_and_time();
     test_determinism_and_provenance();

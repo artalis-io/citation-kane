@@ -163,6 +163,19 @@ int main(int argc, char **argv) {
         text_field("new_text", t, &e->new_text);
         text_field("opening", t, &e->opening);
         text_field("closing", t, &e->closing);
+        text_field("stated_result", t, &e->stated_result);
+        printf(",\"sentences\":");
+        if (e->sentences) {
+            putchar('[');
+            int first = 1;
+            for (unsigned k = 0; k < 32; k++)
+                if (e->sentences & (1u << k)) {
+                    printf(first ? "%u" : ",%u", k + 1);
+                    first = 0;
+                }
+            putchar(']');
+        } else
+            printf("null");
         printf(",\"after\":");
         if (e->after[0])
             json_str(e->after, strlen(e->after));

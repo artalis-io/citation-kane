@@ -142,7 +142,11 @@ static cik_status quotations(const cik_alloc *a, am_text x, am_quotes *out) {
             for (size_t k = ls; k < i; k++)
                 if (!is_space(x.t[k]))
                     at_line_start = false;
-            bool stray = i + 3 < x.n && x.t[i + 3] == ' ';
+            /* a mark followed by a space is a stray ("„ XII. FEJEZET"), unless
+             * punctuation follows: „ , vagy …” is a quotation opening with
+             * punctuation, set with a space (rule M1) */
+            bool stray = i + 4 < x.n && x.t[i + 3] == ' ' && x.t[i + 4] != ',' &&
+                         x.t[i + 4] != '.' && x.t[i + 4] != ';' && x.t[i + 4] != ':';
             if (!stray && !(depth > 0 && block && at_line_start)) {
                 if (depth == 0) {
                     start = i;
@@ -1383,6 +1387,126 @@ static void commencement(am_text x, const seg_units *units, const am_quotes *qs,
         *incomplete |= AM_INC_TIME_UNREAD;
 }
 
+/* ---- sentence limits ---------------------------------------------------------------- */
+
+/* "első és második mondatában", "második mondatának": the sentences a target
+ * is limited to, as a bit set (bit k-1 for the k-th). */
+static uint32_t sentence_refs(am_text x, const am_quotes *qs, size_t from, size_t to) {
+    static const char *const ord[] = {"első", "második", "harmadik", "negyedik", "ötödik"};
+    uint32_t bits = 0;
+    size_t m = find_unquoted(x, qs, from, to, "mondat");
+    if (m == SIZE_MAX)
+        return 0;
+    size_t b = m > from + 60 ? m - 60 : from;
+    for (size_t i = b; i < m; i++)
+        for (unsigned k = 0; k < 5; k++)
+            if (match_at(x.t, m, i, ord[k]) && (i == from || is_space(x.t[i - 1])))
+                bits |= 1u << k;
+    return bits;
+}
+
+/* ---- Constitutional Court decisions ------------------------------------------------ */
+
+/* An annulment changes the text only through the decision's operative part
+ * (before "Indokolás"), in a sentence that annuls ("megsemmisíti") and
+ * does not reject ("elutasít"). Its time: the date the decision states,
+ * else the statutory default, the day after publication (Abtv. § 45 (1);
+ * docs/design/v2-amendments.md § 3). */
+static cik_status court_annulments(const cik_alloc *a, am_text x, const am_quotes *qs,
+                                   const char *key, const char *promulgated, const cik_result *cits,
+                                   am_edits *out) {
+    size_t end = find(x, 0, x.n, "Indokolás");
+    size_t e2 = find(x, 0, x.n, "I n d o k o l á s");
+    if (e2 < end)
+        end = e2;
+    if (end == SIZE_MAX)
+        end = x.n;
+    /* the decision's own time: "… a hivatalos lapban való közzétételét követő
+     * napon hatályát veszti" stated in the operative part, or a date */
+    am_time when;
+    memset(&when, 0, sizeof when);
+    when.hour = 255;
+    size_t stated = find_unquoted(x, qs, 0, end, "közzétételét követő napon");
+    int y;
+    unsigned mo, d;
+    if (parse_iso(promulgated, &y, &mo, &d)) {
+        civil_from_days(days_from_civil(y, mo, d) + 1, when.date);
+        when.kind = stated != SIZE_MAX ? AM_TIME_RELATIVE : AM_TIME_STATUTORY_DEFAULT;
+    }
+    uint32_t op_id = 0;
+    for (size_t pos = 0;;) {
+        size_t k = find_unquoted(x, qs, pos, end, "megsemmisíti");
+        if (k == SIZE_MAX)
+            break;
+        pos = k + 1;
+        /* the operative point: "N. Az Alkotmánybíróság …", else the whole part */
+        size_t start = 0;
+        unsigned point = 0;
+        for (size_t i = k; i > 0; i--) {
+            size_t e = match_at(x.t, k, i, ". Az Alkotmánybíróság");
+            if (!e)
+                continue;
+            size_t dgt = i;
+            while (dgt > 0 && x.t[dgt - 1] >= '0' && x.t[dgt - 1] <= '9')
+                dgt--;
+            if (dgt < i && (dgt == 0 || is_space(x.t[dgt - 1]))) {
+                point = (unsigned)strtoul((const char *)x.t + dgt, NULL, 10);
+                start = dgt;
+                break;
+            }
+        }
+        if (!point) {
+            size_t h = rfind(x, 0, k, "t o t");
+            start = h == SIZE_MAX ? 0 : h;
+        }
+        if (find(x, start, k, "elutasít") != SIZE_MAX)
+            continue; /* a rejection, not an annulment */
+        am_edit e;
+        memset(&e, 0, sizeof e);
+        e.operation = AM_ANNUL;
+        e.carrier_unit = SIZE_MAX;
+        if (point)
+            snprintf(e.carrier, sizeof e.carrier, "%s %u.", key, point);
+        else
+            snprintf(e.carrier, sizeof e.carrier, "%s", key);
+        e.source_operation = ++op_id;
+        e.commences = when;
+        e.executes = when;
+        if (!when.date[0])
+            e.incomplete |= AM_INC_TIME_UNREAD;
+        /* the annulled words: the quotation in the annulling sentence */
+        for (size_t i = 0; i < qs->n; i++)
+            if (qs->q[i].open >= start && qs->q[i].close < k) {
+                e.old_text = quote_ref(&qs->q[i]);
+                break;
+            }
+        /* "… a következő szöveggel marad hatályban: „…”" */
+        size_t mh = find_unquoted(x, qs, k, end, "szöveggel marad hatályban");
+        if (mh != SIZE_MAX)
+            for (size_t i = 0; i < qs->n; i++)
+                if (qs->q[i].open > mh) {
+                    e.stated_result = quote_ref(&qs->q[i]);
+                    break;
+                }
+        e.sentences = sentence_refs(x, qs, start, k);
+        /* the target: units cited in the annulling sentence */
+        char act[AM_ADDRESS_MAX];
+        subject(cits, qs, start, k, key, false, act);
+        am_targets ts;
+        memset(&ts, 0, sizeof ts);
+        if (act[0])
+            targets_in(x, cits, qs, start, k, act, &ts);
+        e.target_count = ts.n;
+        memcpy(e.targets, ts.t, ts.n * sizeof ts.t[0]);
+        if (!ts.n)
+            e.incomplete |= AM_INC_NO_TARGET;
+        cik_status st = push_edit(a, out, &e);
+        if (st)
+            return st;
+    }
+    return CIK_OK;
+}
+
 /* ---- the whole parse ------------------------------------------------------------- */
 
 static bool has_children(const seg_units *u, size_t i) {
@@ -1404,6 +1528,14 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
     am_symbols syms;
     if (st == CIK_OK)
         declarations(x, citations, &qs, &syms);
+    if (st == CIK_OK && strstr(key, "/AB/")) {
+        /* a Constitutional Court decision: annulments in its operative part */
+        st = court_annulments(a, x, &qs, key, promulgated, citations, out);
+        cik_free(a, qs.q);
+        if (st)
+            cik_amend_free(a, out);
+        return st;
+    }
     uint32_t source_op = 0;
     for (size_t i = 0; st == CIK_OK && i < units->n; i++) {
         const seg_unit *u = &units->u[i];
@@ -1497,6 +1629,7 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
             commencement(x, units, &qs, &w, promulgated, &e.commences, &e.incomplete);
         e.executes = e.commences;
         brackets(x, &qs, c.body_start, c.body_end, &e.opening, &e.closing);
+        e.sentences = sentence_refs(x, &qs, c.body_start, c.body_end);
         if (op == AM_UNRESOLVED)
             e.incomplete |= AM_INC_FORMULA_UNKNOWN;
         if (ts.n == 0)
