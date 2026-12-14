@@ -171,7 +171,8 @@ static void test_annexes_and_brackets(void) {
          "1595/2023. (XII. 21.) Korm. határozat|H/2023/KORM/1595");
     SCAN_CTX("TV/2011/193",
              "Az Szja tv. 72. § (4) bekezdés o) pontja, 1. számú melléklet 4.4. pontja helyébe",
-             "Szja tv. 72. § (4) bekezdés o) pontja|TV/1995/117 § 72 (4) o)", "1. számú melléklet|");
+             "Szja tv. 72. § (4) bekezdés o) pontja|TV/1995/117 § 72 (4) o)",
+             "1. számú melléklet|");
     /* units after a bracketed short-title definition (the 2025–26 gazette) */
     SCAN("A 59/2007. (XII. 29.) EüM rendelet [a továbbiakban: 59/2007. (XII. 29.) EüM rendelet] 1. "
          "§ (4) "
