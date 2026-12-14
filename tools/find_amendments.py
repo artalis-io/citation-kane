@@ -41,8 +41,12 @@ SENTENCE_END = re.compile(r"(?<=[.:;])\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ(„]|\d+\.\s*
 def can_amend(amender, target):
     """The hierarchy of norms: an act is amended only by an act (or annulled by
     the Constitutional Court); a decree by a decree of the same issuer or a
-    higher norm. Resolutions amend resolutions."""
+    higher norm. Resolutions amend resolutions. Nothing in the archive
+    amends the Fundamental Law (its amendments are not indexed instruments,
+    and no act or decree can) or an EU act (no Hungarian instrument can)."""
     t = target.split("/")[0]
+    if t in ("ALAPTV", "EU"):
+        return False
     if t == "TV":
         return amender.startswith("TV/") or "/AB/" in amender
     if t == "R":
@@ -346,7 +350,17 @@ def self_test(scanner):
         bad = [w for w in want if not hit(w)] + [u for u in unwanted if hit(u)]
         print(("ok   " if not bad else "FAIL ") + name + ("" if not bad else f": {bad}"))
         fails += bool(bad)
-    print(f"find_amendments self-test: {len(FIXTURES) - fails}/{len(FIXTURES)} passed")
+    # the hierarchy of norms (can_amend): (amender, target, may amend)
+    norms = [("TV/2020/1", "TV/2012/1", True), ("R/2020/KORM/1", "TV/2012/1", False),
+             ("H/2023/AB/8", "TV/2012/1", True), ("TV/2020/1", "R/2010/KORM/5", True),
+             ("H/2020/KORM/1", "R/2010/KORM/5", False), ("H/2020/KORM/1", "H/2019/KORM/2", True),
+             ("TV/2023/25", "EU/32013L0036", False), ("R/2023/KORM/529", "EU/32020R1197", False),
+             ("TV/2018/110", "ALAPTV", False)]
+    wrong = [(m, t) for m, t, ok in norms if can_amend(m, t) != ok]
+    print(("ok   " if not wrong else "FAIL ") + "the hierarchy of norms" + (f": {wrong}" if wrong else ""))
+    fails += bool(wrong)
+    total = len(FIXTURES) + 1
+    print(f"find_amendments self-test: {total - fails}/{total} passed")
     return fails
 
 
