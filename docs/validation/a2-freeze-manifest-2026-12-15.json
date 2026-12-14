@@ -1,0 +1,80 @@
+{
+ "freeze": "a2-frozen-2026-12-15",
+ "commit": "836bc38b0517f84d94ef7b07f81e3176b15b9d64",
+ "tree": "a23e8fc79d8b8b7770a7ed6a00dc394db7df90ea",
+ "components": {
+  "scanner": {
+   "src/scan/abbrev.c": "a7518a756ce099519b8581d01bfe6d91315425b021b83b6b265de42aa3f12a6d",
+   "src/scan/scan.c": "a094d96e7da4ff957b97fc4edc84b2fd32bf202c4b7fe99c2280276240717b1c",
+   "src/scan/abbrev.h": "1d08d8e04de161751301058a721fffda5becf9dc574ac34256be554d62d5b39e",
+   "src/scan/abbrev_builtin.h": "1765d5e9778588c23a03933211320a3eae0192c5824b573c8906c9ea1881e8e9",
+   "cli/cik_scan.c": "7f861656e77f8feb992bf29ef3ac8aedb3ef4de763668ff170a8a2179244ac37",
+   "cli/file_source.c": "5fca35a20fa39726e99ced5fdd8e0c251157217eb03e78fd3f5cd4ca960601ef",
+   "cli/file_source.h": "3cc0ec6de61a907a154801a181f2072e62dc001e2c6ebc497ccdfa5eb1f41818"
+  },
+  "segmenter": {
+   "src/segment/segment.c": "416117585325bc474eaf4aaf6ed059a568d695f3e75d8556c03e7d1e082563be",
+   "src/segment/segment.h": "752613156cd0bd5f93bfe8a87d153817153627c6b6bff65d23c7f683d46df8ea"
+  },
+  "quotation": {
+   "src/quote/quote.c": "b4f325be45973baebf5970cc682324edb2a21fcff91da2c54ebec911eb8f2812",
+   "src/quote/quote.h": "acafe779ae58d82a1b1cfd05dc98e59fadc25d105e92ffc93f32113679583c1a"
+  },
+  "parser": {
+   "src/amend/amend.c": "0b92d579ec07784b44ae8ca4d1e654694b2b2328b5943157d80112fddb32863e",
+   "src/amend/amend.h": "b774a5fc787b4a7aafa361b8300bb365832d9d243f0ae583e3c9ad90707946fe"
+  },
+  "core": {
+   "src/core/foundation.c": "b5dc3aa2b6d4f758593aaa58ee4ba7e4496fd22e71db2700a8f37b66f079fa41",
+   "src/core/internal.h": "e3d87fe1d03c4357c5bb1cab758eef4b583fd20deb5a82d022acb3d9404ddbd1",
+   "src/check/check.c": "30e977802561710a720026d7b2fc8d6c6a5d71e609895d671fe348ddc4556d9c",
+   "include/cik.h": "86199567dee2af7a50d6683de06d5a1fc9fd0200df0bed481d508cbd50e8c194"
+  },
+  "build": {
+   "Makefile": "3669ae3fc27de5fa4756887972e296bbcfe1d1c268e24be4a8f7a98f778f3f2f",
+   "VERSION": "e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67"
+  },
+  "finder": {
+   "tools/find_amendments.py": "31af917145469149f144804d41ad94997df2e5e27558b1e54fd8cda6224bf1e3",
+   "tools/finder_diff.py": "be06d9c74faef3e5fe5296c4496e5d588758b23d69627c45e556ca1a47a12174"
+  },
+  "scorer_and_harness": {
+   "tools/amend_score.py": "fd79e0f5b4c689c82e5950b9fdab9ed98e502d697f8da83cd6a59aee9be33be8",
+   "tools/amend_predict.py": "685f7a78524254e519e5f37d61c54e362a78cbfe117dc9c685d4e8ebef18ffdc",
+   "test/amend_dump.c": "e79801b9f067e51571992c5c4ae9d3ba5012cdb0257728bd3a3f84e4ff7fcdd2",
+   "test/quote_dump.c": "61bd0767892596833d3e788155f21ee0931dec005854c2f47d3dd79161d96bd4"
+  },
+  "annotation_schema": {
+   "docs/gold-amendments.md": "9d2b4f17f7add9f2b571d36b1e160aa2b7351a77ba3d30eb79969536270c918c",
+   "docs/gold-format.md": "b882edba9ee15032f7a13fcb201112ee3505fb613c56c7d34861de316684795f"
+  },
+  "gold": {
+   "test/gold/amendments.jsonl": "fdfdb419a54cd82e07587b43569b4bade44d5ef233b27132e1665e5a4051804d",
+   "test/gold/corrections.jsonl": "f040ea9e77c71d3bc8ac0fe47ae3bce778a9d22270416ad5543ce64dffe44b03",
+   "test/gold/court-events.jsonl": "d4acee4ac42f5f7a2f9b592c3f9cd4734c9b545f5824d8c9e5e9f863e2665a38",
+   "test/gold/edge_cases.marked.jsonl": "a3a3ac716230fd614014f7477a2f7a4b1a427e5d708224446cd4f48c30c4c0d7",
+   "test/gold/mk_sample.jsonl": "b1490702473e894837d9a0170eb4ca6d3b7f428c7b0a67bc3fd12ba6767ca5c2",
+   "test/gold/mk_sample.labels.jsonl": "f530b780d5f3b96c4aa75b1ac1e57fbe58038fa8dbaaf1f1e80a615c3a036ad6",
+   "test/gold/segments.jsonl": "7c8e50f8e0d97a24756fb99c716d9c478285bd1b1d6d1870e6fa3af9a7178bb4",
+   "test/finder/explained-2026-12-14.jsonl": "dfffe3149c6656621dfff75a1d7d13c0ed20e60e52cd00027b82587963b32a1b",
+   "test/finder/explained-2026-12-15.jsonl": "6ba9e0ab0ad9306d5f9ad8d4cc146ef83397ba1e9306a6ec7c55551eb5b8f3db"
+  }
+ },
+ "corpus": {
+  "instruments_index_sha256": "3d18a1a6ee5aeac660e285100e27e2fa849350146fc84a0cd1e2899c37ecf756",
+  "instrument_texts": 42317,
+  "instrument_texts_aggregate_sha256": "093e0df83043b97dbe76e1d2817633f2c3444d55ca7c09863ade4bc25272c61c",
+  "archive_manifest_sha256": "91b96639a592770a3433f62a76766fb3dec3b559a9a3ad8e44fa3dbc8111ca62"
+ },
+ "reserve": {
+  "MANIFEST.json": "cf218782338eca980e7567a21ddde44097662fd1adc80a2841ef68848afce6b3",
+  "disjoint-ranks.json": "85133d06de257165265951a42b89a43aa3af2d891b13e4fd9b371a7ad7c35b6c",
+  "identities.json": "a81f034c7b9e8a2e73b608b85f8ca2059184f5971c8713a818a74968d00055d8",
+  "labels-pass1.jsonl": "352b26c39fb8b10ca0830dd6bcea38c572d0cf5653c51853f6eb0f94e56895dd"
+ },
+ "development_inputs": {
+  "mt drafts-v7.jsonl": "cde3bbf062e4d03a075113bccaeb0732788d7233b6b1b88e490294bb437080e0",
+  "gen sample-20261214.jsonl": "6830415d3d19a1db78b2faf866bbbbca1e83b70f67b8560d3de8696d3a356d5d"
+ },
+ "build_check": "clean build of 836bc38: development predictions byte-identical to the qualified run at 75b0fc9; make check passes"
+}
