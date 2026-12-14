@@ -46,6 +46,9 @@ this set (design § 6).
 | `source_annex` | the edit is carried by the amending act's own annex ("helyébe az 1. melléklet lép", "az 1. melléklet szerint módosul"): that annex's address, `R/2013/NGM/1 melleklet:1`; `new_text` stays null |
 | `not_verbatim` | the rare text field that is deliberately not a verbatim substring of the instrument, with the reason: `{"new_text": "a page footnote printed inside the quotation is left out"}` |
 | `review` | how the record was checked: `pass1` (labelled), `pass2` (blind relabel agreed, differed by convention, or not sampled), `adjudicated` (confirmed, corrected, still doubtful) |
+| `source_operation_id` | the legislative instruction an atomic edit comes from: records expanded from one instruction (one replacement over several units) share it |
+| `support` | every line has one: `supported`; `unsupported_target` (a recognised amendment whose target or content the library cannot address yet, the reason in `unsupported`: table, title, annex division, carried by the amending instrument's own annex); `unresolved_temporal` (recognised, its time unresolved, as a conditional commencement); `ambiguous` (recognised, its reading still doubtful); `non_amending` (a confirmed negative). Parser output adds `unrecognized`. Unsupported, unresolved and ambiguous records are positives: they are never scored as negatives and never dropped from coverage |
+| `unsupported` | with `unsupported_target`: why |
 | `selected_by` | how the record came into the sample: `njt-inventory`, `random-section`, `finder` |
 | `amending` | general slice only: `false` for a drawn section that amends nothing (a labelled negative), with a `note` saying what it is |
 | `doubt` | `true` where the labeller was unsure; the doubt is in `note` |

@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OPS = {"REPLACE_TEXT", "REENACT", "INSERT", "REPLACE_TITLE", "REPEAL", "REPEAL_TEXT", "PRE_COMMENCEMENT_CHANGE",
        "CANCEL_COMMENCEMENT", "CHANGE_COMMENCEMENT", "ANNUL", "UNRESOLVED"}
 INSTRUMENT = re.compile(r"^(TV/\d{4}/\d+|R/\d{4}/[A-Z0-9-]+/\d+|H/\d{4}/[A-Z0-9-]+/\d+|ALAPTV|EU/\w+)(\s|$)")
+SUPPORT = {"supported", "unsupported_target", "unresolved_temporal", "ambiguous", "unrecognized", "non_amending"}
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TEXTS = ("old_text", "new_text", "opening", "closing", "stated_result")
 
@@ -78,10 +79,20 @@ def main():
             seen.add(rid)
             if not INSTRUMENT.match(r.get("carrier") or ""):
                 fails.append(f"{rid}: carrier {r.get('carrier')!r} has no instrument address")
+            if r.get("support") not in SUPPORT:
+                fails.append(f"{rid}: support {r.get('support')!r}")
             if r.get("amending") is False:
-                if set(r) - {"id", "carrier", "amending", "note", "review"}:
+                if set(r) - {"id", "carrier", "amending", "note", "review", "support"}:
                     fails.append(f"{rid}: a negative carries edit fields")
+                if r.get("support") != "non_amending":
+                    fails.append(f"{rid}: a negative must be support non_amending")
                 continue
+            if r.get("support") == "non_amending":
+                fails.append(f"{rid}: an edit cannot be non_amending")
+            if r.get("support") == "unsupported_target" and not r.get("unsupported"):
+                fails.append(f"{rid}: unsupported_target without its reason")
+            if not r.get("source_operation_id"):
+                fails.append(f"{rid}: no source_operation_id")
             if r.get("operation") not in OPS:
                 fails.append(f"{rid}: operation {r.get('operation')!r}")
             if not r.get("targets"):
