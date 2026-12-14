@@ -489,6 +489,96 @@ receipt.
 | A5f | Formal | Lean models of the interpreter, small enough to prove: determinism, locality (an edit changes only its target), temporal isolation (no edit changes an earlier state without an explicit retroactive rule), exactly-once execution, non-revival (a lapse does not undo an execution), provenance completeness, replay equivalence (incremental equals complete), failure soundness (an unsupported operation yields no qualified state); label order; text replacement |
 | A6 | Hardening, 0.2.0 | API and ABI additions, fuzzing, formal checks, CI, receipts |
 
+## 9a. A2: the amendment parser (design, 2026-12-14)
+
+**Scope.** A2 parses legislative instructions into typed, immutable edit
+records. It does not apply them: historical application and
+reconstruction are A4. It is deterministic and uses no inference.
+
+**Module.** `src/amend/`, internal until A6, like the segmenter:
+
+```c
+cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t len,
+                           const char *key, const char *promulgated,   /* "YYYY-MM-DD" */
+                           const seg_units *units, const cik_result *citations,
+                           am_edits *out);
+```
+
+**Inputs** are all derived from the same repaired text:
+- its units (A1);
+- its citations (`cik_scan` on the whole instrument, so its own short
+  titles resolve: "(a továbbiakban: Mt.)").
+
+**Output.** One `am_edit` per atomic edit:
+
+| Field | Contents |
+| --- | --- |
+| operation | one of design § 5's operations, `REPLACE_TITLE` included |
+| carrier | address and byte span |
+| `source_operation` | index of the instruction the edit came from |
+| targets | addresses or ranges |
+| old text, new text, opening, closing | **byte spans into the caller's text**: never copies, so every field's provenance is an offset in `repaired_text` (and, through the repair map, in `source_text`) |
+| `after` | address |
+| commencement, execution | a date, or an unresolved reason code with the clause's span |
+| `support` | a class, with the unsupported reason |
+
+Records are immutable once built.
+
+**Steps,** each a pure function of its inputs:
+1. **Carriers.** The body's provisions (sections, paragraphs, points)
+   outside quoted wording.
+2. **Recognition.** A closed set of formula recognisers: the Jszr.
+   formulas of § 2 and the non-canonical forms the gold set shows ("…
+   szerint módosul", "… címe helyébe … cím lép"). Each returns an
+   operation and its slots: target citations, quoted texts, opening and
+   closing words, place. A list item is read with its parent's opening
+   and closing words.
+3. **Targets.** Citations in the instruction outside quotation marks,
+   resolved. Bare units ("9. § (3) bekezdés") take the act named in the
+   parent's opening words. The target must be the formula's subject.
+4. **Atomic expansion.**
+   - A replacement or repeal naming several units gives one edit per
+     unit, all sharing the `source_operation`.
+   - A quotation re-enacting the cited units and adding others is split at
+     the first new label: REENACT, then INSERT.
+   - An insertion keeps one edit with an ordered target list, or a range.
+5. **Commencement and execution.** From the act's own commencement
+   clauses, read as the drafter reads them now, ported to C:
+   - section and subtitle ranges, and qualified references;
+   - relative and conditional forms;
+   - pre-commencement changes taking their target's commencement as
+     amended;
+   - execution equal to commencement (Jat. § 12).
+6. **Support.** `unsupported_target` for tables, titles, annex divisions
+   and annex-carried content; `unresolved_temporal` for conditional or
+   unreadable times; `ambiguous` where two readings remain; `unrecognized`
+   for a carrier holding a formula word that no recogniser accepts.
+
+**Failure semantics.** Nothing is dropped silently:
+- every carrier with a formula word yields an edit or an `unrecognized`
+  record carrying its span;
+- an allocation failure leaves `out` empty and returns the error;
+- a text the parser cannot place is never guessed: it becomes
+  `unrecognized` or `ambiguous`.
+
+**For the Lean models (A5f).** Each step is a total function over spans
+and addresses, with no global state:
+- the recognisers are a finite table;
+- expansion is a function from one instruction to a list of edits, whose
+  concatenation reproduces the instruction's targets.
+
+The properties to state later: determinism, span containment (every
+field lies inside its carrier or the act's own clauses), and coverage
+(every formula occurrence is accounted for).
+
+**Tools:**
+- `build/amend-dump KEY FILE`: an instrument's edits in the gold format;
+- `tools/amend_score.py`: the scorer, per slice.
+
+**Evaluation.** The development set is the gold set. The reserve is
+scored once, after the whole pipeline is frozen and tagged, and its first
+receipt is kept before any failure is inspected.
+
 ## 10. API sketch
 
 The additions follow v1's conventions: struct_size, the injected allocator,
