@@ -94,3 +94,21 @@ decision 17).
 
 Every record is reviewed twice: once by the labeller, once independently,
 as the C0 sample was.
+
+## Corrections
+
+Every correction to a frozen gold record is a separate commit, logged in
+`test/gold/corrections.jsonl` (review of 2026-12-14):
+- the record id;
+- the commits before and after the correction;
+- the SHA-256 of the record before and after;
+- the reason, under an approved convention or by the text;
+- the gazette evidence;
+- what exposed it;
+- its effect on the measured performance, scored with the then-current
+  parser: improved, reduced or unchanged.
+
+A correction made while developing a parser always exposes a risk of
+bending the gold toward that parser. The log makes each one auditable,
+and the parser's receipts re-score earlier baselines against the
+corrected gold.
