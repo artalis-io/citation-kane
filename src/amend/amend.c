@@ -305,24 +305,35 @@ static void add_target(am_targets *ts, const char *from, const char *to, const c
 }
 
 /* The act the instruction amends: the first instrument cited outside
- * quotations in [from, to), or "". */
+ * quotations with units of it ("… szóló 247/2014. … rendelet módosításáról
+ * szóló 102/2017. … rendelet 9. § (3) bekezdése": the second), else the
+ * first instrument cited at all, else "". */
 static void subject(const cik_result *cits, const am_quotes *qs, size_t from, size_t to,
                     char *out) {
     out[0] = '\0';
+    char first[AM_ADDRESS_MAX] = "";
     size_t n = cik_result_count(cits);
     for (size_t i = 0; i < n; i++) {
         const cik_citation *c = cik_result_get(cits, i);
         if (c->start < from || c->start >= to || quote_at(qs, c->start))
             continue;
-        if (c->status == CIK_RESOLVED && c->target_count) {
-            size_t k = instrument_len(c->targets[0].from);
-            if (k >= AM_ADDRESS_MAX)
-                k = AM_ADDRESS_MAX - 1;
-            memcpy(out, c->targets[0].from, k);
+        if (c->status != CIK_RESOLVED || !c->target_count || c->targets[0].from[0] == '?')
+            continue;
+        const char *f = c->targets[0].from;
+        size_t k = instrument_len(f);
+        if (k >= AM_ADDRESS_MAX)
+            k = AM_ADDRESS_MAX - 1;
+        if (!first[0]) {
+            memcpy(first, f, k);
+            first[k] = '\0';
+        }
+        if (f[k] == ' ') { /* units of it */
+            memcpy(out, f, k);
             out[k] = '\0';
             return;
         }
     }
+    memcpy(out, first, sizeof first);
 }
 
 /* Unit targets cited in [from, to) outside quotations and square brackets,
@@ -339,7 +350,8 @@ static void targets_in(am_text x, const cik_result *cits, const am_quotes *qs, s
         size_t lb = rfind(x, from, c->start, "["), rb = rfind(x, from, c->start, "]");
         if (lb != SIZE_MAX && (rb == SIZE_MAX || rb < lb))
             continue;
-        if (c->status == CIK_RESOLVED || c->status == CIK_PARTIAL) {
+        if (c->status == CIK_RESOLVED || c->status == CIK_PARTIAL || c->status == CIK_AMBIGUOUS) {
+            /* an ambiguous citation: the readings in the instruction's act */
             for (size_t k = 0; k < c->target_count; k++) {
                 const char *f = c->targets[k].from, *t = c->targets[k].to;
                 if (f[0] != '?' && (alen == 0 || strncmp(f, act, alen) != 0 ||
@@ -350,6 +362,20 @@ static void targets_in(am_text x, const cik_result *cits, const am_quotes *qs, s
                 add_target(ts, f, t, act);
             }
         }
+    }
+    /* "§ 139 (2)" with "§ 139": the parent is the context, the child the target */
+    for (uint32_t i = 0; i < ts->n;) {
+        size_t li = strlen(ts->t[i].from);
+        bool parent = false;
+        for (uint32_t k = 0; k < ts->n && !parent; k++)
+            if (k != i && !ts->t[i].to[0] && strncmp(ts->t[k].from, ts->t[i].from, li) == 0 &&
+                ts->t[k].from[li] == ' ')
+                parent = true;
+        if (parent) {
+            memmove(&ts->t[i], &ts->t[i + 1], (ts->n - i - 1) * sizeof ts->t[0]);
+            ts->n--;
+        } else
+            i++;
     }
 }
 
@@ -437,6 +463,190 @@ static void brackets(am_text x, const am_quotes *qs, size_t from, size_t to, am_
             }
         }
         i = eol + 1;
+    }
+}
+
+/* ---- INSERT: the new units, from the labels the quotation opens with ---------- */
+
+typedef enum { L_NONE, L_SECTION, L_PARA, L_LETTER, L_NUM } am_label_kind;
+
+/* The label at t[i..]: "12/A. §", "(3a)", "m)", "5."; its text in lab. */
+static am_label_kind label_at(am_text x, size_t i, size_t to, char lab[16], size_t *end) {
+    size_t k = i;
+    if (k < to && x.t[k] == '(') {
+        size_t d = k + 1;
+        while (d < to && x.t[d] >= '0' && x.t[d] <= '9')
+            d++;
+        size_t l = d;
+        while (l < to && x.t[l] >= 'a' && x.t[l] <= 'z' && l - d < 2)
+            l++;
+        if (d > k + 1 && l < to && x.t[l] == ')' && l - k - 1 < 15) {
+            memcpy(lab, x.t + k + 1, l - k - 1);
+            lab[l - k - 1] = '\0';
+            *end = l + 1;
+            return L_PARA;
+        }
+        return L_NONE;
+    }
+    if (k < to && x.t[k] >= 'a' && x.t[k] <= 'z') {
+        size_t l = k;
+        while (l < to && x.t[l] >= 'a' && x.t[l] <= 'z' && l - k < 2)
+            l++;
+        if (l < to && x.t[l] == ')' && l + 1 < to && x.t[l + 1] == ' ') {
+            memcpy(lab, x.t + k, l - k);
+            lab[l - k] = '\0';
+            *end = l + 1;
+            return L_LETTER;
+        }
+        return L_NONE;
+    }
+    size_t d = k;
+    while (d < to && x.t[d] >= '0' && x.t[d] <= '9' && d - k < 5)
+        d++;
+    if (d == k)
+        return L_NONE;
+    size_t l = d;
+    if (l + 1 < to && x.t[l] == '/' && x.t[l + 1] >= 'A' && x.t[l + 1] <= 'Z')
+        l += 2;
+    if (l >= to || x.t[l] != '.' || l - k > 14)
+        return L_NONE;
+    memcpy(lab, x.t + k, l - k);
+    lab[l - k] = '\0';
+    size_t a = l + 1;
+    while (a < to && x.t[a] == ' ')
+        a++;
+    if (a + 1 < to && x.t[a] == 0xC2 && x.t[a + 1] == 0xA7) {
+        *end = a + 2;
+        return L_SECTION;
+    }
+    *end = l + 1;
+    return L_NUM;
+}
+
+/* Label order (Jszr. § 109): number, then suffix; "12" < "12/A" < "13". */
+static int label_cmp(const char *a, const char *b) {
+    if (a[0] >= 'a' && a[0] <= 'z' && b[0] >= 'a' && b[0] <= 'z')
+        return strcmp(a, b);
+    unsigned long na = strtoul(a, NULL, 10), nb = strtoul(b, NULL, 10);
+    if (na != nb)
+        return na < nb ? -1 : 1;
+    return strcmp(a, b);
+}
+
+/* The section part of an address: "TV/2012/1 § 55 (1) m)" -> "TV/2012/1 § 55". */
+static void section_of(const char *addr, char *out) {
+    snprintf(out, AM_ADDRESS_MAX, "%s", addr);
+    char *sec = strstr(out, " \xC2\xA7 ");
+    if (!sec)
+        return;
+    char *sp = strchr(sec + 4, ' ');
+    if (sp)
+        *sp = '\0';
+}
+
+/* The new units an insertion adds, from its quotation: the first label and
+ * the last label of the same kind opening a line, in label order; with
+ * "alcímmel", the new subtitle and the sections it holds. */
+static void insert_targets(am_text x, const am_quote *q, const am_targets *cited, const char *act,
+                           bool subtitle, am_targets *out) {
+    memset(out, 0, sizeof *out);
+    size_t b = q->open + 3, to = q->close;
+    while (b < to && is_space(x.t[b]))
+        b++;
+    char lab[16], first[16] = "", last[16] = "", sub[16] = "";
+    size_t end = b;
+    am_label_kind kind = label_at(x, b, to, lab, &end);
+    if (subtitle && kind == L_NUM) {
+        snprintf(sub, sizeof sub, "%s", lab);
+        kind = L_NONE;
+        for (size_t i = end; i < to; i++) {
+            if (x.t[i] != '\n')
+                continue;
+            size_t j = i + 1;
+            while (j < to && is_space(x.t[j]))
+                j++;
+            size_t e2;
+            if (label_at(x, j, to, lab, &e2) == L_SECTION) {
+                kind = L_SECTION;
+                b = j;
+                break;
+            }
+        }
+    }
+    if (sub[0]) {
+        am_target *t = &out->t[out->n++];
+        snprintf(t->from, sizeof t->from, "%s alcim:%s", act, sub);
+        t->to[0] = '\0';
+    }
+    if (kind == L_NONE)
+        return;
+    label_at(x, b, to, first, &end);
+    snprintf(last, sizeof last, "%s", first);
+    for (size_t i = end; i < to; i++) {
+        if (x.t[i] != '\n')
+            continue;
+        size_t j = i + 1;
+        while (j < to && (x.t[j] == ' ' || x.t[j] == '\t'))
+            j++;
+        if (j + 3 <= to && memcmp(x.t + j, OPEN_Q, 3) == 0)
+            j += 3;
+        char l2[16];
+        size_t e2;
+        if (label_at(x, j, to, l2, &e2) == kind && label_cmp(l2, last) > 0)
+            snprintf(last, sizeof last, "%s", l2);
+    }
+    char base[AM_ADDRESS_MAX], a1[AM_ADDRESS_MAX], a2[AM_ADDRESS_MAX];
+    const char *cited0 = cited->n ? cited->t[0].from : act;
+    switch (kind) {
+    case L_SECTION:
+        snprintf(a1, sizeof a1, "%s \xC2\xA7 %s", act, first);
+        snprintf(a2, sizeof a2, "%s \xC2\xA7 %s", act, last);
+        break;
+    case L_PARA:
+        section_of(cited0, base);
+        snprintf(a1, sizeof a1, "%s (%s)", base, first);
+        snprintf(a2, sizeof a2, "%s (%s)", base, last);
+        break;
+    case L_LETTER:
+        snprintf(a1, sizeof a1, "%s %s)", cited0, first);
+        snprintf(a2, sizeof a2, "%s %s)", cited0, last);
+        break;
+    default:
+        snprintf(a1, sizeof a1, "%s %s.", cited0, first);
+        snprintf(a2, sizeof a2, "%s %s.", cited0, last);
+        break;
+    }
+    if (out->n == AM_TARGETS_MAX)
+        return;
+    am_target *t = &out->t[out->n++];
+    snprintf(t->from, sizeof t->from, "%s", a1);
+    if (strcmp(first, last) != 0)
+        snprintf(t->to, sizeof t->to, "%s", a2);
+    else
+        t->to[0] = '\0';
+}
+
+/* "a 12. §-t követően", "a 3. alcímet követően": the unit the new one follows. */
+static void after_of(am_text x, const am_quotes *qs, size_t from, size_t to, const char *act,
+                     char *out) {
+    out[0] = '\0';
+    size_t k = find_unquoted(x, qs, from, to, "követően");
+    if (k == SIZE_MAX)
+        return;
+    size_t b = k > from + 40 ? k - 40 : from;
+    for (size_t i = k; i > b; i--) {
+        if (x.t[i - 1] < '0' || x.t[i - 1] > '9' ||
+            (i >= b + 2 && x.t[i - 2] >= '0' && x.t[i - 2] <= '9'))
+            continue;
+        char lab[16];
+        size_t end;
+        am_label_kind kind = label_at(x, i - 1, k, lab, &end);
+        if (kind == L_SECTION)
+            snprintf(out, AM_ADDRESS_MAX, "%s \xC2\xA7 %s", act, lab);
+        else if (kind == L_NUM && find(x, end, k, "alcím") != SIZE_MAX)
+            snprintf(out, AM_ADDRESS_MAX, "%s alcim:%s", act, lab);
+        if (out[0])
+            return;
     }
 }
 
@@ -913,6 +1123,11 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                             break;
                         }
                 if (old) {
+                    /* the citations between the previous pair and this old text */
+                    am_targets pt;
+                    memset(&pt, 0, sizeof pt);
+                    targets_in(x, citations, &qs, pos, old->open, act, &pt);
+                    const am_targets *use = pt.n ? &pt : &ts;
                     am_edit f = e;
                     f.old_text = quote_ref(old);
                     if (neu)
@@ -920,11 +1135,11 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                     else if (op == AM_REPLACE_TEXT)
                         f.incomplete |= AM_INC_NO_QUOTE;
                     f.source_operation = any ? ++source_op : e.source_operation;
-                    if (ts.n == 0)
+                    if (use->n == 0)
                         st = push_edit(a, out, &f);
-                    for (uint32_t k = 0; st == CIK_OK && k < ts.n; k++) {
+                    for (uint32_t k = 0; st == CIK_OK && k < use->n; k++) {
                         f.target_count = 1;
-                        f.targets[0] = ts.t[k];
+                        f.targets[0] = use->t[k];
                         st = push_edit(a, out, &f);
                     }
                     any = true;
@@ -959,6 +1174,15 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                 e.new_text = quote_ref(q[0]);
             else
                 e.incomplete |= AM_INC_NO_QUOTE;
+        }
+        if (op == AM_INSERT && nq) {
+            bool sub = find_in(x, &qs, r, 3, "alcímmel") != SIZE_MAX ||
+                       find_in(x, &qs, r, 3, "alcímekkel") != SIZE_MAX;
+            am_targets nt;
+            insert_targets(x, q[0], &ts, act, sub, &nt);
+            if (nt.n)
+                ts = nt;
+            after_of(x, &qs, c.body_start, c.body_end, act, e.after);
         }
         e.target_count = ts.n;
         memcpy(e.targets, ts.t, ts.n * sizeof ts.t[0]);
