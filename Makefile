@@ -14,6 +14,7 @@
 #   make fuzz            both fuzz targets under libFuzzer (FUZZ_SECONDS each; clang)
 #   make formal-check    the formal checks in formal/: CBMC and Lean, one job at a time
 #   make seg-gold-check  the segmenter against its gold set (needs the local Magyar Közlöny archive)
+#   make amend-gold-check the amending-provision gold set (verbatim texts need the local archive)
 #   make abbrev-table    regenerate the compiled-in table from data/
 
 include mk/toolchain.mk
@@ -66,7 +67,7 @@ TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads
 
 .PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check install \
         uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check \
-        seg-gold-check clean
+        seg-gold-check amend-gold-check clean
 
 all: $(STATIC) $(sort $(SHARED) $(SHARED_ABI)) $(BUILD)/cik-scan$(EXE) $(TESTS)
 
@@ -166,6 +167,11 @@ gates: $(BUILD)/cik-scan$(EXE) gold
 # mk_instruments.py), so it runs locally, not in CI.
 seg-gold-check: $(BUILD)/segment-dump$(EXE)
 	$(PYTHON) -I tools/seg_gold.py --check --dump $(BUILD)/segment-dump$(EXE)
+
+# Amending-provision gold (version 2, A0): the format always; the verbatim
+# check of every quoted text against the archive where it is present.
+amend-gold-check:
+	$(PYTHON) -I tools/amend_gold.py test/gold/amendments.jsonl
 
 # ---- ABI, exports, install (C5) -------------------------------------------------------
 

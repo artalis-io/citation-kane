@@ -44,6 +44,8 @@ this set (design § 6).
 | `sentences` | a target limited to sentences of the unit ("első és második mondatában"): `[1, 2]` |
 | `stated_result` | `ANNUL`: the text the decision says remains, verbatim; the replay checks it (design § 5) |
 | `source_annex` | the edit is carried by the amending act's own annex ("helyébe az 1. melléklet lép", "az 1. melléklet szerint módosul"): that annex's address, `R/2013/NGM/1 melleklet:1`; `new_text` stays null |
+| `not_verbatim` | the rare text field that is deliberately not a verbatim substring of the instrument, with the reason: `{"new_text": "a page footnote printed inside the quotation is left out"}` |
+| `review` | how the record was checked: `pass1` (labelled), `pass2` (blind relabel agreed, differed by convention, or not sampled), `adjudicated` (confirmed, corrected, still doubtful) |
 | `selected_by` | how the record came into the sample: `njt-inventory`, `random-section`, `finder` |
 | `amending` | general slice only: `false` for a drawn section that amends nothing (a labelled negative), with a `note` saying what it is |
 | `doubt` | `true` where the labeller was unsure; the doubt is in `note` |
