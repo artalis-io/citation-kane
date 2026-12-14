@@ -21,8 +21,9 @@ greedily by the number of agreeing fields. Reported per slice (`mt`,
   counted as positives: an edit the parser leaves `unrecognized` or misses
   is a miss, never a negative;
 - per field, over matched edits: operation, targets, old text, new text,
-  opening, closing, `after`, commencement, execution, and the grouping of
-  atomic edits by `source_operation_id`;
+  opening, closing, `after`, commencement, execution, `within`,
+  `sentences`, `stated_result`, `source_annex`, the `support` class, and
+  the grouping of atomic edits by `source_operation_id`;
 - **complete-record exact match**: every field above equal;
 - **coverage of unsupported, unresolved and ambiguous gold edits**: how
   many the parser recognised, and how many it marked with the right
@@ -38,7 +39,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FIELDS = ("operation", "targets", "old_text", "new_text", "opening", "closing", "after", "commences", "executes")
+FIELDS = ("operation", "targets", "old_text", "new_text", "opening", "closing", "after", "commences", "executes",
+          "within", "sentences", "stated_result", "source_annex", "support")
 
 
 def packet(rid):
@@ -74,14 +76,7 @@ def groups(recs):
     return {frozenset(v) for v in by.values()}
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("predictions")
-    ap.add_argument("--gold", default=str(ROOT / "test/gold/amendments.jsonl"))
-    ap.add_argument("--json", action="store_true")
-    a = ap.parse_args()
-    gold = [json.loads(l) for l in open(a.gold, encoding="utf-8")]
-    pred = [json.loads(l) for l in open(a.predictions, encoding="utf-8")]
+def score(gold, pred):
     G, P = collections.defaultdict(list), collections.defaultdict(list)
     for r in gold:
         G[packet(r["id"])].append(r)
@@ -143,6 +138,116 @@ def main():
             "unsupported_coverage": {"gold": cov["gold"], "recognised": cov["recognised"],
                                      "same_support_class": cov["same_support"]},
         }
+    return report
+
+
+def mutants(gold):
+    """Deliberate corruptions of the gold, each with the measure that must
+    drop below 1.0 in its slice: the scorer's own qualification."""
+    import copy
+    edits = [i for i, r in enumerate(gold) if r.get("amending") is not False]
+    def first(pred):
+        return next(i for i in edits if pred(gold[i]))
+    def mut(fn):
+        g = copy.deepcopy(gold)
+        fn(g)
+        return g
+    def setf(i, f, v):
+        return lambda g: g[i].__setitem__(f, v)
+    i_par = first(lambda r: any(isinstance(t, str) and re.search(r"\(\d+\)$", t) for t in r.get("targets") or []))
+    i_open = first(lambda r: r.get("opening") and r.get("closing") != r.get("opening"))
+    i_within = first(lambda r: r.get("within"))
+    i_text = first(lambda r: re.search("[őűáé]", r.get("new_text") or ""))
+    i_date = first(lambda r: (r.get("commences") or {}).get("date"))
+    i_ins = first(lambda r: r.get("operation") == "INSERT" and any(isinstance(t, dict) for t in r["targets"]))
+    i_uns = first(lambda r: r.get("support") == "unsupported_target")
+    pk = packet(gold[edits[0]]["id"])
+    i_m1 = edits[0]
+    i_m2 = next(i for i in edits if packet(gold[i]["id"]) == packet(gold[i_m1]["id"]) and i != i_m1) \
+        if sum(packet(gold[i]["id"]) == packet(gold[i_m1]["id"]) for i in edits) > 1 else \
+        next(j for j in edits if sum(packet(gold[k]["id"]) == packet(gold[j]["id"]) for k in edits) > 1 and
+             any(packet(gold[k]["id"]) == packet(gold[j]["id"]) and k != j for k in edits))
+    i_m1 = next(k for k in edits if packet(gold[k]["id"]) == packet(gold[i_m2]["id"]) and k != i_m2)
+    import datetime as dt
+    d = gold[i_date]["commences"]["date"]
+    shifted = (dt.date.fromisoformat(d) + dt.timedelta(days=1)).isoformat()
+    t = gold[i_par]["targets"]
+    new_t = [re.sub(r"\((\d+)\)$", lambda m: f"({int(m.group(1)) + 1})", x) if isinstance(x, str) else x for x in t]
+    nt = gold[i_text]["new_text"]
+    ch = re.search("[őűáé]", nt)
+    swapped = nt[:ch.start()] + {"ő": "ö", "ű": "ü", "á": "a", "é": "e"}[ch.group(0)] + nt[ch.end():]
+    def merge(g):
+        a_, b_ = g[i_m1], g[i_m2]
+        a_["targets"] = list(a_.get("targets") or []) + list(b_.get("targets") or [])
+        del g[i_m2]
+    def split_insert(g):
+        r = g[i_ins]
+        rng = next(x for x in r["targets"] if isinstance(x, dict))
+        r2 = copy.deepcopy(r)
+        r["targets"] = [rng["from"]]
+        r2["targets"] = [rng["to"]]
+        r2["id"] = r["id"] + "-split"
+        g.insert(i_ins + 1, r2)
+    def to_negative(g):
+        r = g[i_uns]
+        g[i_uns] = {"id": r["id"], "carrier": r["carrier"], "amending": False, "note": "mutant", "support": "non_amending"}
+    sl = lambda i: slice_of(gold[i]["id"])
+    return [
+        ("remove one edit", lambda g: g.__delitem__(edits[0]), sl(edits[0]), "edits.recall"),
+        ("duplicate one edit", lambda g: g.insert(edits[0] + 1, dict(g[edits[0]], id=g[edits[0]]["id"] + "-dup")),
+         sl(edits[0]), "edits.precision"),
+        ("change a target paragraph", setf(i_par, "targets", new_t), sl(i_par), "fields_over_matched.targets"),
+        ("change an operation", setf(edits[0], "operation", "REPEAL" if gold[edits[0]]["operation"] != "REPEAL" else "INSERT"),
+         sl(edits[0]), "fields_over_matched.operation"),
+        ("shift a commencement by one day", setf(i_date, "commences", {"date": shifted}), sl(i_date),
+         "fields_over_matched.commences"),
+        ("swap opening and closing words", lambda g: (g[i_open].__setitem__("opening", gold[i_open].get("closing")),
+                                                      g[i_open].__setitem__("closing", gold[i_open].get("opening"))),
+         sl(i_open), "fields_over_matched.opening"),
+        ("drop an annex subdivision", setf(i_within, "within", None), sl(i_within), "fields_over_matched.within"),
+        ("change one Hungarian diacritic", setf(i_text, "new_text", swapped), sl(i_text), "fields_over_matched.new_text"),
+        ("merge two independent edits", merge, sl(i_m2), "edits.recall"),
+        ("split one insertion incorrectly", split_insert, sl(i_ins), "edits.precision"),
+        ("turn an unsupported edit into a negative", to_negative, sl(i_uns), "unsupported_coverage"),
+        ("omit an entire packet", lambda g: g.__setitem__(slice(None), [r for r in g if packet(r["id"]) != pk]),
+         slice_of(pk), "edits.recall"),
+    ]
+
+
+def self_test(gold):
+    fails = 0
+    base = score(gold, gold)
+    for name, fn, sl, measure in mutants(gold):
+        import copy
+        pred = copy.deepcopy(gold)
+        fn(pred)
+        r = score(gold, pred)[sl]
+        if measure == "unsupported_coverage":
+            u = r["unsupported_coverage"]
+            detected = u["recognised"] < u["gold"] or u["same_support_class"] < u["gold"]
+        else:
+            part, _, f = measure.partition(".")
+            detected = r[part][f] is not None and r[part][f] < 1.0
+        print(("rejected " if detected else "SURVIVED ") + f"{name} ({sl}: {measure})")
+        fails += not detected
+    ok = all(v["complete_record_exact"]["of_gold"] == 1.0 for v in base.values())
+    print(f"amend_score self-test: gold against itself {'1.0' if ok else 'NOT 1.0'}; "
+          f"{12 - fails}/12 mutants rejected")
+    return fails + (not ok)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("predictions", nargs="?")
+    ap.add_argument("--gold", default=str(ROOT / "test/gold/amendments.jsonl"))
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--self-test", action="store_true")
+    a = ap.parse_args()
+    gold = [json.loads(l) for l in open(a.gold, encoding="utf-8")]
+    if a.self_test:
+        raise SystemExit(1 if self_test(gold) else 0)
+    pred = [json.loads(l) for l in open(a.predictions, encoding="utf-8")]
+    report = score(gold, pred)
     if a.json:
         print(json.dumps(report, ensure_ascii=False, indent=1))
         return

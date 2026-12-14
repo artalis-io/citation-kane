@@ -45,6 +45,7 @@ this set (design § 6).
 | `stated_result` | `ANNUL`: the text the decision says remains, verbatim; the replay checks it (design § 5) |
 | `source_annex` | the edit is carried by the amending act's own annex ("helyébe az 1. melléklet lép", "az 1. melléklet szerint módosul"): that annex's address, `R/2013/NGM/1 melleklet:1`; `new_text` stays null |
 | `not_verbatim` | the rare text field that is deliberately not a verbatim substring of the instrument, with the reason: `{"new_text": "a page footnote printed inside the quotation is left out"}` |
+| `text_refs` | for a text that is not one contiguous run of the instrument (with `not_verbatim`): `{"new_text": {"instrument_sha256", "spans": [[start, end], …], "excluded": [{"span", "reason"}]}}`, byte offsets in the repaired instrument text, ordered and non-overlapping; the spans joined rebuild the text, and every gap is accounted for |
 | `print_differs` | a text verbatim to the repaired extraction where the printed gazette still differs (an extraction residue): `[{"field", "repaired", "printed"}]`. Such a record will change when the extraction improves |
 | `review` | how the record was checked: `pass1` (labelled), `pass2` (blind relabel agreed, differed by convention, or not sampled), `adjudicated` (confirmed, corrected, still doubtful) |
 | `source_operation_id` | the legislative instruction an atomic edit comes from: records expanded from one instruction (one replacement over several units) share it |

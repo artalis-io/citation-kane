@@ -25,6 +25,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 # The Jszr. formulas, and the non-canonical ones the gazette also uses
@@ -111,7 +112,105 @@ def targets_of(c):
     return []
 
 
+def amending_sentences(key, t, cs, quoted_subjects=False):
+    """The sentences of text t that amend instrument key, given t's citations
+    cs (cik-scan --frames). quoted_subjects=True restores the rule before
+    2026-12-14, which counted citations inside quotation marks as a
+    preceding subject (kept to measure that fault's exposure)."""
+    b = t.encode("utf-8")
+    quotes = quoted_spans(b)
+    inq = lambda x: any(qs <= x["start"] < qe for qs, qe in quotes)
+    sentences = []
+
+    def instr(c):
+        xs = [x for x in targets_of(c) if x]
+        return xs[0].split(" ")[0] if xs else None
+    for k, c in enumerate(cs):
+        if not any(x and (x == key or x.startswith(key + " ")) for x in targets_of(c)):
+            continue
+        if inq(c):  # content, not the target
+            continue
+        # "a munka törvénykönyvéről szóló 2012. évi I. törvény hatálybalépésével
+        # összefüggő … szóló 2012. évi LXXXVI. törvény": part of another
+        # act's title, which is the target
+        # (only where the formula follows the citation in the same
+        # sentence: in "Hatályát veszti a) …, b) … szóló …" it comes first)
+        after = b[c["end"]:c["end"] + 1200].decode("utf-8", "replace")
+        end = OWN_END.search(after)
+        if end and after[end.start()] == ":":  # the formula's colon ends the clause after it
+            after = after[:end.end()]
+        elif end:
+            after = after[:end.start()]
+        f = FORMULA.search(after)
+        lead_own = b[max(0, c["start"] - 220):c["start"]].decode("utf-8", "replace")
+        formula_first = re.search(r"Hatályát veszti|Nem lép hatályba", lead_own)
+        # the citation counts when its own sentence applies a formula to
+        # it: the formula after it with no other act's title between, or
+        # "Hatályát veszti" / "Nem lép hatályba" before it
+        if not formula_first and (not f or TITLE_OF.search(after[:f.start()])):
+            continue
+        # the amended act is the formula's subject: the first instrument the
+        # sentence cites, or what follows "Hatályát veszti". Citations inside
+        # quotation marks are new wording, not a subject: § 34's quoted text
+        # citing the Alaptörvény must not hide § 35's "Az Abtv. 45. § (1)
+        # bekezdésében …" (2022. évi I. törvény; regression fixture)
+        lead = b[max(0, c["start"] - 220):c["start"]].decode("utf-8", "replace")
+        prev = [instr(x) for x in cs[:k] if x["end"] > c["start"] - 400 and instr(x)
+                and (quoted_subjects or not inq(x))]
+        sent_start = max(lead.rfind(". "), lead.rfind(".\n"), lead.rfind(": "))
+        own = lead[sent_start + 1:] if sent_start >= 0 else lead
+        if prev and prev[-1] != key and "Hatályát veszti" not in own and "Nem lép hatályba" not in own:
+            continue
+        # the sentence around the citation, in bytes
+        start = max(b.rfind(b". ", 0, c["start"]), b.rfind(b"\n", 0, max(0, c["start"] - 400)))
+        end = b.find(b".\n", c["end"])
+        end = len(b) if end < 0 else end + 1
+        s = b[max(0, start):min(end, c["end"] + 1200)].decode("utf-8", "replace")
+        if FORMULA.search(s):
+            sentences.append({"at": c["start"], "text": s.strip()[:1500]})
+    return sentences
+
+
+# Regression fixtures: (name, the act key, text, promulgation date, the
+# citations that must be accepted as amended, those that must not), each
+# citation given by its opening words in the text.
+FIXTURES = [
+    ("a sentence after quoted wording that cites another act (2022. évi I. törvény §§ 34-35)",
+     "TV/2011/151",
+     "34. § Az Alkotmánybíróságról szóló 2011. évi CLI. törvény (a továbbiakban: Abtv.) 44. § (1) "
+     "bekezdése helyébe a következő rendelkezés lép:\n„(1) Az Alkotmánybíróságnak az Alaptörvény, az "
+     "Alaptörvény módosítása és a jogszabály megsemmisítéséről szóló határozatát a Magyar Közlönyben "
+     "közzé kell tenni.”\n35. § Az Abtv. 45. § (1) bekezdésében az „a hivatalos lapban” szövegrész "
+     "helyébe az „a Magyar Közlönyben” szöveg lép.\n",
+     "2022-03-18", ["2011. évi CLI. törvény", "Abtv. 45. § (1)"], []),
+    ("a citation inside quoted new wording is content, not a target",
+     "TV/2012/1",
+     "1. § A közszolgálati tisztviselőkről szóló 2011. évi CXCIX. törvény 5. §-a helyébe a következő "
+     "rendelkezés lép:\n„5. § A munkaviszonyra a munka törvénykönyvéről szóló 2012. évi I. törvény "
+     "rendelkezéseit kell alkalmazni.”\n",
+     "2013-01-01", [], ["2012. évi I. törvény"]),
+]
+
+
+def self_test(scanner):
+    fails = 0
+    for name, key, text, date, want, unwanted in FIXTURES:
+        cs = scan(scanner, [(text, date)])[0]
+        b = text.encode("utf-8")
+        got = [b[x["at"]:x["at"] + 80].decode("utf-8", "replace") for x in amending_sentences(key, text, cs)]
+        hit = lambda w: any(g.startswith(w) for g in got)
+        bad = [w for w in want if not hit(w)] + [u for u in unwanted if hit(u)]
+        print(("ok   " if not bad else "FAIL ") + name + ("" if not bad else f": {bad}"))
+        fails += bool(bad)
+    print(f"find_amendments self-test: {len(FIXTURES) - fails}/{len(FIXTURES)} passed")
+    return fails
+
+
 def main():
+    if "--self-test" in sys.argv:
+        sc = next((sys.argv[i + 1] for i, x in enumerate(sys.argv) if x == "--scanner"),
+                  str(Path(__file__).resolve().parents[1] / "build" / "cik-scan"))
+        sys.exit(1 if self_test(sc) else 0)
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("key")
     ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/citation-kane"))
@@ -132,51 +231,7 @@ def main():
             continue
         cits = scan(a.scanner, [(t, r["date"]) for r, t in keep])
         for (r, t), cs in zip(keep, cits):
-            b = t.encode("utf-8")
-            quotes = quoted_spans(b)
-            sentences = []
-            def instr(c):
-                xs = [x for x in targets_of(c) if x]
-                return xs[0].split(" ")[0] if xs else None
-            for k, c in enumerate(cs):
-                if not any(x and (x == a.key or x.startswith(a.key + " ")) for x in targets_of(c)):
-                    continue
-                if any(qs <= c["start"] < qe for qs, qe in quotes):  # content, not the target
-                    continue
-                # "a munka törvénykönyvéről szóló 2012. évi I. törvény hatálybalépésével
-                # összefüggő … szóló 2012. évi LXXXVI. törvény": part of another
-                # act's title, which is the target
-                # (only where the formula follows the citation in the same
-                # sentence: in "Hatályát veszti a) …, b) … szóló …" it comes first)
-                after = b[c["end"]:c["end"] + 1200].decode("utf-8", "replace")
-                end = OWN_END.search(after)
-                if end and after[end.start()] == ":":  # the formula's colon ends the clause after it
-                    after = after[:end.end()]
-                elif end:
-                    after = after[:end.start()]
-                f = FORMULA.search(after)
-                lead_own = b[max(0, c["start"] - 220):c["start"]].decode("utf-8", "replace")
-                formula_first = re.search(r"Hatályát veszti|Nem lép hatályba", lead_own)
-                # the citation counts when its own sentence applies a formula to
-                # it: the formula after it with no other act's title between, or
-                # "Hatályát veszti" / "Nem lép hatályba" before it
-                if not formula_first and (not f or TITLE_OF.search(after[:f.start()])):
-                    continue
-                # the amended act is the formula's subject: the first instrument
-                # the sentence cites, or what follows "Hatályát veszti"
-                lead = b[max(0, c["start"] - 220):c["start"]].decode("utf-8", "replace")
-                prev = [instr(x) for x in cs[:k] if x["end"] > c["start"] - 400 and instr(x)]
-                sent_start = max(lead.rfind(". "), lead.rfind(".\n"), lead.rfind(": "))
-                own = lead[sent_start + 1:] if sent_start >= 0 else lead
-                if prev and prev[-1] != a.key and "Hatályát veszti" not in own and "Nem lép hatályba" not in own:
-                    continue
-                # the sentence around the citation, in bytes
-                start = max(b.rfind(b". ", 0, c["start"]), b.rfind(b"\n", 0, max(0, c["start"] - 400)))
-                end = b.find(b".\n", c["end"])
-                end = len(b) if end < 0 else end + 1
-                s = b[max(0, start):min(end, c["end"] + 1200)].decode("utf-8", "replace")
-                if FORMULA.search(s):
-                    sentences.append({"at": c["start"], "text": s.strip()[:1500]})
+            sentences = amending_sentences(a.key, t, cs)
             if sentences:
                 hits.append({"key": r["key"], "issue": r["issue"], "date": r["date"], "title": r["title"],
                              "file": r["file"], "sentences": sentences})

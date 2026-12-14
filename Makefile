@@ -152,6 +152,8 @@ check: all gold-check abbrev-check
 	$(BUILD)/test_check test/fixtures/check_source.tsv
 	$(BUILD)/test_threads test/fixtures/check_source.tsv
 	$(BUILD)/test_segment
+	$(PYTHON) -I tools/find_amendments.py --self-test --scanner $(BUILD)/cik-scan$(EXE)
+	$(PYTHON) -I tools/amend_score.py --self-test
 
 SCORE_SETS = $(BUILD)/gold/synthetic.jsonl $(BUILD)/gold/edge_cases.jsonl test/gold/mk_sample.jsonl
 SCORE_LEVEL ?= full

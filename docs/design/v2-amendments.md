@@ -517,14 +517,35 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
 | carrier | address and byte span |
 | `source_operation` | index of the instruction the edit came from |
 | targets | addresses or ranges |
-| old text, new text, opening, closing | **byte spans into the caller's text**: never copies, so every field's provenance is an offset in `repaired_text` (and, through the repair map, in `source_text`) |
+| old text, new text, opening, closing | **text references into the caller's text**: never copies, so every field's provenance is an offset in `repaired_text` (and, through the repair map, in `source_text`). A reference is an ordered list of non-overlapping spans, usually one. Several spans are needed for a quotation interrupted by a footnote or by another edit's text, and every gap between them carries the reason it is excluded: <br>`typedef struct { uint64_t begin, end; } cik_span;` <br>`typedef struct { const cik_span *spans; uint32_t count; const cik_span *excluded; const uint8_t *excluded_reason; uint32_t excluded_count; } cik_text_ref;` |
 | `after` | address |
 | commencement, execution | a date, or an unresolved reason code with the clause's span |
 | `support` | a class, with the unsupported reason |
 
 Records are immutable once built.
 
-**Steps,** each a pure function of its inputs:
+**Stages,** each a pure function of its inputs, independently testable,
+and each able to return a **partial result** with a machine-readable
+reason for what is missing:
+
+```text
+repaired text → segmentation → recognition → instruction parsing → target resolution
+             → atomic expansion → temporal resolution → immutable edit IR → validation receipt
+```
+
+`build/amend-dump --stages` prints each stage's output and its
+incompleteness reasons, so a failure can be located at the stage that
+produced it.
+
+**Discovery is independent of the finder.** The parser reads every
+provision of every instrument it is given. It does not wait for the
+amendment finder to say that an instrument amends something. A provision
+holding a formula word that no recogniser accepts becomes an
+`unrecognized` record. End-to-end coverage is measured against the gold
+set directly: an edit the finder would have missed still counts as
+missed.
+
+The steps:
 1. **Carriers.** The body's provisions (sections, paragraphs, points)
    outside quoted wording.
 2. **Recognition.** A closed set of formula recognisers: the Jszr.

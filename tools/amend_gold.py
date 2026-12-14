@@ -13,10 +13,13 @@ Where the Magyar Közlöny archive is present (DIR/mk/instruments), it also
 checks that every quoted text (old_text, new_text, opening, closing,
 stated_result) occurs verbatim in its carrier's instrument, whitespace
 normalised, unless the record names the field in `not_verbatim` with the
-reason. Without the archive that check is skipped and said so. Exits
+reason; such a field's `text_refs` (ordered, non-overlapping byte spans in
+the repaired instrument, pinned by its hash, with every excluded span's
+reason) must rebuild it exactly. Without the archive that check is skipped and said so. Exits
 non-zero on any failure. Python standard library only.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -106,6 +109,22 @@ def main():
             if r.get("sentences") is not None and not all(isinstance(s, int) for s in r["sentences"]):
                 fails.append(f"{rid}: sentences")
             key = r["carrier"].split(" ")[0]
+            for k, ref in (r.get("text_refs") or {}).items():
+                spans = ref.get("spans") or []
+                if not spans or any(a_ >= b_ for a_, b_ in spans) or any(
+                        spans[i][1] > spans[i + 1][0] for i in range(len(spans) - 1)):
+                    fails.append(f"{rid}: text_refs.{k}: spans must be ordered and non-overlapping")
+                if any(not e.get("reason") for e in ref.get("excluded") or []):
+                    fails.append(f"{rid}: text_refs.{k}: an excluded span without its reason")
+                if key in idx:
+                    raw = (d / idx[key]["file"]).read_bytes()
+                    if hashlib.sha256(raw).hexdigest() != ref.get("instrument_sha256"):
+                        fails.append(f"{rid}: text_refs.{k}: the instrument text changed")
+                    else:
+                        rebuilt = re.sub(r"\s+", " ", " ".join(raw[a_:b_].decode("utf-8") for a_, b_ in spans)).strip()
+                        if rebuilt != re.sub(r"\s+", " ", r.get(k) or "").strip():
+                            fails.append(f"{rid}: text_refs.{k} does not rebuild the text")
+                        checked += 1
             if key in idx:
                 if key not in texts:
                     texts[key] = re.sub(r"\s+", " ", (d / idx[key]["file"]).read_text(encoding="utf-8"))
