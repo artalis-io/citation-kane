@@ -119,6 +119,30 @@ int main(void) {
                         }
     close_table();
 
+    /* scope: [op, unit, scope, scope words in the carrier, bits] (one target, cited in the
+     * carrier, of another instrument) */
+    open_table("scopeRows");
+    for (unsigned op = 0; op <= 12; op++)
+        for (unsigned unit = 0; unit <= 9; unit++)
+            for (unsigned scope = 0; scope <= 5; scope++)
+                for (unsigned evok = 0; evok < 3;
+                     evok++) { /* words: elsewhere, carrier, opening words */
+                    ac_input in = blank(op);
+                    in.target_count = 1;
+                    ac_target *t = &in.targets[0];
+                    snprintf(t->instrument, sizeof t->instrument, "OTHER");
+                    t->unit = (uint8_t)unit;
+                    t->evidence = AC_EV_CITED;
+                    t->ev = at(0);
+                    t->scope = (uint8_t)scope;
+                    in.opening_words.begin = 50;
+                    in.opening_words.end = 100;
+                    t->scope_ev = evok == 1 ? at(0) : evok == 2 ? at(1) : at(3);
+                    unsigned v[5] = {op, unit, scope, evok, cik_accept_targets(&in)};
+                    row(v, 5);
+                }
+    close_table();
+
     /* target count and a second target: [count, second instrument differs, bits] */
     open_table("countRows");
     for (unsigned n = 0; n <= 9; n++)
@@ -212,7 +236,7 @@ int main(void) {
     /* markers: [op, markers, bits] */
     open_table("markerRows");
     for (unsigned op = 0; op <= 12; op++)
-        for (unsigned m = 0; m < 32; m++) {
+        for (unsigned m = 0; m < 64; m++) {
             ac_input in = blank(op);
             in.markers = m;
             unsigned v[3] = {op, m, cik_accept_markers(&in)};
@@ -224,12 +248,13 @@ int main(void) {
      * the groups (none, a target bit, a text bit, a time bit, unaddressable,
      * unrecognised, ambiguous, bad input) */
     open_table("classRows");
-    static const uint32_t reps[] = {
-        AC_NO_TARGET, AC_LABEL_MISMATCH, AC_TIME_BEFORE,    AC_UNADDRESSABLE, AC_UNRECOGNIZED,
-        AC_AMBIGUOUS, AC_BAD_INPUT,      AC_TARGET_OUTSIDE, AC_TEXT_OUTSIDE,  AC_TIME_HOUR};
-    for (uint32_t m = 0; m < (1u << 10); m++) {
+    static const uint32_t reps[] = {AC_NO_TARGET,     AC_LABEL_MISMATCH, AC_TIME_BEFORE,
+                                    AC_UNADDRESSABLE, AC_UNRECOGNIZED,   AC_AMBIGUOUS,
+                                    AC_BAD_INPUT,     AC_TARGET_OUTSIDE, AC_TEXT_OUTSIDE,
+                                    AC_TIME_HOUR,     AC_SCOPE,          AC_ADDRESS_FAILED};
+    for (uint32_t m = 0; m < (1u << 12); m++) {
         uint32_t r = 0;
-        for (unsigned k = 0; k < 10; k++)
+        for (unsigned k = 0; k < 12; k++)
             if (m & (1u << k))
                 r |= reps[k];
         unsigned v[2] = {r, cik_accept_class(r)};

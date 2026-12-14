@@ -79,7 +79,7 @@ def main():
                                  capture_output=True, text=True)
             lines = [json.loads(x) for x in res.stdout.splitlines()] if res.returncode == 0 else []
             raw[key] = {"returncode": res.returncode, "lines": lines}
-            cache[key] = [x for x in lines if "gap" not in x]
+            cache[key] = [x for x in lines if "gap" not in x and "event" not in x]
             gaps[key] = [x["gap"] for x in lines if "gap" in x]
         edits = [e for e in cache[key] if inside(e["carrier"], s["address"])]
         if not edits:

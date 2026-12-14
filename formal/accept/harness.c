@@ -33,6 +33,39 @@ void check_accept_total(void) {
                                    cik_accept_time(&in) | cik_accept_markers(&in)),
                      "the union of the groups");
     __CPROVER_assert(v.cls >= AC_SUPPORTED && v.cls <= AC_REFUSED, "a class");
+    /* non-vacuity (cbmc --cover cover): every class, and every refusal bit,
+     * is reachable; one goal each */
+    __CPROVER_cover(v.cls == AC_SUPPORTED);
+    __CPROVER_cover(v.cls == AC_UNSUPPORTED_TARGET);
+    __CPROVER_cover(v.cls == AC_UNRESOLVED_TEMPORAL);
+    __CPROVER_cover(v.cls == AC_AMBIGUOUS_CLASS);
+    __CPROVER_cover(v.cls == AC_UNRECOGNIZED_CLASS);
+    __CPROVER_cover(v.cls == AC_REFUSED);
+    __CPROVER_cover((v.refusal & AC_NO_TARGET) != 0);
+    __CPROVER_cover((v.refusal & AC_TARGET_SELF) != 0);
+    __CPROVER_cover((v.refusal & AC_TARGET_EVIDENCE) != 0);
+    __CPROVER_cover((v.refusal & AC_TARGET_OUTSIDE) != 0);
+    __CPROVER_cover((v.refusal & AC_TARGET_MIXED) != 0);
+    __CPROVER_cover((v.refusal & AC_WHOLE_OPERATION) != 0);
+    __CPROVER_cover((v.refusal & AC_TITLE_TARGET) != 0);
+    __CPROVER_cover((v.refusal & AC_TOO_MANY_TARGETS) != 0);
+    __CPROVER_cover((v.refusal & AC_NO_OLD_TEXT) != 0);
+    __CPROVER_cover((v.refusal & AC_NO_NEW_TEXT) != 0);
+    __CPROVER_cover((v.refusal & AC_TEXT_NOT_ALLOWED) != 0);
+    __CPROVER_cover((v.refusal & AC_TEXT_OUTSIDE) != 0);
+    __CPROVER_cover((v.refusal & AC_TEXT_IN_CONTEXT) != 0);
+    __CPROVER_cover((v.refusal & AC_LABEL_MISMATCH) != 0);
+    __CPROVER_cover((v.refusal & AC_ADDRESS_FAILED) != 0);
+    __CPROVER_cover((v.refusal & AC_SCOPE) != 0);
+    __CPROVER_cover((v.refusal & AC_TIME_UNRESOLVED_BIT) != 0);
+    __CPROVER_cover((v.refusal & AC_TIME_KIND) != 0);
+    __CPROVER_cover((v.refusal & AC_TIME_EVIDENCE) != 0);
+    __CPROVER_cover((v.refusal & AC_TIME_BEFORE) != 0);
+    __CPROVER_cover((v.refusal & AC_TIME_HOUR) != 0);
+    __CPROVER_cover((v.refusal & AC_UNADDRESSABLE) != 0);
+    __CPROVER_cover((v.refusal & AC_UNRECOGNIZED) != 0);
+    __CPROVER_cover((v.refusal & AC_AMBIGUOUS) != 0);
+    __CPROVER_cover((v.refusal & AC_BAD_INPUT) != 0);
 }
 
 static int inside(ac_span s, ac_span w, uint64_t len) {
@@ -56,10 +89,37 @@ void check_accept_sound(void) {
     if (v.cls != AC_SUPPORTED)
         return;
     uint8_t op = in.operation;
+    /* non-vacuity (cbmc --cover cover): the premise "supported" is met for
+     * every operation, scope, evidence kind and accepted time kind; one goal each */
+    __CPROVER_cover(op == AC_OP_REPLACE_TEXT);
+    __CPROVER_cover(op == AC_OP_REENACT);
+    __CPROVER_cover(op == AC_OP_INSERT);
+    __CPROVER_cover(op == AC_OP_REPLACE_TITLE);
+    __CPROVER_cover(op == AC_OP_REPEAL);
+    __CPROVER_cover(op == AC_OP_REPEAL_TEXT);
+    __CPROVER_cover(op == AC_OP_PRE_COMMENCEMENT_CHANGE);
+    __CPROVER_cover(op == AC_OP_CANCEL_COMMENCEMENT);
+    __CPROVER_cover(op == AC_OP_CHANGE_COMMENCEMENT);
+    __CPROVER_cover(op == AC_OP_ANNUL);
+    __CPROVER_cover(in.target_count >= 1 && in.targets[0].scope == AC_SCOPE_UNIT);
+    __CPROVER_cover(in.target_count >= 1 && in.targets[0].scope == AC_SCOPE_OPENING);
+    __CPROVER_cover(in.target_count >= 1 && in.targets[0].scope == AC_SCOPE_CLOSING);
+    __CPROVER_cover(in.target_count >= 1 && in.targets[0].scope == AC_SCOPE_TITLE);
+    __CPROVER_cover(in.target_count >= 1 && in.targets[0].evidence == AC_EV_CITED);
+    __CPROVER_cover(in.target_count >= 1 && in.targets[0].evidence == AC_EV_CONTEXT);
+    __CPROVER_cover(in.target_count >= 1 && in.targets[0].evidence == AC_EV_PARENT);
+    __CPROVER_cover(in.target_count >= 1 && in.targets[0].evidence == AC_EV_LABEL);
+    __CPROVER_cover(in.target_count >= 1 && in.targets[0].evidence == AC_EV_INSTRUMENT);
+    __CPROVER_cover(in.commences.kind == AC_TIME_ABSOLUTE);
+    __CPROVER_cover(in.commences.kind == AC_TIME_RELATIVE);
+    __CPROVER_cover(in.commences.kind == AC_TIME_TARGET_COMMENCEMENT);
+    __CPROVER_cover(in.commences.kind == AC_TIME_STATUTORY_DEFAULT);
+    __CPROVER_cover(in.target_count == AC_TARGETS_MAX);
+    __CPROVER_cover(in.commences.hour <= 23);
     __CPROVER_assert(op >= AC_OP_REPLACE_TEXT && op < AC_OP_UNRESOLVED, "a known operation");
     __CPROVER_assert(
         !(in.markers & (AC_MARK_UNADDRESSABLE | AC_MARK_UNRECOGNIZED | AC_MARK_AMBIGUOUS |
-                        AC_MARK_TIME_CONDITIONAL | AC_MARK_TIME_UNREAD)),
+                        AC_MARK_TIME_CONDITIONAL | AC_MARK_TIME_UNREAD | AC_MARK_ADDRESS)),
         "no recognition marker");
     __CPROVER_assert(in.target_count >= 1 && in.target_count <= AC_TARGETS_MAX, "1-8 targets");
     for (uint32_t k = 0; k < in.target_count && k < AC_TARGETS_MAX; k++) {
@@ -76,6 +136,20 @@ void check_accept_sound(void) {
         __CPROVER_assert(t->evidence != AC_EV_LABEL || in.new_text.present, "a label in new text");
         __CPROVER_assert((t->unit == AC_UNIT_INSTRUMENT) == (t->evidence == AC_EV_INSTRUMENT),
                          "whole instruments evidenced as such");
+        /* a scope the unit has, for an operation that acts in it, evidenced in the carrier */
+        int enumerated =
+            t->unit == AC_UNIT_SECTION || t->unit == AC_UNIT_PARAGRAPH || t->unit == AC_UNIT_POINT;
+        int text_op = op == AC_OP_REPLACE_TEXT || op == AC_OP_REPEAL_TEXT;
+        __CPROVER_assert(t->scope == AC_SCOPE_UNIT ||
+                             ((t->scope == AC_SCOPE_OPENING || t->scope == AC_SCOPE_CLOSING) &&
+                              enumerated &&
+                              (text_op || op == AC_OP_REENACT || op == AC_OP_REPEAL) &&
+                              (inside(t->scope_ev, in.carrier, in.text_len) ||
+                               inside(t->scope_ev, in.opening_words, in.text_len))) ||
+                             (t->scope == AC_SCOPE_TITLE && text_op &&
+                              (inside(t->scope_ev, in.carrier, in.text_len) ||
+                               inside(t->scope_ev, in.opening_words, in.text_len))),
+                         "a valid scope");
     }
     int needs_new = op == AC_OP_REPLACE_TEXT || op == AC_OP_REENACT || op == AC_OP_INSERT ||
                     op == AC_OP_REPLACE_TITLE || op == AC_OP_PRE_COMMENCEMENT_CHANGE;

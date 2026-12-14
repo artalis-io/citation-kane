@@ -58,6 +58,18 @@ typedef enum {
     AC_UNIT_KINDS
 } ac_unit;
 
+/* The structural region of a target unit an edit acts in (Jszr. § 47: the
+ * opening words before enumerated points; their closing words; a unit's
+ * title). The unit's canonical address is unchanged; the scope selects inside
+ * it, and replay must refuse when it cannot establish the region. */
+typedef enum {
+    AC_SCOPE_UNIT = 0, /* the whole unit */
+    AC_SCOPE_OPENING,  /* "nyitó szövegrészében", "bevezető szövegrészében" */
+    AC_SCOPE_CLOSING,  /* "záró szövegrészében" */
+    AC_SCOPE_TITLE,    /* "címében", "címéből" */
+    AC_SCOPE_KINDS
+} ac_scope;
+
 typedef enum {
     AC_TIME_UNRESOLVED = 0,
     AC_TIME_ABSOLUTE,
@@ -82,6 +94,8 @@ typedef struct {
     bool range;                  /* a range "from–to" of units of one kind */
     uint8_t evidence;            /* ac_evidence */
     ac_span ev;                  /* the evidence's span */
+    uint8_t scope;               /* ac_scope */
+    ac_span scope_ev;            /* the words that select the scope, or {0,0} for a whole unit */
 } ac_target;
 
 typedef struct {
@@ -102,7 +116,8 @@ enum {
     AC_MARK_UNRECOGNIZED = 1u << 1,  /* an unknown formula */
     AC_MARK_AMBIGUOUS = 1u << 2,     /* two readings */
     AC_MARK_TIME_CONDITIONAL = 1u << 3,
-    AC_MARK_TIME_UNREAD = 1u << 4
+    AC_MARK_TIME_UNREAD = 1u << 4,
+    AC_MARK_ADDRESS = 1u << 5 /* an address could not be built in full (SEG_ADDRESS_FAILED) */
 };
 
 typedef struct {
@@ -139,6 +154,8 @@ enum {
     AC_TEXT_OUTSIDE = 1u << 11,
     AC_TEXT_IN_CONTEXT = 1u << 12,
     AC_LABEL_MISMATCH = 1u << 13,
+    AC_ADDRESS_FAILED = 1u << 14, /* a target or carrier address failed to build */
+    AC_SCOPE = 1u << 15,          /* a structural scope the unit or operation cannot have */
     AC_TIME_UNRESOLVED_BIT = 1u << 16,
     AC_TIME_KIND = 1u << 17,
     AC_TIME_EVIDENCE = 1u << 18,
@@ -152,7 +169,7 @@ enum {
 
 #define AC_TARGET_BITS                                                                             \
     (AC_NO_TARGET | AC_TARGET_SELF | AC_TARGET_EVIDENCE | AC_TARGET_OUTSIDE | AC_TARGET_MIXED |    \
-     AC_WHOLE_OPERATION | AC_TITLE_TARGET | AC_TOO_MANY_TARGETS)
+     AC_WHOLE_OPERATION | AC_TITLE_TARGET | AC_TOO_MANY_TARGETS | AC_ADDRESS_FAILED | AC_SCOPE)
 #define AC_TEXT_BITS                                                                               \
     (AC_NO_OLD_TEXT | AC_NO_NEW_TEXT | AC_TEXT_NOT_ALLOWED | AC_TEXT_OUTSIDE |                     \
      AC_TEXT_IN_CONTEXT | AC_LABEL_MISMATCH)

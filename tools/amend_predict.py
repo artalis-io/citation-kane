@@ -61,7 +61,7 @@ def main():
             res = subprocess.run([a.dump, key, r["date"] or "-", str(d / "mk/instruments" / r["file"])],
                                  capture_output=True, text=True)
             lines = [json.loads(x) for x in res.stdout.splitlines()] if res.returncode == 0 else []
-            cache[key] = [x for x in lines if "gap" not in x]
+            cache[key] = [x for x in lines if "gap" not in x and "event" not in x]
             gaps[key] = [x["gap"] for x in lines if "gap" in x]
         edits = [e for e in cache[key] if inside(e["carrier"], unit) and (act is None or targets_act(e, act))]
         if not edits and pid.startswith("gen-"):

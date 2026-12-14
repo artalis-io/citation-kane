@@ -49,6 +49,8 @@ def bNotAllowed := 1024
 def bTextOutside := 2048
 def bInContext := 4096
 def bLabel := 8192
+def bAddress := 16384
+def bScope := 32768
 def bTimeUnresolved := 65536
 def bTimeKind := 131072
 def bTimeEvidence := 262144
@@ -59,7 +61,7 @@ def bUnrecognized := 33554432
 def bAmbiguous := 67108864
 def bBad := 1073741824
 
-def targetBits := [bNoTarget, bSelf, bEvidence, bOutside, bMixed, bWhole, bTitle, bTooMany]
+def targetBits := [bNoTarget, bSelf, bEvidence, bOutside, bMixed, bWhole, bTitle, bTooMany, bAddress, bScope]
 def textBits := [bNoOld, bNoNew, bNotAllowed, bTextOutside, bInContext, bLabel]
 def timeBits := [bTimeUnresolved, bTimeKind, bTimeEvidence, bTimeBefore, bHour]
 
@@ -95,6 +97,23 @@ def targetOne (op unit ev : Nat) (withinTitle self empty : Bool) : Nat :=
     bit self bSelf +
       bit ((whole != (ev == 5)) || (whole && !wholeOp op)) bWhole +
       bit (op == opReplaceTitle && !titleBearing unit && !withinTitle) bTitle
+
+/-- Scopes: 0 the unit, 1 opening words, 2 closing words, 3 the title
+(design: "Structural scope"); its words must lie in the carrier. -/
+def scopeOk (op unit scope : Nat) (words : Bool) : Bool :=
+  if scope == 0 then true
+  else if scope == 1 || scope == 2 then
+    (unit == 6 || unit == 7 || unit == 8) &&
+      (op == opReplaceText || op == opRepealText || op == opReenact || op == opRepeal) && words
+  else if scope == 3 then titleBearing unit && (op == opReplaceText || op == opRepealText) && words
+  else false
+
+/-- One target cited in the carrier, with a scope (driver.c, scopeRows); the
+scope's words lie elsewhere (0), in the carrier (1) or in the parent's
+opening words (2). -/
+def targetScoped (op unit scope words : Nat) : Nat :=
+  if unit == 0 || unit ≥ 9 then bEvidence
+  else targetOne op unit 1 false false false + bit (!scopeOk op unit scope (words != 0)) bScope
 
 def targetCount (n : Nat) (differ : Bool) : Nat :=
   if n == 0 then bNoTarget else if n > 8 then bTooMany else bit (differ && n ≥ 2) bMixed
@@ -143,7 +162,8 @@ def markers (op m : Nat) : Nat :=
     bit (op == opUnresolved || has m 2) bUnrecognized +
     bit (has m 1) bUnaddressable +
     bit (has m 4) bAmbiguous +
-    bit (has m 8 || has m 16) bTimeUnresolved
+    bit (has m 8 || has m 16) bTimeUnresolved +
+    bit (has m 32) bAddress
 
 /-! The class: 1 supported, 2 unsupported target, 3 unresolved temporal,
 4 ambiguous, 5 unrecognised, 6 refused -/
@@ -171,6 +191,10 @@ theorem targetTable :
 theorem countTable : countRows.all (fun r => targetCount r[0]! (b r[1]!) == r[2]!) = true := by
   decide
 
+theorem scopeTable :
+    scopeRows.all (fun r => targetScoped r[0]! r[1]! r[2]! r[3]! == r[4]!) = true := by
+  decide
+
 theorem textTable :
     textRows.all (fun r => texts r[0]! (b r[1]!) (b r[2]!) (b r[3]!) (b r[4]!) (b r[5]!) == r[6]!) = true := by
   decide
@@ -191,8 +215,8 @@ theorem classTable : classRows.all (fun r => cls r[0]! == r[1]!) = true := by
 /-- The grids cover what they claim. -/
 theorem coverage :
     localRows.length = 224 ∧ countRows.length = 20 ∧ textRows.length = 416 ∧ labelRows.length = 2600 ∧
-      timeRows.length = 2184 ∧ markerRows.length = 416 ∧ classRows.length = 1024 ∧
-      targetRows.length = 1898 := by
+      timeRows.length = 2184 ∧ markerRows.length = 832 ∧ classRows.length = 4096 ∧
+      targetRows.length = 1898 ∧ scopeRows.length = 2340 := by
   decide
 
 /-! General theorems -/

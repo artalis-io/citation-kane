@@ -14,9 +14,11 @@
 #include <string.h>
 #include <stdarg.h>
 
-/* An address written in full or not at all: a truncated address would name
- * another unit, so one too long for its buffer comes out empty and names
- * none (addresses stay far below the buffer in practice). */
+/* An address written in full or as an explicit failure: a truncated address
+ * would name another unit, so one too long for its buffer becomes
+ * SEG_ADDRESS_FAILED, which every address built on it inherits and the
+ * acceptance validator refuses (addresses stay far below the buffer in
+ * practice). */
 #if defined(__GNUC__)
 __attribute__((format(printf, 3, 4)))
 #endif
@@ -25,8 +27,8 @@ static void addr_printf(char *dst, size_t cap, const char *fmt, ...) {
     va_start(ap, fmt);
     int n = vsnprintf(dst, cap, fmt, ap);
     va_end(ap);
-    if (n < 0 || (size_t)n >= cap)
-        dst[0] = '\0';
+    if (n < 0 || (size_t)n >= cap) /* an explicit failure, inherited by every address built on it */
+        snprintf(dst, cap, "%s", SEG_ADDRESS_FAILED);
 }
 
 /* ---- small text helpers --------------------------------------------------- */
@@ -247,11 +249,7 @@ static am_operation recognise(am_text x, const am_quotes *qs, const am_range *r,
 /* ---- stage 4: target resolution ------------------------------------------------ */
 
 static void copy_addr(char *dst, const char *src) {
-    size_t k = strlen(src);
-    if (k >= AM_ADDRESS_MAX)
-        k = AM_ADDRESS_MAX - 1;
-    memcpy(dst, src, k);
-    dst[k] = '\0';
+    addr_printf(dst, AM_ADDRESS_MAX, "%s", src); /* in full, or the explicit failure */
 }
 
 /* The instrument part of an address: "TV/2012/1 § 6 (1)" -> "TV/2012/1". */
@@ -277,9 +275,9 @@ static void add_target(am_targets *ts, const char *from, const char *to, const c
     t->ev.end = ee;
     if (from[0] == '?' && inherit && inherit[0]) {
         /* "? § 9 (3)": the act from the parent's opening words */
-        snprintf(t->from, sizeof t->from, "%s%s", inherit, from + 1);
+        addr_printf(t->from, sizeof t->from, "%s%s", inherit, from + 1);
         if (to && to[0] == '?')
-            snprintf(t->to, sizeof t->to, "%s%s", inherit, to + 1);
+            addr_printf(t->to, sizeof t->to, "%s%s", inherit, to + 1);
     } else if (from[0] == '?') {
         ts->incomplete |= AM_INC_TARGET_PARTIAL;
         return;
@@ -413,9 +411,9 @@ static void targets_in(am_text x, const cik_result *cits, const am_quotes *qs, s
                 if (f[fl] != ' ')
                     continue;
                 char ff[AM_ADDRESS_MAX], tt[AM_ADDRESS_MAX];
-                snprintf(ff, sizeof ff, "?%s", f + fl);
+                addr_printf(ff, sizeof ff, "?%s", f + fl);
                 if (t && t[0])
-                    snprintf(tt, sizeof tt, "?%s", t + instrument_len(t));
+                    addr_printf(tt, sizeof tt, "?%s", t + instrument_len(t));
                 add_target(ts, ff, t && t[0] ? tt : NULL, act,
                            kind == AC_EV_PARENT ? AC_EV_PARENT : AC_EV_CONTEXT, c->start, c->end);
             }
@@ -472,16 +470,24 @@ static void declarations(am_text x, const cik_result *cits, const am_quotes *qs,
     out->n = 0;
     size_t n = cik_result_count(cits);
     for (size_t pos = 0;;) {
-        size_t k = find(x, pos, x.n, "(a továbbiakban: ");
+        /* "(a továbbiakban: Hvt.vhr.)", or in brackets, whose name may hold
+         * parentheses: "[a továbbiakban: 37/2011. (III. 22.) Korm. r.]" */
+        size_t k1 = find(x, pos, x.n, "(a továbbiakban: "),
+               k2 = find(x, pos, x.n, "[a továbbiakban: ");
+        size_t k3 = find(x, pos, x.n, "(továbbiakban: "); /* the article dropped */
+        size_t k = k1 < k2 ? k1 : k2;
+        if (k3 < k)
+            k = k3;
         if (k == SIZE_MAX || out->n == AM_SYMBOLS_MAX)
             return;
+        unsigned char close = k == k2 ? ']' : ')';
         pos = k + 1;
         if (quote_at(qs, k))
             continue;
-        size_t b = match_at(x.t, x.n, k, "(a továbbiakban: "), e = b;
-        while (e < x.n && x.t[e] != ')' && x.t[e] != '\n' && e - b < 47)
+        size_t b = k + (k == k3 ? strlen("(továbbiakban: ") : strlen("(a továbbiakban: ")), e = b;
+        while (e < x.n && x.t[e] != close && x.t[e] != '\n' && e - b < 47)
             e++;
-        if (e >= x.n || x.t[e] != ')' || e == b)
+        if (e >= x.n || x.t[e] != close || e == b)
             continue;
         /* the citation ending right before the declaration */
         const cik_citation *best = NULL;
@@ -557,7 +563,7 @@ static void bound_name(am_text x, const am_quotes *qs, const am_symbols *sy, siz
             return;
         }
         if (hit) {
-            snprintf(out, AM_ADDRESS_MAX, "%s", hit->inst);
+            addr_printf(out, AM_ADDRESS_MAX, "%s", hit->inst);
             if (pass == 1)
                 *incomplete |= AM_INC_NAME_CASE_FOLDED;
         }
@@ -578,7 +584,7 @@ static void expand_target(const am_target *t, am_targets *out) {
         return;
     const char *fl = fs + 1, *tl = ts2 + 1;
     char pre[AM_ADDRESS_MAX];
-    snprintf(pre, sizeof pre, "%.*s", (int)(fs - t->from), t->from);
+    addr_printf(pre, sizeof pre, "%.*s", (int)(fs - t->from), t->from);
     unsigned a, b;
     char ca, cb;
     am_targets r;
@@ -602,8 +608,10 @@ static void expand_target(const am_target *t, am_targets *out) {
             addr_printf(r.t[r.n++].from, AM_ADDRESS_MAX, "%s %u.", pre, k);
     }
     for (uint32_t k = 0; k < r.n; k++) {
-        r.t[k].ev_kind = t->ev_kind; /* a range's units keep its evidence */
+        r.t[k].ev_kind = t->ev_kind; /* a range's units keep its evidence and scope */
         r.t[k].ev = t->ev;
+        r.t[k].scope = t->scope;
+        r.t[k].scope_ev = t->scope_ev;
     }
     if (r.n)
         *out = r;
@@ -629,7 +637,7 @@ static void instruction_target(am_text x, const cik_result *cits, const am_quote
         const char *f = c->targets[0].from;
         if (strncmp(f, act, alen) == 0 && (f[alen] == ' ' || !f[alen]))
             continue; /* the amended instruction's own act */
-        snprintf(out, AM_ADDRESS_MAX, "%s", f);
+        addr_printf(out, AM_ADDRESS_MAX, "%s", f);
     }
 }
 
@@ -654,6 +662,65 @@ static void own_division(am_text x, const am_quotes *qs, const am_targets *use, 
     g->within[0] = '\0';
     g->incomplete |=
         division_in(x, qs, t->ev.end, bound, g->operation, g->within, sizeof g->within);
+}
+
+/* ---- A2b: structural scope ---------------------------------------------------- */
+
+/* The region named in [from, to): the opening or closing words, or the title
+ * (Jszr. § 47); AC_SCOPE_UNIT when none. */
+static uint8_t scope_in(am_text x, const am_quotes *qs, size_t from, size_t to, am_span *ev) {
+    static const struct {
+        const char *w;
+        uint8_t scope;
+    } words[] = {{"nyitó szövegrész", AC_SCOPE_OPENING},
+                 {"bevezető szövegrész", AC_SCOPE_OPENING},
+                 {"záró szövegrész", AC_SCOPE_CLOSING},
+                 {"címében", AC_SCOPE_TITLE},
+                 {"címéből", AC_SCOPE_TITLE}};
+
+    size_t best = SIZE_MAX;
+    uint8_t scope = AC_SCOPE_UNIT;
+    for (size_t k = 0; k < sizeof words / sizeof words[0]; k++) {
+        size_t i = find_unquoted(x, qs, from, to, words[k].w);
+        if (i < best) {
+            best = i;
+            scope = words[k].scope;
+            ev->begin = i;
+            ev->end = i + strlen(words[k].w);
+        }
+    }
+    return scope;
+}
+
+/* Each target's scope: the words after its own citation, up to the next
+ * listed target's citation or limit ("6. § (1) bekezdés nyitó
+ * szövegrészében, 7. § (2) bekezdésében …": the opening words of § 6 (1)
+ * only). */
+static void assign_scopes(am_text x, const am_quotes *qs, am_targets *ts, size_t limit,
+                          size_t open_end, size_t body_start) {
+    for (uint32_t k = 0; k < ts->n; k++) {
+        am_target *t = &ts->t[k];
+        t->scope = AC_SCOPE_UNIT;
+        t->scope_ev.begin = t->scope_ev.end = 0;
+        if (!t->ev.end || t->ev.end > limit || t->ev_kind == AC_EV_LABEL ||
+            t->ev_kind == AC_EV_INSTRUMENT)
+            continue;
+        size_t bound = limit;
+        for (uint32_t j = 0; j < ts->n; j++)
+            if (ts->t[j].ev.begin > t->ev.begin && ts->t[j].ev.begin < bound)
+                bound = ts->t[j].ev.begin;
+        /* a target in the parent's opening words: its scope there too, never
+         * a sibling item's words */
+        if (t->ev_kind == AC_EV_PARENT && open_end && open_end < bound) {
+            /* the parent's words after the citation, then the item's own words
+             * up to its quotation ("Az R2. 1. melléklet … a) címében a „…”") */
+            t->scope = scope_in(x, qs, t->ev.end, open_end, &t->scope_ev);
+            if (t->scope == AC_SCOPE_UNIT && body_start < limit)
+                t->scope = scope_in(x, qs, body_start, limit, &t->scope_ev);
+            continue;
+        }
+        t->scope = scope_in(x, qs, t->ev.end, bound, &t->scope_ev);
+    }
 }
 
 /* ---- A2b: whole instruments, titles named by their words ---------------------- */
@@ -712,7 +779,69 @@ static bool own_instrument(am_text x, const am_quotes *qs, size_t from, size_t t
          * 91/A. §-a": a time, the subject is another act's provision */
         if (match_at(x.t, to, w, "hatálybalépés") || match_at(x.t, to, w, "kihirdetés"))
             continue;
+        /* "E rendelet 5. §-a …": one of its provisions, not the instrument
+         * as a whole (an internal repeal, A2b decision of 2026-12-15) */
+        if (w < to && x.t[w] >= '0' && x.t[w] <= '9') {
+            size_t d = w; /* "5. §", "12/A. §", "3. melléklet": a unit; "2030. december": a date */
+            while (d < to && x.t[d] >= '0' && x.t[d] <= '9')
+                d++;
+            if (d + 1 < to && x.t[d] == '/' && x.t[d + 1] >= 'A' && x.t[d + 1] <= 'Z')
+                d += 2;
+            if (d < to && x.t[d] == '.')
+                d++;
+            while (d < to && x.t[d] == ' ')
+                d++;
+            if (match_at(x.t, to, d, "\xC2\xA7") || match_at(x.t, to, d, "melléklet"))
+                continue;
+        }
         return true;
+    }
+    return false;
+}
+
+/* A self-reference that names the instrument itself ("e rendelet", "E
+ * törvény", "jelen rendelet") in [from, to). */
+static bool names_self(am_text x, const am_quotes *qs, size_t from, size_t to) {
+    static const char *const own[] = {
+        "e rendelet",   "E rendelet",     "e törvény",     "E törvény",   "Ez a rendelet",
+        "Ez a törvény", "jelen rendelet", "jelen törvény", "e határozat", "E határozat"};
+    for (size_t k = 0; k < sizeof own / sizeof own[0]; k++) {
+        size_t i = find_unquoted(x, qs, from, to, own[k]);
+        /* a whole word: "e rendelet", never "módosítóe rendelet" */
+        /* a whole word, and not the amended act's own context words
+         * ("(E törvényben, valamint …)" before its quoted wording) */
+        if (i != SIZE_MAX && (i == from || !((x.t[i - 1] >= 'a' && x.t[i - 1] <= 'z') ||
+                                             (x.t[i - 1] >= 'A' && x.t[i - 1] <= 'Z') ||
+                                             x.t[i - 1] == '(' || x.t[i - 1] == '[')))
+            return true;
+    }
+    return false;
+}
+
+/* Another act designated in [from, to) but not bound: a short name ("Az R.
+ * 5. §-a", "Mt.", "Kr2.") before a number, or an act's designation word
+ * ("törvény", "rendelet", "tv.", "tvr."). */
+static bool designates_act(am_text x, const am_quotes *qs, size_t from, size_t to) {
+    if (find_unquoted(x, qs, from, to, "törvény") != SIZE_MAX ||
+        find_unquoted(x, qs, from, to, "rendelet") != SIZE_MAX ||
+        find_unquoted(x, qs, from, to, " tv.") != SIZE_MAX ||
+        find_unquoted(x, qs, from, to, " tvr.") != SIZE_MAX)
+        return true;
+    for (size_t i = from; i < to; i++) {
+        if (!(x.t[i] >= 'A' && x.t[i] <= 'Z') || (i > from && !is_space(x.t[i - 1])) ||
+            quote_at(qs, i))
+            continue;
+        size_t k = i + 1;
+        while (k < to && k - i < 12 && !is_space(x.t[k]) && x.t[k] != '.')
+            k++;
+        /* followed (the text may run past the range: "19. § Az R1. | 1. 4. §")
+         * by a number, a Roman numeral or a list label: "R. 5.", "Tbj. VI.
+         * Fejezete", "Az R. a) 8. §" */
+        if (k < to && x.t[k] == '.' && k + 2 < x.n && x.t[k + 1] == ' ' &&
+            ((x.t[k + 2] >= '0' && x.t[k + 2] <= '9') || x.t[k + 2] == 'I' || x.t[k + 2] == 'V' ||
+             x.t[k + 2] == 'X' ||
+             (k + 3 < x.n && x.t[k + 2] >= 'a' && x.t[k + 2] <= 'z' && x.t[k + 3] == ')')))
+            return true;
     }
     return false;
 }
@@ -813,6 +942,21 @@ static cik_status push_edit(const cik_alloc *a, am_edits *out, const am_edit *e)
     }
     out->e[out->n] = *e;
     out->n++;
+    return CIK_OK;
+}
+
+static cik_status push_event(const cik_alloc *a, am_edits *out, const am_event *v) {
+    if (out->nv == out->vcap) {
+        size_t cap = out->vcap ? out->vcap * 2 : 4, bytes;
+        if (cik_mul_overflow(cap, sizeof *out->v, &bytes))
+            return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "amend: too many events");
+        am_event *p = cik_realloc(a, out->v, bytes);
+        if (!p)
+            return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "amend: out of memory");
+        out->v = p;
+        out->vcap = cap;
+    }
+    out->v[out->nv++] = *v;
     return CIK_OK;
 }
 
@@ -994,7 +1138,7 @@ static bool opens_provision(am_text x, size_t e, size_t to, am_label_kind kind) 
 
 /* The section part of an address: "TV/2012/1 § 55 (1) m)" -> "TV/2012/1 § 55". */
 static void section_of(const char *addr, char *out) {
-    snprintf(out, AM_ADDRESS_MAX, "%s", addr);
+    addr_printf(out, AM_ADDRESS_MAX, "%s", addr);
     char *sec = strstr(out, " \xC2\xA7 ");
     if (!sec)
         return;
@@ -1078,7 +1222,7 @@ static void insert_targets(am_text x, const am_quote *q, const am_targets *cited
         if (per_chapter && ch && !strchr(ch + 1, ' '))
             addr_printf(t->from, sizeof t->from, "%s alcim:%s", cited->t[0].from, sub);
         else
-            snprintf(t->from, sizeof t->from, "%s alcim:%s", act, sub);
+            addr_printf(t->from, sizeof t->from, "%s alcim:%s", act, sub);
         t->to[0] = '\0';
         t->ev_kind = AC_EV_LABEL;
         t->ev.begin = sub_b;
@@ -1138,7 +1282,7 @@ static void insert_targets(am_text x, const am_quote *q, const am_targets *cited
         /* beside a cited point of the same shape ("j)" cited, "l)" new):
          * under its parent */
         char par[AM_ADDRESS_MAX];
-        snprintf(par, sizeof par, "%s", cited0);
+        addr_printf(par, sizeof par, "%s", cited0);
         char *sp = strrchr(par, ' ');
         size_t ll = sp ? strlen(sp + 1) : 0;
         if (sp && ll >= 2 && par[strlen(par) - 1] == ')' && sp[1] >= 'a' && sp[1] <= 'z' &&
@@ -1159,9 +1303,9 @@ static void insert_targets(am_text x, const am_quote *q, const am_targets *cited
     t->ev_kind = AC_EV_LABEL; /* the new wording's own label names the unit */
     t->ev.begin = b;
     t->ev.end = end;
-    snprintf(t->from, sizeof t->from, "%s", a1);
+    addr_printf(t->from, sizeof t->from, "%s", a1);
     if (strcmp(first, last) != 0)
-        snprintf(t->to, sizeof t->to, "%s", a2);
+        addr_printf(t->to, sizeof t->to, "%s", a2);
     else
         t->to[0] = '\0';
 }
@@ -1251,7 +1395,7 @@ static void unsupported(am_text x, const am_quotes *qs, const am_range *r, size_
         e->incomplete &= ~(uint32_t)AM_INC_NO_QUOTE;
     }
     if (n) {
-        snprintf(e->source_annex, sizeof e->source_annex, "%s melleklet:%u", key, n);
+        addr_printf(e->source_annex, sizeof e->source_annex, "%s melleklet:%u", key, n);
         /* "Az R. 3. melléklete helyébe a 8. melléklet lép": the amending act's
          * own annex is the source, not a target */
         char tail[24];
@@ -1842,9 +1986,9 @@ static cik_status court_annulments(const cik_alloc *a, am_text x, const am_quote
         e.operation = AM_ANNUL;
         e.carrier_unit = SIZE_MAX;
         if (point)
-            snprintf(e.carrier, sizeof e.carrier, "%s %u.", key, point);
+            addr_printf(e.carrier, sizeof e.carrier, "%s %u.", key, point);
         else
-            snprintf(e.carrier, sizeof e.carrier, "%s", key);
+            addr_printf(e.carrier, sizeof e.carrier, "%s", key);
         e.source_operation = ++op_id;
         e.carrier_span.begin = start; /* the operative point, to the reasons */
         e.carrier_span.end = end;
@@ -1952,6 +2096,38 @@ static void finish(const am_quotes *qs, const seg_units *units, am_edits *out) {
     }
 }
 
+/* A list item whose target is an annex named in the parent's opening words
+ * ("Az R2. 1. melléklet … b) II. pont 15. alpontjában az „…” …"): when the
+ * item names a division inside it the address lacks, the words before its
+ * first quotation, into within. */
+static bool item_division(am_text x, const am_quotes *qs, size_t from, size_t to, char *within,
+                          size_t cap) {
+    static const char *const words[] = {"pont",   "alpont",   "rész",    "sor",
+                                        "oszlop", "táblázat", "szakasz", "cím"};
+    size_t end = to;
+    for (size_t i = 0; i < qs->n; i++)
+        if (qs->q[i].open >= from && qs->q[i].open < end)
+            end = qs->q[i].open;
+    bool hit = false;
+    for (size_t k = 0; k < sizeof words / sizeof words[0] && !hit; k++)
+        hit = find_unquoted(x, qs, from, end, words[k]) != SIZE_MAX;
+    if (!hit)
+        return false;
+    size_t b = from;
+    char lab[16];
+    size_t le;
+    if (label_at(x, b, end, lab, &le) != L_NONE) /* the item's own label */
+        b = le;
+    while (b < end && is_space(x.t[b]))
+        b++;
+    while (end > b && (is_space(x.t[end - 1]) || x.t[end - 1] == 'a' || x.t[end - 1] == 'z'))
+        end--; /* "… alpontjában az „" */
+    while (end > b && end < x.n && (x.t[end] & 0xC0) == 0x80)
+        end--;
+    snprintf(within, cap, "%.*s", (int)(end - b < 120 ? end - b : 120), (const char *)x.t + b);
+    return true;
+}
+
 /* ---- acceptance (A2b): evidence handed to src/accept, which decides ------------- */
 
 /* The kind and own label of an address's last unit ("… § 72/A": section
@@ -2027,6 +2203,26 @@ static void accept_input(am_text x, const char *key, const char *promulgated, co
         in->markers |= AC_MARK_TIME_CONDITIONAL;
     if (inc & (AM_INC_TIME_UNREAD | AM_INC_TIME_PARTIAL))
         in->markers |= AC_MARK_TIME_UNREAD;
+    /* an address that failed to build, anywhere in the edit, is explicit */
+    bool failed = strchr(e->carrier, SEG_ADDRESS_FAILED[0]) != NULL ||
+                  strchr(e->after, SEG_ADDRESS_FAILED[0]) != NULL ||
+                  strchr(e->source_annex, SEG_ADDRESS_FAILED[0]) != NULL ||
+                  strchr(e->instruction_acts_on, SEG_ADDRESS_FAILED[0]) != NULL;
+    for (uint32_t k = 0; k < e->target_count && k < AM_TARGETS_MAX; k++)
+        failed |= e->targets[k].from[0] == '\0' ||
+                  strchr(e->targets[k].from, SEG_ADDRESS_FAILED[0]) != NULL ||
+                  strchr(e->targets[k].to, SEG_ADDRESS_FAILED[0]) != NULL;
+    if (failed)
+        in->markers |= AC_MARK_ADDRESS;
+    /* a provision of the instrument itself: recognised, not yet supported
+     * (the target stays refused as AC_TARGET_SELF) */
+    if (e->self_ref == AM_SELF_INTERNAL)
+        in->markers |= AC_MARK_UNADDRESSABLE;
+    /* a change in a unit's title: recognised, its region selected, not yet
+     * supported (the format's convention: within "cím") */
+    for (uint32_t k = 0; k < e->target_count && k < AM_TARGETS_MAX; k++)
+        if (e->targets[k].scope == AC_SCOPE_TITLE)
+            in->markers |= AC_MARK_UNADDRESSABLE;
     in->text_len = x.n;
     snprintf(in->self, sizeof in->self, "%s", key);
     if (promulgated && strlen(promulgated) == 10)
@@ -2049,6 +2245,9 @@ static void accept_input(am_text x, const char *key, const char *promulgated, co
         o->evidence = t->ev_kind;
         o->ev.begin = t->ev.begin;
         o->ev.end = t->ev.end;
+        o->scope = t->scope;
+        o->scope_ev.begin = t->scope_ev.begin;
+        o->scope_ev.end = t->scope_ev.end;
     }
     in->old_text = ac_text_of(&e->old_text);
     in->new_text = ac_text_of(&e->new_text);
@@ -2161,6 +2360,7 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         /* the amended act: the opening's first instrument, else the carrier's */
         char act[AM_ADDRESS_MAX];
         uint32_t name_inc = 0;
+        uint8_t self_ref = AM_SELF_NONE;
         /* the act: cited outright, else a declared short name, else an
          * ambiguous citation's one other reading */
         subject(x, citations, &qs, c.open_start, c.open_end, key, false, act);
@@ -2174,6 +2374,25 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         if (!act[0] && c.open_end > c.open_start)
             /* the whole instruction: a sibling item may name the act */
             subject(x, citations, &qs, c.open_start, c.close_end, key, true, act);
+        /* a nested item ("13. § Az R4. … c) 38/A. § (1) bekezdés b) pontjában
+         * ca) …"): the act in an outer ancestor's opening words (A2b). The
+         * act only: the targets stay the carrier's own citations. */
+        for (size_t k = u->parent; !act[0] && k != SIZE_MAX; k = units->u[k].parent) {
+            if (k == u->parent && c.open_end > c.open_start)
+                continue; /* the immediate parent's words are read above */
+            const seg_unit *p = &units->u[k];
+            if (!is_provision(p->kind))
+                break; /* a heading names its subject, not this instruction's act */
+            size_t first = p->end;
+            for (size_t j = k + 1; j < units->n && units->u[j].start < p->end; j++)
+                if (units->u[j].parent == k) {
+                    first = units->u[j].start;
+                    break;
+                }
+            subject(x, citations, &qs, p->start, first, key, false, act);
+            if (!act[0])
+                bound_name(x, &qs, &syms, p->start, first, act, &name_inc);
+        }
         if (!act[0] && op != AM_ANNUL) {
             /* no other act cited: an own commencement clause or a self reference */
             if (op == AM_UNRESOLVED || op == AM_CANCEL_COMMENCEMENT ||
@@ -2181,9 +2400,46 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                 continue;
             /* "Ez a rendelet 2025. december 31-én hatályát veszti": the
              * instrument's own sunset, not an amendment (A2b) */
-            if (op == AM_REPEAL && own_instrument(x, &qs, c.body_start, c.body_end))
+            if (op == AM_REPEAL && own_instrument(x, &qs, c.body_start, c.body_end)) {
+                /* the instrument's own sunset: a lifecycle event, explicit */
+                am_event v;
+                memset(&v, 0, sizeof v);
+                v.kind = AM_EVENT_SUNSET;
+                copy_addr(v.carrier, u->address);
+                v.when.hour = 255;
+                if (explicit_date(x, c.body_start, c.body_end, v.when.date))
+                    v.when.kind = AM_TIME_ABSOLUTE;
+                else if (relative_date(x, c.body_start, c.body_end, promulgated, v.when.date))
+                    v.when.kind = AM_TIME_RELATIVE;
+                if (v.when.date[0]) {
+                    v.when.clause.begin = c.body_start;
+                    v.when.clause.end = c.body_end;
+                }
+                st = push_event(a, out, &v);
                 continue;
-            snprintf(act, sizeof act, "%s", key);
+            }
+            addr_printf(act, sizeof act, "%s", key);
+            /* a target in the instrument itself: internal, or a stand-in for
+             * an act the parser could not bind */
+            size_t sb = c.open_end > c.open_start ? c.open_start : c.body_start;
+            bool own = names_self(x, &qs, sb, c.body_end);
+            bool other = designates_act(x, &qs, sb, c.body_end);
+            /* the provision ancestors' opening words too ("13. § Az R4. …
+             * c) … ca) …") */
+            for (size_t k = u->parent; k != SIZE_MAX && !own && !other; k = units->u[k].parent) {
+                const seg_unit *p = &units->u[k];
+                if (!is_provision(p->kind))
+                    break;
+                size_t first = p->end;
+                for (size_t j = k + 1; j < units->n && units->u[j].start < p->end; j++)
+                    if (units->u[j].parent == k) {
+                        first = units->u[j].start;
+                        break;
+                    }
+                own = names_self(x, &qs, p->start, first);
+                other = designates_act(x, &qs, p->start, first);
+            }
+            self_ref = own ? AM_SELF_INTERNAL : other ? AM_SELF_UNBOUND : AM_SELF_INTERNAL;
         }
         if (strcmp(act, key) == 0 && op == AM_UNRESOLVED)
             continue;
@@ -2245,6 +2501,7 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         copy_addr(e.carrier, u->address);
         e.source_operation = ++source_op;
         e.incomplete = ts.incomplete | name_inc;
+        e.self_ref = self_ref;
         e.carrier_span.begin = c.body_start;
         e.carrier_span.end = c.body_end;
         if (c.open_end > c.open_start) {
@@ -2258,6 +2515,13 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         if (title_within[0]) {
             snprintf(e.within, sizeof e.within, "%s", title_within);
             e.incomplete |= AM_INC_TITLE;
+        }
+        /* an annex from the parent's words, a division of it in the item's */
+        for (uint32_t k = 0; k < ts.n && !e.within[0]; k++) {
+            char lab0[AC_LABEL_MAX];
+            if (ts.t[k].ev_kind == AC_EV_PARENT && unit_of(ts.t[k].from, lab0) == AC_UNIT_ANNEX &&
+                item_division(x, &qs, c.body_start, c.body_end, e.within, sizeof e.within))
+                e.incomplete |= AM_INC_ANNEX_DIVISION;
         }
         /* where the carrier sits: section, paragraph, subtitle */
         am_where w = {0, 0, 0, 0};
@@ -2304,6 +2568,8 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
             if (qe > e.carrier_span.end)
                 e.carrier_span.end = qe;
         }
+        /* each target's structural scope, read up to the first quotation */
+        assign_scopes(x, &qs, &ts, nq ? q[0]->open : c.body_end, c.open_end, c.body_start);
 
         if (op == AM_REPLACE_TEXT || op == AM_REPEAL_TEXT || op == AM_REPEAL)
             unsupported(x, &qs, r, 3, key, &e); /* tables, titles */
@@ -2349,6 +2615,7 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                      * cited but not read gives none */
                     am_targets none;
                     memset(&none, 0, sizeof none);
+                    assign_scopes(x, &qs, &pt, old->open, c.open_end, c.body_start);
                     const am_targets *use = pt.n                                      ? &pt
                                             : (pt.incomplete & AM_INC_TARGET_PARTIAL) ? &none
                                             : any                                     ? &prev
@@ -2524,5 +2791,6 @@ void cik_amend_free(const cik_alloc *a, am_edits *e) {
         return;
     cik_free(a, e->e);
     cik_free(a, e->g);
+    cik_free(a, e->v);
     memset(e, 0, sizeof *e);
 }

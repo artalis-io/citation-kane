@@ -93,6 +93,39 @@ static bool evidence_local(const ac_input *in, const ac_target *t) {
     }
 }
 
+/* A scope selects a region the unit has and the operation acts in: opening
+ * and closing words belong to a unit with enumerated parts (a section,
+ * paragraph or point) and take a text change or a re-enactment or repeal of
+ * those words; a title belongs to a title-bearing unit and takes a text change.
+ * A scope is evidenced by its words inside the carrier or the parent's opening
+ * words. */
+/* A scope's words lie where its target's evidence may: in the carrier, or in
+ * a list parent's opening words ("14. § Az R. 1. melléklet címében a) …") */
+static bool scope_words_local(const ac_input *in, const ac_target *t) {
+    return span_inside(t->scope_ev, in->carrier, in->text_len) ||
+           span_inside(t->scope_ev, in->opening_words, in->text_len);
+}
+
+static bool scope_ok(const ac_input *in, const ac_target *t) {
+    uint8_t op = in->operation;
+    switch (t->scope) {
+    case AC_SCOPE_UNIT:
+        return true;
+    case AC_SCOPE_OPENING:
+    case AC_SCOPE_CLOSING:
+        return (t->unit == AC_UNIT_SECTION || t->unit == AC_UNIT_PARAGRAPH ||
+                t->unit == AC_UNIT_POINT) &&
+               (op == AC_OP_REPLACE_TEXT || op == AC_OP_REPEAL_TEXT || op == AC_OP_REENACT ||
+                op == AC_OP_REPEAL) &&
+               scope_words_local(in, t);
+    case AC_SCOPE_TITLE:
+        return title_bearing(t->unit) && (op == AC_OP_REPLACE_TEXT || op == AC_OP_REPEAL_TEXT) &&
+               scope_words_local(in, t);
+    default:
+        return false;
+    }
+}
+
 uint32_t cik_accept_targets(const ac_input *in) {
     uint32_t r = 0;
     if (in->target_count == 0)
@@ -120,6 +153,8 @@ uint32_t cik_accept_targets(const ac_input *in) {
             r |= AC_WHOLE_OPERATION;
         if (in->operation == AC_OP_REPLACE_TITLE && !title_bearing(t->unit) && !in->within_title)
             r |= AC_TITLE_TARGET;
+        if (!scope_ok(in, t))
+            r |= AC_SCOPE;
     }
     return r;
 }
@@ -235,6 +270,8 @@ uint32_t cik_accept_markers(const ac_input *in) {
         r |= AC_AMBIGUOUS;
     if (in->markers & (AC_MARK_TIME_CONDITIONAL | AC_MARK_TIME_UNREAD))
         r |= AC_TIME_UNRESOLVED_BIT;
+    if (in->markers & AC_MARK_ADDRESS)
+        r |= AC_ADDRESS_FAILED;
     return r;
 }
 
@@ -290,6 +327,10 @@ const char *cik_accept_reason_name(uint32_t bit) {
         return "text_outside";
     case AC_TEXT_IN_CONTEXT:
         return "text_in_context";
+    case AC_SCOPE:
+        return "scope";
+    case AC_ADDRESS_FAILED:
+        return "address_failed";
     case AC_LABEL_MISMATCH:
         return "label_mismatch";
     case AC_TIME_UNRESOLVED_BIT:

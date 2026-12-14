@@ -309,3 +309,20 @@ The fresh reserve is the measurement.
     convention: a format decision for review.
 
 No merge into main; the fresh reserve is not opened.
+
+## Correction (after review, 2026-12-15; the text above is left as written)
+
+§ 6 and § 8 described the 14,427 records accepted by A2 and refused by A2b as
+"almost all `target_self`". **That was wrong.** By refusal reason:
+
+| Reason | Records |
+| --- | ---: |
+| `no_target` | 8,106 |
+| `target_self` (alone) | 4,452 |
+| `no_new_text` | 1,805 |
+| `target_evidence` | 170 |
+| others, and combinations (`target_self` in about 80 of them) | < 100 each |
+
+The self-reference audit (`a2b-self-reference-audit-2026-12-15.md`) samples
+both groups separately. Its findings and the changes made from them supersede
+§ 8's self-amendment point.

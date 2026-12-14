@@ -86,9 +86,13 @@ def units(r):
     return out
 
 
+SCHEMA = 2  # schema 3 (A2b): an atom carries the structural scope
+
+
 def atoms(r, gold):
     t = time_of(r, gold)
-    return [(r.get("operation"), u, text(r.get("old_text")), text(r.get("new_text")), t) for u in units(r)]
+    sc_ = (r.get("scope") or "unit") if SCHEMA >= 3 else None
+    return [(r.get("operation"), u, text(r.get("old_text")), text(r.get("new_text")), t, sc_) for u in units(r)]
 
 
 def amending(r):
@@ -241,6 +245,16 @@ def self_test():
     m2 = measure(g[:1], p2)
     assert m2["incorrect_accepted_by_severity"] == {"critical": 1}, m2
     assert m2["supported_not_exact"] == {"incorrect": 1}, m2
+    # schema 3: the scope is part of an atom
+    global SCHEMA
+    SCHEMA = 3
+    g3 = [dict(g[0], scope="opening")]
+    m3 = measure(g3, p[:2])
+    assert m3["atoms"]["accepted_exact"] == 0, m3
+    m3b = measure(g3, [dict(x, scope="opening") for x in p[:2]])
+    assert m3b["atoms"]["accepted_exact"] == 2, m3b
+    SCHEMA = 2
+    assert measure(g3, p[:2])["atoms"]["accepted_exact"] == 2
     print("a2b_measure: self-test passed")
 
 
@@ -252,8 +266,12 @@ def main():
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--require-no-incorrect", action="store_true",
                     help="fail if any incorrect result is accepted (the regression gate)")
+    ap.add_argument("--schema", type=int, default=2, choices=(2, 3),
+                    help="3: compare the structural scope (docs/gold-amendments.md)")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
+    global SCHEMA
+    SCHEMA = a.schema
     if a.self_test:
         self_test()
         return

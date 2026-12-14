@@ -40,6 +40,7 @@ this set (design § 6).
 | `opening`, `closing` | a point's opening or closing text, given in parentheses (Jszr. § 107(1) c), e)) |
 | `after` | `INSERT`: the unit named as the place, when the act names one (`a 12. §-t követően`) |
 | `commences`, `executes` | `{"date": "YYYY-MM-DD"}`, with `"hour"` if given, or `{"unresolved": "<reason>"}` |
+| `scope` | **schema 3**: the structural region of the target unit the edit acts in, when the instruction names one: `opening` ('nyitó/bevezető szövegrészében', Jszr. § 47), `closing` ('záró szövegrészében') or `title` ('címében'). The target stays the unit's canonical address; absent means the whole unit. Replay acts only inside that region and refuses when it cannot establish it |
 | `within` | a division the address grammar cannot express yet: an annex's Roman division, a table, row, cell or column, a title, or a unit named only by its title (`"II. pont, táblázat, 7. sor"`). The record is `UNRESOLVED` for replay until the segmenter addresses it |
 | `sentences` | a target limited to sentences of the unit ("első és második mondatában"): `[1, 2]` |
 | `stated_result` | `ANNUL`: the text the decision says remains, verbatim; the replay checks it (design § 5) |
@@ -118,6 +119,7 @@ corrected gold.
 | Version | From | Change |
 | --- | --- | --- |
 | 1 | A2 (decision 18) | the format frozen for A2 |
+| 3 | A2b, 2026-12-15 (review decision 2) | `scope`: opening words, closing words or title of the target unit, beside its unchanged address. The development gold gains it on six records (`test/gold/corrections.jsonl`). The frozen scorer ignores it, so schema-1 and schema-2 measurements reproduce; `tools/a2b_measure.py --schema 3` compares it |
 | 2 | A2b, 2026-12-15 | `old_text` required for a word-level `PRE_COMMENCEMENT_CHANGE` whenever the instruction states the replaced words. Schema 1 had no rule for it (the gap found while completing the A2 reserve, `docs/validation/a2-reserve-labels-2026-12-15.md`) |
 
 A set of labels states its version where it is frozen. The development gold

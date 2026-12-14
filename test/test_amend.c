@@ -1042,6 +1042,126 @@ static void test_a2b_audit(void) {
     done(&p);
 }
 
+/* Review of 2026-12-15: structural scope, self-references, lifecycle events,
+ * the act named in an ancestor, declarations in brackets. */
+static void test_a2b_decisions(void) {
+    parse_t p;
+    const am_edit *e;
+    /* the opening words of one listed unit only */
+    parse(&p,
+          "1. § Az Mt.\na) 5. § (1) bekezdés nyitó szövegrészében a „jog” szövegrész helyébe a "
+          "„személyiségi jog”,\nb) 6. § (2) bekezdésében a „jog” szövegrész helyébe a "
+          "„személyiségi jog”\nszöveg lép." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 2, "scope: %zu edits", p.e.n);
+    for (size_t i = 0; i < p.e.n; i++) {
+        e = &p.e.e[i];
+        bool five = strcmp(e->targets[0].from, "TV/2012/1 § 5 (1)") == 0;
+        EXPECT(e->targets[0].scope == (five ? AC_SCOPE_OPENING : AC_SCOPE_UNIT) &&
+                   e->support == AM_SUPPORTED,
+               "scope: %s scope %u support %d", e->targets[0].from, e->targets[0].scope,
+               (int)e->support);
+    }
+    done(&p);
+    parse(&p,
+          "1. § Az Mt. 5. § (1) bekezdés záró szövegrészében a „jog” szövegrész helyébe a "
+          "„személyiségi jog” szöveg lép." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->targets[0].scope == AC_SCOPE_CLOSING && e->support == AM_SUPPORTED,
+               "closing: scope %u", e->targets[0].scope);
+    done(&p);
+
+    /* an annex named in the parent's words: each item's own scope and
+     * division, never a sibling's */
+    parse(
+        &p,
+        "1. § Az Mt. 1. melléklet\na) címében a „x” szövegrész helyébe az „y” szöveg,\nb) II. pont "
+        "15. alpontjában a „z” szövegrész helyébe a „w” szöveg\nlép." CLOSING,
+        "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 2, "annex items: %zu edits", p.e.n);
+    if (p.e.n == 2) {
+        EXPECT(p.e.e[0].targets[0].scope == AC_SCOPE_TITLE && p.e.e[0].support != AM_SUPPORTED,
+               "annex item a): scope %u support %d", p.e.e[0].targets[0].scope,
+               (int)p.e.e[0].support);
+        EXPECT(p.e.e[1].targets[0].scope == AC_SCOPE_UNIT && p.e.e[1].support != AM_SUPPORTED &&
+                   strstr(p.e.e[1].within, "II. pont") != NULL,
+               "annex item b): scope %u support %d within \"%s\"", p.e.e[1].targets[0].scope,
+               (int)p.e.e[1].support, p.e.e[1].within);
+    }
+    done(&p);
+
+    /* an identified provision of the instrument itself: recognised, unsupported */
+    parse(&p, "1. § Hatályát veszti e törvény 5. §-a." CLOSING, "TV/2099/1", "2020-01-10", NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->self_ref == AM_SELF_INTERNAL && e->support == AM_UNSUPPORTED_TARGET,
+               "internal: self %u support %d", e->self_ref, (int)e->support);
+    done(&p);
+    /* a bare unit, no other act designated: internal too */
+    parse(&p, "1. § Hatályát veszti a 13. § (2) bekezdése." CLOSING, "TV/2099/1", "2020-01-10",
+          NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->self_ref == AM_SELF_INTERNAL && e->support == AM_UNSUPPORTED_TARGET,
+               "bare: self %u support %d", e->self_ref, (int)e->support);
+    done(&p);
+    /* another act designated but not bound: refused */
+    parse(&p, "1. § Hatályát veszti az Xyz. 5. §-a." CLOSING, "TV/2099/1", "2020-01-10", NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->self_ref == AM_SELF_UNBOUND && e->support == AM_REFUSED,
+               "unbound: self %u support %d", e->self_ref, (int)e->support);
+    done(&p);
+
+    /* the instrument's own sunset: a lifecycle event, no edit */
+    parse(&p,
+          "1. § Hatályát veszti az Mt. 12. §-a.\n2. § Ez a törvény 2030. december 31-én hatályát "
+          "veszti." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 1 && p.e.nv == 1 && p.e.v[0].kind == AM_EVENT_SUNSET &&
+               strcmp(p.e.v[0].when.date, "2030-12-31") == 0,
+           "sunset: %zu edits, %zu events", p.e.n, p.e.nv);
+    done(&p);
+
+    /* a sub-point whose act is named in its section's opening words */
+    parse(&p,
+          "1. § Az Mt.\na) 5. §-ában\naa) az „x” szövegrész helyébe az „y” szöveg,\nab) a „z” "
+          "szövegrész helyébe a „w” szöveg\nlép." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    for (size_t i = 0; i < p.e.n; i++)
+        EXPECT(p.e.e[i].target_count && strncmp(p.e.e[i].targets[0].from, "TV/2012/1", 9) == 0,
+               "ancestor act: edit %zu target %s", i,
+               p.e.e[i].target_count ? p.e.e[i].targets[0].from : "-");
+    EXPECT(p.e.n >= 1, "ancestor act: no edit");
+    done(&p);
+
+    /* a sub-point under a declared short name ("2. § Az R4. … b) … ba)") */
+    parse(&p,
+          "1. § A nemzeti köznevelésről szóló törvény végrehajtásáról szóló 229/2012. (VIII. 28.) "
+          "Korm. rendelet (a továbbiakban: R4.) 2. §-a helyébe a következő rendelkezés lép:\n„2. § "
+          "Új.”\n2. § Az R4.\na) 29. § (1) bekezdésében a „november” szövegrész helyébe az "
+          "„október” szöveg,\nb) 38/A. § (1) bekezdés b) pontjában\nba) az „x” szövegrész helyébe "
+          "az „y” szöveg,\nbb) a „z” szövegrész helyébe a „w” szöveg\nlép." CLOSING,
+          "R/2099/KORM/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 4, "declared name, sub-points: %zu edits", p.e.n);
+    for (size_t i = 2; i < p.e.n; i++)
+        EXPECT(strcmp(p.e.e[i].targets[0].from, "R/2012/KORM/229 § 38/A (1) b)") == 0 &&
+                   p.e.e[i].support == AM_SUPPORTED,
+               "declared name, sub-point %zu: %s", i, p.e.e[i].targets[0].from);
+    done(&p);
+
+    /* a short name declared in brackets, holding parentheses */
+    parse(&p,
+          "1. § (1) A kis- és középvállalkozásokról szóló 37/2011. (III. 22.) Korm. rendelet [a "
+          "továbbiakban: 37/2011. (III. 22.) Korm. r.] 1. §-a helyébe a következő rendelkezés "
+          "lép:\n„1. § Új.”\n(2) A 37/2011. (III. 22.) Korm. r. 2. §-a helyébe a következő "
+          "rendelkezés lép:\n„2. § Más.”" CLOSING,
+          "R/2099/KORM/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 2, "bracket declaration: %zu edits", p.e.n);
+    if (p.e.n == 2)
+        EXPECT(strcmp(p.e.e[1].targets[0].from, "R/2011/KORM/37 § 2") == 0,
+               "bracket declaration: %s", p.e.e[1].targets[0].from);
+    done(&p);
+}
+
 int main(void) {
     test_recognisers();
     test_list_items();
@@ -1067,6 +1187,7 @@ int main(void) {
     test_a2b_time();
     test_a2b_evidence();
     test_a2b_audit();
+    test_a2b_decisions();
     test_determinism_and_provenance();
     test_allocation_failures();
     if (failures) {

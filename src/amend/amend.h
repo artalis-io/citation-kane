@@ -100,6 +100,8 @@ typedef struct {
                                 whole-instrument target */
     uint8_t ev_kind;         /* ac_evidence: what names the target */
     am_span ev;              /* the evidence's span, bytes into the text */
+    uint8_t scope;           /* ac_scope: the region of the unit acted in */
+    am_span scope_ev;        /* the words selecting it ("nyitó szövegrészében"), or {0, 0} */
 } am_target;
 
 #define AM_TARGETS_MAX 8u
@@ -150,7 +152,28 @@ typedef struct {
     am_span opening_words; /* a list item's parent opening words, or {0, 0} */
     bool helyett;          /* "a „X” szövegrész helyett a „Y” szöveggel lép hatályba" */
     uint32_t refusal;      /* the failing invariants (AC_*): 0 exactly when supported */
+    uint8_t self_ref;      /* am_self_ref: a target in the amending instrument itself */
 } am_edit;
+
+/* A target in the amending instrument itself (A2b, decision of 2026-12-15):
+ * an identified provision of the same instrument is recognised and, for now,
+ * unsupported; a self-reference that only stands for an act the parser could
+ * not bind (an unbound short name, a designator) is an error, refused. */
+typedef enum {
+    AM_SELF_NONE = 0,
+    AM_SELF_INTERNAL, /* "e rendelet 5. §-a", or a bare "a 13. §" with no other act named */
+    AM_SELF_UNBOUND   /* another act is designated ("Az R. 5. §-a"), but not bound */
+} am_self_ref;
+
+/* The instrument's own lifecycle, not an amendment: its sunset ("Ez a
+ * rendelet 2025. december 31-én hatályát veszti"). */
+typedef enum { AM_EVENT_SUNSET = 1 } am_event_kind;
+
+typedef struct {
+    uint8_t kind;                 /* am_event_kind */
+    char carrier[AM_ADDRESS_MAX]; /* the clause */
+    am_time when;                 /* when it takes effect, as the clause states it */
+} am_event;
 
 /* A quotation that may hide an instruction of this instrument
  * (src/quote/quote.h): the parser read none there. An instrument with a gap
@@ -168,6 +191,8 @@ typedef struct {
     size_t n, cap;
     am_gap *g; /* gaps: non-empty means the instrument's edits are incomplete */
     size_t ng, gcap;
+    am_event *v; /* lifecycle events of the instrument itself */
+    size_t nv, vcap;
 } am_edits;
 
 /* Parses the amending instrument text[0..len) (repaired_text, valid UTF-8),

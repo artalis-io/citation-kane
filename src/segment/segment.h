@@ -23,7 +23,12 @@ typedef enum {
 } seg_kind;
 
 #define SEG_LABEL_MAX 24u
+#ifndef SEG_ADDRESS_MAX /* overridable only to test overflow (tools/amend_mutants.py) */
 #define SEG_ADDRESS_MAX 160u
+#endif
+/* An address that could not be built in full: the poison byte, which no
+ * address holds and which every address built on it inherits. */
+#define SEG_ADDRESS_FAILED "\x01"
 
 typedef struct {
     seg_kind kind;

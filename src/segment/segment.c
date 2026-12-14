@@ -17,9 +17,11 @@
 #include "../quote/quote.h"
 #include <stdarg.h>
 
-/* An address written in full or not at all: a truncated address would name
- * another unit, so one too long for its buffer comes out empty and names
- * none (addresses stay far below the buffer in practice). */
+/* An address written in full or as an explicit failure: a truncated address
+ * would name another unit, so one too long for its buffer becomes
+ * SEG_ADDRESS_FAILED, which every address built on it inherits and the
+ * acceptance validator refuses (addresses stay far below the buffer in
+ * practice). */
 #if defined(__GNUC__)
 __attribute__((format(printf, 3, 4)))
 #endif
@@ -28,8 +30,8 @@ static void addr_printf(char *dst, size_t cap, const char *fmt, ...) {
     va_start(ap, fmt);
     int n = vsnprintf(dst, cap, fmt, ap);
     va_end(ap);
-    if (n < 0 || (size_t)n >= cap)
-        dst[0] = '\0';
+    if (n < 0 || (size_t)n >= cap) /* an explicit failure, inherited by every address built on it */
+        snprintf(dst, cap, "%s", SEG_ADDRESS_FAILED);
 }
 
 /* Nesting levels; a unit closes every open unit at its level or below. */
@@ -407,7 +409,7 @@ static cik_status push(builder *b, int level, seg_kind kind, size_t at, const ch
                    *pt = open_unit(b, L_POINT);
     switch (kind) {
     case SEG_BOOK:
-        snprintf(u->address, sizeof u->address, "%s konyv:%s", b->key, label);
+        addr_printf(u->address, sizeof u->address, "%s konyv:%s", b->key, label);
         break;
     case SEG_PART:
     case SEG_CHAPTER: {
@@ -418,17 +420,17 @@ static cik_status push(builder *b, int level, seg_kind kind, size_t at, const ch
         if (book)
             addr_printf(u->address, sizeof u->address, "%s %s:%s", book->address, tag, label);
         else
-            snprintf(u->address, sizeof u->address, "%s %s:%s", b->key, tag, label);
+            addr_printf(u->address, sizeof u->address, "%s %s:%s", b->key, tag, label);
         break;
     }
     case SEG_SUBTITLE:
-        snprintf(u->address, sizeof u->address, "%s alcim:%s", b->key, label);
+        addr_printf(u->address, sizeof u->address, "%s alcim:%s", b->key, label);
         break;
     case SEG_ANNEX:
-        snprintf(u->address, sizeof u->address, "%s melleklet:%s", b->key, label);
+        addr_printf(u->address, sizeof u->address, "%s melleklet:%s", b->key, label);
         break;
     case SEG_SECTION:
-        snprintf(u->address, sizeof u->address, "%s \xC2\xA7 %s", b->key, label);
+        addr_printf(u->address, sizeof u->address, "%s \xC2\xA7 %s", b->key, label);
         break;
     case SEG_PARAGRAPH:
         addr_printf(u->address, sizeof u->address, "%s (%s)", sec ? sec->address : b->key, label);
@@ -436,8 +438,10 @@ static cik_status push(builder *b, int level, seg_kind kind, size_t at, const ch
     case SEG_POINT: {
         const seg_unit *up = par ? par : sec;
         int numeric = is_digit_((unsigned char)label[0]);
-        snprintf(u->address, sizeof u->address, numeric ? "%s %s." : "%s %s)",
-                 up ? up->address : b->key, label);
+        if (numeric)
+            addr_printf(u->address, sizeof u->address, "%s %s.", up ? up->address : b->key, label);
+        else
+            addr_printf(u->address, sizeof u->address, "%s %s)", up ? up->address : b->key, label);
         break;
     }
     case SEG_SUBPOINT:
@@ -623,7 +627,7 @@ static cik_status annex_item(builder *b, annex_lists *al, span line, size_t at) 
     if (st)
         return st;
     seg_unit *u = &b->out->u[b->open[level]];
-    snprintf(u->address, sizeof u->address, "%s", address);
+    addr_printf(u->address, sizeof u->address, "%s", address);
     al->style[k] = style;
     al->last[k] = value;
     snprintf(al->prefix[k], SEG_LABEL_MAX, "%s", prefix);

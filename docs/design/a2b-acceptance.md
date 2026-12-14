@@ -47,6 +47,55 @@ text ──► RECOGNITION (src/amend)  ──► proposed edit + EVIDENCE ─�
 
 Nothing downstream may use an edit that acceptance refused.
 
+## Structural scope (review decision 2)
+
+A target is a canonical unit address plus a scope (`ac_scope`): the whole
+unit, its opening words, its closing words (Jszr. § 47), or its title.
+
+**Recognition** reads the scope from the words between the target's own
+citation and the next listed target, or the quotation: 'nyitó/bevezető
+szövegrészében', 'záró szövegrészében', 'címében/címéből'. It records those
+words' span as the scope's evidence.
+
+**Acceptance** (`AC_SCOPE`) checks:
+- opening and closing words belong to a section, paragraph or point;
+- they take a text change, a re-enactment or a repeal;
+- a title belongs to a title-bearing unit and takes a text change;
+- the scope's words lie in the carrier.
+
+**Replay (A4) obligation.** Replay searches only inside the selected region.
+If it cannot establish the region in the target's text (no enumerated parts,
+so no opening words; no title), it refuses the edit. It never falls back to
+the whole unit.
+
+## Self-references (review decision 1)
+
+A target in the amending instrument itself is recognised in one of three ways.
+
+| Case | Recognition | Verdict |
+| --- | --- | --- |
+| the instrument's own sunset ("Ez a rendelet … hatályát veszti", no unit after it) | an explicit lifecycle event (`am_event`), not an edit | none (not an amendment) |
+| an identified provision of the same instrument ("e rendelet 5. §-a", or a bare "a 13. §" with no other act designated), repealed or modified | `self_ref = internal` | `unsupported_target`: recognised, not yet supported (`AC_TARGET_SELF` and `AC_UNADDRESSABLE`) |
+| another act designated but not bound ("Az R. 5. §-a", "a Tbj. VI. Fejezete", an act's designation word) | `self_ref = unbound` | `refused` (`AC_TARGET_SELF`) |
+
+The instrument's identity alone never decides validity.
+
+Before falling back, recognition looks for the act in the opening words of
+every provision ancestor (a sub-point's act is often named in its section's
+opening). It also reads short names declared in brackets ("[a
+továbbiakban: …]") or without the article. Only the act comes from an
+ancestor; targets stay the carrier's own citations.
+
+## Address construction (review item 6)
+
+An address is built in full or fails explicitly. On overflow it becomes
+`SEG_ADDRESS_FAILED` (a byte no address holds), and every address built on
+it inherits that byte. Acceptance refuses every edit holding one
+(`AC_ADDRESS_FAILED`, a target refusal).
+- `test/test_overflow.c` builds the library with a 24-byte buffer to prove
+  it.
+- `tools/amend_mutants.py` rejects four mutants that would lose the failure.
+
 ## The invariants
 
 Each invariant is a predicate over the input, with the refusal bit it

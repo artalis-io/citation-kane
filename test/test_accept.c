@@ -196,6 +196,47 @@ static void test_targets(void) {
     expect_verdict("title in within", &in, 0, AC_SUPPORTED);
 }
 
+static void test_scope(void) {
+    /* the opening words of a paragraph, evidenced in the carrier */
+    ac_input in = base(AC_OP_REPLACE_TEXT);
+    in.targets[0].unit = AC_UNIT_PARAGRAPH;
+    in.targets[0].scope = AC_SCOPE_OPENING;
+    in.targets[0].scope_ev = sp(141, 161);
+    expect_verdict("opening of a paragraph", &in, 0, AC_SUPPORTED);
+    in.targets[0].scope = AC_SCOPE_CLOSING;
+    expect_verdict("closing of a paragraph", &in, 0, AC_SUPPORTED);
+    in.targets[0].scope_ev = sp(0, 0);
+    expect_verdict("scope without its words", &in, AC_SCOPE, AC_REFUSED);
+    in.targets[0].scope_ev = sp(700, 720);
+    expect_verdict("scope words outside the carrier", &in, AC_SCOPE, AC_REFUSED);
+    in.opening_words = sp(50, 100);
+    in.targets[0].scope_ev = sp(60, 80);
+    expect_verdict("scope words in the parent's opening words", &in, 0, AC_SUPPORTED);
+    in = base(AC_OP_REPLACE_TEXT);
+    in.targets[0].unit = AC_UNIT_ANNEX;
+    in.targets[0].scope = AC_SCOPE_OPENING;
+    in.targets[0].scope_ev = sp(141, 161);
+    expect_verdict("opening words of an annex", &in, AC_SCOPE, AC_REFUSED);
+    in = base(AC_OP_INSERT);
+    in.targets[0].scope = AC_SCOPE_OPENING;
+    in.targets[0].scope_ev = sp(141, 161);
+    expect_verdict("an insertion into opening words", &in, AC_SCOPE, AC_REFUSED);
+    /* a title: a title-bearing unit, a text change */
+    in = base(AC_OP_REPLACE_TEXT);
+    in.targets[0].unit = AC_UNIT_ANNEX;
+    in.targets[0].scope = AC_SCOPE_TITLE;
+    in.targets[0].scope_ev = sp(141, 161);
+    expect_verdict("title of an annex", &in, 0, AC_SUPPORTED);
+    in.targets[0].unit = AC_UNIT_POINT;
+    expect_verdict("title of a point", &in, AC_SCOPE, AC_REFUSED);
+    in.targets[0].scope = 7;
+    expect_verdict("unknown scope", &in, AC_SCOPE, AC_REFUSED);
+    /* an address that failed to build */
+    in = base(AC_OP_REPEAL);
+    in.markers = AC_MARK_ADDRESS;
+    expect_verdict("failed address", &in, AC_ADDRESS_FAILED, AC_REFUSED);
+}
+
 static void test_texts(void) {
     ac_input in = base(AC_OP_REPLACE_TEXT);
     in.old_text.present = false;
@@ -347,6 +388,7 @@ int main(void) {
     test_valid();
     test_targets();
     test_texts();
+    test_scope();
     test_time();
     test_markers_and_classes();
     test_union();

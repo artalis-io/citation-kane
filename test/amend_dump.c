@@ -175,11 +175,19 @@ int main(int argc, char **argv) {
                                                                  : AC_EV_KINDS],
                    (unsigned long long)e->targets[k].ev.begin,
                    (unsigned long long)e->targets[k].ev.end);
-        printf("],\"carrier_span\":[%llu,%llu]", (unsigned long long)e->carrier_span.begin,
+        printf("]");
+        /* the structural scope (schema 3): the record's, from its first target */
+        static const char *const scopes[] = {"unit", "opening", "closing", "title"};
+        if (e->target_count && e->targets[0].scope && e->targets[0].scope < AC_SCOPE_KINDS)
+            printf(",\"scope\":\"%s\"", scopes[e->targets[0].scope]);
+        printf(",\"carrier_span\":[%llu,%llu]", (unsigned long long)e->carrier_span.begin,
                (unsigned long long)e->carrier_span.end);
         if (e->new_text.count)
             printf(",\"new_text_span\":[%llu,%llu]", (unsigned long long)e->new_text.spans[0].begin,
                    (unsigned long long)e->new_text.spans[e->new_text.count - 1].end);
+        static const char *const selfs[] = {"", "internal", "unbound"};
+        if (e->self_ref && e->self_ref <= AM_SELF_UNBOUND)
+            printf(",\"self_reference\":\"%s\"", selfs[e->self_ref]);
         printf(",\"refusal\":[");
         for (unsigned k = 0, first = 1; k < 32; k++)
             if (e->refusal & (1u << k)) {
@@ -227,6 +235,13 @@ int main(int argc, char **argv) {
         when("commences", &e->commences);
         when("executes", &e->executes);
         printf("}\n");
+    }
+    /* the instrument's own lifecycle events (not amendments) */
+    for (size_t i = 0; i < ed.nv; i++) {
+        printf("{\"event\":{\"kind\":\"sunset\",\"carrier\":");
+        json_str(ed.v[i].carrier, strlen(ed.v[i].carrier));
+        when("when", &ed.v[i].when);
+        printf("}}\n");
     }
     /* gaps: quotations that may hide an instruction (the edits are incomplete) */
     for (size_t i = 0; i < ed.ng; i++)
