@@ -1,0 +1,74 @@
+{
+  "cbmc": [
+    {
+      "function": "check_accept_total",
+      "unwind": 34
+    },
+    {
+      "function": "check_accept_sound",
+      "unwind": 34
+    }
+  ],
+  "lean": {
+    "driver": "driver.c",
+    "data": "AcceptData.lean",
+    "main": "Accept.lean",
+    "namespace": "CikAccept",
+    "theorems": [
+      "localTable",
+      "targetTable",
+      "countTable",
+      "textTable",
+      "labelTable",
+      "timeTable",
+      "markerTable",
+      "classTable",
+      "coverage",
+      "class_supported_iff",
+      "lor_ne_zero",
+      "refusal_monotone",
+      "no_inheritance",
+      "local_kinds",
+      "targets_required",
+      "time_accepted"
+    ],
+    "axiom_free": [
+      "localTable",
+      "targetTable",
+      "countTable",
+      "textTable",
+      "labelTable",
+      "timeTable",
+      "markerTable",
+      "classTable",
+      "coverage",
+      "no_inheritance",
+      "local_kinds",
+      "targets_required",
+      "time_accepted"
+    ],
+    "c_mutants": [
+      {
+        "name": "parent-evidence-in-carrier",
+        "file": "src/accept/accept.c",
+        "from": "        return span_inside(t->ev, in->opening_words, in->text_len);",
+        "to": "        return span_inside(t->ev, in->carrier, in->text_len);",
+        "theorem": "localTable"
+      },
+      {
+        "name": "retroactive-date",
+        "file": "src/accept/accept.c",
+        "from": "            return a[i] < b[i];",
+        "to": "            return false;",
+        "theorem": "timeTable"
+      },
+      {
+        "name": "time-class-with-target-bit",
+        "file": "src/accept/accept.c",
+        "from": "    if ((refusal & AC_TIME_BITS) && !(refusal & (AC_TARGET_BITS | AC_TEXT_BITS)))",
+        "to": "    if (refusal & AC_TIME_BITS)",
+        "theorem": "classTable"
+      }
+    ]
+  }
+}

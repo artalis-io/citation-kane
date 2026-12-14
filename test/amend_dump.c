@@ -29,7 +29,10 @@ static const char *const ops[] = {"",
                                   "ANNUL",
                                   "UNRESOLVED"};
 static const char *const supports[] = {
-    "", "supported", "unsupported_target", "unresolved_temporal", "ambiguous", "unrecognized"};
+    "",       "supported", "unsupported_target", "unresolved_temporal", "ambiguous", "unrecognized",
+    "refused"};
+static const char *const evidences[] = {"none",  "cited",      "context", "parent",
+                                        "label", "instrument", ""};
 
 static void json_str(const char *s, size_t n) {
     putchar('"');
@@ -89,7 +92,10 @@ static const char *const time_kinds[] = {"unresolved",          "absolute",    "
                                          "target_commencement", "conditional", "statutory_default"};
 
 static void when(const char *name, const am_time *w) {
-    if (w->date[0])
+    if (w->date[0] && w->hour <= 23)
+        printf(",\"%s\":{\"date\":\"%s\",\"hour\":\"%02u:00\",\"kind\":\"%s\"}", name, w->date,
+               (unsigned)w->hour, time_kinds[w->kind]);
+    else if (w->date[0])
         printf(",\"%s\":{\"date\":\"%s\",\"kind\":\"%s\"}", name, w->date, time_kinds[w->kind]);
     else
         printf(",\"%s\":{\"unresolved\":\"%s\",\"kind\":\"%s\"}", name, time_kinds[w->kind],
@@ -160,6 +166,26 @@ int main(int argc, char **argv) {
             } else
                 json_str(e->targets[k].from, strlen(e->targets[k].from));
         }
+        putchar(']');
+        /* A2b: the evidence of each target, and the acceptance verdict */
+        printf(",\"target_evidence\":[");
+        for (uint32_t k = 0; k < e->target_count; k++)
+            printf("%s{\"kind\":\"%s\",\"span\":[%llu,%llu]}", k ? "," : "",
+                   evidences[e->targets[k].ev_kind < AC_EV_KINDS ? e->targets[k].ev_kind
+                                                                 : AC_EV_KINDS],
+                   (unsigned long long)e->targets[k].ev.begin,
+                   (unsigned long long)e->targets[k].ev.end);
+        printf("],\"carrier_span\":[%llu,%llu]", (unsigned long long)e->carrier_span.begin,
+               (unsigned long long)e->carrier_span.end);
+        if (e->new_text.count)
+            printf(",\"new_text_span\":[%llu,%llu]", (unsigned long long)e->new_text.spans[0].begin,
+                   (unsigned long long)e->new_text.spans[e->new_text.count - 1].end);
+        printf(",\"refusal\":[");
+        for (unsigned k = 0, first = 1; k < 32; k++)
+            if (e->refusal & (1u << k)) {
+                printf("%s\"%s\"", first ? "" : ",", cik_accept_reason_name(1u << k));
+                first = 0;
+            }
         putchar(']');
         text_field("old_text", t, &e->old_text);
         text_field("new_text", t, &e->new_text);

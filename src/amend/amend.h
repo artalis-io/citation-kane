@@ -14,6 +14,7 @@
 
 #include "../core/internal.h"
 #include "../segment/segment.h"
+#include "../accept/accept.h"
 
 /* ---- text references --------------------------------------------------------- */
 
@@ -57,7 +58,8 @@ typedef enum {
     AM_UNSUPPORTED_TARGET, /* recognised; the target or content is not addressable yet */
     AM_UNRESOLVED_TEMPORAL,
     AM_AMBIGUOUS,
-    AM_UNRECOGNIZED /* a provision holding a formula word no recogniser accepts */
+    AM_UNRECOGNIZED, /* a provision holding a formula word no recogniser accepts */
+    AM_REFUSED       /* A2b: recognised, refused by acceptance for its targets or texts */
 } am_support;
 
 /* Why a stage left its part of an edit incomplete: a bit set. */
@@ -83,13 +85,21 @@ enum {
                                            provenance, the support class unchanged */
     AM_INC_TIME_TARGET = 1u << 12       /* takes its target's commencement (a pre-commencement
                                            change): resolved with the target's text, after A2 */
+    ,
+    AM_INC_TIME_PARTIAL = 1u << 16 /* A2b: a commencement clause dates only part of the
+                                      carrier's content ("A 19. §-nak az MMA tv. 28/B. §
+                                      (2) bekezdését megállapító rendelkezése …"): the
+                                      carrier has no single time */
 };
 
 #define AM_ADDRESS_MAX SEG_ADDRESS_MAX
 
 typedef struct {
     char from[AM_ADDRESS_MAX];
-    char to[AM_ADDRESS_MAX]; /* "" unless a range */
+    char to[AM_ADDRESS_MAX]; /* "" unless a range; from is an instrument key alone for a
+                                whole-instrument target */
+    uint8_t ev_kind;         /* ac_evidence: what names the target */
+    am_span ev;              /* the evidence's span, bytes into the text */
 } am_target;
 
 #define AM_TARGETS_MAX 8u
@@ -121,7 +131,7 @@ typedef struct {
     uint32_t source_operation; /* edits expanded from one instruction share it */
     uint32_t target_count;
     am_target targets[AM_TARGETS_MAX];
-    char within[64]; /* a division the grammar cannot express, or "" */
+    char within[192]; /* a division the grammar cannot express, or "" */
     am_text_ref old_text, new_text, opening, closing;
     am_text_ref stated_result; /* ANNUL: the text the decision says remains */
     /* the edit amends a pending amending instruction (its target is that
@@ -135,6 +145,11 @@ typedef struct {
     char
         source_annex[AM_ADDRESS_MAX]; /* the amending instrument's annex carrying the edit, or "" */
     am_time commences, executes;
+    /* A2b evidence (recognition records it; src/accept decides on it) */
+    am_span carrier_span;  /* the carrier's own text */
+    am_span opening_words; /* a list item's parent opening words, or {0, 0} */
+    bool helyett;          /* "a „X” szövegrész helyett a „Y” szöveggel lép hatályba" */
+    uint32_t refusal;      /* the failing invariants (AC_*): 0 exactly when supported */
 } am_edit;
 
 /* A quotation that may hide an instruction of this instrument

@@ -678,6 +678,336 @@ static void test_allocation_failures(void) {
     done(&ok);
 }
 
+/* The i-th edit's support class, and (when not NULL) a target at index k. */
+static const am_edit *edit_at(const parse_t *p, size_t i) {
+    if (p->st || i >= p->e.n) {
+        failures++;
+        fprintf(stderr, "edit %zu missing (%zu edits) in:\n%s\n", i, p->e.n, p->text);
+        return NULL;
+    }
+    return &p->e.e[i];
+}
+
+/* A2b: recognition rules for the gaps the A2 held-out evaluation found, each
+ * with a case it must not fire on; and every accepted target's evidence. */
+static void test_a2b_targets(void) {
+    parse_t p;
+    const am_edit *e;
+    /* a whole instrument repealed: the instrument, evidenced by its citation */
+    parse(&p,
+          "1. § Hatályát veszti a Beruházásfejlesztési Magántőkealap alapkezelési feladatait "
+          "ellátó szervezet kijelöléséről szóló 19/2022. (XII. 23.) GFM rendelet." CLOSING,
+          "R/2026/NGM/12", "2026-02-26", NULL);
+    EXPECT(p.e.n == 1, "whole: %zu edits", p.e.n);
+    expect_edit(&p, 0, AM_REPEAL, "R/2022/GFM/19", NULL, NULL, NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->support == AM_SUPPORTED && e->targets[0].ev_kind == AC_EV_INSTRUMENT,
+               "whole: support %d evidence %d", (int)e->support, (int)e->targets[0].ev_kind);
+    done(&p);
+    /* not when a unit of it follows */
+    parse(&p,
+          "1. § Hatályát veszti a Beruházásfejlesztési Magántőkealap alapkezelési feladatait "
+          "ellátó szervezet kijelöléséről szóló 19/2022. (XII. 23.) GFM rendelet 3. §-a." CLOSING,
+          "R/2026/NGM/12", "2026-02-26", NULL);
+    expect_edit(&p, 0, AM_REPEAL, "R/2022/GFM/19 § 3", NULL, NULL, NULL);
+    done(&p);
+    /* nor when words the scanner does not read follow it: never the whole act */
+    parse(&p,
+          "1. § Hatályát veszti a Beruházásfejlesztési Magántőkealap alapkezelési feladatait "
+          "ellátó szervezet kijelöléséről szóló 19/2022. (XII. 23.) GFM rendelet második "
+          "fejezete." CLOSING,
+          "R/2026/NGM/12", "2026-02-26", NULL);
+    for (size_t i = 0; i < p.e.n; i++)
+        EXPECT(p.e.e[i].support != AM_SUPPORTED, "unread unit: edit %zu accepted (%s)", i,
+               p.e.e[i].target_count ? p.e.e[i].targets[0].from : "-");
+    done(&p);
+
+    /* the instrument's own sunset is no amendment; a repeal beside it is */
+    parse(&p,
+          "1. § Hatályát veszti az Mt. 12. §-a.\n2. § Ez a törvény 2030. december 31-én hatályát "
+          "veszti." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 1, "sunset: %zu edits, want 1", p.e.n);
+    expect_edit(&p, 0, AM_REPEAL, "TV/2012/1 § 12", NULL, NULL, NULL);
+    done(&p);
+
+    /* a subtitle named only by its title: the act, the title in within,
+     * unsupported */
+    parse(&p, "1. § Hatályát veszti az Mt. „Különös szabályok” alcíme." CLOSING, "TV/2099/1",
+          "2020-01-10", NULL);
+    expect_edit(&p, 0, AM_REPEAL, "TV/2012/1", NULL, NULL, NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->support == AM_UNSUPPORTED_TARGET &&
+                   strcmp(e->within, "„Különös szabályok” alcíme") == 0,
+               "title: support %d within \"%s\"", (int)e->support, e->within);
+    done(&p);
+    /* a whole act repealed, without a title: supported */
+    parse(&p, "1. § Hatályát veszti az Mt." CLOSING, "TV/2099/1", "2020-01-10", NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->support == AM_SUPPORTED && !e->within[0], "act: support %d", (int)e->support);
+    done(&p);
+
+    /* previous pair's unit, never every unit of the carrier */
+    parse(&p,
+          "1. § Az Mt. 10. § (1) bekezdésében a „jogát” szövegrész helyébe a „személyiségi "
+          "jogát”, 56. § (2) bekezdésében a „joga” szövegrész helyébe a „személyiségi joga”, a "
+          "„jog” szövegrész helyébe a „személyiségi jog” szöveg lép." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 3, "pairs: %zu edits, want 3", p.e.n);
+    expect_edit(&p, 2, AM_REPLACE_TEXT, "TV/2012/1 § 56 (2)", "jog", "személyiségi jog", NULL);
+    done(&p);
+
+    /* a table or title word belongs to the unit it follows */
+    parse(&p,
+          "1. § Az Mt. 6. § (1) bekezdésében, 1. melléklet címében, 2. § (3) bekezdésében a "
+          "„prémium” szövegrész helyébe a „zöld prémium” szöveg lép." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 3, "divisions: %zu edits, want 3", p.e.n);
+    for (size_t i = 0; i < p.e.n; i++) {
+        e = &p.e.e[i];
+        bool annex = strstr(e->targets[0].from, "melleklet") != NULL;
+        EXPECT(annex ? (e->incomplete & AM_INC_TITLE) && e->support == AM_UNSUPPORTED_TARGET
+                     : !(e->incomplete & AM_INC_TITLE) && e->support == AM_SUPPORTED,
+               "division: %s support %d", e->targets[0].from, (int)e->support);
+    }
+    done(&p);
+    /* the same title word over a single unit still applies */
+    parse(&p,
+          "1. § Az Mt. 1. melléklet címében a „prémium” szövegrész helyébe a „zöld prémium” "
+          "szöveg lép." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->support == AM_UNSUPPORTED_TARGET, "one title: support %d", (int)e->support);
+    done(&p);
+}
+
+static void test_a2b_texts(void) {
+    parse_t p;
+    const am_edit *e;
+    /* a quotation naming a unit by its title is not the new wording */
+    parse(&p,
+          "1. § Az Mt. „Különös szabályok” alcíme a következő 12/A. §-sal egészül ki:\n„12/A. § "
+          "Új szöveg.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    expect_edit(&p, 0, AM_INSERT, "TV/2012/1 § 12/A", NULL, "12/A. § Új szöveg.", NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->support == AM_SUPPORTED && e->targets[0].ev_kind == AC_EV_LABEL,
+               "title name: support %d", (int)e->support);
+    done(&p);
+
+    /* a quotation inside bracketed opening words is theirs */
+    parse(&p,
+          "1. § Az Mt. 55. § (1) bekezdése a következő m) ponttal egészül ki:\n[A „szülői” "
+          "szabadság idejére jár]\n„m) a szülői szabadság idejére,”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    expect_edit(&p, 0, AM_INSERT, "TV/2012/1 § 55 (1) m)", NULL, "m) a szülői szabadság idejére,",
+                NULL);
+    if ((e = edit_at(&p, 0))) {
+        char buf[128];
+        text_of(&p, &e->opening, buf, sizeof buf);
+        EXPECT(strcmp(buf, "A „szülői” szabadság idejére jár") == 0 && e->support == AM_SUPPORTED,
+               "bracket: opening \"%s\" support %d", buf, (int)e->support);
+    }
+    done(&p);
+
+    /* a title replaced as "… címének helyébe a következő rendelkezés lép" */
+    parse(&p,
+          "1. § Az Mt. XIV. Fejezet címének helyébe a következő rendelkezés lép:\n„ÚJ CÍM”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    expect_edit(&p, 0, AM_REPLACE_TITLE, NULL, NULL, "ÚJ CÍM", NULL);
+    done(&p);
+    /* "alcíme helyébe": the whole subtitle, not its title */
+    parse(&p,
+          "1. § Az Mt. 5. alcíme helyébe a következő rendelkezés lép:\n„5. Új alcím\n12. § "
+          "Szöveg.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    expect_edit(&p, 0, AM_REENACT, NULL, NULL, NULL, NULL);
+    done(&p);
+
+    /* a new chapter: the chapter first, then its sections */
+    parse(&p,
+          "1. § Az Mt. a 28. §-t követően a következő III/A. Fejezettel egészül ki:\n„III/A. "
+          "FEJEZET\nÚJ FEJEZET\n28/A. § Első.\n28/B. § Második.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    expect_edit(&p, 0, AM_INSERT, "TV/2012/1 fejezet:III/A", NULL, NULL, NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->target_count == 2 && strcmp(e->targets[1].from, "TV/2012/1 § 28/A") == 0 &&
+                   strcmp(e->targets[1].to, "TV/2012/1 § 28/B") == 0 && e->support == AM_SUPPORTED,
+               "chapter: %u targets, support %d", e->target_count, (int)e->support);
+    done(&p);
+}
+
+static void test_a2b_time(void) {
+    parse_t p;
+    const am_edit *e;
+    /* an hour of a stated day */
+    parse(&p,
+          "1. § Hatályát veszti az Mt. 12. §-a.\n2. § Ez a törvény 2020. január 20-án 18.00 "
+          "órakor lép hatályba.\n",
+          "TV/2099/1", "2020-01-10", NULL);
+    expect_edit(&p, 0, AM_REPEAL, "TV/2012/1 § 12", NULL, NULL, "2020-01-20");
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->commences.hour == 18 && e->support == AM_SUPPORTED, "hour %u support %d",
+               e->commences.hour, (int)e->support);
+    done(&p);
+    /* an hour in a clause that names the carrier */
+    parse(&p,
+          "1. § Hatályát veszti az Mt. 12. §-a.\n2. § (1) Ez a törvény a kihirdetését követő "
+          "napon lép hatályba.\n(2) Az 1. § 2020. január 20-án 18.00 órakor lép hatályba.\n",
+          "TV/2099/1", "2020-01-10", NULL);
+    expect_edit(&p, 0, AM_REPEAL, "TV/2012/1 § 12", NULL, NULL, "2020-01-20");
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->commences.hour == 18, "named hour %u", e->commences.hour);
+    done(&p);
+    /* an hour on a relative day */
+    parse(&p,
+          "1. § Hatályát veszti az Mt. 12. §-a.\n2. § (1) Ez a törvény 2020. február 1-jén lép "
+          "hatályba.\n(2) Az 1. § a kihirdetése napján 14 órakor lép hatályba.\n",
+          "TV/2099/1", "2020-01-10", NULL);
+    expect_edit(&p, 0, AM_REPEAL, "TV/2012/1 § 12", NULL, NULL, "2020-01-10");
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->commences.hour == 14 && e->commences.kind == AM_TIME_RELATIVE,
+               "relative hour %u kind %d", e->commences.hour, (int)e->commences.kind);
+    done(&p);
+    /* "…-kor" without an hour is an event */
+    parse(&p,
+          "1. § Hatályát veszti az Mt. 12. §-a.\n2. § Ez a törvény a veszélyhelyzet "
+          "megszűnésekor lép hatályba.\n",
+          "TV/2099/1", "2020-01-10", NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->support == AM_UNRESOLVED_TEMPORAL, "event: support %d", (int)e->support);
+    done(&p);
+
+    /* a clause dating part of the carrier's content: no single time */
+    parse(&p,
+          "1. § Az Mt. a 28. §-t követően a következő 28/A. és 28/B. §-sal egészül ki:\n„28/A. § "
+          "Első.\n28/B. § Második.”\n2. § (1) Ez a törvény – a (2) bekezdésben foglalt kivétellel "
+          "– 2020. február 1-jén lép hatályba.\n(2) Az 1. §-nak az Mt. 28/B. §-át megállapító "
+          "rendelkezése 2020. március 1-jén lép hatályba.\n",
+          "TV/2099/1", "2020-01-10", NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT((e->incomplete & AM_INC_TIME_PARTIAL) && e->support == AM_UNRESOLVED_TEMPORAL,
+               "partial: incomplete %#x support %d", e->incomplete, (int)e->support);
+    done(&p);
+    /* a clause naming the whole carrier dates it */
+    parse(&p,
+          "1. § Az Mt. a 28. §-t követően a következő 28/A. és 28/B. §-sal egészül ki:\n„28/A. § "
+          "Első.\n28/B. § Második.”\n2. § (1) Ez a törvény – a (2) bekezdésben foglalt kivétellel "
+          "– 2020. február 1-jén lép hatályba.\n(2) Az 1. § 2020. március 1-jén lép hatályba.\n",
+          "TV/2099/1", "2020-01-10", NULL);
+    expect_edit(&p, 0, AM_INSERT, NULL, NULL, NULL, "2020-03-01");
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->support == AM_SUPPORTED, "whole carrier: support %d", (int)e->support);
+    done(&p);
+}
+
+/* Every accepted edit's targets carry evidence inside the text, and the
+ * stored verdict is the validator's. */
+static void test_a2b_evidence(void) {
+    parse_t p;
+    parse(&p,
+          "1. § Az Mt. 10. § (1) bekezdésében a „jogát” szövegrész helyébe a „személyiségi jogát” "
+          "szöveg lép.\n2. § Az Mt. 7. §-a helyébe a következő rendelkezés lép:\n„7. § Tilos.”\n3. "
+          "§ (1) Hatályát veszti az Mt.\na) 2. § (2) bekezdés b) pontja,\nb) 5. §-a." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 4, "evidence: %zu edits", p.e.n);
+    for (size_t i = 0; i < p.e.n; i++) {
+        const am_edit *e = &p.e.e[i];
+        EXPECT(e->support == AM_SUPPORTED && e->refusal == 0, "evidence %zu: support %d", i,
+               (int)e->support);
+        for (uint32_t k = 0; k < e->target_count; k++)
+            EXPECT(e->targets[k].ev_kind != AC_EV_NONE &&
+                       e->targets[k].ev.end > e->targets[k].ev.begin &&
+                       e->targets[k].ev.end <= strlen(p.text),
+                   "evidence %zu/%u: kind %d", i, k, (int)e->targets[k].ev_kind);
+    }
+    done(&p);
+}
+
+/* A2b, from the corpus-differential audit: each rule with its case. */
+static void test_a2b_audit(void) {
+    parse_t p;
+    const am_edit *e;
+    /* an act named inside another's title: the whole-instrument target is
+     * never the first act */
+    parse(&p,
+          "1. § Hatályát veszti a közbeszerzésekről szóló 2003. évi CXXIX. törvény, valamint a "
+          "közbeszerzéssel összefüggésben egyes törvények módosításáról szóló 2004. évi XCVII. "
+          "törvény." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    for (size_t i = 0; i < p.e.n; i++)
+        EXPECT(p.e.e[i].support != AM_SUPPORTED, "title chain: edit %zu accepted (%s)", i,
+               p.e.e[i].target_count ? p.e.e[i].targets[0].from : "-");
+    done(&p);
+
+    /* "E törvény hatálybalépésével …": a time, not the instrument's own
+     * provision; the repeal is kept, never dropped */
+    parse(&p,
+          "1. § E törvény hatálybalépésével egyidejűleg hatályát veszti a Polgári Törvénykönyv "
+          "hatálybalépéséről és végrehajtásáról szóló 1960. évi 11. törvényerejű rendelet 91/A. "
+          "§-a." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n >= 1, "time phrase: %zu edits, want the repeal kept", p.e.n);
+    done(&p);
+
+    /* a renumbering: one replacement, refused; no insertion without the removal */
+    parse(&p, "1. § Az Mt. 8/A. §-a helyébe a következő 8/B. § lép:\n„8/B. § Új szöveg.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 1, "renumbering: %zu edits, want 1", p.e.n);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->operation == AM_REENACT && e->support != AM_SUPPORTED,
+               "renumbering: operation %d support %d", (int)e->operation, (int)e->support);
+    done(&p);
+    /* a replacement that goes on to a new unit still splits */
+    parse(&p,
+          "1. § Az Mt. 8/A. §-a helyébe a következő rendelkezés lép:\n„8/A. § Régi.\n8/B. § "
+          "Új.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 2, "split: %zu edits, want 2", p.e.n);
+    done(&p);
+
+    /* a subtitle named by its title as the object: unsupported, not the
+     * section it follows */
+    parse(&p,
+          "1. § Az Mt. 42/B. §-át követő „Régi cím” alcíme helyébe a következő alcím lép:\n„Új "
+          "cím”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->support == AM_UNSUPPORTED_TARGET && strcmp(e->within, "„Régi cím” alcíme") == 0,
+               "title object: support %d within \"%s\"", (int)e->support, e->within);
+    done(&p);
+
+    /* a title naming the place, not the object: the section is the object */
+    parse(&p,
+          "1. § Az Mt. „Régi cím” alcímet követő 8/A. §-a helyébe a következő rendelkezés "
+          "lép:\n„8/A. § Új.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    expect_edit(&p, 0, AM_REENACT, "TV/2012/1 § 8/A", NULL, "8/A. § Új.", NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->support == AM_SUPPORTED && !e->within[0], "title place: support %d within \"%s\"",
+               (int)e->support, e->within);
+    done(&p);
+
+    /* a new point in an annex part named by its title: unsupported */
+    parse(&p,
+          "1. § Az Mt. 2. melléklet „B) Krónikus ellátás” része a következő 20. ponttal egészül "
+          "ki:\n„20. gyermek palliatív ellátás”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->support == AM_UNSUPPORTED_TARGET, "point in a titled part: support %d (%s)",
+               (int)e->support, e->target_count ? e->targets[0].from : "-");
+    done(&p);
+
+    /* a section label printed without its "§": a point directly in an act is
+     * no address */
+    parse(&p, "1. § Az Mt. a következő 20/B. §-sal egészül ki:\n„20/B. (1) Szöveg.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    for (size_t i = 0; i < p.e.n; i++)
+        if (p.e.e[i].target_count && strcmp(p.e.e[i].targets[0].from, "TV/2012/1 20/B.") == 0)
+            EXPECT(p.e.e[i].support != AM_SUPPORTED, "point in an act accepted");
+    done(&p);
+}
+
 int main(void) {
     test_recognisers();
     test_list_items();
@@ -698,6 +1028,11 @@ int main(void) {
     test_unclosed_quotation();
     test_context();
     test_unsupported_and_time();
+    test_a2b_targets();
+    test_a2b_texts();
+    test_a2b_time();
+    test_a2b_evidence();
+    test_a2b_audit();
     test_determinism_and_provenance();
     test_allocation_failures();
     if (failures) {

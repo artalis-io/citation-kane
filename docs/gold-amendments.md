@@ -35,7 +35,7 @@ this set (design § 6).
 | `carrier` | the amending unit, as the segmenter addresses it |
 | `operation` | one of design § 5's operations: `REPLACE_TEXT`, `REENACT`, `INSERT`, `REPLACE_TITLE`, `REPEAL`, `REPEAL_TEXT`, `PRE_COMMENCEMENT_CHANGE`, `CANCEL_COMMENCEMENT`, `CHANGE_COMMENCEMENT`, `ANNUL`, or `UNRESOLVED` |
 | `targets` | the units the edit acts on, as addresses; ranges as `{"from", "to"}`. For `INSERT`, the **new** unit's own address (`TV/2012/1 § 165 (3)`, a range for several), not its parent; the place it goes is `after` where the act names one, else label order (design § 5) |
-| `old_text` | `REPLACE_TEXT`, `REPEAL_TEXT`, `ANNUL` of words: the quoted text, verbatim |
+| `old_text` | `REPLACE_TEXT`, `REPEAL_TEXT`, `ANNUL` of words: the quoted text, verbatim. **Schema 2** (A2b, 2026-12-15): also a word-level `PRE_COMMENCEMENT_CHANGE` ('a „X” szövegrész helyett az „Y” szöveggel lép hatályba'): the replaced words „X”, required whenever the instruction states them |
 | `new_text` | `REPLACE_TITLE`: the quoted new title; `REPLACE_TEXT`: the quoted replacement; `REENACT`, `INSERT`, `PRE_COMMENCEMENT_CHANGE`: the quoted new wording with its labels, verbatim |
 | `opening`, `closing` | a point's opening or closing text, given in parentheses (Jszr. § 107(1) c), e)) |
 | `after` | `INSERT`: the unit named as the place, when the act names one (`a 12. §-t követően`) |
@@ -112,3 +112,17 @@ A correction made while developing a parser always exposes a risk of
 bending the gold toward that parser. The log makes each one auditable,
 and the parser's receipts re-score earlier baselines against the
 corrected gold.
+
+## Schema versions
+
+| Version | From | Change |
+| --- | --- | --- |
+| 1 | A2 (decision 18) | the format frozen for A2 |
+| 2 | A2b, 2026-12-15 | `old_text` required for a word-level `PRE_COMMENCEMENT_CHANGE` whenever the instruction states the replaced words. Schema 1 had no rule for it (the gap found while completing the A2 reserve, `docs/validation/a2-reserve-labels-2026-12-15.md`) |
+
+A set of labels states its version where it is frozen. The development gold
+(`test/gold/amendments.jsonl`) holds no word-level pre-commencement change, so
+it reads the same under both. The A2 reserve's two frozen files are its
+schema-1 labels (`labels-final.jsonl`) and its schema-2 labels
+(`labels-final-alt-old-text.jsonl`, which differs only in the `old_text` of
+201-b … 201-i). Both A2 measurements are kept as they were made.
