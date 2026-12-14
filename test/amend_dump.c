@@ -83,11 +83,15 @@ static void text_field(const char *name, const unsigned char *t, const am_text_r
     free(buf);
 }
 
+static const char *const time_kinds[] = {"unresolved",          "absolute",    "relative",
+                                         "target_commencement", "conditional", "statutory_default"};
+
 static void when(const char *name, const am_time *w) {
     if (w->date[0])
-        printf(",\"%s\":{\"date\":\"%s\"}", name, w->date);
+        printf(",\"%s\":{\"date\":\"%s\",\"kind\":\"%s\"}", name, w->date, time_kinds[w->kind]);
     else
-        printf(",\"%s\":{\"unresolved\":\"not read\"}", name);
+        printf(",\"%s\":{\"unresolved\":\"%s\",\"kind\":\"%s\"}", name, time_kinds[w->kind],
+               time_kinds[w->kind]);
 }
 
 int main(int argc, char **argv) {

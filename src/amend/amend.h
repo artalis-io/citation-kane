@@ -87,7 +87,19 @@ typedef struct {
 
 #define AM_TARGETS_MAX 8u
 
+/* What a time is, as the text states it (A2's responsibility); resolving
+ * a target's or a condition's time is a later stage's. */
+typedef enum {
+    AM_TIME_UNRESOLVED = 0,      /* no clause could be read */
+    AM_TIME_ABSOLUTE,            /* "2014. március 15-én" */
+    AM_TIME_RELATIVE,            /* "a kihirdetését követő 8. napon": resolved from promulgation */
+    AM_TIME_TARGET_COMMENCEMENT, /* a pre-commencement change: its target's commencement */
+    AM_TIME_CONDITIONAL,         /* "a veszélyhelyzet megszűnésekor" */
+    AM_TIME_STATUTORY_DEFAULT    /* a rule of law, not the text: Abtv. § 45 (1) */
+} am_time_kind;
+
 typedef struct {
+    am_time_kind kind;
     char date[11];  /* "YYYY-MM-DD", or "" when unresolved */
     uint8_t hour;   /* 0-23, or 255 when not given */
     am_span clause; /* the clause the date was read from, or {0, 0} */

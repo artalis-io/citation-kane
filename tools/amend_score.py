@@ -92,8 +92,43 @@ def norm(f, v):
     return json.dumps(v, ensure_ascii=False, sort_keys=True)
 
 
+def gold_time_kind(g):
+    """What the gold's time is, as a kind: A2 extracts the expression; a
+    later stage resolves a target's or a condition's time."""
+    if g.get("operation") == "PRE_COMMENCEMENT_CHANGE":
+        return "target_commencement"
+    c = g.get("commences") or {}
+    if "unresolved" in c:
+        return "conditional" if "conditional" in c["unresolved"] else "unresolved"
+    return "dated"
+
+
+def temporal_ok(p, g):
+    """A2's temporal contract: the expression right. A dated time must give
+    the same date (by an absolute, relative or statutory expression); a
+    target's or a condition's time must be recognised as such."""
+    k = gold_time_kind(g)
+    pc = p.get("commences") or {}
+    if k == "target_commencement":
+        return pc.get("kind") == "target_commencement"
+    if k == "conditional":
+        return pc.get("kind") == "conditional"
+    if k == "unresolved":
+        return "unresolved" in pc
+    return pc.get("date") is not None and pc.get("date") == (g.get("commences") or {}).get("date")
+
+
 def agree(p, g):
     return {f: norm(f, p.get(f)) == norm(f, g.get(f)) for f in FIELDS}
+
+
+def agree_a2(p, g):
+    """agree(), with the dates replaced by the A2 temporal contract."""
+    a = agree(p, g)
+    t = temporal_ok(p, g)
+    a["commences"] = t
+    a["executes"] = t
+    return a
 
 
 def groups(recs):
@@ -115,6 +150,7 @@ def score(gold, pred):
         keys = [k for k in G if slice_of(k) == sl]
         s = collections.Counter()
         field_ok = collections.Counter()
+        tk = collections.Counter()
         cov = collections.Counter()
         for k in keys:
             ge = [r for r in G[k] if r.get("amending") is not False]
@@ -143,6 +179,17 @@ def score(gold, pred):
                 for f, ok in ag.items():
                     field_ok[f] += ok
                 s["exact_record"] += all(ag.values())
+                a2 = agree_a2(p, g)
+                field_ok["temporal_expression"] += a2["commences"]
+                s["exact_record_a2"] += all(a2.values())
+                k = gold_time_kind(g)
+                tk[k + " matched"] += 1
+                tk[k + " expression right"] += a2["commences"]
+                if k == "target_commencement":
+                    others = [f for f, ok in a2.items() if not ok]
+                    tk["target_commencement exact under A2"] += not others
+                    for f in others:
+                        tk["target_commencement also failing: " + f] += 1
             if ge and pe:
                 s["grouping_packets"] += 1
                 s["grouping_ok"] += groups(ge) == groups(pe)
@@ -159,10 +206,15 @@ def score(gold, pred):
                                "recall": pr(s["tp_sec"], s["tp_sec"] + s["fn_sec"])},
             "edits": {"gold": s["gold_edits"], "predicted": s["pred_edits"], "matched": s["matched"],
                       "recall": pr(s["matched"], s["gold_edits"]), "precision": pr(s["matched"], s["pred_edits"])},
-            "fields_over_matched": {f: pr(field_ok[f], s["matched"]) for f in FIELDS},
+            "fields_over_matched": {f: pr(field_ok[f], s["matched"]) for f in FIELDS + ("temporal_expression",)},
             "grouping": pr(s["grouping_ok"], s["grouping_packets"]),
             "complete_record_exact": {"of_matched": pr(s["exact_record"], s["matched"]),
-                                      "of_gold": pr(s["exact_record"], s["gold_edits"])},
+                                      "of_gold": pr(s["exact_record"], s["gold_edits"]),
+                                      "count": s["exact_record"]},
+            "complete_record_exact_a2_contract": {"of_matched": pr(s["exact_record_a2"], s["matched"]),
+                                                  "of_gold": pr(s["exact_record_a2"], s["gold_edits"]),
+                                                  "count": s["exact_record_a2"]},
+            "temporal_kinds": dict(sorted(tk.items())),
             "unsupported_coverage": {"gold": cov["gold"], "recognised": cov["recognised"],
                                      "same_support_class": cov["same_support"]},
         }
@@ -286,7 +338,9 @@ def main():
         print(f"  edits           gold {e['gold']}  predicted {e['predicted']}  matched {e['matched']}  "
               f"R {e['recall']}  P {e['precision']}")
         print("  fields (of matched): " + ", ".join(f"{f} {v}" for f, v in r["fields_over_matched"].items()))
-        print(f"  grouping {r['grouping']}  complete-record exact: {r['complete_record_exact']}")
+        print(f"  grouping {r['grouping']}  complete-record exact (resolved dates): {r['complete_record_exact']}")
+        print(f"  complete-record exact (A2 temporal contract): {r['complete_record_exact_a2_contract']}")
+        print(f"  temporal kinds: {r['temporal_kinds']}")
         print(f"  unsupported/unresolved/ambiguous coverage: {r['unsupported_coverage']}")
 
 

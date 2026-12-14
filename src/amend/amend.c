@@ -458,7 +458,9 @@ static am_support support_of(const am_edit *e) {
         return AM_UNSUPPORTED_TARGET;
     if (e->operation == AM_UNRESOLVED || (e->incomplete & AM_INC_FORMULA_UNKNOWN))
         return AM_UNRECOGNIZED;
-    if (e->incomplete & (AM_INC_TIME_CONDITIONAL | AM_INC_TIME_UNREAD | AM_INC_TIME_TARGET))
+    /* a target's commencement is a correct symbolic time (A2's contract):
+     * AM_INC_TIME_TARGET marks it for the resolving stage, it is not unresolved */
+    if (e->incomplete & (AM_INC_TIME_CONDITIONAL | AM_INC_TIME_UNREAD))
         return AM_UNRESOLVED_TEMPORAL;
     if (e->incomplete & AM_INC_TWO_READINGS)
         return AM_AMBIGUOUS;
@@ -1173,10 +1175,14 @@ static void commencement(am_text x, const seg_units *units, const am_quotes *qs,
         if (named) {
             out->clause.begin = b;
             out->clause.end = e;
-            if (conditional(x, b, e))
+            if (conditional(x, b, e)) {
                 *incomplete |= AM_INC_TIME_CONDITIONAL;
-            else if (!explicit_date(x, b, e, out->date) &&
-                     !relative_date(x, b, e, promulgated, out->date))
+                out->kind = AM_TIME_CONDITIONAL;
+            } else if (explicit_date(x, b, e, out->date))
+                out->kind = AM_TIME_ABSOLUTE;
+            else if (relative_date(x, b, e, promulgated, out->date))
+                out->kind = AM_TIME_RELATIVE;
+            else
                 *incomplete |= AM_INC_TIME_UNREAD;
             return;
         }
@@ -1194,10 +1200,14 @@ static void commencement(am_text x, const seg_units *units, const am_quotes *qs,
     }
     out->clause.begin = general_b;
     out->clause.end = general_e;
-    if (conditional(x, general_b, general_e))
+    if (conditional(x, general_b, general_e)) {
         *incomplete |= AM_INC_TIME_CONDITIONAL;
-    else if (!relative_date(x, general_b, general_e, promulgated, out->date) &&
-             !explicit_date(x, general_b, general_e, out->date))
+        out->kind = AM_TIME_CONDITIONAL;
+    } else if (relative_date(x, general_b, general_e, promulgated, out->date))
+        out->kind = AM_TIME_RELATIVE;
+    else if (explicit_date(x, general_b, general_e, out->date))
+        out->kind = AM_TIME_ABSOLUTE;
+    else
         *incomplete |= AM_INC_TIME_UNREAD;
 }
 
@@ -1298,6 +1308,7 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                 w.subtitle = (unsigned)strtoul(units->u[k].label, NULL, 10);
         if (op == AM_PRE_COMMENCEMENT_CHANGE) {
             e.commences.hour = 255;
+            e.commences.kind = AM_TIME_TARGET_COMMENCEMENT;
             e.incomplete |= AM_INC_TIME_TARGET;
         } else
             commencement(x, units, &qs, &w, promulgated, &e.commences, &e.incomplete);
