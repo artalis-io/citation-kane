@@ -1,0 +1,119 @@
+{
+ "freeze": "a2b-frozen-2026-12-15",
+ "commit": "5aad07cbd49f01c410c71d159092dd7006c69240",
+ "tree": "3f4a50e705bae0a1e964b6fb80d1194e7e07a742",
+ "ci_run": "49406838944",
+ "components": {
+  "library": {
+   "src/core/foundation.c": "b5dc3aa2b6d4f758593aaa58ee4ba7e4496fd22e71db2700a8f37b66f079fa41",
+   "src/core/internal.h": "e3d87fe1d03c4357c5bb1cab758eef4b583fd20deb5a82d022acb3d9404ddbd1",
+   "src/scan/abbrev.c": "a7518a756ce099519b8581d01bfe6d91315425b021b83b6b265de42aa3f12a6d",
+   "src/scan/abbrev.h": "1d08d8e04de161751301058a721fffda5becf9dc574ac34256be554d62d5b39e",
+   "src/scan/abbrev_builtin.h": "1765d5e9778588c23a03933211320a3eae0192c5824b573c8906c9ea1881e8e9",
+   "src/scan/scan.c": "a094d96e7da4ff957b97fc4edc84b2fd32bf202c4b7fe99c2280276240717b1c",
+   "src/check/check.c": "30e977802561710a720026d7b2fc8d6c6a5d71e609895d671fe348ddc4556d9c",
+   "src/segment/segment.c": "8c0e5091cefba1e67cac56d51e73fe4255975860cf0ef6d56dbaa693488a08f6",
+   "src/segment/segment.h": "8910a4c61417bed8d292f1dfa6eeae942961f17e56a48dd3f1c86381055d7a35",
+   "src/quote/quote.c": "b4f325be45973baebf5970cc682324edb2a21fcff91da2c54ebec911eb8f2812",
+   "src/quote/quote.h": "acafe779ae58d82a1b1cfd05dc98e59fadc25d105e92ffc93f32113679583c1a",
+   "src/accept/accept.c": "09a60e1772dfa24cd0459c1b6fb390a7e7a0a1e63e37c738b3e1aa2bb04dc41c",
+   "src/accept/accept.h": "26628ae3408b8f3cf8d33482d06b2fc1bf290ec2b6086e8bbea473b57804c42f",
+   "src/amend/amend.c": "1e17320acf8f24a2c8f2ba7aa8b84417a67bd53e1a0119f6c19681b5cc7af784",
+   "src/amend/amend.h": "fee0a0555bfdc98eb5065fc76a43b8af7ecd5035d987c6e97a0987b2098a53fa",
+   "include/cik.h": "86199567dee2af7a50d6683de06d5a1fc9fd0200df0bed481d508cbd50e8c194"
+  },
+  "cli": {
+   "cli/cik_scan.c": "7f861656e77f8feb992bf29ef3ac8aedb3ef4de763668ff170a8a2179244ac37",
+   "cli/file_source.c": "5fca35a20fa39726e99ced5fdd8e0c251157217eb03e78fd3f5cd4ca960601ef",
+   "cli/file_source.h": "3cc0ec6de61a907a154801a181f2072e62dc001e2c6ebc497ccdfa5eb1f41818"
+  },
+  "build": {
+   "Makefile": "9a6c5b27d3ea40532f6aaab54d4d5749f1a8edd3ef6cc695f3fc68301d55117f",
+   "VERSION": "e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67",
+   "mk/toolchain.mk": "669b6a51677d436735d2033647c6b3024966326945f76d1f9f736b67dab22a7e"
+  },
+  "harnesses": {
+   "test/amend_dump.c": "4cae52d43d19cad31366c13aa94b990705496f76ae58580ee7541ff63137b839",
+   "test/quote_dump.c": "61bd0767892596833d3e788155f21ee0931dec005854c2f47d3dd79161d96bd4",
+   "test/segment_dump.c": "0431195e2ecbb8afce448468bbb321a72a65c7cfbc4310e433ee3eec6658622e"
+  },
+  "tests": {
+   "test/test_accept.c": "17676909fcbdce4ee0397e6f10c2bf1ae81eddd6c16670fc4646e9abd6be79b9",
+   "test/test_amend.c": "1d93d781f6820711f961c66a18effa459b1f8f48142e52bfbdd8b9075a64a1c0",
+   "test/test_overflow.c": "b8340d880187692397197c1846890e3802e5209dffd80f1b75bea9ef17ca990b",
+   "tools/accept_mutants.py": "b6a88b42098ef81267673aa66f0104ebb1af567c11169ad533bce24be400d725",
+   "tools/amend_mutants.py": "57f537af702ab854204e136022e07c1c29d234f9a24bf3d37701da9fb14ebe2e"
+  },
+  "scorer_and_measures": {
+   "tools/amend_score.py": "fd79e0f5b4c689c82e5950b9fdab9ed98e502d697f8da83cd6a59aee9be33be8",
+   "tools/a2b_measure.py": "42258a7ca34418281d5b8eb024a26a815029a3e56d808386f54b874bb90c7f31",
+   "tools/amend_predict.py": "52908933449791b6ef4a6ccd15399204baf0b1d050fc9cdbdeefd5cb79342706",
+   "tools/reserve_eval.py": "94818bbe030f355a2b0b66dc0e935830c8d24227b323bad1811c73574443a6dc",
+   "tools/reserve_b_sample.py": "59221d8718d1ef0913a3a87ebf59e5db2ed64a5d4aa9816607d177c0c18671bb",
+   "tools/find_amendments.py": "31af917145469149f144804d41ad94997df2e5e27558b1e54fd8cda6224bf1e3",
+   "tools/finder_diff.py": "be06d9c74faef3e5fe5296c4496e5d588758b23d69627c45e556ca1a47a12174"
+  },
+  "schema_and_design": {
+   "docs/gold-amendments.md": "7c9788e898a3fdb9241fcf0845f9d892a0083d34df2892b9dbdf63db6a0a03e1",
+   "docs/gold-format.md": "b882edba9ee15032f7a13fcb201112ee3505fb613c56c7d34861de316684795f",
+   "docs/design/a2b-acceptance.md": "c206257619e462bcabbe412df2afc4926c31fe6db7672fad357b975aebb2c296",
+   "docs/design/a2b-reserve.md": "5e082748203d689e07e565a5b9c5879a80f7a5f9bba933cf2856ccc045b76c8b",
+   "docs/design/v2-amendments.md": "f089410f178fbb20690ac8c1efdab0e4419f6838c6b5c5b41bb715b5bb249c5c"
+  },
+  "gold": {
+   "test/gold/amendments.jsonl": "cfb5c8c21616441c257b1bc8ca0d9b4eb74ab0db6f2c97da3c111c4f23db0cb8",
+   "test/gold/corrections.jsonl": "377a3fc74cb2dceb635770e0447a157011789b8dec2345e3617dc544ecb58330",
+   "test/gold/court-events.jsonl": "d4acee4ac42f5f7a2f9b592c3f9cd4734c9b545f5824d8c9e5e9f863e2665a38",
+   "test/gold/segments.jsonl": "7c8e50f8e0d97a24756fb99c716d9c478285bd1b1d6d1870e6fa3af9a7178bb4",
+   "test/finder/explained-2026-12-15.jsonl": "6ba9e0ab0ad9306d5f9ad8d4cc146ef83397ba1e9306a6ec7c55551eb5b8f3db"
+  },
+  "formal": {
+   "formal/accept/Accept.lean": "933395b89b8d16fe7d96e00aee0b8de7e182b2f71e87b227b959d6ac20b0ca8b",
+   "formal/accept/AcceptData.lean": "aa49ccf018e5cd51ffdfb329bccb179e667cf3a610eb5345f56cb4770b1ccc6f",
+   "formal/accept/driver.c": "3b903c0843f74784b52038082c233b3e327d680ce85a923fada11a4c94fae6b3",
+   "formal/accept/harness.c": "0d1c43fbd0f16634192ae09f2b7ebb870dc904205fb9550f88a1c5efc9076715",
+   "formal/accept/checks.json": "68c1390a4586381f06a99293ff86fa5f3c192d4f19bfbde43270ce87fcab9405",
+   "formal/accept/source-map.json": "8ef1f0e5b41937adab1c7a1868295fe8c5880dc29004e5944ee68053a6b7e0be",
+   "formal/text/source-map.json": "2c4ca7e076997ac1d203882734a6d924e2098c6af09aa1abeed30744ce3162f3",
+   "formal/quote/source-map.json": "8dc6cc4b9d3b5c96fcce83881deff02bd667c19eb7309ed7bb6853f41e9e69a2",
+   "formal/table/source-map.json": "6ef070c4385b9af3b14d0d8649239c57aee8548ee276d281cfa1c01a38b47ec6",
+   "formal/tools.json": "20fb7a35ec99a3ba2d309a0279e9e11fab8390570387351d8ef0f257bec10a82"
+  }
+ },
+ "corpus": {
+  "instruments_index_sha256": "3d18a1a6ee5aeac660e285100e27e2fa849350146fc84a0cd1e2899c37ecf756",
+  "instrument_texts": 42317,
+  "instrument_texts_aggregate_sha256": "be60c1e0103cf84f0146e7060b5dda284d3a7e3afd61204d301a7716fd383343"
+ },
+ "reserve_a2b": {
+  "MANIFEST.json": "335e8299567ef5f3277356e80ce948a49f600b84585d2cf2050413a4d645dfe7",
+  "challenge.json": "92677271a2d4d5dccf5ba45c4cd5c4c243a865ee6544c3c62766ce91eb2d8fa0",
+  "excluded-keys.txt": "3393f1a0719072bd08d7f76dfd51b2c26419c35c68fd23f4aa9dd3e48eca2010",
+  "identities.json": "a596c2ed215c6fe225af5ebfe41bc8bf88405fdfb7b8545be23c00349448d535"
+ },
+ "challenge_partial_commencement": {
+  "candidates.json": "f7d53816a72e797cb7df51946f702a9ea8c18c5350d4c2c6a69c1feb0ba41a87",
+  "organic-labels.jsonl": "a838ae61e5189b5f20c2cd476c6903033a015aba980f797943573773e8a5644c",
+  "synthetic/TV-2099-1.txt": "3e8d5279f801a3007731b67da9b78dfaa4e9dd21716214ca33f5bacf76a05d5a",
+  "synthetic/TV-2099-10.txt": "668e84c731d0c11383e200cd091c4d27d794dad0b76cd3d24795da0c90828b94",
+  "synthetic/TV-2099-11.txt": "230b3d46f8ffeb105edf4186f917148b350cfb096afa9b8dc208e6964f72fada",
+  "synthetic/TV-2099-12.txt": "fc7f81a2d1ee1cdead8b5e333cb5a9971a925c0e9cce969d7c8dab773f343def",
+  "synthetic/TV-2099-2.txt": "99e05ce429658bd4b1980c7bda6d4308850ed8a635000b0473d45bf97416abe0",
+  "synthetic/TV-2099-3.txt": "4770c6ab637c3eaeaa6eacebd6ad93b7f8ee12732e9faea03cc586984ef8999b",
+  "synthetic/TV-2099-4.txt": "cd6c773ba892f32a967e00823ac43750d098f98262fe3e25262aeabc0a496902",
+  "synthetic/TV-2099-5.txt": "178bf995ba76fd9f20f83e0d06efac210be9f755401996508c829fab06402506",
+  "synthetic/TV-2099-6.txt": "fdaa49988cea48cb21e6c69568bc79a47fbb0c43ec0fd78970b4cecf9f1031dd",
+  "synthetic/TV-2099-7.txt": "2f0d486fd81f346e8432a3f87f2043d51bb526a706681a10063ee927dfde6866",
+  "synthetic/TV-2099-8.txt": "c51b4c8fadbdbf3ab5a7cad3bbe6e4393b419c0f808e04ef26b3401e2251b6d8",
+  "synthetic/TV-2099-9.txt": "51af0b28c40972c375f688e656b6b0e0fd81bb50b46ae55aa91cb263afaad2fc",
+  "synthetic-labels.jsonl": "fb864614da6a96bf340ffb380521e415763f8614ddb673e34b387100216c8c4f"
+ },
+ "regression_suite": {
+  "identities.json": "a81f034c7b9e8a2e73b608b85f8ca2059184f5971c8713a818a74968d00055d8",
+  "disjoint-ranks.json": "85133d06de257165265951a42b89a43aa3af2d891b13e4fd9b371a7ad7c35b6c",
+  "labels-final.jsonl": "9bc97f4bf7a308a2d8d81cc4d2db4ccea20c8de9ef310fabebf27e1f01e5b961",
+  "labels-final-alt-old-text.jsonl": "c47edf290ec226f81a393ce960acb47c6b56e0a707abd274d703bd751e85691e"
+ },
+ "build_check": "clean build of 5aad07c: development predictions byte-identical to the qualification run",
+ "ci_conclusion": "success (all jobs, formal included)"
+}
