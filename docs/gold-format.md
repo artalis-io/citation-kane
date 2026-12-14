@@ -155,7 +155,8 @@ tail        = [ " " paragraph ] [ " " point [ " " subpoint ] ]   ; a point may f
 
 Issuer codes are the written abbreviation folded to ASCII capitals without
 the dot (`Korm.` → `KORM`, `EüM` → `EUM`), provisionally, until the NJT ELI
-issuer codes are confirmed.
+issuer codes are confirmed. A joint decree's issuers are joined by `-` in the order
+printed: `R/2003/IM-BM-PM/11` (design decision 18).
 
 `context.instrument` is the instrument the record's text belongs to. For an
 excerpt of quoted new wording inside an amending act (`„(7) A magyar állam …”`),

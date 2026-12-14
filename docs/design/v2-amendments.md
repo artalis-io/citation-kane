@@ -534,6 +534,25 @@ Decided on 2026-12-13, in the evening:
     rejection, an omission finding, a constitutional requirement. Those
     events matter for Q3 and are recorded, not replayed. (Proposed by
     Claude, confirmed by the user on 2026-12-14.)
+18. **Gold-format answers 1–10** (2026-12-14, accepted as proposed in
+    `docs/validation/a0-gold-pass1-2026-12-14.md`):
+    - joint-decree issuer codes joined by `-`;
+    - `within` for annex divisions, tables and titles that the grammar
+      cannot address yet, and for units named only by their title (both
+      `UNRESOLVED` for replay);
+    - `sentences` for sentence-level targets;
+    - `stated_result` for an annulment's stated surviving text;
+    - `source_annex` for amendments carried by the amending act's own
+      annex;
+    - overlapping replacements applied in printed order;
+    - one record per commencement date;
+    - a pre-commencement change takes its target's commencement as
+      amended;
+    - an undated court decision takes the Abtv. § 45(1) default, marked
+      `doubt` until open item 7 confirms it.
+19. **The second labelling pass** is a blind relabelling of a random
+    quarter of the packets, to measure agreement, plus adjudication of
+    every `doubt` by reading the gazette (2026-12-14).
 11. **Source authentication.** Issues after 2013-05-03 carry the
     publisher's digital signature in the PDF. Signature validation is
     recorded per issue, separately from the SHA-256: the hash establishes

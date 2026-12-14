@@ -40,6 +40,10 @@ this set (design § 6).
 | `opening`, `closing` | a point's opening or closing text, given in parentheses (Jszr. § 107(1) c), e)) |
 | `after` | `INSERT`: the unit named as the place, when the act names one (`a 12. §-t követően`) |
 | `commences`, `executes` | `{"date": "YYYY-MM-DD"}`, with `"hour"` if given, or `{"unresolved": "<reason>"}` |
+| `within` | a division the address grammar cannot express yet: an annex's Roman division, a table, row, cell or column, a title, or a unit named only by its title (`"II. pont, táblázat, 7. sor"`). The record is `UNRESOLVED` for replay until the segmenter addresses it |
+| `sentences` | a target limited to sentences of the unit ("első és második mondatában"): `[1, 2]` |
+| `stated_result` | `ANNUL`: the text the decision says remains, verbatim; the replay checks it (design § 5) |
+| `source_annex` | the edit is carried by the amending act's own annex ("helyébe az 1. melléklet lép", "az 1. melléklet szerint módosul"): that annex's address, `R/2013/NGM/1 melleklet:1`; `new_text` stays null |
 | `selected_by` | how the record came into the sample: `njt-inventory`, `random-section`, `finder` |
 | `amending` | general slice only: `false` for a drawn section that amends nothing (a labelled negative), with a `note` saying what it is |
 | `doubt` | `true` where the labeller was unsure; the doubt is in `note` |
@@ -50,6 +54,18 @@ Texts are verbatim from the gazette, after `mk_instruments.py`'s cleaning
 single spaces. A text-replacement list ("a) …-ban a „X” szövegrész
 helyébe a „Y”, b) …") gives one record per item. Items that share one
 replacement across several units give one record per unit.
+
+Conventions (design decision 18):
+- Two replacements in one item whose old texts overlap are applied in the
+  order printed, and the records keep that order.
+- An edit whose parts commence on different dates gives one record per
+  date.
+- A `PRE_COMMENCEMENT_CHANGE` commences with its target, taking the
+  target's commencement **as amended** (an act that also moves the
+  target's commencement moves the change with it).
+- A court decision that states no date takes the Abtv. § 45(1) default,
+  the day after promulgation, marked `doubt` until open item 7 confirms
+  it.
 
 Constitutional Court decisions that change no text (a finding on an
 already-repealed provision, a rejection, an omission finding) are not
