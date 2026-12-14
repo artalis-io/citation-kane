@@ -662,8 +662,9 @@ Evidence, in order:
 1. explicit syntax: „…”, the repeated opening marks of a multi-paragraph
    block, nesting, stray marks;
 2. the instrument's own structure: its tabbed section headings, its own
-   annex headings (its own number, or the gazette's placeholder), the next
-   label of its own numbering;
+   annex headings (a decree's or an act's, by its own number or the
+   gazette's placeholder), the next label of its own numbering (a section
+   line's paragraph included);
 3. amendment formula grammar: a strict frame ("helyébe a … lép",
    "szövegrész helyébe", "a következő …-val egészül ki", "hatályát veszti",
    "szerint módosul", "nem lép hatályba", "szöveggel lép hatályba") with an
@@ -678,8 +679,9 @@ structural or unresolved. Every boundary but explicit is a recovered
 boundary with that reason. The parser marks an edit whose texts come from
 a recovered boundary (`AM_INC_QUOTE_RECOVERED`, provenance only).
 
-**Gaps.** A quotation holding a line that opens with an own label and
-reads as an instruction is a gap. An explicit closing bounds that line's
+**Gaps.** A quotation holding a line that may open an instruction (an own
+label, or an article before any word, a stray mark ignored) and reads as
+one is a gap. A period after an abbreviation ("Ksktv.") ends no clause. An explicit closing bounds that line's
 clause; a recovered or unresolved one does not. The parser reports each
 gap (`am_edits.g`, with the unit holding it), and an instrument with a
 gap is not complete: its reconstruction must not be qualified
