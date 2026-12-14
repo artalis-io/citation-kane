@@ -423,6 +423,31 @@ static void test_bracket_declaration(void) {
     done(&p);
 }
 
+static void test_titles_and_numbered_refs(void) {
+    parse_t p;
+    /* "szóló" dropped: the act in the amended decree's title is not the subject */
+    parse(&p,
+          "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény végrehajtásáról 95/2012. (V. "
+          "15.) Korm. "
+          "rendelet a következő 61/A. §-sal egészül ki:\n„61/A. § Új szakasz.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 1, "%zu edits, want 1", p.e.n);
+    expect_edit(&p, 0, AM_INSERT, "R/2012/KORM/95 § 61/A", NULL, NULL, NULL);
+    done(&p);
+    /* "69. cikk" opening a line in a new point is a reference, not a point */
+    parse(&p,
+          "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény 2. § (1) bekezdése a következő "
+          "6. ponttal "
+          "egészül ki:\n„6. egységes kérelem: a rendelet\n69. cikk (1) bekezdése szerinti "
+          "kérelem.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 1, "%zu edits, want 1", p.e.n);
+    expect_edit(&p, 0, AM_INSERT, "TV/2012/1 § 2 (1) 6.", NULL, NULL, NULL);
+    if (p.e.n == 1)
+        EXPECT(p.e.e[0].targets[0].to[0] == '\0', "range to \"%s\"", p.e.e[0].targets[0].to);
+    done(&p);
+}
+
 static void test_context(void) {
     parse_t p;
     /* the Mt. cited inside quoted new wording and inside bracketed opening
@@ -593,6 +618,7 @@ int main(void) {
     test_broken_references();
     test_opening_words_named();
     test_bracket_declaration();
+    test_titles_and_numbered_refs();
     test_context();
     test_unsupported_and_time();
     test_determinism_and_provenance();

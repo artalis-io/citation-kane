@@ -318,7 +318,33 @@ static void add_target(am_targets *ts, const char *from, const char *to, const c
  * quotations with units of it ("… szóló 247/2014. … rendelet módosításáról
  * szóló 102/2017. … rendelet 9. § (3) bekezdése": the second), else the
  * first instrument cited at all, else "". */
-static void subject(const cik_result *cits, const am_quotes *qs, size_t from, size_t to,
+/* Is citation c part of the next citation's title: only "…ról/…ről [szóló]"
+ * between them ("… 2009. évi XXXVII. törvény végrehajtásáról 153/2009. …
+ * FVM rendelet", "szóló" dropped)? */
+static bool in_next_title(am_text x, const cik_result *cits, size_t i) {
+    if (i + 1 >= cik_result_count(cits))
+        return false;
+    const cik_citation *c = cik_result_get(cits, i), *d = cik_result_get(cits, i + 1);
+    if (d->start <= c->end || d->start - c->end > 60)
+        return false;
+    size_t b = c->end, e = d->start;
+    while (b < e && is_space(x.t[b]))
+        b++;
+    while (e > b && is_space(x.t[e - 1]))
+        e--;
+    if (e - b >= 6 && memcmp(x.t + e - 6, "sz\xC3\xB3l\xC3\xB3", 6) == 0) { /* "szóló" */
+        e -= 6;
+        while (e > b && is_space(x.t[e - 1]))
+            e--;
+    }
+    for (size_t k = b; k < e; k++)
+        if (is_space(x.t[k]) || x.t[k] == ',')
+            return false; /* one word only */
+    return e - b >= 5 &&
+           (memcmp(x.t + e - 4, "r\xC3\xB3l", 4) == 0 || memcmp(x.t + e - 4, "r\xC5\x91l", 4) == 0);
+}
+
+static void subject(am_text x, const cik_result *cits, const am_quotes *qs, size_t from, size_t to,
                     const char *self, bool ambiguous, char *out) {
     out[0] = '\0';
     char first[AM_ADDRESS_MAX] = "";
@@ -335,7 +361,7 @@ static void subject(const cik_result *cits, const am_quotes *qs, size_t from, si
         size_t k = instrument_len(f);
         if (k >= AM_ADDRESS_MAX)
             k = AM_ADDRESS_MAX - 1;
-        if (!first[0]) {
+        if (!first[0] && !in_next_title(x, cits, i)) {
             memcpy(first, f, k);
             first[k] = '\0';
         }
@@ -803,6 +829,20 @@ static int label_cmp(const char *a, const char *b) {
 static bool opens_provision(am_text x, size_t e, size_t to, am_label_kind kind) {
     if (kind == L_SECTION && e < to && !is_space(x.t[e]))
         return false; /* "14. §-ban" */
+    if (kind == L_NUM) {
+        /* "69. cikk (1)", "3. pontja": a reference broken over a line */
+        static const char *const unit_words[] = {
+            "cikk",         "pont",    "alpont",          "mell\xC3\xA9klet",
+            "alc\xC3\xADm", "fejezet", "bekezd\xC3\xA9s", "sz\xC3\xA1m\xC3\xBA",
+            "r\xC3\xA9sz"};
+        size_t k = e;
+        while (k < to && is_space(x.t[k]))
+            k++;
+        for (size_t w = 0; w < sizeof unit_words / sizeof *unit_words; w++)
+            if (match_at(x.t, to, k, unit_words[w]))
+                return false;
+        return true;
+    }
     if (kind != L_SECTION && kind != L_PARA)
         return true; /* a point's text opens in lowercase */
     size_t k = e;
@@ -1620,7 +1660,7 @@ static cik_status court_annulments(const cik_alloc *a, am_text x, const am_quote
         e.sentences = sentence_refs(x, qs, start, k);
         /* the target: units cited in the annulling sentence */
         char act[AM_ADDRESS_MAX];
-        subject(cits, qs, start, k, key, false, act);
+        subject(x, cits, qs, start, k, key, false, act);
         am_targets ts;
         memset(&ts, 0, sizeof ts);
         if (act[0])
@@ -1750,17 +1790,17 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         uint32_t name_inc = 0;
         /* the act: cited outright, else a declared short name, else an
          * ambiguous citation's one other reading */
-        subject(citations, &qs, c.open_start, c.open_end, key, false, act);
+        subject(x, citations, &qs, c.open_start, c.open_end, key, false, act);
         if (!act[0])
-            subject(citations, &qs, c.body_start, c.body_end, key, false, act);
+            subject(x, citations, &qs, c.body_start, c.body_end, key, false, act);
         if (!act[0])
             bound_name(x, &qs, &syms, c.open_end > c.open_start ? c.open_start : c.body_start,
                        c.body_end, act, &name_inc);
         if (!act[0])
-            subject(citations, &qs, c.body_start, c.body_end, key, true, act);
+            subject(x, citations, &qs, c.body_start, c.body_end, key, true, act);
         if (!act[0] && c.open_end > c.open_start)
             /* the whole instruction: a sibling item may name the act */
-            subject(citations, &qs, c.open_start, c.close_end, key, true, act);
+            subject(x, citations, &qs, c.open_start, c.close_end, key, true, act);
         if (!act[0] && op != AM_ANNUL) {
             /* no other act cited: an own commencement clause or a self reference */
             if (op == AM_UNRESOLVED || op == AM_CANCEL_COMMENCEMENT ||
