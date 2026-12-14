@@ -9,6 +9,7 @@
 #include "amend.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* ---- small text helpers --------------------------------------------------- */
@@ -370,6 +371,19 @@ static am_text_ref quote_ref(const am_quote *q) {
     return ref_of(q->open + 3, q->close);
 }
 
+static am_support support_of(const am_edit *e) {
+    if (e->operation == AM_UNRESOLVED || (e->incomplete & AM_INC_FORMULA_UNKNOWN))
+        return AM_UNRECOGNIZED;
+    if (e->incomplete &
+        (AM_INC_TABLE | AM_INC_TITLE | AM_INC_ANNEX_DIVISION | AM_INC_ANNEX_CARRIED))
+        return AM_UNSUPPORTED_TARGET;
+    if (e->incomplete & (AM_INC_TIME_CONDITIONAL | AM_INC_TIME_UNREAD | AM_INC_TIME_TARGET))
+        return AM_UNRESOLVED_TEMPORAL;
+    if (e->incomplete & AM_INC_TWO_READINGS)
+        return AM_AMBIGUOUS;
+    return AM_SUPPORTED;
+}
+
 static cik_status push_edit(const cik_alloc *a, am_edits *out, const am_edit *e) {
     if (out->n == out->cap) {
         size_t cap = out->cap ? out->cap * 2 : 32, bytes;
@@ -381,7 +395,9 @@ static cik_status push_edit(const cik_alloc *a, am_edits *out, const am_edit *e)
         out->e = p;
         out->cap = cap;
     }
-    out->e[out->n++] = *e;
+    out->e[out->n] = *e;
+    out->e[out->n].support = support_of(e);
+    out->n++;
     return CIK_OK;
 }
 
@@ -424,6 +440,345 @@ static void brackets(am_text x, const am_quotes *qs, size_t from, size_t to, am_
     }
 }
 
+/* ---- stage 6: temporal resolution ---------------------------------------------- */
+
+/* Days since 1970-01-01 of a civil date, and back (Howard Hinnant's algorithm). */
+static int64_t days_from_civil(int64_t y, unsigned m, unsigned d) {
+    y -= m <= 2;
+    const int64_t era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = (unsigned)(y - era * 400);
+    const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + (int64_t)doe - 719468;
+}
+
+static void civil_from_days(int64_t z, char out[11]) {
+    z += 719468;
+    const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+    const unsigned doe = (unsigned)(z - era * 146097);
+    const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const int64_t y = (int64_t)yoe + era * 400;
+    const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const unsigned mp = (5 * doy + 2) / 153;
+    const unsigned d = doy - (153 * mp + 2) / 5 + 1;
+    const unsigned m = mp + (mp < 10 ? 3 : (unsigned)-9);
+    snprintf(out, 11, "%04d-%02u-%02u", (int)(y + (m <= 2)), m, d);
+}
+
+static bool parse_iso(const char *s, int *y, unsigned *m, unsigned *d) {
+    return s && strlen(s) == 10 && sscanf(s, "%4d-%2u-%2u", y, m, d) == 3 && *m >= 1 && *m <= 12 &&
+           *d >= 1 && *d <= 31;
+}
+
+static const char *const months[12] = {"január",     "február", "március",  "április",
+                                       "május",      "június",  "július",   "augusztus",
+                                       "szeptember", "október", "november", "december"};
+
+static size_t read_uint(am_text x, size_t i, size_t to, unsigned *v) {
+    size_t k = i;
+    unsigned n = 0;
+    while (k < to && x.t[k] >= '0' && x.t[k] <= '9' && k - i < 6)
+        n = n * 10 + (unsigned)(x.t[k++] - '0');
+    *v = n;
+    return k > i ? k : 0;
+}
+
+/* "2014. március 15-én", "2017. december 31. napján": the first date in
+ * [from, to), as ISO, or false. */
+static bool explicit_date(am_text x, size_t from, size_t to, char out[11]) {
+    for (size_t i = from; i + 6 < to; i++) {
+        if (!(x.t[i] >= '1' && x.t[i] <= '2') ||
+            (i > from && x.t[i - 1] >= '0' && x.t[i - 1] <= '9'))
+            continue;
+        unsigned y, d;
+        size_t k = read_uint(x, i, to, &y);
+        if (!k || k - i != 4 || k + 2 >= to || x.t[k] != '.' || x.t[k + 1] != ' ')
+            continue;
+        k += 2;
+        for (unsigned m = 0; m < 12; m++) {
+            size_t e = match_at(x.t, to, k, months[m]);
+            if (!e || e >= to || x.t[e] != ' ')
+                continue;
+            size_t e2 = read_uint(x, e + 1, to, &d);
+            if (!e2 || d < 1 || d > 31)
+                continue;
+            if (e2 < to &&
+                (x.t[e2] == '-' || (x.t[e2] == '.' && match_at(x.t, to, e2, ". napján")))) {
+                snprintf(out, 11, "%04u-%02u-%02u", y, m + 1, d);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static const struct {
+    const char *word;
+    unsigned n;
+} ordinals[] = {{"második", 2},        {"harmadik", 3},    {"negyedik", 4},
+                {"ötödik", 5},         {"hatodik", 6},     {"hetedik", 7},
+                {"nyolcadik", 8},      {"kilencedik", 9},  {"tizedik", 10},
+                {"tizenötödik", 15},   {"huszadik", 20},   {"harmincadik", 30},
+                {"negyvenötödik", 45}, {"hatvanadik", 60}, {"kilencvenedik", 90}};
+
+/* A date relative to promulgation, as a commencement clause gives it. */
+static bool relative_date(am_text x, size_t from, size_t to, const char *promulgated,
+                          char out[11]) {
+    int y;
+    unsigned m, d;
+    if (!parse_iso(promulgated, &y, &m, &d))
+        return false;
+    int64_t day = days_from_civil(y, m, d);
+    static const char *const prefixes[] = {"kihirdetését követő ", "kihirdetést követő "};
+    for (size_t pf = 0; pf < 2; pf++) {
+        size_t k = find(x, from, to, prefixes[pf]);
+        if (k == SIZE_MAX)
+            continue;
+        size_t i = match_at(x.t, to, k, prefixes[pf]);
+        unsigned n = 0;
+        size_t e = read_uint(x, i, to, &n);
+        if (e && e < to && x.t[e] == '.')
+            e = e + 1;
+        else {
+            e = 0;
+            n = 0;
+            for (size_t o = 0; o < sizeof ordinals / sizeof ordinals[0]; o++) {
+                size_t wd = match_at(x.t, to, i, ordinals[o].word);
+                if (wd) {
+                    n = ordinals[o].n;
+                    e = wd;
+                    break;
+                }
+            }
+        }
+        size_t at = e ? e : i;
+        while (at < to && is_space(x.t[at]))
+            at++;
+        if (match_at(x.t, to, at, "napon")) {
+            civil_from_days(day + (n ? n : 1), out);
+            return true;
+        }
+        if (match_at(x.t, to, at, "hónap első napján") ||
+            match_at(x.t, to, at, "hónap 1. napján")) {
+            unsigned k2 = n ? n : 1;
+            int yy = y + (int)((m - 1 + k2) / 12);
+            unsigned mm = (m - 1 + k2) % 12 + 1;
+            snprintf(out, 11, "%04d-%02u-01", yy, mm);
+            return true;
+        }
+        return false;
+    }
+    if (find(x, from, to, "kihirdetése napján") != SIZE_MAX) {
+        snprintf(out, 11, "%s", promulgated);
+        return true;
+    }
+    return false;
+}
+
+/* A conditional time: "… megszűnésekor lép hatályba", "… hatályvesztésekor". */
+static bool conditional(am_text x, size_t from, size_t to) {
+    size_t k = find(x, from, to, "lép hatályba");
+    if (k == SIZE_MAX)
+        return false;
+    size_t w = k;
+    while (w > from && is_space(x.t[w - 1]))
+        w--;
+    return (w >= from + 3 && memcmp(x.t + w - 3, "kor", 3) == 0) ||
+           find(x, from, to, "megszűnésekor") != SIZE_MAX ||
+           find(x, from, to, "hatályvesztésekor") != SIZE_MAX;
+}
+
+/* The carrier's position, for matching commencement references. */
+typedef struct {
+    unsigned section; /* 0 when unknown */
+    char suffix;      /* "12/A": 'A' */
+    unsigned paragraph;
+    unsigned subtitle; /* 0 when not in a numbered subtitle */
+} am_where;
+
+/* Does the clause text [from, to) name the carrier? The references are
+ * read as a list: numbers ("86.", "196–210.") collect until a noun ("§",
+ * "alcím") says what they are; "(4) és (8) bekezdése" after a section
+ * restricts it to those paragraphs. A section qualified by another act
+ * ("Az Mt. 85. §") is not the clause's own. Returns 1 named, 0 not, and
+ * sets *has_refs when the clause names any unit of its own. */
+static int names_carrier(am_text x, size_t from, size_t to, const am_where *w, bool *has_refs) {
+    unsigned lo[32], hi[32];
+    size_t np = 0;
+    bool qualified = false, named = false, last_named_section = false;
+    *has_refs = false;
+    for (size_t i = from; i < to;) {
+        unsigned char ch = x.t[i];
+        if (ch >= '0' && ch <= '9' && (i == from || !(x.t[i - 1] >= '0' && x.t[i - 1] <= '9'))) {
+            /* qualified: the word before is an abbreviation or "törvény"/"rendelet" of another act
+             */
+            if (np == 0) {
+                size_t b = i;
+                while (b > from && is_space(x.t[b - 1]))
+                    b--;
+                size_t a0 = b;
+                while (a0 > from && !is_space(x.t[a0 - 1]))
+                    a0--;
+                qualified = false;
+                if (b > a0 && x.t[b - 1] == '.' && x.t[a0] >= 'A' && x.t[a0] <= 'Z')
+                    qualified = true;
+                if ((b - a0 == 8 && memcmp(x.t + a0, "törvény", 8) == 0) ||
+                    (b - a0 == 8 && memcmp(x.t + a0, "rendelet", 8) == 0)) {
+                    size_t c0 = a0;
+                    while (c0 > from && is_space(x.t[c0 - 1]))
+                        c0--;
+                    qualified = !(c0 >= from + 1 && (x.t[c0 - 1] == 'E' || x.t[c0 - 1] == 'a'));
+                }
+            }
+            unsigned a, b2;
+            size_t e = read_uint(x, i, to, &a);
+            b2 = a;
+            if (e && e + 3 < to && memcmp(x.t + e, "\xE2\x80\x93", 3) == 0) { /* "–" range */
+                size_t e2 = read_uint(x, e + 3, to, &b2);
+                if (e2)
+                    e = e2;
+                else
+                    b2 = a;
+            }
+            if (e && e < to && x.t[e] == '/' && e + 1 < to)
+                e += 2; /* "12/A." */
+            if (e && e < to && x.t[e] == '.' && np < 32) {
+                lo[np] = a;
+                hi[np] = b2;
+                np++;
+                i = e + 1;
+                continue;
+            }
+            i = e ? e : i + 1;
+            continue;
+        }
+        if (np && ch == 0xC2 && i + 1 < to && x.t[i + 1] == 0xA7) { /* § */
+            last_named_section = false;
+            if (!qualified) {
+                *has_refs = true;
+                for (size_t k = 0; k < np; k++)
+                    if (w->section && lo[k] <= w->section && w->section <= hi[k]) {
+                        named = true;
+                        last_named_section = k == np - 1;
+                    }
+            }
+            np = 0;
+            /* "(4) és (8) bekezdése": paragraphs of the last section only */
+            size_t j = i + 2;
+            while (j < to && is_space(x.t[j]))
+                j++;
+            if (j < to && x.t[j] == '(' && last_named_section && w->paragraph) {
+                bool para = false;
+                for (size_t k = j; k < to && k < j + 80; k++) {
+                    unsigned pv;
+                    if (x.t[k] == '(') {
+                        size_t e = read_uint(x, k + 1, to, &pv);
+                        if (e && pv == w->paragraph)
+                            para = true;
+                    }
+                    if (x.t[k] == 'b' && match_at(x.t, to, k, "bekezd"))
+                        break;
+                }
+                if (!para)
+                    named = false;
+            }
+            i += 2;
+            continue;
+        }
+        if (np && match_at(x.t, to, i, "alcím")) {
+            if (!qualified) {
+                *has_refs = true;
+                for (size_t k = 0; k < np; k++)
+                    if (w->subtitle && lo[k] <= w->subtitle && w->subtitle <= hi[k])
+                        named = true;
+            }
+            np = 0;
+            i += 5;
+            continue;
+        }
+        if (np && (match_at(x.t, to, i, "melléklet") || match_at(x.t, to, i, "pont") ||
+                   match_at(x.t, to, i, "bekezdés"))) {
+            if (!qualified)
+                *has_refs = true;
+            np = 0;
+        }
+        i++;
+    }
+    return named;
+}
+
+/* The smallest provision unit holding byte i. */
+static size_t unit_at(const seg_units *u, size_t i) {
+    size_t best = SIZE_MAX;
+    for (size_t k = 0; k < u->n; k++)
+        if (is_provision(u->u[k].kind) && u->u[k].start <= i && i < u->u[k].end)
+            best = k;
+    return best;
+}
+
+/* The commencement of the carrier, from the act's own clauses. */
+static void commencement(am_text x, const seg_units *units, const am_quotes *qs, const am_where *w,
+                         const char *promulgated, am_time *out, uint32_t *incomplete) {
+    out->date[0] = '\0';
+    out->hour = 255;
+    out->clause.begin = out->clause.end = 0;
+    size_t general_b = SIZE_MAX, general_e = 0;
+    for (size_t pos = 0;;) {
+        size_t k = find_unquoted(x, qs, pos, units->body_end, "lép hatályba");
+        if (k == SIZE_MAX)
+            break;
+        pos = k + 1;
+        size_t u = unit_at(units, k);
+        if (u == SIZE_MAX)
+            continue;
+        size_t b = units->u[u].start, e = k + strlen("lép hatályba");
+        /* the clause's own label names nothing: skip "14. §", "(2)" */
+        size_t r = b;
+        while (r < e && !(x.t[r] >= 'A' && x.t[r] <= 'Z') &&
+               !(x.t[r] == 0xC3 && r + 1 < e && x.t[r + 1] >= 0x80 && x.t[r + 1] <= 0x9F))
+            r++;
+        /* "– a (2) bekezdésben foglalt kivétellel –": exceptions name nothing */
+        size_t d1 = find(x, r, e, "\xE2\x80\x93 a ");
+        size_t kiv = d1 == SIZE_MAX ? SIZE_MAX : find(x, d1, e, "kivétel");
+        size_t d2 = kiv == SIZE_MAX ? SIZE_MAX : find(x, kiv, e, "\xE2\x80\x93");
+        bool refs1 = false, refs2 = false;
+        int named;
+        if (d2 != SIZE_MAX)
+            named = names_carrier(x, r, d1, w, &refs1) | names_carrier(x, d2 + 3, e, w, &refs2);
+        else
+            named = names_carrier(x, r, e, w, &refs1);
+        bool has_refs = refs1 || refs2;
+        if (named) {
+            out->clause.begin = b;
+            out->clause.end = e;
+            if (conditional(x, b, e))
+                *incomplete |= AM_INC_TIME_CONDITIONAL;
+            else if (!explicit_date(x, b, e, out->date) &&
+                     !relative_date(x, b, e, promulgated, out->date))
+                *incomplete |= AM_INC_TIME_UNREAD;
+            return;
+        }
+        if (!has_refs &&
+            (find(x, r, e, "Ez a törvény") != SIZE_MAX ||
+             find(x, r, e, "Ez a rendelet") != SIZE_MAX || find(x, r, e, "E törvény") != SIZE_MAX ||
+             find(x, r, e, "E rendelet") != SIZE_MAX)) {
+            general_b = b;
+            general_e = e;
+        }
+    }
+    if (general_b == SIZE_MAX) {
+        *incomplete |= AM_INC_TIME_UNREAD;
+        return;
+    }
+    out->clause.begin = general_b;
+    out->clause.end = general_e;
+    if (conditional(x, general_b, general_e))
+        *incomplete |= AM_INC_TIME_CONDITIONAL;
+    else if (!relative_date(x, general_b, general_e, promulgated, out->date) &&
+             !explicit_date(x, general_b, general_e, out->date))
+        *incomplete |= AM_INC_TIME_UNREAD;
+}
+
 /* ---- the whole parse ------------------------------------------------------------- */
 
 static bool has_children(const seg_units *u, size_t i) {
@@ -436,7 +791,6 @@ static bool has_children(const seg_units *u, size_t i) {
 cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t len,
                            const char *key, const char *promulgated, const seg_units *units,
                            const cik_result *citations, am_edits *out) {
-    (void)promulgated;
     memset(out, 0, sizeof *out);
     if (!a || !text || !key || !units || !citations)
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "amend: a required argument is NULL");
@@ -498,8 +852,31 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         e.carrier_unit = i;
         copy_addr(e.carrier, u->address);
         e.source_operation = ++source_op;
-        e.commences.hour = e.executes.hour = 255;
-        e.incomplete = ts.incomplete | AM_INC_TIME_UNREAD;
+        e.incomplete = ts.incomplete;
+        /* where the carrier sits: section, paragraph, subtitle */
+        am_where w = {0, 0, 0, 0};
+        for (size_t k = i;; k = units->u[k].parent) {
+            const seg_unit *v = &units->u[k];
+            if (v->kind == SEG_SECTION && !w.section) {
+                w.section = (unsigned)strtoul(v->label, NULL, 10);
+                const char *sl = strchr(v->label, '/');
+                w.suffix = sl ? sl[1] : 0;
+            }
+            if (v->kind == SEG_PARAGRAPH && !w.paragraph)
+                w.paragraph = (unsigned)strtoul(v->label, NULL, 10);
+            if (v->parent == SIZE_MAX)
+                break;
+        }
+        for (size_t k = 0; k < units->n; k++)
+            if (units->u[k].kind == SEG_SUBTITLE && units->u[k].start <= u->start &&
+                u->start < units->u[k].end)
+                w.subtitle = (unsigned)strtoul(units->u[k].label, NULL, 10);
+        if (op == AM_PRE_COMMENCEMENT_CHANGE) {
+            e.commences.hour = 255;
+            e.incomplete |= AM_INC_TIME_TARGET;
+        } else
+            commencement(x, units, &qs, &w, promulgated, &e.commences, &e.incomplete);
+        e.executes = e.commences;
         brackets(x, &qs, c.body_start, c.body_end, &e.opening, &e.closing);
         if (op == AM_UNRESOLVED)
             e.incomplete |= AM_INC_FORMULA_UNKNOWN;

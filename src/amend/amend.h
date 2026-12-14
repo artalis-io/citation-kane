@@ -73,7 +73,9 @@ enum {
     AM_INC_ANNEX_DIVISION = 1u << 8,   /* an annex division the grammar cannot address */
     AM_INC_ANNEX_CARRIED = 1u << 9,    /* the content is in the amending instrument's annex */
     AM_INC_FORMULA_UNKNOWN = 1u << 10, /* recognition: a formula word, no recogniser */
-    AM_INC_TWO_READINGS = 1u << 11     /* two readings remain */
+    AM_INC_TWO_READINGS = 1u << 11,    /* two readings remain */
+    AM_INC_TIME_TARGET = 1u << 12      /* takes its target's commencement (a pre-commencement
+                                          change): resolved with the target's text, after A2 */
 };
 
 #define AM_ADDRESS_MAX SEG_ADDRESS_MAX
