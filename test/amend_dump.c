@@ -164,6 +164,16 @@ int main(int argc, char **argv) {
             json_str(e->after, strlen(e->after));
         else
             printf("null");
+        printf(",\"source_annex\":");
+        if (e->source_annex[0])
+            json_str(e->source_annex, strlen(e->source_annex));
+        else
+            printf("null");
+        printf(",\"within\":");
+        if (e->within[0])
+            json_str(e->within, strlen(e->within));
+        else
+            printf("null");
         when("commences", &e->commences);
         when("executes", &e->executes);
         printf("}\n");

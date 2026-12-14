@@ -398,11 +398,12 @@ static am_text_ref quote_ref(const am_quote *q) {
 }
 
 static am_support support_of(const am_edit *e) {
+    /* a recognised amendment the library cannot address yet comes first: it
+     * is a positive, never an unrecognised one */
+    if (e->incomplete & (AM_INC_TABLE | AM_INC_TITLE | AM_INC_ANNEX_DIVISION | AM_INC_ANNEX_CARRIED))
+        return AM_UNSUPPORTED_TARGET;
     if (e->operation == AM_UNRESOLVED || (e->incomplete & AM_INC_FORMULA_UNKNOWN))
         return AM_UNRECOGNIZED;
-    if (e->incomplete &
-        (AM_INC_TABLE | AM_INC_TITLE | AM_INC_ANNEX_DIVISION | AM_INC_ANNEX_CARRIED))
-        return AM_UNSUPPORTED_TARGET;
     if (e->incomplete & (AM_INC_TIME_CONDITIONAL | AM_INC_TIME_UNREAD | AM_INC_TIME_TARGET))
         return AM_UNRESOLVED_TEMPORAL;
     if (e->incomplete & AM_INC_TWO_READINGS)
@@ -648,6 +649,121 @@ static void after_of(am_text x, const am_quotes *qs, size_t from, size_t to, con
         if (out[0])
             return;
     }
+}
+
+/* ---- unsupported targets and annex-carried content ----------------------------- */
+
+/* "N. melléklet" around position k: the annex number, or 0. Searches
+ * forward from k when forward, else backward. */
+static unsigned annex_near(am_text x, const am_quotes *qs, size_t from, size_t to, size_t k,
+                           bool forward) {
+    size_t lo = forward ? k : (k > from + 120 ? k - 120 : from),
+           hi = forward ? (k + 120 < to ? k + 120 : to) : k;
+    unsigned found = 0;
+    for (size_t i = lo; i < hi; i++) {
+        size_t e = match_at(x.t, hi, i, ". melléklet");
+        if (!e || quote_at(qs, i))
+            continue;
+        size_t d = i;
+        while (d > lo && x.t[d - 1] >= '0' && x.t[d - 1] <= '9')
+            d--;
+        if (d == i)
+            continue;
+        found = (unsigned)strtoul((const char *)x.t + d, NULL, 10);
+        if (forward)
+            return found;
+    }
+    return found;
+}
+
+/* Tables, titles and annex-carried content: what the library cannot
+ * address yet, as an explicit unsupported obligation. */
+static void unsupported(am_text x, const am_quotes *qs, const am_range *r, size_t nr,
+                        const char *key, am_edit *e) {
+    size_t sz = find_in(x, qs, r, nr, "szerint módosul");
+    size_t hb = find_in(x, qs, r, nr, "helyébe");
+    unsigned n = 0;
+    if (sz != SIZE_MAX && (n = annex_near(x, qs, r[1].from, r[1].to, sz, false)) != 0) {
+        e->operation = AM_UNRESOLVED;
+        e->incomplete |= AM_INC_ANNEX_CARRIED;
+        memset(&e->new_text, 0, sizeof e->new_text);
+    } else if (hb != SIZE_MAX && e->new_text.count == 0 &&
+               (n = annex_near(x, qs, r[1].from, r[1].to, hb, true)) != 0) {
+        e->incomplete |= AM_INC_ANNEX_CARRIED;
+        e->incomplete &= ~(uint32_t)AM_INC_NO_QUOTE;
+    }
+    if (n)
+        snprintf(e->source_annex, sizeof e->source_annex, "%s melleklet:%u", key, n);
+    if (find_in(x, qs, r, nr, "táblázat") != SIZE_MAX) {
+        e->incomplete |= AM_INC_TABLE;
+        snprintf(e->within, sizeof e->within, "táblázat");
+    } else if ((e->operation == AM_REPLACE_TEXT || e->operation == AM_REPEAL_TEXT) &&
+               (find_in(x, qs, r, nr, "címében") != SIZE_MAX ||
+                find_in(x, qs, r, nr, "címéből") != SIZE_MAX)) {
+        e->incomplete |= AM_INC_TITLE;
+        snprintf(e->within, sizeof e->within, "cím");
+    }
+}
+
+/* The last label of an address: "TV/2012/1 § 55 (1) m)" -> "m" (L_LETTER). */
+static am_label_kind last_label(const char *addr, char lab[16]) {
+    size_t n = strlen(addr);
+    if (n && addr[n - 1] == ')') {
+        size_t b = n - 1;
+        while (b > 0 && addr[b - 1] != ' ' && addr[b - 1] != '(')
+            b--;
+        if (b > 0 && addr[b - 1] == '(') {
+            snprintf(lab, 16, "%.*s", (int)(n - 1 - b), addr + b);
+            return L_PARA;
+        }
+        snprintf(lab, 16, "%.*s", (int)(n - 1 - b), addr + b);
+        return L_LETTER;
+    }
+    const char *sp = strrchr(addr, ' ');
+    if (!sp)
+        return L_NONE;
+    if (sp >= addr + 2 && memcmp(sp - 2, "\xC2\xA7", 2) == 0) {
+        snprintf(lab, 16, "%s", sp + 1);
+        return L_SECTION;
+    }
+    if (n && addr[n - 1] == '.') {
+        snprintf(lab, 16, "%.*s", (int)(addr + n - 1 - (sp + 1)), sp + 1);
+        return L_NUM;
+    }
+    return L_NONE;
+}
+
+/* A re-enactment whose quotation goes on to units the instruction did not
+ * cite ("(3)–(5) … helyébe …: „(3) … (6) …”"): the position of the first new
+ * label's line, or SIZE_MAX. */
+static size_t reenact_split(am_text x, const am_quote *q, const am_targets *ts) {
+    if (!ts->n)
+        return SIZE_MAX;
+    char maxlab[16] = "";
+    am_label_kind kind = L_NONE;
+    for (uint32_t i = 0; i < ts->n; i++) {
+        char lab[16];
+        am_label_kind k = last_label(ts->t[i].to[0] ? ts->t[i].to : ts->t[i].from, lab);
+        if (k == L_NONE || (kind != L_NONE && k != kind))
+            return SIZE_MAX;
+        kind = k;
+        if (!maxlab[0] || label_cmp(lab, maxlab) > 0)
+            snprintf(maxlab, sizeof maxlab, "%s", lab);
+    }
+    for (size_t i = q->open + 3; i < q->close; i++) {
+        if (i != q->open + 3 && x.t[i - 1] != '\n')
+            continue;
+        size_t j = i;
+        while (j < q->close && (x.t[j] == ' ' || x.t[j] == '\t'))
+            j++;
+        if (j + 3 <= q->close && memcmp(x.t + j, OPEN_Q, 3) == 0)
+            j += 3;
+        char lab[16];
+        size_t e;
+        if (label_at(x, j, q->close, lab, &e) == kind && label_cmp(lab, maxlab) > 0)
+            return j;
+    }
+    return SIZE_MAX;
 }
 
 /* ---- stage 6: temporal resolution ---------------------------------------------- */
@@ -1186,7 +1302,27 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         }
         e.target_count = ts.n;
         memcpy(e.targets, ts.t, ts.n * sizeof ts.t[0]);
-        st = push_edit(a, out, &e);
+        unsupported(x, &qs, r, 3, key, &e);
+        size_t split = op == AM_REENACT && nq ? reenact_split(x, q[0], &ts) : SIZE_MAX;
+        if (split != SIZE_MAX) {
+            /* REENACT of the cited units, then INSERT of the rest, one instruction */
+            am_edit f = e;
+            e.new_text = ref_of(q[0]->open + 3, split);
+            while (e.new_text.spans[0].end > e.new_text.spans[0].begin &&
+                   is_space(x.t[e.new_text.spans[0].end - 1]))
+                e.new_text.spans[0].end--;
+            st = push_edit(a, out, &e);
+            f.operation = AM_INSERT;
+            f.new_text = ref_of(split, q[0]->close);
+            am_quote rest = {split - 3, q[0]->close};
+            am_targets nt;
+            insert_targets(x, &rest, &ts, act, false, &nt);
+            f.target_count = nt.n;
+            memcpy(f.targets, nt.t, nt.n * sizeof nt.t[0]);
+            if (st == CIK_OK)
+                st = push_edit(a, out, &f);
+        } else
+            st = push_edit(a, out, &e);
     }
     cik_free(a, qs.q);
     if (st)

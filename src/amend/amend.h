@@ -105,6 +105,8 @@ typedef struct {
     char within[64]; /* a division the grammar cannot express, or "" */
     am_text_ref old_text, new_text, opening, closing;
     char after[AM_ADDRESS_MAX];
+    char
+        source_annex[AM_ADDRESS_MAX]; /* the amending instrument's annex carrying the edit, or "" */
     am_time commences, executes;
 } am_edit;
 
