@@ -629,9 +629,31 @@ static void insert_targets(am_text x, const am_quote *q, const am_targets *cited
         }
     }
     if (sub[0]) {
+        /* numbering restarted per chapter: under the cited chapter */
+        const char *ch = cited->n ? strstr(cited->t[0].from, " fejezet:") : NULL;
         am_target *t = &out->t[out->n++];
-        snprintf(t->from, sizeof t->from, "%s alcim:%s", act, sub);
+        if (ch && !strchr(ch + 1, ' '))
+            snprintf(t->from, sizeof t->from, "%s alcim:%s", cited->t[0].from, sub);
+        else
+            snprintf(t->from, sizeof t->from, "%s alcim:%s", act, sub);
         t->to[0] = '\0';
+    }
+    if (kind == L_NONE && !sub[0]) {
+        /* an unnumbered heading first ("Célzott ellenőrzés"): the first
+         * section label opening a line starts the new units */
+        for (size_t i = b; i < to; i++) {
+            if (x.t[i] != '\n')
+                continue;
+            size_t j = i + 1;
+            while (j < to && is_space(x.t[j]))
+                j++;
+            size_t e2;
+            if (label_at(x, j, to, lab, &e2) == L_SECTION) {
+                kind = L_SECTION;
+                b = j;
+                break;
+            }
+        }
     }
     if (kind == L_NONE)
         return;
@@ -1372,7 +1394,9 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         }
         if (op == AM_INSERT && nq) {
             bool sub = find_in(x, &qs, r, 3, "alcímmel") != SIZE_MAX ||
-                       find_in(x, &qs, r, 3, "alcímekkel") != SIZE_MAX;
+                       find_in(x, &qs, r, 3, "alcímekkel") != SIZE_MAX ||
+                       find_in(x, &qs, r, 3, "Címmel") != SIZE_MAX ||
+                       find_in(x, &qs, r, 3, " címmel") != SIZE_MAX;
             am_targets nt;
             insert_targets(x, q[0], &ts, act, sub, &nt);
             if (nt.n)

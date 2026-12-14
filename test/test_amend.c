@@ -201,6 +201,33 @@ static void test_insert_targets(void) {
     done(&p);
 }
 
+static void test_insert_headings(void) {
+    parse_t p;
+    /* a subtitle numbered per chapter, inserted under the cited chapter, with
+     * its section; then an unnumbered heading before the new sections */
+    parse(&p,
+          "1. § A cégnyilvánosságról szóló 2006. évi V. törvény I. Fejezete a következő 9. Címmel "
+          "egészül ki:\n„9. Cím\nOnline alapított cég\n9/G. § (1) Az új cég.”\n2. § A "
+          "cégnyilvánosságról "
+          "szóló 2006. évi V. törvény 10. §-a után a következő alcímmel és 10/A–10/B. §-sal "
+          "egészül ki:\n"
+          "„Célzott ellenőrzés\n10/A. § Az első.\n10/B. § A második.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 2, "%zu edits, want 2", p.e.n);
+    if (p.e.n == 2) {
+        EXPECT(p.e.e[0].target_count == 2 &&
+                   strcmp(p.e.e[0].targets[0].from, "TV/2006/5 fejezet:I alcim:9") == 0 &&
+                   strcmp(p.e.e[0].targets[1].from, "TV/2006/5 § 9/G") == 0,
+               "Cím: %s, %s", p.e.e[0].targets[0].from,
+               p.e.e[0].target_count > 1 ? p.e.e[0].targets[1].from : "");
+        EXPECT(p.e.e[1].target_count == 1 &&
+                   strcmp(p.e.e[1].targets[0].from, "TV/2006/5 § 10/A") == 0 &&
+                   strcmp(p.e.e[1].targets[0].to, "TV/2006/5 § 10/B") == 0,
+               "unnumbered heading: %s – %s", p.e.e[1].targets[0].from, p.e.e[1].targets[0].to);
+    }
+    done(&p);
+}
+
 static void test_context(void) {
     parse_t p;
     /* the Mt. cited inside quoted new wording and inside bracketed opening
@@ -362,6 +389,7 @@ int main(void) {
     test_list_items();
     test_expansion();
     test_insert_targets();
+    test_insert_headings();
     test_context();
     test_unsupported_and_time();
     test_determinism_and_provenance();
