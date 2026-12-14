@@ -86,3 +86,23 @@ supported gold edits:
 
 The failure inventory for this suite follows separately, after review of
 the reserve's.
+
+## Annotation errors found later (recorded and scored apart; the result above stands)
+
+Found while reading the table pattern's failures for the A2c design. Ten
+records of one section (chl-0021) carry a malformed gold address,
+"TV/2011/190 § 97. § (14)" for `TV/2011/190 § 97 (14)`: one labeller's
+consistent slip. The parser's addresses for them are right.
+
+**The fix.** A copy with only those ten addresses corrected:
+`eval/reserve-a2b-challenge-labels/labels-final-annotation-corrected.jsonl`,
+SHA-256 `8e20df83…`. The frozen labels are unchanged.
+
+| Labels | Incorrect accepted (critical / major) | Selective risk | Supported exact |
+| --- | --- | ---: | ---: |
+| as frozen | 44 (40 / 4) | 0.113 | 308 / 710 |
+| chl-0021 addresses corrected | 37 (33 / 4) | 0.095 | 315 / 710 |
+
+Three of chl-0021's records (-h, -i, -j) remain incorrect for another
+reason: a word-level pre-commencement change taken as REPLACE_TEXT, dated
+by promulgation instead of its targets' commencement.
