@@ -30,7 +30,9 @@ greedily by the number of agreeing fields. Reported per slice (`mt`,
   `support` class.
 
 Text fields are compared exactly after collapsing whitespace runs to one
-space; no other normalisation. Python standard library only.
+space; no other normalisation. Targets are compared as sets, a range of
+enumerable labels ("(6a)"–"(6b)", "a)"–"c)", "§ 15/C"–"§ 15/W") counting as
+the list of its units: lossless shorthand. Python standard library only.
 """
 import argparse
 import collections
@@ -52,13 +54,39 @@ def slice_of(rid):
     return rid.split("-")[0]
 
 
+LABEL = re.compile(r"^(.*?)(\((\d+)([a-z]?)\)|(\d+)\.|([a-z])\)|§ (\d+)/([A-Z]))$")
+
+
+def expand_range(t):
+    """A range of enumerable labels as the list of its units (lossless: the
+    reviewer's rule, a range is shorthand); otherwise the range itself."""
+    if not isinstance(t, dict):
+        return [t]
+    a, b = LABEL.match(t.get("from", "")), LABEL.match(t.get("to", ""))
+    if not a or not b or a.group(1) != b.group(1):
+        return [t]
+    pre = a.group(1)
+    if a.group(3) and b.group(3):
+        if a.group(3) == b.group(3) and a.group(4) and b.group(4):  # (6a)–(6b)
+            return [f"{pre}({a.group(3)}{chr(c)})" for c in range(ord(a.group(4)), ord(b.group(4)) + 1)]
+        if not a.group(4) and not b.group(4):
+            return [f"{pre}({n})" for n in range(int(a.group(3)), int(b.group(3)) + 1)]
+    if a.group(5) and b.group(5):
+        return [f"{pre}{n}." for n in range(int(a.group(5)), int(b.group(5)) + 1)]
+    if a.group(6) and b.group(6):
+        return [f"{pre}{chr(c)})" for c in range(ord(a.group(6)), ord(b.group(6)) + 1)]
+    if a.group(7) and b.group(7) and a.group(7) == b.group(7):  # § 15/C–§ 15/W
+        return [f"{pre}§ {a.group(7)}/{chr(c)}" for c in range(ord(a.group(8)), ord(b.group(8)) + 1)]
+    return [t]
+
+
 def norm(f, v):
     if v is None or v == "" or v == []:
         return None
     if f in ("commences", "executes"):
         return v.get("date") or ("unresolved" if "unresolved" in v else None)
     if f == "targets":
-        return tuple(sorted(json.dumps(t, ensure_ascii=False, sort_keys=True) for t in v))
+        return tuple(sorted(json.dumps(x, ensure_ascii=False, sort_keys=True) for t in v for x in expand_range(t)))
     if isinstance(v, str):
         return re.sub(r"\s+", " ", v).strip()
     return json.dumps(v, ensure_ascii=False, sort_keys=True)
