@@ -2,7 +2,7 @@
   "scope": "cik_utf8_valid (src/core/foundation.c); view_build, the scanner's text view, and the folding it uses, cik_fold_char (src/scan/scan.c, src/scan/abbrev.c).",
   "files": {
     "src/core/foundation.c": "b5dc3aa2b6d4f758593aaa58ee4ba7e4496fd22e71db2700a8f37b66f079fa41",
-    "src/scan/scan.c": "d6a90159189562862e5cd08617d391e4cb09ba49cdecf553ac42f46c0b717eb9",
+    "src/scan/scan.c": "a094d96e7da4ff957b97fc4edc84b2fd32bf202c4b7fe99c2280276240717b1c",
     "src/scan/abbrev.c": "a7518a756ce099519b8581d01bfe6d91315425b021b83b6b265de42aa3f12a6d"
   }
 }

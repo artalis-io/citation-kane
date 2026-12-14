@@ -15,6 +15,22 @@
 
 #include "segment.h"
 #include "../quote/quote.h"
+#include <stdarg.h>
+
+/* An address written in full or not at all: a truncated address would name
+ * another unit, so one too long for its buffer comes out empty and names
+ * none (addresses stay far below the buffer in practice). */
+#if defined(__GNUC__)
+__attribute__((format(printf, 3, 4)))
+#endif
+static void addr_printf(char *dst, size_t cap, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(dst, cap, fmt, ap);
+    va_end(ap);
+    if (n < 0 || (size_t)n >= cap)
+        dst[0] = '\0';
+}
 
 /* Nesting levels; a unit closes every open unit at its level or below. */
 enum {
@@ -400,7 +416,7 @@ static cik_status push(builder *b, int level, seg_kind kind, size_t at, const ch
         const seg_unit *book = open_unit(b, L_BOOK);
         const char *tag = kind == SEG_PART ? "resz" : "fejezet";
         if (book)
-            snprintf(u->address, sizeof u->address, "%s %s:%s", book->address, tag, label);
+            addr_printf(u->address, sizeof u->address, "%s %s:%s", book->address, tag, label);
         else
             snprintf(u->address, sizeof u->address, "%s %s:%s", b->key, tag, label);
         break;
@@ -415,7 +431,7 @@ static cik_status push(builder *b, int level, seg_kind kind, size_t at, const ch
         snprintf(u->address, sizeof u->address, "%s \xC2\xA7 %s", b->key, label);
         break;
     case SEG_PARAGRAPH:
-        snprintf(u->address, sizeof u->address, "%s (%s)", sec ? sec->address : b->key, label);
+        addr_printf(u->address, sizeof u->address, "%s (%s)", sec ? sec->address : b->key, label);
         break;
     case SEG_POINT: {
         const seg_unit *up = par ? par : sec;
@@ -425,11 +441,11 @@ static cik_status push(builder *b, int level, seg_kind kind, size_t at, const ch
         break;
     }
     case SEG_SUBPOINT:
-        snprintf(u->address, sizeof u->address, "%s %s)", pt ? pt->address : b->key, label);
+        addr_printf(u->address, sizeof u->address, "%s %s)", pt ? pt->address : b->key, label);
         break;
     case SEG_ITEM: {
         const seg_unit *sp = open_unit(b, L_SUBPOINT);
-        snprintf(u->address, sizeof u->address, "%s %s)", sp ? sp->address : b->key, label);
+        addr_printf(u->address, sizeof u->address, "%s %s)", sp ? sp->address : b->key, label);
         break;
     }
     }
@@ -602,7 +618,7 @@ static cik_status annex_item(builder *b, annex_lists *al, span line, size_t at) 
     close_from(b, level, at);
     const seg_unit *up = k == 0 ? annex : open_unit(b, level - 1);
     char address[SEG_ADDRESS_MAX];
-    snprintf(address, sizeof address, "%s %s", up ? up->address : b->key, label);
+    addr_printf(address, sizeof address, "%s %s", up ? up->address : b->key, label);
     cik_status st = push(b, level, SEG_POINT, at, label);
     if (st)
         return st;
@@ -762,7 +778,7 @@ cik_status cik_seg_build(const cik_alloc *a, const unsigned char *text, size_t l
                 const seg_unit *ch = open_unit(&b, L_CHAPTER);
                 if (st == CIK_OK && nb.per_chapter && ch) {
                     seg_unit *u = &out->u[b.open[L_SUBTITLE]];
-                    snprintf(u->address, sizeof u->address, "%s alcim:%u", ch->address, v);
+                    addr_printf(u->address, sizeof u->address, "%s alcim:%u", ch->address, v);
                 }
                 nb.subtitle = v;
                 nb.restart = 0;

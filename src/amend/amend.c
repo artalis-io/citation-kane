@@ -12,6 +12,22 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
+
+/* An address written in full or not at all: a truncated address would name
+ * another unit, so one too long for its buffer comes out empty and names
+ * none (addresses stay far below the buffer in practice). */
+#if defined(__GNUC__)
+__attribute__((format(printf, 3, 4)))
+#endif
+static void addr_printf(char *dst, size_t cap, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(dst, cap, fmt, ap);
+    va_end(ap);
+    if (n < 0 || (size_t)n >= cap)
+        dst[0] = '\0';
+}
 
 /* ---- small text helpers --------------------------------------------------- */
 
@@ -572,18 +588,18 @@ static void expand_target(const am_target *t, am_targets *out) {
         fl[strspn(fl + 1, "0123456789") + 1] == ')' &&
         tl[strspn(tl + 1, "0123456789") + 1] == ')' && b >= a && b - a < AM_TARGETS_MAX) {
         for (unsigned k = a; k <= b; k++)
-            snprintf(r.t[r.n++].from, AM_ADDRESS_MAX, "%s (%u)", pre, k);
+            addr_printf(r.t[r.n++].from, AM_ADDRESS_MAX, "%s (%u)", pre, k);
     } else if (fl[0] >= 'a' && fl[0] <= 'z' && fl[1] == ')' && !fl[2] && tl[0] >= 'a' &&
                tl[0] <= 'z' && tl[1] == ')' && !tl[2] && tl[0] >= fl[0] &&
                (unsigned)(tl[0] - fl[0]) < AM_TARGETS_MAX) {
         for (char c = fl[0]; c <= tl[0]; c++)
-            snprintf(r.t[r.n++].from, AM_ADDRESS_MAX, "%s %c)", pre, c);
+            addr_printf(r.t[r.n++].from, AM_ADDRESS_MAX, "%s %c)", pre, c);
     } else if (sscanf(fl, "%u.%c", &a, &ca) == 1 && sscanf(tl, "%u.%c", &b, &cb) == 1 && b >= a &&
                b - a < AM_TARGETS_MAX && fl[strspn(fl, "0123456789")] == '.' &&
                !fl[strspn(fl, "0123456789") + 1] && tl[strspn(tl, "0123456789")] == '.' &&
                !tl[strspn(tl, "0123456789") + 1]) {
         for (unsigned k = a; k <= b; k++)
-            snprintf(r.t[r.n++].from, AM_ADDRESS_MAX, "%s %u.", pre, k);
+            addr_printf(r.t[r.n++].from, AM_ADDRESS_MAX, "%s %u.", pre, k);
     }
     for (uint32_t k = 0; k < r.n; k++) {
         r.t[k].ev_kind = t->ev_kind; /* a range's units keep its evidence */
@@ -1060,7 +1076,7 @@ static void insert_targets(am_text x, const am_quote *q, const am_targets *cited
         const char *ch = cited->n ? strstr(cited->t[0].from, " fejezet:") : NULL;
         am_target *t = &out->t[out->n++];
         if (per_chapter && ch && !strchr(ch + 1, ' '))
-            snprintf(t->from, sizeof t->from, "%s alcim:%s", cited->t[0].from, sub);
+            addr_printf(t->from, sizeof t->from, "%s alcim:%s", cited->t[0].from, sub);
         else
             snprintf(t->from, sizeof t->from, "%s alcim:%s", act, sub);
         t->to[0] = '\0';
@@ -1115,8 +1131,8 @@ static void insert_targets(am_text x, const am_quote *q, const am_targets *cited
         break;
     case L_PARA:
         section_of(cited0, base);
-        snprintf(a1, sizeof a1, "%s (%s)", base, first);
-        snprintf(a2, sizeof a2, "%s (%s)", base, last);
+        addr_printf(a1, sizeof a1, "%s (%s)", base, first);
+        addr_printf(a2, sizeof a2, "%s (%s)", base, last);
         break;
     case L_LETTER: {
         /* beside a cited point of the same shape ("j)" cited, "l)" new):
@@ -1133,8 +1149,8 @@ static void insert_targets(am_text x, const am_quote *q, const am_targets *cited
         break;
     }
     default:
-        snprintf(a1, sizeof a1, "%s %s.", cited0, first);
-        snprintf(a2, sizeof a2, "%s %s.", cited0, last);
+        addr_printf(a1, sizeof a1, "%s %s.", cited0, first);
+        addr_printf(a2, sizeof a2, "%s %s.", cited0, last);
         break;
     }
     if (out->n == AM_TARGETS_MAX)
