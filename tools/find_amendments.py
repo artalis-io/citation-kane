@@ -55,7 +55,10 @@ def quoted_spans(b):
     the segmenter's rules: a block quote of several paragraphs opens each
     paragraph with „ and closes once, so a mark opening a line inside an
     open block quote continues it; a mark followed by a space is a stray.
-    Two repairs for the gazette's own slips, both narrow:
+    Three repairs for the gazette's own slips, all narrow:
+    - a mark alone on its line inside an open block quote closes it: the
+      closing mark of a table, printed as an opening one (2013. évi HM
+      rendelet, 2015. évi NFM rendelet);
     - an inline quote may close with " or “ instead of ” ("… Hivatal"
       szövegrész", 2012. évi HM rendelet);
     - an inline quote left open closes before its own frame words, " szöveg
@@ -77,6 +80,15 @@ def quoted_spans(b):
             line_start = b.rfind(b"\n", 0, i) + 1
             at_line_start = b[line_start:i].strip() == b""
             stray = b[i + len(o):i + len(o) + 1] == b" "
+            line_end = b.find(b"\n", i)
+            alone = at_line_start and b[i + len(o):len(b) if line_end < 0 else line_end].strip() == b""
+            if depth > 0 and block and alone:
+                # a mark alone on its line inside an open block: the gazette's
+                # closing mark of a table, printed as an opening one
+                spans.append((start, i))
+                depth = 0
+                i += len(o)
+                continue
             if not stray and not (depth > 0 and block and at_line_start):
                 if depth == 0:
                     start = i
@@ -287,6 +299,12 @@ FIXTURES = [
      "1. §\tA gyermekjátékok biztonságáról szóló 38/2011. (X. 5.) NGM rendelet [a továbbiakban: 38/2011. (X. 5.) "
      "NGM rendelet]\n25. §-a a következő (20) bekezdéssel egészül ki:\n„(20) Ez a rendelet.”\n",
      "2026-11-20", ["38/2011. (X. 5.) NGM rendelet"], []),
+    ("a table closed by a mark alone on its line: the next instruction is outside it",
+     "R/2002/HM/20",
+     "1. §\tA honvédek rendfokozatáról szóló 20/2002. (III. 22.) HM rendelet (a továbbiakban: R.) 1. számú "
+     "melléklete a következő táblázattal egészül ki:\n„\nE e kiem. főti., főti., ti., alti.\n„\n2. § Az R. 2. "
+     "számú melléklet 10. sora helyébe a következő rendelkezés lép:\n„X x vezénylő altiszt”\n",
+     "2013-01-20", ["20/2002. (III. 22.) HM rendelet", "R. 2."], []),
     ("a citation inside quoted new wording is content, not a target",
      "TV/2012/1",
      "1. § A közszolgálati tisztviselőkről szóló 2011. évi CXCIX. törvény 5. §-a helyébe a következő "

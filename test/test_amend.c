@@ -461,6 +461,24 @@ static void test_annex_repeal(void) {
     done(&p);
 }
 
+static void test_table_close_mark(void) {
+    parse_t p;
+    /* a table closed by a mark alone on its line: the next instruction is
+     * read, not swallowed by the table */
+    parse(&p,
+          "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény (a továbbiakban: Mt.) 1. melléklete "
+          "a következő táblázattal egészül ki:\n„\nE e kiem. főti.\n„\n2. § Az Mt. 3. § (1) bekezdésében "
+          "az „x” szövegrész helyébe az „y” szöveg lép." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    bool found = false;
+    for (size_t i = 0; i < p.e.n; i++)
+        if (p.e.e[i].operation == AM_REPLACE_TEXT && p.e.e[i].target_count &&
+            strcmp(p.e.e[i].targets[0].from, "TV/2012/1 § 3 (1)") == 0)
+            found = true;
+    EXPECT(found, "the instruction after the table was not read (%zu edits)", p.e.n);
+    done(&p);
+}
+
 static void test_context(void) {
     parse_t p;
     /* the Mt. cited inside quoted new wording and inside bracketed opening
@@ -633,6 +651,7 @@ int main(void) {
     test_bracket_declaration();
     test_titles_and_numbered_refs();
     test_annex_repeal();
+    test_table_close_mark();
     test_context();
     test_unsupported_and_time();
     test_determinism_and_provenance();

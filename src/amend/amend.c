@@ -121,8 +121,9 @@ static bool frame_at(am_text x, size_t i) {
 }
 
 /* Outermost quotations, with the finder's qualified rules: a block quote
- * of several paragraphs opens each and closes once; a mark followed by a
- * space is a stray; an inline quote may close with " or “; an open inline
+ * of several paragraphs opens each and closes once, and a mark alone on
+ * its line inside it closes it (a table's closing mark misprinted); a mark
+ * followed by a space is a stray; an inline quote may close with " or “; an open inline
  * quote closes before its own frame words. */
 static cik_status quotations(const cik_alloc *a, am_text x, am_quotes *out) {
     size_t depth = 0, start = 0;
@@ -147,6 +148,21 @@ static cik_status quotations(const cik_alloc *a, am_text x, am_quotes *out) {
             /* a mark followed by a space is a stray ("„ XII. FEJEZET"), unless
              * punctuation follows: „ , vagy …” is a quotation opening with
              * punctuation, set with a space (rule M1) */
+            /* a mark alone on its line inside an open block: the gazette's
+             * closing mark of a table, printed as an opening one */
+            if (depth && block && at_line_start) {
+                size_t k = i + 3;
+                while (k < x.n && (x.t[k] == ' ' || x.t[k] == '\t' || x.t[k] == '\r'))
+                    k++;
+                if (k >= x.n || x.t[k] == '\n') {
+                    cik_status st = push_quote(a, out, start, i);
+                    if (st)
+                        return st;
+                    depth = 0;
+                    i += 3;
+                    continue;
+                }
+            }
             bool stray = i + 4 < x.n && x.t[i + 3] == ' ' && x.t[i + 4] != ',' &&
                          x.t[i + 4] != '.' && x.t[i + 4] != ';' && x.t[i + 4] != ':';
             if (!stray && !(depth > 0 && block && at_line_start)) {
