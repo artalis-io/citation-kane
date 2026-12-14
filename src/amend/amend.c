@@ -400,7 +400,8 @@ static am_text_ref quote_ref(const am_quote *q) {
 static am_support support_of(const am_edit *e) {
     /* a recognised amendment the library cannot address yet comes first: it
      * is a positive, never an unrecognised one */
-    if (e->incomplete & (AM_INC_TABLE | AM_INC_TITLE | AM_INC_ANNEX_DIVISION | AM_INC_ANNEX_CARRIED))
+    if (e->incomplete &
+        (AM_INC_TABLE | AM_INC_TITLE | AM_INC_ANNEX_DIVISION | AM_INC_ANNEX_CARRIED))
         return AM_UNSUPPORTED_TARGET;
     if (e->operation == AM_UNRESOLVED || (e->incomplete & AM_INC_FORMULA_UNKNOWN))
         return AM_UNRECOGNIZED;
@@ -1216,6 +1217,8 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
             if (qs.q[k].open >= c.body_start && qs.q[k].open < c.body_end)
                 q[nq++] = &qs.q[k];
 
+        if (op == AM_REPLACE_TEXT || op == AM_REPEAL_TEXT || op == AM_REPEAL)
+            unsupported(x, &qs, r, 3, key, &e); /* tables, titles */
         if (op == AM_REPLACE_TEXT || op == AM_REPEAL_TEXT) {
             /* "a „X” szövegrész helyébe a „Y”": old before "szövegrész", new
              * after "helyébe"; one edit per pair and per target unit */

@@ -1,0 +1,375 @@
+/*
+ * Behavioural tests of the amendment parser (version 2, A2), on small
+ * synthetic amending texts run through the segmenter, the scanner and the
+ * parser: each recogniser, list items read with their parent's words,
+ * atomic expansion, insertion targets, the re-enactment split, unsupported
+ * targets, commencement; and three properties: deterministic output, text
+ * references inside the text and their carrier, clean allocation failure.
+ * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../src/amend/amend.h"
+
+static int failures;
+
+#define EXPECT(cond, ...)                                                                          \
+    do {                                                                                           \
+        if (!(cond)) {                                                                             \
+            failures++;                                                                            \
+            fprintf(stderr, "%s:%d: ", __FILE__, __LINE__);                                        \
+            fprintf(stderr, __VA_ARGS__);                                                          \
+            fputc('\n', stderr);                                                                   \
+        }                                                                                          \
+    } while (0)
+
+typedef struct {
+    const char *text;
+    seg_units s;
+    cik_context *ctx;
+    cik_result *res;
+    am_edits e;
+    cik_alloc a;
+    cik_status st;
+} parse_t;
+
+static void parse(parse_t *p, const char *text, const char *key, const char *date,
+                  const cik_alloc *alloc) {
+    memset(p, 0, sizeof *p);
+    p->text = text;
+    if (alloc)
+        p->a = *alloc;
+    else
+        cik_alloc_init(&p->a, NULL);
+    cik_options o = CIK_OPTIONS_INIT;
+    cik_scan_options so = CIK_SCAN_OPTIONS_INIT;
+    so.instrument = key;
+    so.date = date;
+    size_t n = strlen(text);
+    if (cik_seg_build(&p->a, (const unsigned char *)text, n, key, &p->s) ||
+        cik_context_create(&o, &p->ctx) || cik_scan(p->ctx, text, n, &so, &p->res)) {
+        p->st = CIK_ERROR_INVALID_ARGUMENT;
+        return;
+    }
+    p->st = cik_amend_build(&p->a, (const unsigned char *)text, n, key, date, &p->s, p->res, &p->e);
+}
+
+static void done(parse_t *p) {
+    cik_amend_free(&p->a, &p->e);
+    cik_result_free(p->res);
+    cik_context_free(p->ctx);
+    cik_seg_free(&p->a, &p->s);
+}
+
+/* The text a reference names, its spans joined by one space. */
+static void text_of(const parse_t *p, const am_text_ref *r, char *out, size_t cap) {
+    size_t n = 0;
+    out[0] = '\0';
+    for (uint32_t k = 0; k < r->count && n + 1 < cap; k++) {
+        if (k)
+            out[n++] = ' ';
+        size_t b = (size_t)r->spans[k].begin, e = (size_t)r->spans[k].end;
+        for (size_t i = b; i < e && n + 1 < cap; i++) {
+            char c = p->text[i] == '\n' ? ' ' : p->text[i];
+            if (c == ' ' && n && out[n - 1] == ' ')
+                continue;
+            out[n++] = c;
+        }
+    }
+    while (n && out[n - 1] == ' ')
+        n--;
+    out[n] = '\0';
+}
+
+/* The i-th edit has operation op, first target target (or NULL), and, when
+ * given, old and new texts and commencement date. */
+static void expect_edit(const parse_t *p, size_t i, am_operation op, const char *target,
+                        const char *old, const char *neu, const char *date) {
+    if (p->st || i >= p->e.n) {
+        failures++;
+        fprintf(stderr, "edit %zu missing (%zu edits, status %d) in:\n%s\n", i, p->e.n, (int)p->st,
+                p->text);
+        return;
+    }
+    const am_edit *e = &p->e.e[i];
+    char buf[512];
+    EXPECT(e->operation == op, "edit %zu: operation %d, want %d", i, (int)e->operation, (int)op);
+    if (target)
+        EXPECT(e->target_count && strcmp(e->targets[0].from, target) == 0,
+               "edit %zu: target %s, want %s", i, e->target_count ? e->targets[0].from : "(none)",
+               target);
+    if (old) {
+        text_of(p, &e->old_text, buf, sizeof buf);
+        EXPECT(strcmp(buf, old) == 0, "edit %zu: old text \"%s\", want \"%s\"", i, buf, old);
+    }
+    if (neu) {
+        text_of(p, &e->new_text, buf, sizeof buf);
+        EXPECT(strcmp(buf, neu) == 0, "edit %zu: new text \"%s\", want \"%s\"", i, buf, neu);
+    }
+    if (date)
+        EXPECT(strcmp(e->commences.date, date) == 0, "edit %zu: commences \"%s\", want \"%s\"", i,
+               e->commences.date, date);
+}
+
+#define CLOSING "\n9. § Ez a törvény a kihirdetését követő napon lép hatályba.\n"
+
+static void test_recognisers(void) {
+    parse_t p;
+    parse(
+        &p,
+        "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény (a továbbiakban: Mt.) 9. § (3) "
+        "bekezdésében a „személyhez fűződő jogáról” szövegrész helyébe a „személyiségi jogáról” "
+        "szöveg "
+        "lép.\n2. § Az Mt. 7. §-a helyébe a következő rendelkezés lép:\n„7. § Tilos a joggal való "
+        "visszaélés.”\n3. § Hatályát veszti az Mt. 12. §-a.\n4. § Az Mt. 5. alcímének címe helyébe "
+        "a "
+        "következő cím lép:\n„5. A személyiségi jogok védelme”" CLOSING,
+        "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 4, "%zu edits, want 4", p.e.n);
+    expect_edit(&p, 0, AM_REPLACE_TEXT, "TV/2012/1 § 9 (3)", "személyhez fűződő jogáról",
+                "személyiségi jogáról", "2020-01-11");
+    expect_edit(&p, 1, AM_REENACT, "TV/2012/1 § 7", NULL, "7. § Tilos a joggal való visszaélés.",
+                "2020-01-11");
+    expect_edit(&p, 2, AM_REPEAL, "TV/2012/1 § 12", NULL, NULL, "2020-01-11");
+    expect_edit(&p, 3, AM_REPLACE_TITLE, "TV/2012/1 alcim:5", NULL,
+                "5. A személyiségi jogok védelme", NULL);
+    done(&p);
+}
+
+static void test_list_items(void) {
+    parse_t p;
+    /* the act and the verb are in the parent's opening and closing words */
+    parse(&p,
+          "1. § (1) Az Mt.\na) 9. § (2) bekezdésében a „joga” szövegrész helyébe a „személyiségi "
+          "joga”,\n"
+          "b) 10. § (1) bekezdésében a „jogát” szövegrész helyébe a „személyiségi jogát”\nszöveg "
+          "lép.\n"
+          "(2) Hatályát veszti az Mt.\na) 2. § (2) bekezdés b) pontja,\nb) 5. §-a." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 4, "%zu edits, want 4", p.e.n);
+    expect_edit(&p, 0, AM_REPLACE_TEXT, "TV/2012/1 § 9 (2)", "joga", "személyiségi joga",
+                "2020-01-11");
+    expect_edit(&p, 1, AM_REPLACE_TEXT, "TV/2012/1 § 10 (1)", "jogát", "személyiségi jogát", NULL);
+    expect_edit(&p, 2, AM_REPEAL, "TV/2012/1 § 2 (2) b)", NULL, NULL, NULL);
+    expect_edit(&p, 3, AM_REPEAL, "TV/2012/1 § 5", NULL, NULL, NULL);
+    done(&p);
+}
+
+static void test_expansion(void) {
+    parse_t p;
+    /* one replacement over two units: two atomic edits of one instruction */
+    parse(&p,
+          "1. § Az Mt. 10. § (1) bekezdésében és 56. § (2) bekezdésében a „jogát” szövegrész "
+          "helyébe a "
+          "„személyiségi jogát” szöveg lép." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 2, "%zu edits, want 2", p.e.n);
+    expect_edit(&p, 0, AM_REPLACE_TEXT, "TV/2012/1 § 10 (1)", "jogát", "személyiségi jogát", NULL);
+    expect_edit(&p, 1, AM_REPLACE_TEXT, "TV/2012/1 § 56 (2)", "jogát", "személyiségi jogát", NULL);
+    if (p.e.n == 2)
+        EXPECT(p.e.e[0].source_operation == p.e.e[1].source_operation,
+               "one instruction, two source ids");
+    done(&p);
+    /* a re-enactment that goes on to a new paragraph: REENACT then INSERT */
+    parse(&p,
+          "1. § Az Mt. 139. § (2) bekezdése helyébe a következő rendelkezés lép, és a § a "
+          "következő (3) "
+          "bekezdéssel egészül ki:\n„(2) Az első szöveg.\n(3) A második szöveg.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 2, "%zu edits, want 2", p.e.n);
+    expect_edit(&p, 0, AM_REENACT, "TV/2012/1 § 139 (2)", NULL, "(2) Az első szöveg.", NULL);
+    expect_edit(&p, 1, AM_INSERT, "TV/2012/1 § 139 (3)", NULL, "(3) A második szöveg.", NULL);
+    done(&p);
+}
+
+static void test_insert_targets(void) {
+    parse_t p;
+    parse(&p,
+          "1. § Az Mt. 55. § (1) bekezdése a következő m) ponttal egészül ki:\n„m) a szülői "
+          "szabadság "
+          "idejére,”\n2. § Az Mt. a 118. §-t követően a következő 118/A. §-sal egészül "
+          "ki:\n„118/A. § Az "
+          "apa munkaidő-kedvezményre jogosult.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 2, "%zu edits, want 2", p.e.n);
+    expect_edit(&p, 0, AM_INSERT, "TV/2012/1 § 55 (1) m)", NULL, NULL, NULL);
+    expect_edit(&p, 1, AM_INSERT, "TV/2012/1 § 118/A", NULL, NULL, NULL);
+    if (p.e.n == 2)
+        EXPECT(strcmp(p.e.e[1].after, "TV/2012/1 § 118") == 0, "after \"%s\"", p.e.e[1].after);
+    done(&p);
+}
+
+static void test_context(void) {
+    parse_t p;
+    /* the Mt. cited inside quoted new wording and inside bracketed opening
+     * words is context: the only target is the Ptk.'s */
+    parse(
+        &p,
+        "1. § A Polgári Törvénykönyvről szóló 2013. évi V. törvény 6:519. §-a helyébe a következő "
+        "rendelkezés lép:\n[A munkáltatóra az Mt. 179. §-a irányadó.]\n„6:519. § Aki másnak kárt "
+        "okoz, az Mt. 166. §-ában foglaltak szerint felel.”" CLOSING,
+        "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 1, "%zu edits, want 1", p.e.n);
+    expect_edit(&p, 0, AM_REENACT, "TV/2013/5 § 6:519", NULL, NULL, NULL);
+    done(&p);
+}
+
+static void test_unsupported_and_time(void) {
+    parse_t p;
+    parse(&p,
+          "1. § Az Mt. 1. melléklete az 1. melléklet szerint módosul.\n2. § Az Mt. 2. melléklet "
+          "táblázat B:13 mezőjében a „12” szövegrész helyébe a „13” szöveg lép.\n3. § Az Mt. 3. "
+          "§-a a "
+          "következő szöveggel lép hatályba:\n„3. § Új szöveg.”\n4. § (1) Ez a törvény – a (2) "
+          "bekezdésben "
+          "foglalt kivétellel – a kihirdetését követő napon lép hatályba.\n(2) A 2. § a "
+          "veszélyhelyzet "
+          "megszűnésekor lép hatályba.\n",
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 3, "%zu edits, want 3", p.e.n);
+    if (p.e.n == 3) {
+        EXPECT(p.e.e[0].operation == AM_UNRESOLVED &&
+                   (p.e.e[0].incomplete & AM_INC_ANNEX_CARRIED) &&
+                   p.e.e[0].support == AM_UNSUPPORTED_TARGET &&
+                   strcmp(p.e.e[0].source_annex, "TV/2099/1 melleklet:1") == 0,
+               "annex-carried: op %d support %d source \"%s\"", (int)p.e.e[0].operation,
+               (int)p.e.e[0].support, p.e.e[0].source_annex);
+        EXPECT((p.e.e[1].incomplete & AM_INC_TABLE) && p.e.e[1].support == AM_UNSUPPORTED_TARGET &&
+                   (p.e.e[1].incomplete & AM_INC_TIME_CONDITIONAL),
+               "table edit: incomplete %#x support %d", p.e.e[1].incomplete, (int)p.e.e[1].support);
+        EXPECT(p.e.e[2].operation == AM_PRE_COMMENCEMENT_CHANGE &&
+                   (p.e.e[2].incomplete & AM_INC_TIME_TARGET) && !p.e.e[2].commences.date[0],
+               "pre-commencement: its date is its target's");
+        EXPECT(strcmp(p.e.e[0].commences.date, "2020-01-11") == 0, "general date \"%s\"",
+               p.e.e[0].commences.date);
+    }
+    done(&p);
+    /* section ranges, lists, paragraph restrictions, months */
+    parse(&p,
+          "1. § Az Mt. 1. §-a helyébe a következő rendelkezés lép:\n„1. § Egy.”\n2. § (1) Az Mt. "
+          "2. §-a "
+          "helyébe a következő rendelkezés lép:\n„2. § Kettő.”\n(2) Az Mt. 3. §-a helyébe a "
+          "következő "
+          "rendelkezés lép:\n„3. § Három.”\n3. § Az Mt. 4. §-a helyébe a következő rendelkezés "
+          "lép:\n„4. § "
+          "Négy.”\n9. § (1) Ez a törvény – a (2)–(4) bekezdésben foglalt kivétellel – 2020. "
+          "február 1-jén "
+          "lép hatályba.\n(2) Az 1. és 3. § 2020. március 1-jén lép hatályba.\n(3) A 2. § (2) "
+          "bekezdése a "
+          "kihirdetését követő második hónap első napján lép hatályba.\n",
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 4, "%zu edits, want 4", p.e.n);
+    expect_edit(&p, 0, AM_REENACT, "TV/2012/1 § 1", NULL, NULL, "2020-03-01");
+    expect_edit(&p, 1, AM_REENACT, "TV/2012/1 § 2", NULL, NULL, "2020-02-01");
+    expect_edit(&p, 2, AM_REENACT, "TV/2012/1 § 3", NULL, NULL, "2020-03-01");
+    expect_edit(&p, 3, AM_REENACT, "TV/2012/1 § 4", NULL, NULL, "2020-03-01");
+    done(&p);
+}
+
+/* ---- properties ----------------------------------------------------------------------------- */
+
+static const char *const corpus[] = {
+    "1. § (1) Az Mt.\na) 9. § (2) bekezdésében a „joga” szövegrész helyébe a „személyiségi "
+    "joga”,\nb) 10. § "
+    "(1) bekezdésében a „jogát” szövegrész helyébe a „személyiségi jogát”\nszöveg lép.\n(2) "
+    "Hatályát veszti "
+    "az Mt.\na) 2. § (2) bekezdés b) pontja,\nb) 5. §-a." CLOSING,
+    "1. § Az Mt. 139. § (2) bekezdése helyébe a következő rendelkezés lép:\n„(2) Az első "
+    "szöveg.\n(3) A "
+    "második szöveg.”\n2. § Az Mt. 55. § (1) bekezdése a következő m) ponttal egészül ki:\n„m) "
+    "szöveg,”" CLOSING,
+};
+
+static void test_determinism_and_provenance(void) {
+    for (size_t c = 0; c < sizeof corpus / sizeof corpus[0]; c++) {
+        parse_t p, q;
+        parse(&p, corpus[c], "TV/2099/1", "2020-01-10", NULL);
+        parse(&q, corpus[c], "TV/2099/1", "2020-01-10", NULL);
+        EXPECT(p.st == CIK_OK && q.st == CIK_OK, "parse failed");
+        EXPECT(p.e.n == q.e.n && (p.e.n == 0 || memcmp(p.e.e, q.e.e, p.e.n * sizeof p.e.e[0]) == 0),
+               "corpus %zu: two runs differ", c);
+        size_t len = strlen(corpus[c]);
+        for (size_t i = 0; i < p.e.n; i++) {
+            const am_edit *e = &p.e.e[i];
+            const seg_unit *u = &p.s.u[e->carrier_unit];
+            const am_text_ref *refs[] = {&e->old_text, &e->new_text, &e->opening, &e->closing};
+            for (size_t r = 0; r < 4; r++) {
+                for (uint32_t k = 0; k < refs[r]->count; k++) {
+                    am_span sp = refs[r]->spans[k];
+                    EXPECT(sp.begin < sp.end && sp.end <= len,
+                           "corpus %zu edit %zu: span %llu..%llu", c, i,
+                           (unsigned long long)sp.begin, (unsigned long long)sp.end);
+                    EXPECT(k == 0 || refs[r]->spans[k - 1].end <= sp.begin, "spans out of order");
+                    /* old and new texts lie inside the carrier */
+                    if (r < 2)
+                        EXPECT(u->start <= sp.begin && sp.end <= u->end,
+                               "corpus %zu edit %zu: text outside %s", c, i, u->address);
+                }
+            }
+            EXPECT(e->commences.clause.end <= len, "clause span");
+        }
+        done(&p);
+        done(&q);
+    }
+}
+
+static int budget;
+
+static void *fail_alloc(void *ctx, size_t n) {
+    (void)ctx;
+    return budget-- > 0 ? malloc(n ? n : 1) : NULL;
+}
+
+static void *fail_realloc(void *ctx, void *p, size_t n) {
+    (void)ctx;
+    return budget-- > 0 ? realloc(p, n ? n : 1) : NULL;
+}
+
+static void fail_free(void *ctx, void *p) {
+    (void)ctx;
+    free(p);
+}
+
+static void test_allocation_failures(void) {
+    parse_t ok;
+    parse(&ok, corpus[0], "TV/2099/1", "2020-01-10", NULL);
+    size_t want = ok.e.n;
+    for (int b = 0; b < 400; b++) {
+        /* the segmenter and scanner run with the ordinary allocator; only the
+         * parser's allocations fail */
+        cik_allocator pub = {sizeof pub, NULL, fail_alloc, fail_realloc, fail_free};
+        cik_alloc fa;
+        cik_alloc_init(&fa, &pub);
+        am_edits e;
+        budget = b;
+        cik_status st = cik_amend_build(&fa, (const unsigned char *)corpus[0], strlen(corpus[0]),
+                                        "TV/2099/1", "2020-01-10", &ok.s, ok.res, &e);
+        if (st == CIK_OK) {
+            EXPECT(e.n == want, "budget %d: %zu edits, want %zu", b, e.n, want);
+            cik_amend_free(&fa, &e);
+            break;
+        }
+        EXPECT(st == CIK_ERROR_OUT_OF_MEMORY && e.n == 0 && e.e == NULL, "budget %d: status %d", b,
+               (int)st);
+    }
+    done(&ok);
+}
+
+int main(void) {
+    test_recognisers();
+    test_list_items();
+    test_expansion();
+    test_insert_targets();
+    test_context();
+    test_unsupported_and_time();
+    test_determinism_and_provenance();
+    test_allocation_failures();
+    if (failures) {
+        fprintf(stderr, "test_amend: %d failure(s)\n", failures);
+        return 1;
+    }
+    puts("test_amend: ok");
+    return 0;
+}

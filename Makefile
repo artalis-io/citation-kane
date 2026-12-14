@@ -63,7 +63,7 @@ EXE = $(if $(filter windows,$(CIK_OS)),.exe)
 PROGRAM = $(CC) $(CPPFLAGS) $(WARN) $(PROGRAM_CFLAGS) $(HARDEN_CFLAGS) $(CFLAGS)
 LINK = $(PROGRAM_LDFLAGS) $(LDFLAGS)
 TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads$(EXE) \
-        $(BUILD)/test_segment$(EXE) $(BUILD)/segment-dump$(EXE) $(BUILD)/amend-dump$(EXE)
+        $(BUILD)/test_segment$(EXE) $(BUILD)/segment-dump$(EXE) $(BUILD)/amend-dump$(EXE) $(BUILD)/test_amend$(EXE)
 
 .PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check install \
         uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check \
@@ -118,6 +118,9 @@ $(BUILD)/segment-dump$(EXE): test/segment_dump.c $(STATIC)
 $(BUILD)/amend-dump$(EXE): test/amend_dump.c $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
+$(BUILD)/test_amend$(EXE): test/test_amend.c $(STATIC)
+	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
+
 $(BUILD)/test_threads$(EXE): test/test_threads.c cli/file_source.c cli/file_source.h $(STATIC)
 	$(PROGRAM) test/test_threads.c cli/file_source.c $(STATIC) $(LINK) $(THREAD_LIBS) -o $@
 
@@ -155,6 +158,7 @@ check: all gold-check abbrev-check
 	$(BUILD)/test_check test/fixtures/check_source.tsv
 	$(BUILD)/test_threads test/fixtures/check_source.tsv
 	$(BUILD)/test_segment
+	$(BUILD)/test_amend
 	$(PYTHON) -I tools/find_amendments.py --self-test --scanner $(BUILD)/cik-scan$(EXE)
 	$(PYTHON) -I tools/amend_score.py --self-test
 
