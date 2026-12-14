@@ -264,6 +264,29 @@ the content it expects to find, and the content it puts:
 | ANNUL | Abtv.; Jat. § 10(1) d) | the unit or text | as REPEAL or REPEAL_TEXT; the decision's stated surviving text, if any, is checked |
 | RENUMBER | (not provided for by the Jszr.; § 108(5)) | | recorded only: an unresolved obligation |
 
+**Text representations and matching** (decided 2026-12-14). Three
+representations are kept apart:
+- **`source_text`:** the untouched extraction (`mk/text-source`).
+- **`repaired_text`:** the source plus deterministic repairs, today only
+  word spaces restored. It has a map of every inserted space, so offsets
+  convert both ways, and `mk_text.py --verify` checks that it is exactly
+  the source plus those spaces. Gold texts and the parser read it.
+- **`match_text`:** what the applier compares old text with. It is the
+  repaired text, with **one** permitted normalisation:
+  - **M1, a quotation opening with punctuation.** The gazette sets
+    „ , vagy …” with a space after the opening mark (3,381 times, against
+    265 without). The space is typographic, not part of the text it
+    names. When an old text begins with a space followed by `,` `.` `;` or
+    `:`, the applier matches it without that space.
+  - M1 resolves only if the result occurs **exactly once** in the
+    addressed target unit, or in the sentences the record names.
+  - Otherwise the edit is unresolved: never applied by guess, never
+    matched elsewhere.
+  - No other whitespace-, case- or punctuation-insensitive matching is
+    allowed.
+
+  Every use of M1 is recorded with the edit.
+
 Anything the parser recognises as an amendment but cannot represent
 becomes an **unresolved obligation**: kept, with its source and the reason.
 It is never dropped. A state that depends on an unresolved obligation is
