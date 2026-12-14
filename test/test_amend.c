@@ -448,6 +448,19 @@ static void test_titles_and_numbered_refs(void) {
     done(&p);
 }
 
+static void test_annex_repeal(void) {
+    parse_t p;
+    /* an annex repealed outright, old style ("3. számú melléklete", which
+     * the scanner does not cite): the annex reference is the target */
+    parse(&p,
+          "1. § Hatályát veszti a munka törvénykönyvéről szóló 2012. évi I. törvény 3. számú "
+          "melléklete." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 1, "%zu edits, want 1", p.e.n);
+    expect_edit(&p, 0, AM_REPEAL, "TV/2012/1 melleklet:3", NULL, NULL, NULL);
+    done(&p);
+}
+
 static void test_context(void) {
     parse_t p;
     /* the Mt. cited inside quoted new wording and inside bracketed opening
@@ -619,6 +632,7 @@ int main(void) {
     test_opening_words_named();
     test_bracket_declaration();
     test_titles_and_numbered_refs();
+    test_annex_repeal();
     test_context();
     test_unsupported_and_time();
     test_determinism_and_provenance();

@@ -1817,6 +1817,10 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
             targets_in(x, citations, &qs, c.open_start, c.open_end, act, &ts);
         if (ts.n == 0)
             unit_after_declaration(x, &qs, c.body_start, c.body_end, act, &ts);
+        char annex_within[64] = "";
+        if (ts.n == 0 && strcmp(act, key) != 0)
+            annex_ref(x, &qs, c.body_start, c.body_end, act, &ts, annex_within,
+                      sizeof annex_within);
 
         am_edit e;
         memset(&e, 0, sizeof e);
@@ -1825,6 +1829,10 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         copy_addr(e.carrier, u->address);
         e.source_operation = ++source_op;
         e.incomplete = ts.incomplete | name_inc;
+        if (annex_within[0]) {
+            snprintf(e.within, sizeof e.within, "%s", annex_within);
+            e.incomplete |= AM_INC_ANNEX_DIVISION;
+        }
         /* where the carrier sits: section, paragraph, subtitle */
         am_where w = {0, 0, 0, 0};
         for (size_t k = i;; k = units->u[k].parent) {
