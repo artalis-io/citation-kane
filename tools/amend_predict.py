@@ -51,7 +51,7 @@ def main():
         s = json.loads(l)
         if s["rank"] <= 166:
             packets.append((f"gen-rank-{s['rank']:03d}", s["key"], s["address"], None))
-    cache = {}
+    cache, gaps = {}, {}
     out = []
     for pid, key, unit, act in packets:
         if key not in idx:
@@ -60,7 +60,9 @@ def main():
             r = idx[key]
             res = subprocess.run([a.dump, key, r["date"] or "-", str(d / "mk/instruments" / r["file"])],
                                  capture_output=True, text=True)
-            cache[key] = [json.loads(x) for x in res.stdout.splitlines()] if res.returncode == 0 else []
+            lines = [json.loads(x) for x in res.stdout.splitlines()] if res.returncode == 0 else []
+            cache[key] = [x for x in lines if "gap" not in x]
+            gaps[key] = [x["gap"] for x in lines if "gap" in x]
         edits = [e for e in cache[key] if inside(e["carrier"], unit) and (act is None or targets_act(e, act))]
         if not edits and pid.startswith("gen-"):
             out.append({"id": pid, "carrier": unit, "amending": False, "support": "non_amending"})
@@ -72,7 +74,9 @@ def main():
     with open(a.out, "w", encoding="utf-8") as f:
         for r in out:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    print(f"amend_predict: {len(out)} lines for {len(packets)} packets from {len(cache)} instruments")
+    ng = sum(len(v) for v in gaps.values())
+    print(f"amend_predict: {len(out)} lines for {len(packets)} packets from {len(cache)} instruments; "
+          f"{ng} gaps in {sum(1 for v in gaps.values() if v)} instruments")
 
 
 if __name__ == "__main__":

@@ -78,6 +78,9 @@ enum {
                                            matched without letter case ("Hvt.vhr." /
                                            "Hvt.Vhr."): unique, recorded, not a guess */
     AM_INC_NAME_COLLISION = 1u << 14,   /* a short name declared for two instruments */
+    AM_INC_QUOTE_RECOVERED = 1u << 15,  /* a text taken from a quotation whose boundary was
+                                           recovered (src/quote/quote.h), not explicit:
+                                           provenance, the support class unchanged */
     AM_INC_TIME_TARGET = 1u << 12       /* takes its target's commencement (a pre-commencement
                                            change): resolved with the target's text, after A2 */
 };
@@ -134,9 +137,22 @@ typedef struct {
     am_time commences, executes;
 } am_edit;
 
+/* A quotation that may hide an instruction of this instrument
+ * (src/quote/quote.h): the parser read none there. An instrument with a gap
+ * is not complete: its reconstruction must not be qualified unconditionally
+ * over the gap's scope. */
+typedef struct {
+    size_t open, close;           /* the quotation */
+    size_t line;                  /* the instruction-shaped line */
+    uint8_t why;                  /* the quotation's closing reason (qt_reason) */
+    char carrier[AM_ADDRESS_MAX]; /* the deepest unit holding the quotation */
+} am_gap;
+
 typedef struct {
     am_edit *e;
     size_t n, cap;
+    am_gap *g; /* gaps: non-empty means the instrument's edits are incomplete */
+    size_t ng, gcap;
 } am_edits;
 
 /* Parses the amending instrument text[0..len) (repaired_text, valid UTF-8),

@@ -1,7 +1,8 @@
 /*
  * Development driver for the amendment parser (version 2, A2): one amending
  * instrument's edits as JSON lines in the gold format
- * (docs/gold-amendments.md), every text taken from its spans.
+ * (docs/gold-amendments.md), every text taken from its spans; then one
+ * {"gap": {…}} line per quotation that may hide an instruction.
  *
  *   amend-dump KEY DATE FILE
  *
@@ -13,6 +14,7 @@
 #include <string.h>
 
 #include "../src/amend/amend.h"
+#include "../src/quote/quote.h"
 
 static const char *const ops[] = {"",
                                   "REPLACE_TEXT",
@@ -200,6 +202,12 @@ int main(int argc, char **argv) {
         when("executes", &e->executes);
         printf("}\n");
     }
+    /* gaps: quotations that may hide an instruction (the edits are incomplete) */
+    for (size_t i = 0; i < ed.ng; i++)
+        printf("{\"gap\":{\"open\":%zu,\"close\":%zu,\"line\":%zu,\"why\":\"%s\",\"carrier\":\"%"
+               "s\"}}\n",
+               ed.g[i].open, ed.g[i].close, ed.g[i].line, cik_quote_reason((qt_reason)ed.g[i].why),
+               ed.g[i].carrier);
     cik_amend_free(&a, &ed);
     cik_result_free(res);
     cik_context_free(ctx);

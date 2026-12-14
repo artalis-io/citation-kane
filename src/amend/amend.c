@@ -7,6 +7,7 @@
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  */
 #include "amend.h"
+#include "../quote/quote.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,7 +74,8 @@ static bool is_space(unsigned char c) {
 /* ---- stage 1: quotations ----------------------------------------------------- */
 
 typedef struct {
-    size_t open, close; /* byte offset of „ and of its closing mark */
+    size_t open, close; /* byte offset of „ and of its closing mark (or recovered boundary) */
+    uint8_t why;        /* qt_reason: QT_EXPLICIT, or how the boundary was recovered */
 } am_quote;
 
 typedef struct {
@@ -94,130 +96,46 @@ static cik_status push_quote(const cik_alloc *a, am_quotes *qs, size_t open, siz
     }
     qs->q[qs->n].open = open;
     qs->q[qs->n].close = close;
+    qs->q[qs->n].why = QT_EXPLICIT;
     qs->n++;
     return CIK_OK;
 }
 
-/* " szöveg lép", " szövegrész …": the frame words that end an inline quotation
- * the gazette left open. */
-static bool frame_at(am_text x, size_t i) {
-    if (i >= x.n || !is_space(x.t[i]))
-        return false;
-    while (i < x.n && is_space(x.t[i]))
-        i++;
-    static const char sz[] = "sz\xC3\xB6veg";
-    if (i + sizeof sz - 1 > x.n || memcmp(x.t + i, sz, sizeof sz - 1) != 0)
-        return false;
-    i += sizeof sz - 1;
-    if (i + 4 <= x.n && memcmp(x.t + i, "r\xC3\xA9sz", 4) == 0)
-        i += 5;
-    while (i < x.n && is_space(x.t[i]))
-        i++;
-    if (i < x.n && (x.t[i] == ',' || x.t[i] == ';'))
-        return true; /* "… szöveg, d) …": the list goes on */
-    return (i + 4 <= x.n && memcmp(x.t + i, "l\xC3\xA9p", 4) == 0) ||
-           (i + 6 <= x.n && memcmp(x.t + i, "helyett", 6) == 0) ||
-           (i + 6 <= x.n && memcmp(x.t + i, "hely\xC3\xA9", 6) == 0);
-}
-
-/* "3. §\t": a section heading of the amending act itself, as the gazette sets it. */
-static bool heading_at(am_text x, size_t i) {
-    size_t k = i;
-    while (k < x.n && x.t[k] >= '0' && x.t[k] <= '9')
-        k++;
-    if (k == i)
-        return false;
-    if (k + 1 < x.n && x.t[k] == '/' && x.t[k + 1] >= 'A' && x.t[k + 1] <= 'Z')
-        k += 2;
-    return k + 5 <= x.n && x.t[k] == '.' && x.t[k + 1] == ' ' && x.t[k + 2] == 0xC2 &&
-           x.t[k + 3] == 0xA7 && x.t[k + 4] == '\t';
-}
-
-/* Outermost quotations, with the finder's qualified rules: a block quote
- * of several paragraphs opens each and closes once, and a mark alone on
- * its line inside it closes it (a table's closing mark misprinted); a mark
- * followed by a space is a stray; an inline quote may close with " or “; an open inline
- * quote closes before its own frame words. */
-static cik_status quotations(const cik_alloc *a, am_text x, am_quotes *out) {
-    size_t depth = 0, start = 0;
-    bool block = false;
-    for (size_t i = 0; i < x.n;) {
-        /* the amending act's own section heading, "N. §" and a tab: never
-         * inside quoted wording; a quotation still open was left unclosed */
-        if (depth && x.t[i] == '\n' && heading_at(x, i + 1)) {
-            cik_status st = push_quote(a, out, start, i);
-            if (st)
-                return st;
-            depth = 0;
-            i++;
-            continue;
-        }
-        if (depth && !block && frame_at(x, i)) {
-            cik_status st = push_quote(a, out, start, i);
-            if (st)
-                return st;
-            depth = 0;
-            i++;
-            continue;
-        }
-        if (i + 3 <= x.n && memcmp(x.t + i, OPEN_Q, 3) == 0) {
-            size_t ls = i;
-            while (ls > 0 && x.t[ls - 1] != '\n')
-                ls--;
-            bool at_line_start = true;
-            for (size_t k = ls; k < i; k++)
-                if (!is_space(x.t[k]))
-                    at_line_start = false;
-            /* a mark followed by a space is a stray ("„ XII. FEJEZET"), unless
-             * punctuation follows: „ , vagy …” is a quotation opening with
-             * punctuation, set with a space (rule M1) */
-            /* a mark alone on its line inside an open block: the gazette's
-             * closing mark of a table, printed as an opening one */
-            if (depth && block && at_line_start) {
-                size_t k = i + 3;
-                while (k < x.n && (x.t[k] == ' ' || x.t[k] == '\t' || x.t[k] == '\r'))
-                    k++;
-                if (k >= x.n || x.t[k] == '\n') {
-                    cik_status st = push_quote(a, out, start, i);
-                    if (st)
-                        return st;
-                    depth = 0;
-                    i += 3;
-                    continue;
-                }
-            }
-            bool stray = i + 4 < x.n && x.t[i + 3] == ' ' && x.t[i + 4] != ',' &&
-                         x.t[i + 4] != '.' && x.t[i + 4] != ';' && x.t[i + 4] != ':';
-            if (!stray && !(depth > 0 && block && at_line_start)) {
-                if (depth == 0) {
-                    start = i;
-                    block = at_line_start;
-                }
-                depth++;
-            }
-            i += 3;
-            continue;
-        }
-        size_t closer = 0;
-        if (i + 3 <= x.n && memcmp(x.t + i, CLOSE_Q, 3) == 0)
-            closer = 3;
-        else if (depth && !block && x.t[i] == '"')
-            closer = 1;
-        else if (depth && !block && i + 3 <= x.n && memcmp(x.t + i, CLOSE_Q2, 3) == 0)
-            closer = 3;
-        if (closer && depth) {
-            depth--;
-            if (depth == 0) {
-                cik_status st = push_quote(a, out, start, i);
-                if (st)
-                    return st;
-            }
-            i += closer;
-            continue;
-        }
-        i++;
+/* Stage 1 is the shared quotation analysis (src/quote/quote.h): the
+ * quotations and their closing reasons, and the gaps, which go to the output. */
+static cik_status quotations(const cik_alloc *a, am_text x, const char *key, am_quotes *out,
+                             am_edits *edits) {
+    qt_quotes q;
+    cik_status st = cik_quote_build(a, x.t, x.n, key, &q);
+    for (size_t i = 0; st == CIK_OK && i < q.n; i++) {
+        st = push_quote(a, out, q.q[i].open, q.q[i].close);
+        if (st == CIK_OK)
+            out->q[out->n - 1].why = q.q[i].why;
     }
-    return CIK_OK;
+    for (size_t i = 0; st == CIK_OK && i < q.ng; i++) {
+        if (edits->ng == edits->gcap) {
+            size_t cap = edits->gcap ? edits->gcap * 2 : 4, bytes;
+            if (cik_mul_overflow(cap, sizeof *edits->g, &bytes)) {
+                st = cik_fail(CIK_ERROR_OUT_OF_MEMORY, "amend: too many gaps");
+                break;
+            }
+            am_gap *g = cik_realloc(a, edits->g, bytes);
+            if (!g) {
+                st = cik_fail(CIK_ERROR_OUT_OF_MEMORY, "amend: out of memory");
+                break;
+            }
+            edits->g = g;
+            edits->gcap = cap;
+        }
+        am_gap *g = &edits->g[edits->ng++];
+        memset(g, 0, sizeof *g);
+        g->open = q.g[i].open;
+        g->close = q.g[i].close;
+        g->line = q.g[i].line;
+        g->why = q.g[i].why;
+    }
+    cik_quote_free(a, &q);
+    return st;
 }
 
 /* The quotation holding byte i, or NULL. */
@@ -1775,6 +1693,33 @@ static bool has_children(const seg_units *u, size_t i) {
     return false;
 }
 
+/* After the parse: an edit whose texts come from a quotation with a recovered
+ * boundary is marked so (provenance); each gap is placed in the deepest unit
+ * holding its quotation. */
+static void finish(const am_quotes *qs, const seg_units *units, am_edits *out) {
+    for (size_t i = 0; i < out->n; i++) {
+        am_edit *e = &out->e[i];
+        const am_text_ref *refs[] = {&e->old_text, &e->new_text, &e->stated_result};
+        for (size_t r = 0; r < 3; r++) {
+            if (!refs[r]->count)
+                continue;
+            const am_quote *q = quote_at(qs, refs[r]->spans[0].begin);
+            if (q && q->why != QT_EXPLICIT)
+                e->incomplete |= AM_INC_QUOTE_RECOVERED;
+        }
+    }
+    for (size_t g = 0; g < out->ng; g++) {
+        am_gap *gp = &out->g[g];
+        size_t best = SIZE_MAX;
+        for (size_t u = 0; u < units->n; u++)
+            if (units->u[u].start <= gp->open && gp->open < units->u[u].end &&
+                (best == SIZE_MAX || units->u[u].start >= units->u[best].start))
+                best = u;
+        if (best != SIZE_MAX)
+            copy_addr(gp->carrier, units->u[best].address);
+    }
+}
+
 cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t len,
                            const char *key, const char *promulgated, const seg_units *units,
                            const cik_result *citations, am_edits *out) {
@@ -1783,13 +1728,15 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "amend: a required argument is NULL");
     am_text x = {text, len};
     am_quotes qs = {0};
-    cik_status st = quotations(a, x, &qs);
+    cik_status st = quotations(a, x, key, &qs, out);
     am_symbols syms;
     if (st == CIK_OK)
         declarations(x, citations, &qs, &syms);
     if (st == CIK_OK && strstr(key, "/AB/")) {
         /* a Constitutional Court decision: annulments in its operative part */
         st = court_annulments(a, x, &qs, key, promulgated, citations, out);
+        if (st == CIK_OK)
+            finish(&qs, units, out);
         cik_free(a, qs.q);
         if (st)
             cik_amend_free(a, out);
@@ -2053,7 +2000,7 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
             st = push_edit(a, out, &e);
             f.operation = AM_INSERT;
             f.new_text = ref_of(split, q[0]->close);
-            am_quote rest = {split - 3, q[0]->close};
+            am_quote rest = {split - 3, q[0]->close, q[0]->why};
             am_targets nt;
             insert_targets(x, &rest, &ts, act, false, false, &nt);
             f.target_count = nt.n;
@@ -2063,6 +2010,8 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         } else
             st = push_edit(a, out, &e);
     }
+    if (st == CIK_OK)
+        finish(&qs, units, out);
     cik_free(a, qs.q);
     if (st)
         cik_amend_free(a, out);
@@ -2073,5 +2022,6 @@ void cik_amend_free(const cik_alloc *a, am_edits *e) {
     if (!e)
         return;
     cik_free(a, e->e);
+    cik_free(a, e->g);
     memset(e, 0, sizeof *e);
 }

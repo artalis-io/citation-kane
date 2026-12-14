@@ -26,10 +26,10 @@ CPPFLAGS += -Iinclude $(HARDEN_CPPFLAGS)
 
 # The single source inventory of the library.
 LIB_SRC = src/core/foundation.c src/scan/abbrev.c src/scan/scan.c src/check/check.c \
-          src/segment/segment.c src/amend/amend.c
+          src/segment/segment.c src/quote/quote.c src/amend/amend.c
 LIB_OBJ = $(LIB_SRC:%.c=$(BUILD)/%.o)
 LIB_HDR = include/cik.h src/core/internal.h src/scan/abbrev.h src/scan/abbrev_builtin.h \
-          src/segment/segment.h
+          src/segment/segment.h src/quote/quote.h
 STATIC  = $(BUILD)/libcik.a
 
 # Shared library: ABI major 1 (CIK_API_VERSION); exports exactly config/cik.exports.
@@ -63,7 +63,7 @@ EXE = $(if $(filter windows,$(CIK_OS)),.exe)
 PROGRAM = $(CC) $(CPPFLAGS) $(WARN) $(PROGRAM_CFLAGS) $(HARDEN_CFLAGS) $(CFLAGS)
 LINK = $(PROGRAM_LDFLAGS) $(LDFLAGS)
 TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads$(EXE) \
-        $(BUILD)/test_segment$(EXE) $(BUILD)/segment-dump$(EXE) $(BUILD)/amend-dump$(EXE) $(BUILD)/test_amend$(EXE)
+        $(BUILD)/test_segment$(EXE) $(BUILD)/segment-dump$(EXE) $(BUILD)/amend-dump$(EXE) $(BUILD)/quote-dump$(EXE) $(BUILD)/test_quote$(EXE) $(BUILD)/test_amend$(EXE)
 
 .PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check install \
         uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check \
@@ -118,6 +118,12 @@ $(BUILD)/segment-dump$(EXE): test/segment_dump.c $(STATIC)
 $(BUILD)/amend-dump$(EXE): test/amend_dump.c $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
+$(BUILD)/test_quote$(EXE): test/test_quote.c $(STATIC)
+	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
+
+$(BUILD)/quote-dump$(EXE): test/quote_dump.c $(STATIC)
+	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
+
 $(BUILD)/test_amend$(EXE): test/test_amend.c $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
@@ -158,6 +164,7 @@ check: all gold-check abbrev-check
 	$(BUILD)/test_check test/fixtures/check_source.tsv
 	$(BUILD)/test_threads test/fixtures/check_source.tsv
 	$(BUILD)/test_segment
+	$(BUILD)/test_quote
 	$(BUILD)/test_amend
 	$(PYTHON) -I tools/find_amendments.py --self-test --scanner $(BUILD)/cik-scan$(EXE)
 	$(PYTHON) -I tools/amend_score.py --self-test

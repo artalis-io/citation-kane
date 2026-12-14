@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "segment.h"
+#include "../quote/quote.h"
 
 /* Nesting levels; a unit closes every open unit at its level or below. */
 enum {
@@ -478,30 +479,6 @@ static int section_soon(span text, size_t from) {
     return 0;
 }
 
-/* Updates the quote depth over a line; *block tells whether the outermost
- * open quote began a line (new wording) rather than mid-line (an inline
- * quote: a text replacement's old or new text). */
-static void quotes(span line, int *depth, int *block) {
-    for (size_t i = 0; i + 2 < line.n; i++) {
-        if (line.t[i] == 0xE2 && line.t[i + 1] == 0x80 && line.t[i + 2] == 0x9E) {
-            /* a quoted block of several paragraphs opens each of them and
-               closes once ("„Munkahelyi bölcsőde" / "„44. § …”"): a mark
-               opening a line inside an open block continues it */
-            if (i == 0 && *depth > 0 && *block)
-                continue;
-            /* "„ XII. FEJEZET": a stray mark; an opening quote never has a
-               space after it */
-            if (i + 3 < line.n && line.t[i + 3] == ' ')
-                continue;
-            if (*depth == 0)
-                *block = i == 0;
-            (*depth)++;
-        } else if (line.t[i] == 0xE2 && line.t[i + 1] == 0x80 && line.t[i + 2] == 0x9D &&
-                   *depth > 0)
-            (*depth)--;
-    }
-}
-
 static int signature(span line) {
     for (size_t i = 0; i + 4 < line.n; i++)
         if (memcmp(line.t + i, "s. k.", 5) == 0)
@@ -647,7 +624,15 @@ cik_status cik_seg_build(const cik_alloc *a, const unsigned char *text, size_t l
     numbering nb;
     memset(&nb, 0, sizeof nb);
     span all = {text, len};
-    int depth = 0, block = 0, after_signature = 0;
+    int after_signature = 0;
+    /* quotations: the shared analysis (src/quote/quote.h); a line starting
+     * inside one holds no labels of this instrument */
+    qt_quotes qs;
+    cik_status qst = cik_quote_build(a, text, len, key, &qs);
+    if (qst)
+        return qst;
+    for (size_t q = 0; q < qs.n; q++)
+        out->resyncs += qs.q[q].why != QT_EXPLICIT;
     annex_lists al;
     memset(&al, 0, sizeof al);
     char label[SEG_LABEL_MAX];
@@ -663,23 +648,8 @@ cik_status cik_seg_build(const cik_alloc *a, const unsigned char *text, size_t l
         while (le > s && (text[le - 1] == ' ' || text[le - 1] == '\t' || text[le - 1] == '\r'))
             le--;
         span line = {text + s, le - s};
-        int quoted = depth > 0;
-        if (quoted && !block && nb.have_sec && !after_signature) {
-            /* the gazette sometimes drops an inline quote's closing mark: inside
-               an inline quote, a strong heading that is exactly this
-               instrument's next section ends it. New wording (a quote opening a
-               line) can hold such a heading, so it is never cut short. */
-            sec_label y;
-            size_t ya;
-            if (section_heading(line, &y, &ya) && strong_after(line, ya) &&
-                !seen_has(&b, sec_code(&y)) && section_follows(&nb.sec, 1, &y) &&
-                !(y.num == nb.sec.num && y.suffix)) {
-                depth = 0;
-                quoted = 0;
-                out->resyncs++;
-            }
-        }
-        quotes(line, &depth, &block);
+        const qt_quote *qq = cik_quote_at(&qs, s);
+        int quoted = qq && qq->open < s;
         if (!line.n || quoted) {
             i = e + 1;
             continue;
@@ -810,6 +780,7 @@ cik_status cik_seg_build(const cik_alloc *a, const unsigned char *text, size_t l
     else
         cik_seg_free(a, out);
     cik_free(a, b.seen);
+    cik_quote_free(a, &qs);
     return st;
 }
 

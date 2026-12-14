@@ -37,7 +37,7 @@ typedef struct {
     seg_unit *u;
     size_t n, cap;
     size_t body_end; /* where the signatures begin, or the text's length */
-    size_t resyncs;  /* quotes closed at the next section heading (diagnostic) */
+    size_t resyncs;  /* quotations with a recovered boundary (src/quote/quote.h; diagnostic) */
 } seg_units;
 
 /* Segments text[0..len) (valid UTF-8, one instrument as mk_instruments.py

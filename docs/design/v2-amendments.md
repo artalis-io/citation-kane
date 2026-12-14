@@ -648,6 +648,46 @@ the state:
 An instruction executes in its version as of its execution time. That is
 a natural subject for the Lean models (A5f).
 
+## 9c. Quotation analysis, shared (review of 2026-12-14)
+
+The segmenter, the amending-provision parser and the amendment finder used
+three copies of the quotation rules. In instruments where the gazette left
+a quotation unbalanced, an instruction could disappear inside it: an
+amendment silently missed, which is worse than one recognised and marked
+unsupported. One component, `src/quote/quote.{h,c}`, now serves all three.
+The segmenter and parser call it; the finder calls it through
+`build/quote-dump`.
+
+Evidence, in order:
+1. explicit syntax: „…”, the repeated opening marks of a multi-paragraph
+   block, nesting, stray marks;
+2. the instrument's own structure: its tabbed section headings, its own
+   annex headings (its own number, or the gazette's placeholder), the next
+   label of its own numbering;
+3. amendment formula grammar: a strict frame ("helyébe a … lép",
+   "szövegrész helyébe", "a következő …-val egészül ki", "hatályát veszti",
+   "szerint módosul", "nem lép hatályba", "szöveggel lép hatályba") with an
+   act named before it (a citation, "Az R2.", or a short name the
+   instrument declares for an act);
+4. PDF layout: not available in the text representation;
+5. otherwise unresolved.
+
+Every quotation records why it closes where it does: explicit,
+alt_closer, frame, table_mark, own_heading, own_annex, own_section,
+structural or unresolved. Every boundary but explicit is a recovered
+boundary with that reason. The parser marks an edit whose texts come from
+a recovered boundary (`AM_INC_QUOTE_RECOVERED`, provenance only).
+
+**Gaps.** A quotation holding a line that opens with an own label and
+reads as an instruction is a gap. An explicit closing bounds that line's
+clause; a recovered or unresolved one does not. The parser reports each
+gap (`am_edits.g`, with the unit holding it), and an instrument with a
+gap is not complete: its reconstruction must not be qualified
+unconditionally over the gap's scope. The finder reports gap citations
+instead of skipping them. No rule resynchronises broadly: each recovery
+needs structural evidence, and the structural rule also needs the formula
+grammar.
+
 ## 10. API sketch
 
 The additions follow v1's conventions: struct_size, the injected allocator,
