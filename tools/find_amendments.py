@@ -35,6 +35,20 @@ FORMULA = re.compile(r"helyébe|egészül ki|[Hh]atályát veszti|[Nn]em lép ha
 # The end of the citation's own sentence: a period before a capital, or a
 # colon before quoted wording or a new line ("(a továbbiakban: Mth.)" is not one).
 OWN_END = re.compile(r"\.\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ„(])|:\s*(?=„|\n)")
+LABEL_BEFORE = re.compile(r"(?:\d+|[IVXLCDM]+(?:/[A-Z])?|\d+/[A-Z]|\d+(?:\.\d+)+)$")
+
+
+def own_end(text):
+    """The first clause end in text (OWN_END), skipping a period that closes a
+    label: "III/A. Fejezettel", "1. Fejezet", "6.1. D:2 mezőjében" end no
+    clause (2013. évi CXLV. törvény 17. §)."""
+    for m in OWN_END.finditer(text):
+        if text[m.start()] == "." and LABEL_BEFORE.search(text[max(0, m.start() - 12):m.start()]):
+            continue
+        return m
+    return None
+
+
 SENTENCE_END = re.compile(r"(?<=[.:;])\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ(„]|\d+\.\s*§)")
 
 
@@ -198,7 +212,7 @@ def amending_sentences(key, t, cs, quoted_subjects=False):
         # 28.) Korm. rendelet” szövegrész" does not end at "273/2012. ("
         # (2020. évi KORM rendelet 381); the marks are kept, so ': „' still ends it
         masked = re.sub(r"„[^„”]*”", lambda m: "„" + " " * (len(m.group()) - 2) + "”", after)
-        end = OWN_END.search(masked)
+        end = own_end(masked)
         if end and after[end.start()] == ":":  # the formula's colon ends the clause after it
             after = after[:end.end()]
         elif end:
@@ -231,7 +245,11 @@ def amending_sentences(key, t, cs, quoted_subjects=False):
         # is wording, not a subject (2014. évi XXV. törvény 17. §)
         before_f = after[:f.start()] if f else ""
         bare = re.sub(r"„[^„”]*”", lambda m: " " * len(m.group()), before_f)
-        if not formula_first and (not f or (TITLE_OF.search(bare) and not established)):
+        # "… a közjegyzőkről szóló 1991. évi XLI. törvény 175. §-át módosító
+        # rendelkezése …": the title names what an amended instruction acts
+        # on; the instruction's act is the subject (2024. évi XXVII. törvény 39. §)
+        of_instruction = re.search(r"(?:m\u00f3dos\u00edt\u00f3|meg\u00e1llap\u00edt\u00f3) rendelkez\u00e9s", bare)
+        if not formula_first and (not f or (TITLE_OF.search(bare) and not established and not of_instruction)):
             continue
         # the amended act is the formula's subject: the first instrument the
         # sentence cites, or what follows "Hatályát veszti". Citations inside
@@ -360,6 +378,18 @@ FIXTURES = [
      "§-ában az „a közszolgálati tisztviselők továbbképzéséről szóló 273/2012. (IX. 28.) Korm. rendelet” "
      "szövegrész\nhelyébe az „a kormánytisztviselők továbbképzéséről szóló rendelet” szöveg lép.\n",
      "2020-07-30", ["238/2017. (VIII. 18.) Korm. rendelet"], []),
+    ("a period closing a label ends no clause (2013. évi CXLV. törvény 17. §)",
+     "TV/2008/40",
+     "17. §\t\t\nA földgázellátásról szóló 2008. évi XL. törvény (a továbbiakban: GET.) a következő III/A. "
+     "Fejezettel egészül ki:\n„III/A. Fejezet\nÚJ FEJEZET”\n",
+     "2013-10-10", ["2008. évi XL. törvény"], []),
+    ("an instruction amended, another act's title naming what it acts on (2024. évi XXVII. törvény 39. §)",
+     "TV/2021/146",
+     "38. §\t\t\nAz egyes törvényeknek a közjegyzőkkel összefüggő módosításáról szóló 2021. évi CXLVI. törvény "
+     "(a továbbiakban: Átmeneti tv.) 104. § (1) bekezdése nem lép hatályba.\n39. §\t\t\nAz Átmeneti tv. 8. § (2) "
+     "bekezdésében a közjegyzőkről szóló 1991. évi XLI. törvény 175. §-át módosító rendelkezése a „x” szövegrész "
+     "helyett az „y” szöveggel lép hatályba.\n",
+     "2024-05-10", ["2021. évi CXLVI. törvény", "Átmeneti tv. 8. § (2)"], []),
     ("a citation inside quoted new wording is content, not a target",
      "TV/2012/1",
      "1. § A közszolgálati tisztviselőkről szóló 2011. évi CXCIX. törvény 5. §-a helyébe a következő "
