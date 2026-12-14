@@ -104,3 +104,26 @@ from the parser's output.**
 
 No tuning against the reserve has been done; none is proposed here
 without review.
+
+## Correction (2026-12-15, after review; the text above is left as written)
+
+Two lines above were described from a diagnostic listing that showed the
+**best-agreeing** prediction in each section, not the prediction the
+runner actually matched. Recomputed with the runner's matching:
+
+- **213-d, 213-e: no inherited target.** The parser's records for items 4
+  and 5 of § 53 ('4. „…” alcíme', '5. „…” alcíme') have **no target at
+  all** (`REPEAL []`), and are accepted as supported. They belong with
+  232, 235 and 236: **accepted with no target**, 5 results in all. No
+  case of a target carried from a neighbouring item occurs in the
+  reserve. The cause table above should read:
+  - accepted with no target: 213-d, 213-e, 232, 235, 236 (spurious);
+  - wrong target accepted: 234 only.
+- **201-l:** the annex-title item ('1. melléklet címében') gets no
+  record of its own. The matching paired the gold record with the
+  parser's `melleklet:3` record (which is also why 201-n is unmatched).
+  It does not get § 6 (1).
+
+The counts are unchanged: every outcome, field and total in this receipt
+and in the first-result receipt was computed by the runner, not by the
+diagnostic listing.
