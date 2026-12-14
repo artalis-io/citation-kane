@@ -18,6 +18,15 @@
 #include "../common.h"
 #include "../../src/accept/accept.c"
 
+/* Cover goals, for non-vacuity: only in cover runs
+ * (cbmc … -D CIK_CBMC_COVER --cover cover); in property runs CBMC has no body
+ * for __CPROVER_cover. */
+#ifdef CIK_CBMC_COVER
+#define COVER(c) __CPROVER_cover(c)
+#else
+#define COVER(c) ((void)0)
+#endif
+
 /* undefined: CBMC gives a fully nondeterministic struct, every byte free */
 ac_input nondet_ac_input(void);
 
@@ -35,37 +44,37 @@ void check_accept_total(void) {
     __CPROVER_assert(v.cls >= AC_SUPPORTED && v.cls <= AC_REFUSED, "a class");
     /* non-vacuity (cbmc --cover cover): every class, and every refusal bit,
      * is reachable; one goal each */
-    __CPROVER_cover(v.cls == AC_SUPPORTED);
-    __CPROVER_cover(v.cls == AC_UNSUPPORTED_TARGET);
-    __CPROVER_cover(v.cls == AC_UNRESOLVED_TEMPORAL);
-    __CPROVER_cover(v.cls == AC_AMBIGUOUS_CLASS);
-    __CPROVER_cover(v.cls == AC_UNRECOGNIZED_CLASS);
-    __CPROVER_cover(v.cls == AC_REFUSED);
-    __CPROVER_cover((v.refusal & AC_NO_TARGET) != 0);
-    __CPROVER_cover((v.refusal & AC_TARGET_SELF) != 0);
-    __CPROVER_cover((v.refusal & AC_TARGET_EVIDENCE) != 0);
-    __CPROVER_cover((v.refusal & AC_TARGET_OUTSIDE) != 0);
-    __CPROVER_cover((v.refusal & AC_TARGET_MIXED) != 0);
-    __CPROVER_cover((v.refusal & AC_WHOLE_OPERATION) != 0);
-    __CPROVER_cover((v.refusal & AC_TITLE_TARGET) != 0);
-    __CPROVER_cover((v.refusal & AC_TOO_MANY_TARGETS) != 0);
-    __CPROVER_cover((v.refusal & AC_NO_OLD_TEXT) != 0);
-    __CPROVER_cover((v.refusal & AC_NO_NEW_TEXT) != 0);
-    __CPROVER_cover((v.refusal & AC_TEXT_NOT_ALLOWED) != 0);
-    __CPROVER_cover((v.refusal & AC_TEXT_OUTSIDE) != 0);
-    __CPROVER_cover((v.refusal & AC_TEXT_IN_CONTEXT) != 0);
-    __CPROVER_cover((v.refusal & AC_LABEL_MISMATCH) != 0);
-    __CPROVER_cover((v.refusal & AC_ADDRESS_FAILED) != 0);
-    __CPROVER_cover((v.refusal & AC_SCOPE) != 0);
-    __CPROVER_cover((v.refusal & AC_TIME_UNRESOLVED_BIT) != 0);
-    __CPROVER_cover((v.refusal & AC_TIME_KIND) != 0);
-    __CPROVER_cover((v.refusal & AC_TIME_EVIDENCE) != 0);
-    __CPROVER_cover((v.refusal & AC_TIME_BEFORE) != 0);
-    __CPROVER_cover((v.refusal & AC_TIME_HOUR) != 0);
-    __CPROVER_cover((v.refusal & AC_UNADDRESSABLE) != 0);
-    __CPROVER_cover((v.refusal & AC_UNRECOGNIZED) != 0);
-    __CPROVER_cover((v.refusal & AC_AMBIGUOUS) != 0);
-    __CPROVER_cover((v.refusal & AC_BAD_INPUT) != 0);
+    COVER(v.cls == AC_SUPPORTED);
+    COVER(v.cls == AC_UNSUPPORTED_TARGET);
+    COVER(v.cls == AC_UNRESOLVED_TEMPORAL);
+    COVER(v.cls == AC_AMBIGUOUS_CLASS);
+    COVER(v.cls == AC_UNRECOGNIZED_CLASS);
+    COVER(v.cls == AC_REFUSED);
+    COVER((v.refusal & AC_NO_TARGET) != 0);
+    COVER((v.refusal & AC_TARGET_SELF) != 0);
+    COVER((v.refusal & AC_TARGET_EVIDENCE) != 0);
+    COVER((v.refusal & AC_TARGET_OUTSIDE) != 0);
+    COVER((v.refusal & AC_TARGET_MIXED) != 0);
+    COVER((v.refusal & AC_WHOLE_OPERATION) != 0);
+    COVER((v.refusal & AC_TITLE_TARGET) != 0);
+    COVER((v.refusal & AC_TOO_MANY_TARGETS) != 0);
+    COVER((v.refusal & AC_NO_OLD_TEXT) != 0);
+    COVER((v.refusal & AC_NO_NEW_TEXT) != 0);
+    COVER((v.refusal & AC_TEXT_NOT_ALLOWED) != 0);
+    COVER((v.refusal & AC_TEXT_OUTSIDE) != 0);
+    COVER((v.refusal & AC_TEXT_IN_CONTEXT) != 0);
+    COVER((v.refusal & AC_LABEL_MISMATCH) != 0);
+    COVER((v.refusal & AC_ADDRESS_FAILED) != 0);
+    COVER((v.refusal & AC_SCOPE) != 0);
+    COVER((v.refusal & AC_TIME_UNRESOLVED_BIT) != 0);
+    COVER((v.refusal & AC_TIME_KIND) != 0);
+    COVER((v.refusal & AC_TIME_EVIDENCE) != 0);
+    COVER((v.refusal & AC_TIME_BEFORE) != 0);
+    COVER((v.refusal & AC_TIME_HOUR) != 0);
+    COVER((v.refusal & AC_UNADDRESSABLE) != 0);
+    COVER((v.refusal & AC_UNRECOGNIZED) != 0);
+    COVER((v.refusal & AC_AMBIGUOUS) != 0);
+    COVER((v.refusal & AC_BAD_INPUT) != 0);
 }
 
 static int inside(ac_span s, ac_span w, uint64_t len) {
@@ -91,31 +100,31 @@ void check_accept_sound(void) {
     uint8_t op = in.operation;
     /* non-vacuity (cbmc --cover cover): the premise "supported" is met for
      * every operation, scope, evidence kind and accepted time kind; one goal each */
-    __CPROVER_cover(op == AC_OP_REPLACE_TEXT);
-    __CPROVER_cover(op == AC_OP_REENACT);
-    __CPROVER_cover(op == AC_OP_INSERT);
-    __CPROVER_cover(op == AC_OP_REPLACE_TITLE);
-    __CPROVER_cover(op == AC_OP_REPEAL);
-    __CPROVER_cover(op == AC_OP_REPEAL_TEXT);
-    __CPROVER_cover(op == AC_OP_PRE_COMMENCEMENT_CHANGE);
-    __CPROVER_cover(op == AC_OP_CANCEL_COMMENCEMENT);
-    __CPROVER_cover(op == AC_OP_CHANGE_COMMENCEMENT);
-    __CPROVER_cover(op == AC_OP_ANNUL);
-    __CPROVER_cover(in.target_count >= 1 && in.targets[0].scope == AC_SCOPE_UNIT);
-    __CPROVER_cover(in.target_count >= 1 && in.targets[0].scope == AC_SCOPE_OPENING);
-    __CPROVER_cover(in.target_count >= 1 && in.targets[0].scope == AC_SCOPE_CLOSING);
-    __CPROVER_cover(in.target_count >= 1 && in.targets[0].scope == AC_SCOPE_TITLE);
-    __CPROVER_cover(in.target_count >= 1 && in.targets[0].evidence == AC_EV_CITED);
-    __CPROVER_cover(in.target_count >= 1 && in.targets[0].evidence == AC_EV_CONTEXT);
-    __CPROVER_cover(in.target_count >= 1 && in.targets[0].evidence == AC_EV_PARENT);
-    __CPROVER_cover(in.target_count >= 1 && in.targets[0].evidence == AC_EV_LABEL);
-    __CPROVER_cover(in.target_count >= 1 && in.targets[0].evidence == AC_EV_INSTRUMENT);
-    __CPROVER_cover(in.commences.kind == AC_TIME_ABSOLUTE);
-    __CPROVER_cover(in.commences.kind == AC_TIME_RELATIVE);
-    __CPROVER_cover(in.commences.kind == AC_TIME_TARGET_COMMENCEMENT);
-    __CPROVER_cover(in.commences.kind == AC_TIME_STATUTORY_DEFAULT);
-    __CPROVER_cover(in.target_count == AC_TARGETS_MAX);
-    __CPROVER_cover(in.commences.hour <= 23);
+    COVER(op == AC_OP_REPLACE_TEXT);
+    COVER(op == AC_OP_REENACT);
+    COVER(op == AC_OP_INSERT);
+    COVER(op == AC_OP_REPLACE_TITLE);
+    COVER(op == AC_OP_REPEAL);
+    COVER(op == AC_OP_REPEAL_TEXT);
+    COVER(op == AC_OP_PRE_COMMENCEMENT_CHANGE);
+    COVER(op == AC_OP_CANCEL_COMMENCEMENT);
+    COVER(op == AC_OP_CHANGE_COMMENCEMENT);
+    COVER(op == AC_OP_ANNUL);
+    COVER(in.target_count >= 1 && in.targets[0].scope == AC_SCOPE_UNIT);
+    COVER(in.target_count >= 1 && in.targets[0].scope == AC_SCOPE_OPENING);
+    COVER(in.target_count >= 1 && in.targets[0].scope == AC_SCOPE_CLOSING);
+    COVER(in.target_count >= 1 && in.targets[0].scope == AC_SCOPE_TITLE);
+    COVER(in.target_count >= 1 && in.targets[0].evidence == AC_EV_CITED);
+    COVER(in.target_count >= 1 && in.targets[0].evidence == AC_EV_CONTEXT);
+    COVER(in.target_count >= 1 && in.targets[0].evidence == AC_EV_PARENT);
+    COVER(in.target_count >= 1 && in.targets[0].evidence == AC_EV_LABEL);
+    COVER(in.target_count >= 1 && in.targets[0].evidence == AC_EV_INSTRUMENT);
+    COVER(in.commences.kind == AC_TIME_ABSOLUTE);
+    COVER(in.commences.kind == AC_TIME_RELATIVE);
+    COVER(in.commences.kind == AC_TIME_TARGET_COMMENCEMENT);
+    COVER(in.commences.kind == AC_TIME_STATUTORY_DEFAULT);
+    COVER(in.target_count == AC_TARGETS_MAX);
+    COVER(in.commences.hour <= 23);
     __CPROVER_assert(op >= AC_OP_REPLACE_TEXT && op < AC_OP_UNRESOLVED, "a known operation");
     __CPROVER_assert(
         !(in.markers & (AC_MARK_UNADDRESSABLE | AC_MARK_UNRECOGNIZED | AC_MARK_AMBIGUOUS |
