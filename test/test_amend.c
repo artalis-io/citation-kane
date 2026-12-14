@@ -341,14 +341,13 @@ static void test_annex_refs(void) {
 static void test_openings_and_siblings(void) {
     parse_t p;
     /* opening words over two lines; a re-enacted point and a new point beside it */
-    parse(
-        &p,
-        "1. § Az Mt. 55. § (1) bekezdés j) pontja helyébe a következő rendelkezés lép, és a "
-        "bekezdés a "
-        "következő l) ponttal egészül ki:\n(Mentesül a munkavállaló a rendelkezésre állási és a\n"
-        "munkavégzési kötelezettség teljesítése alól)\n„j) az első,\nl) a harmadik "
-        "esetben.”" CLOSING,
-        "TV/2099/1", "2020-01-10", NULL);
+    parse(&p,
+          "1. § Az Mt. 55. § (1) bekezdés j) pontja helyébe a következő rendelkezés lép, és a "
+          "bekezdés a "
+          "következő l) ponttal egészül ki:\n(Mentesül a munkavállaló a rendelkezésre állási és a\n"
+          "munkavégzési kötelezettség teljesítése alól)\n„j) az első,\nl) a harmadik "
+          "esetben.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
     EXPECT(p.e.n == 2, "%zu edits, want 2", p.e.n);
     if (p.e.n == 2) {
         char buf[256];
@@ -358,6 +357,25 @@ static void test_openings_and_siblings(void) {
                            "alól") == 0,
                "opening \"%s\"", buf);
         expect_edit(&p, 1, AM_INSERT, "TV/2012/1 § 55 (1) l)", NULL, NULL, NULL);
+    }
+    done(&p);
+}
+
+static void test_broken_references(void) {
+    parse_t p;
+    /* a reference broken over a line inside re-enacted text is not a new unit */
+    parse(&p,
+          "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény 13. §-a helyébe a következő "
+          "rendelkezés "
+          "lép:\n„13. § (1) A díj nem lehet a 11. és a\n14. §-ban megállapítottnál alacsonyabb, a "
+          "12. §\n(3) "
+          "bekezdésére is figyelemmel.\n(2) Pótlékot nem kell fizetni.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 1, "%zu edits, want 1", p.e.n);
+    if (p.e.n == 1) {
+        char buf[512];
+        text_of(&p, &p.e.e[0].new_text, buf, sizeof buf);
+        EXPECT(strstr(buf, "Pótlékot nem kell fizetni.") != NULL, "new text cut: \"%s\"", buf);
     }
     done(&p);
 }
@@ -529,6 +547,7 @@ int main(void) {
     test_instruction_of_instruction();
     test_annex_refs();
     test_openings_and_siblings();
+    test_broken_references();
     test_context();
     test_unsupported_and_time();
     test_determinism_and_provenance();

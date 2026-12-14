@@ -790,6 +790,32 @@ static int label_cmp(const char *a, const char *b) {
     return strcmp(a, b);
 }
 
+/* Does a label ending at e open a provision, rather than continue a
+ * reference broken over a line ("… a 13/B. és a\n14. §-ban …", "… a 37/A. §\n(3)
+ * bekezdésének …")? After "§" a space; then, for a section or paragraph, no
+ * lowercase word, save a point label ("(1) a) …"); a point's text opens in
+ * lowercase. */
+static bool opens_provision(am_text x, size_t e, size_t to, am_label_kind kind) {
+    if (kind == L_SECTION && e < to && !is_space(x.t[e]))
+        return false; /* "14. §-ban" */
+    if (kind != L_SECTION && kind != L_PARA)
+        return true; /* a point's text opens in lowercase */
+    size_t k = e;
+    while (k < to && is_space(x.t[k]))
+        k++;
+    if (k >= to)
+        return true;
+    unsigned char c = x.t[k];
+    bool lower = (c >= 'a' && c <= 'z') || (c == 0xC3 && k + 1 < to && x.t[k + 1] >= 0xA0) ||
+                 (c == 0xC5 && k + 1 < to && (x.t[k + 1] == 0x91 || x.t[k + 1] == 0xB1));
+    if (!lower)
+        return true;
+    size_t l = k;
+    while (l < to && x.t[l] >= 'a' && x.t[l] <= 'z' && l - k < 3)
+        l++;
+    return l < to && x.t[l] == ')'; /* "a) …" */
+}
+
 /* The section part of an address: "TV/2012/1 § 55 (1) m)" -> "TV/2012/1 § 55". */
 static void section_of(const char *addr, char *out) {
     snprintf(out, AM_ADDRESS_MAX, "%s", addr);
@@ -874,7 +900,7 @@ static void insert_targets(am_text x, const am_quote *q, const am_targets *cited
         /* "15/C." … "15/W.": with a suffix, only the same base number
          * continues the run; a "20. §" opening a line is a reference */
         if (label_at(x, j, to, l2, &e2) == kind && label_cmp(l2, last) > 0 &&
-            (kind != L_LETTER || strlen(l2) == strlen(first)) &&
+            opens_provision(x, e2, to, kind) && (kind != L_LETTER || strlen(l2) == strlen(first)) &&
             (!strchr(first, '/') || strtoul(l2, NULL, 10) == strtoul(first, NULL, 10)))
             snprintf(last, sizeof last, "%s", l2);
     }
@@ -1066,7 +1092,8 @@ static size_t reenact_split(am_text x, const am_quote *q, const am_targets *ts) 
             j += 3;
         char lab[16];
         size_t e;
-        if (label_at(x, j, q->close, lab, &e) == kind && label_cmp(lab, maxlab) > 0)
+        if (label_at(x, j, q->close, lab, &e) == kind && label_cmp(lab, maxlab) > 0 &&
+            opens_provision(x, e, q->close, kind))
             return j;
     }
     return SIZE_MAX;
