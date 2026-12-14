@@ -546,6 +546,47 @@ static void bound_name(am_text x, const am_quotes *qs, const am_symbols *sy, siz
     }
 }
 
+/* A range of enumerable labels as its units ("§ 8 (2)"–"§ 8 (3)", "a)"–"c)",
+ * "2."–"3."): replacements and repeals act per unit. Not enumerable: kept. */
+static void expand_target(const am_target *t, am_targets *out) {
+    memset(out, 0, sizeof *out);
+    out->t[0] = *t;
+    out->n = 1;
+    if (!t->to[0])
+        return;
+    const char *fs = strrchr(t->from, ' '), *ts2 = strrchr(t->to, ' ');
+    if (!fs || !ts2 || fs - t->from != ts2 - t->to ||
+        strncmp(t->from, t->to, (size_t)(fs - t->from)) != 0)
+        return;
+    const char *fl = fs + 1, *tl = ts2 + 1;
+    char pre[AM_ADDRESS_MAX];
+    snprintf(pre, sizeof pre, "%.*s", (int)(fs - t->from), t->from);
+    unsigned a, b;
+    char ca, cb;
+    am_targets r;
+    memset(&r, 0, sizeof r);
+    if (fl[0] == '(' && tl[0] == '(' && sscanf(fl, "(%u)", &a) == 1 &&
+        sscanf(tl, "(%u)", &b) == 1 && strchr(fl, ')')[1] == '\0' && strchr(tl, ')')[1] == '\0' &&
+        fl[strspn(fl + 1, "0123456789") + 1] == ')' &&
+        tl[strspn(tl + 1, "0123456789") + 1] == ')' && b >= a && b - a < AM_TARGETS_MAX) {
+        for (unsigned k = a; k <= b; k++)
+            snprintf(r.t[r.n++].from, AM_ADDRESS_MAX, "%s (%u)", pre, k);
+    } else if (fl[0] >= 'a' && fl[0] <= 'z' && fl[1] == ')' && !fl[2] && tl[0] >= 'a' &&
+               tl[0] <= 'z' && tl[1] == ')' && !tl[2] && tl[0] >= fl[0] &&
+               (unsigned)(tl[0] - fl[0]) < AM_TARGETS_MAX) {
+        for (char c = fl[0]; c <= tl[0]; c++)
+            snprintf(r.t[r.n++].from, AM_ADDRESS_MAX, "%s %c)", pre, c);
+    } else if (sscanf(fl, "%u.%c", &a, &ca) == 1 && sscanf(tl, "%u.%c", &b, &cb) == 1 && b >= a &&
+               b - a < AM_TARGETS_MAX && fl[strspn(fl, "0123456789")] == '.' &&
+               !fl[strspn(fl, "0123456789") + 1] && tl[strspn(tl, "0123456789")] == '.' &&
+               !tl[strspn(tl, "0123456789") + 1]) {
+        for (unsigned k = a; k <= b; k++)
+            snprintf(r.t[r.n++].from, AM_ADDRESS_MAX, "%s %u.", pre, k);
+    }
+    if (r.n)
+        *out = r;
+}
+
 /* ---- the instruction and its expansion ----------------------------------------- */
 
 static am_text_ref ref_of(size_t b, size_t e) {
@@ -719,7 +760,7 @@ static void section_of(const char *addr, char *out) {
  * the last label of the same kind opening a line, in label order; with
  * "alcímmel", the new subtitle and the sections it holds. */
 static void insert_targets(am_text x, const am_quote *q, const am_targets *cited, const char *act,
-                           bool subtitle, am_targets *out) {
+                           bool subtitle, bool per_chapter, am_targets *out) {
     memset(out, 0, sizeof *out);
     size_t b = q->open + 3, to = q->close;
     while (b < to && is_space(x.t[b]))
@@ -748,7 +789,7 @@ static void insert_targets(am_text x, const am_quote *q, const am_targets *cited
         /* numbering restarted per chapter: under the cited chapter */
         const char *ch = cited->n ? strstr(cited->t[0].from, " fejezet:") : NULL;
         am_target *t = &out->t[out->n++];
-        if (ch && !strchr(ch + 1, ' '))
+        if (per_chapter && ch && !strchr(ch + 1, ' '))
             snprintf(t->from, sizeof t->from, "%s alcim:%s", cited->t[0].from, sub);
         else
             snprintf(t->from, sizeof t->from, "%s alcim:%s", act, sub);
@@ -785,7 +826,10 @@ static void insert_targets(am_text x, const am_quote *q, const am_targets *cited
             j += 3;
         char l2[16];
         size_t e2;
-        if (label_at(x, j, to, l2, &e2) == kind && label_cmp(l2, last) > 0)
+        /* "15/C." … "15/W.": with a suffix, only the same base number
+         * continues the run; a "20. §" opening a line is a reference */
+        if (label_at(x, j, to, l2, &e2) == kind && label_cmp(l2, last) > 0 &&
+            (!strchr(first, '/') || strtoul(l2, NULL, 10) == strtoul(first, NULL, 10)))
             snprintf(last, sizeof last, "%s", l2);
     }
     char base[AM_ADDRESS_MAX], a1[AM_ADDRESS_MAX], a2[AM_ADDRESS_MAX];
@@ -884,8 +928,22 @@ static void unsupported(am_text x, const am_quotes *qs, const am_range *r, size_
         e->incomplete |= AM_INC_ANNEX_CARRIED;
         e->incomplete &= ~(uint32_t)AM_INC_NO_QUOTE;
     }
-    if (n)
+    if (n) {
         snprintf(e->source_annex, sizeof e->source_annex, "%s melleklet:%u", key, n);
+        /* "Az R. 3. melléklete helyébe a 8. melléklet lép": the amending act's
+         * own annex is the source, not a target */
+        char tail[24];
+        snprintf(tail, sizeof tail, " melleklet:%u", n);
+        size_t tl = strlen(tail);
+        for (uint32_t i = 0; e->target_count > 1 && i < e->target_count;) {
+            size_t fl2 = strlen(e->targets[i].from);
+            if (fl2 > tl && strcmp(e->targets[i].from + fl2 - tl, tail) == 0 &&
+                i == e->target_count - 1) {
+                e->target_count--;
+            } else
+                i++;
+        }
+    }
     if (find_in(x, qs, r, nr, "táblázat") != SIZE_MAX) {
         e->incomplete |= AM_INC_TABLE;
         snprintf(e->within, sizeof e->within, "táblázat");
@@ -1491,9 +1549,13 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                     if (use->n == 0)
                         st = push_edit(a, out, &f);
                     for (uint32_t k = 0; st == CIK_OK && k < use->n; k++) {
-                        f.target_count = 1;
-                        f.targets[0] = use->t[k];
-                        st = push_edit(a, out, &f);
+                        am_targets ex;
+                        expand_target(&use->t[k], &ex);
+                        for (uint32_t m = 0; st == CIK_OK && m < ex.n; m++) {
+                            f.target_count = 1;
+                            f.targets[0] = ex.t[m];
+                            st = push_edit(a, out, &f);
+                        }
                     }
                     any = true;
                 }
@@ -1514,10 +1576,14 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
             if (ts.n == 0)
                 st = push_edit(a, out, &e);
             for (uint32_t k = 0; st == CIK_OK && k < ts.n; k++) {
-                am_edit f = e;
-                f.target_count = 1;
-                f.targets[0] = ts.t[k];
-                st = push_edit(a, out, &f);
+                am_targets ex;
+                expand_target(&ts.t[k], &ex);
+                for (uint32_t m = 0; st == CIK_OK && m < ex.n; m++) {
+                    am_edit f = e;
+                    f.target_count = 1;
+                    f.targets[0] = ex.t[m];
+                    st = push_edit(a, out, &f);
+                }
             }
             continue;
         }
@@ -1529,12 +1595,14 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                 e.incomplete |= AM_INC_NO_QUOTE;
         }
         if (op == AM_INSERT && nq) {
+            bool cim = find_in(x, &qs, r, 3, "Címmel") != SIZE_MAX ||
+                       find_in(x, &qs, r, 3, " címmel") != SIZE_MAX;
             bool sub = find_in(x, &qs, r, 3, "alcímmel") != SIZE_MAX ||
                        find_in(x, &qs, r, 3, "alcímekkel") != SIZE_MAX ||
                        find_in(x, &qs, r, 3, "Címmel") != SIZE_MAX ||
                        find_in(x, &qs, r, 3, " címmel") != SIZE_MAX;
             am_targets nt;
-            insert_targets(x, q[0], &ts, act, sub, &nt);
+            insert_targets(x, q[0], &ts, act, sub, cim, &nt);
             if (nt.n)
                 ts = nt;
             after_of(x, &qs, c.body_start, c.body_end, act, e.after);
@@ -1555,7 +1623,7 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
             f.new_text = ref_of(split, q[0]->close);
             am_quote rest = {split - 3, q[0]->close};
             am_targets nt;
-            insert_targets(x, &rest, &ts, act, false, &nt);
+            insert_targets(x, &rest, &ts, act, false, false, &nt);
             f.target_count = nt.n;
             memcpy(f.targets, nt.t, nt.n * sizeof nt.t[0]);
             if (st == CIK_OK)
