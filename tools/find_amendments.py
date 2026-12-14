@@ -68,74 +68,19 @@ def can_amend(amender, target):
     return True
 
 
-def quoted_spans(b):
-    """Byte spans inside quotation marks „…” (new wording, old text), with
-    the segmenter's rules: a block quote of several paragraphs opens each
-    paragraph with „ and closes once, so a mark opening a line inside an
-    open block quote continues it; a mark followed by a space is a stray.
-    Four repairs for the gazette's own slips, all narrow:
-    - an open quotation closes before the amending act's own section heading,
-      "N. §" and a tab alone on a line, a shape never found inside quoted
-      wording (26,004 such lines in 3,000 sampled instruments; the 16 inside
-      a quotation were all unclosed quotations);
-    - a mark alone on its line inside an open block quote closes it: the
-      closing mark of a table, printed as an opening one (2013. évi HM
-      rendelet, 2015. évi NFM rendelet);
-    - an inline quote may close with " or “ instead of ” ("… Hivatal"
-      szövegrész", 2012. évi HM rendelet);
-    - an inline quote left open closes before its own frame words, " szöveg
-      lép" or " szövegrész" at the line's end ("… pontja szöveg lép.",
-      2021. évi CXLI. törvény), never at a later section heading, which
-      would swallow the instructions between."""
-    spans, depth, start, block = [], 0, 0, False
-    o, c = "„".encode(), "”".encode()
-    alt_close = ('"'.encode(), "“".encode())
-    frame = re.compile(rb"\s+sz\xc3\xb6veg(?:r\xc3\xa9sz)?\s*\n?\s*(?:l\xc3\xa9p|helyett|hely\xc3\xa9be)")
-    heading = re.compile(rb"\n\d+(?:/[A-Z])?\. \xc2\xa7\t")
-    i = 0
-    while i < len(b):
-        if depth and b[i:i + 1] == b"\n" and heading.match(b, i):
-            # the amending act's own section heading ("3. §" and a tab, alone):
-            # never inside quoted wording; a quotation still open was left
-            # unclosed by the gazette (2021. évi KORM rendelet 215)
-            spans.append((start, i))
-            depth = 0
-            i += 1
-            continue
-        if depth and not block and b[i:i + 1] in (b" ", b"\n") and frame.match(b, i):
-            spans.append((start, i))
-            depth = 0
-            i += 1
-            continue
-        if b.startswith(o, i):
-            line_start = b.rfind(b"\n", 0, i) + 1
-            at_line_start = b[line_start:i].strip() == b""
-            stray = b[i + len(o):i + len(o) + 1] == b" "
-            line_end = b.find(b"\n", i)
-            alone = at_line_start and b[i + len(o):len(b) if line_end < 0 else line_end].strip() == b""
-            if depth > 0 and block and alone:
-                # a mark alone on its line inside an open block: the gazette's
-                # closing mark of a table, printed as an opening one
-                spans.append((start, i))
-                depth = 0
-                i += len(o)
-                continue
-            if not stray and not (depth > 0 and block and at_line_start):
-                if depth == 0:
-                    start = i
-                    block = at_line_start
-                depth += 1
-            i += len(o)
-            continue
-        closer = c if b.startswith(c, i) else next((x for x in alt_close if depth and not block and b.startswith(x, i)), None)
-        if closer and depth:
-            depth -= 1
-            if depth == 0:
-                spans.append((start, i))
-            i += len(closer)
-            continue
-        i += 1
-    return spans
+QUOTE_DUMP = str(Path(__file__).resolve().parents[1] / "build" / "quote-dump")
+
+
+def quote_analysis(items, dump=None):
+    """The shared quotation analysis (src/quote/quote.h) of texts, through
+    build/quote-dump: for each (text, instrument key or None), its quotations
+    [open, close, block, why] and gaps [open, close, line, why], byte offsets."""
+    frames = []
+    for text, key in items:
+        b = text.encode("utf-8")
+        frames.append(f"{len(b)} {key or '-'}\n".encode() + b)
+    out = subprocess.run([dump or QUOTE_DUMP], input=b"".join(frames), capture_output=True, check=True)
+    return [json.loads(l) for l in out.stdout.decode("utf-8").splitlines()]
 
 
 AB_ANNULS = re.compile(r"megsemmisíti\b")
@@ -178,18 +123,25 @@ def targets_of(c):
     return []
 
 
-def amending_sentences(key, t, cs, quoted_subjects=False):
+def amending_sentences(key, t, cs, quoted_subjects=False, qa=None):
     """The sentences of text t that amend instrument key, given t's citations
-    cs (cik-scan --frames). quoted_subjects=True restores the rule before
+    cs (cik-scan --frames) and its quotation analysis qa (quote_analysis; done
+    here, without the instrument's key, if not given). A citation of key
+    inside a quotation that may hide an instruction (a gap) is returned as
+    {"at", "gap": True, "text"}: never silently skipped, never counted as an
+    amending sentence. quoted_subjects=True restores the rule before
     2026-12-14, which counted citations inside quotation marks as a
     preceding subject (kept to measure that fault's exposure)."""
     b = t.encode("utf-8")
+    if qa is None:
+        qa = quote_analysis([(t, None)])[0]
+    gap_quotes = [(g[0], g[1], g[2]) for g in qa["gaps"]]
     # quoted wording, and opening or closing words in square brackets
     # ("[A rendszeres illetménypótlékot az Mt. 147. §-ában …;]"), are context:
     # never a target, never a subject
     # opening words are brackets that open a line (Jszr. § 107); a bracketed
     # declaration "[a továbbiakban: 38/2011. (X. 5.) NGM rendelet]" is not one
-    quotes = quoted_spans(b) + [(m.start(1), m.end(1)) for m in re.finditer(
+    quotes = [(q[0], q[1]) for q in qa["quotes"]] + [(m.start(1), m.end(1)) for m in re.finditer(
         rb"(?m)^[ \t]*(\[(?!a tov\xc3\xa1bbiakban)[^\[\]]{0,2000}\])", b)]
     inq = lambda x: any(qs <= x["start"] < qe for qs, qe in quotes)
     sentences = []
@@ -201,6 +153,12 @@ def amending_sentences(key, t, cs, quoted_subjects=False):
         if not any(x and (x == key or x.startswith(key + " ")) for x in targets_of(c)):
             continue
         if inq(c):  # content, not the target
+            g = next((g for g in gap_quotes if g[0] <= c["start"] < g[1] and c["start"] >= g[2]), None)
+            if g:  # an instruction may be hidden here: reported, not skipped
+                e = b.find(b"\n", c["start"])
+                sentences.append({"at": c["start"], "gap": True,
+                                  "text": b[g[2]:min(len(b), e if e > 0 else len(b), g[2] + 400)]
+                                  .decode("utf-8", "replace").strip()})
             continue
         # "a munka törvénykönyvéről szóló 2012. évi I. törvény hatálybalépésével
         # összefüggő … szóló 2012. évi LXXXVI. törvény": part of another
@@ -404,7 +362,8 @@ def self_test(scanner):
     for name, key, text, date, want, unwanted in FIXTURES:
         cs = scan(scanner, [(text, date)])[0]
         b = text.encode("utf-8")
-        got = [b[x["at"]:x["at"] + 80].decode("utf-8", "replace") for x in amending_sentences(key, text, cs)]
+        got = [b[x["at"]:x["at"] + 80].decode("utf-8", "replace") for x in amending_sentences(key, text, cs)
+               if not x.get("gap")]
         hit = lambda w: any(g.startswith(w) for g in got)
         bad = [w for w in want if not hit(w)] + [u for u in unwanted if hit(u)]
         print(("ok   " if not bad else "FAIL ") + name + ("" if not bad else f": {bad}"))
@@ -419,6 +378,17 @@ def self_test(scanner):
     print(("ok   " if not wrong else "FAIL ") + "the hierarchy of norms" + (f": {wrong}" if wrong else ""))
     fails += bool(wrong)
     total = len(FIXTURES) + 1
+    # an instruction hidden in a quotation the gazette closed in the wrong place
+    # is reported as a gap, never silently skipped (src/quote/quote.h)
+    text = ("1. § Az R. 1. melléklete helyébe a következő rendelkezés lép:\n„1. melléklet\nA B\n7. A 20/2002. "
+            "(III. 22.) HM rendelet 2. mellékletében foglalt táblázat 5. sora helyébe a következő sor lép:\nC D”\n")
+    cs = scan(scanner, [(text, "2013-01-20")])[0]
+    found = amending_sentences("R/2002/HM/20", text, cs)
+    ok = any(x.get("gap") for x in found) and not any(not x.get("gap") for x in found)
+    print(("ok   " if ok else "FAIL ") + "an instruction inside a quotation is a gap, not silence" +
+          ("" if ok else f": {found}"))
+    fails += not ok
+    total += 1
     print(f"find_amendments self-test: {total - fails}/{total} passed")
     return fails
 
@@ -427,11 +397,14 @@ def main():
     if "--self-test" in sys.argv:
         sc = next((sys.argv[i + 1] for i, x in enumerate(sys.argv) if x == "--scanner"),
                   str(Path(__file__).resolve().parents[1] / "build" / "cik-scan"))
+        global QUOTE_DUMP
+        QUOTE_DUMP = next((sys.argv[i + 1] for i, x in enumerate(sys.argv) if x == "--quote-dump"), QUOTE_DUMP)
         sys.exit(1 if self_test(sc) else 0)
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("key")
     ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/citation-kane"))
     ap.add_argument("--scanner", default=str(Path(__file__).resolve().parents[1] / "build" / "cik-scan"))
+    ap.add_argument("--quote-dump", default=QUOTE_DUMP)
     ap.add_argument("--out")
     a = ap.parse_args()
     d = Path(a.data) / "mk" / "instruments"
@@ -447,11 +420,14 @@ def main():
         if not keep:
             continue
         cits = scan(a.scanner, [(t, r["date"]) for r, t in keep])
-        for (r, t), cs in zip(keep, cits):
-            sentences = amending_sentences(a.key, t, cs)
-            if sentences:
+        qas = quote_analysis([(t, r["key"]) for r, t in keep], a.quote_dump)
+        for (r, t), cs, qa in zip(keep, cits, qas):
+            found = amending_sentences(a.key, t, cs, qa=qa)
+            sentences = [x for x in found if not x.get("gap")]
+            gaps = [x for x in found if x.get("gap")]
+            if sentences or gaps:
                 hits.append({"key": r["key"], "issue": r["issue"], "date": r["date"], "title": r["title"],
-                             "file": r["file"], "sentences": sentences})
+                             "file": r["file"], "sentences": sentences, "gaps": gaps})
     hits.sort(key=lambda h: (h["date"] or "", h["issue"]))
     out = open(a.out, "w", encoding="utf-8") if a.out else None
     for h in hits:
@@ -460,8 +436,9 @@ def main():
             out.write(line + "\n")
     if out:
         out.close()
-    print(f"find_amendments: {len(hits)} instruments amend {a.key}; "
-          f"{sum(len(h['sentences']) for h in hits)} sentences")
+    print(f"find_amendments: {sum(1 for h in hits if h['sentences'])} instruments amend {a.key}; "
+          f"{sum(len(h['sentences']) for h in hits)} sentences; "
+          f"{sum(1 for h in hits if h['gaps'])} with gaps (a quotation that may hide an instruction)")
     for h in hits[:200]:
         print(f"  {h['date']} {h['key']:<22} {len(h['sentences']):3d}  {h['title'][:70]}")
 

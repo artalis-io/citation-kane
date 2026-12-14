@@ -166,7 +166,7 @@ check: all gold-check abbrev-check
 	$(BUILD)/test_segment
 	$(BUILD)/test_quote
 	$(BUILD)/test_amend
-	$(PYTHON) -I tools/find_amendments.py --self-test --scanner $(BUILD)/cik-scan$(EXE)
+	$(PYTHON) -I tools/find_amendments.py --self-test --scanner $(BUILD)/cik-scan$(EXE) --quote-dump $(BUILD)/quote-dump$(EXE)
 	$(PYTHON) -I tools/amend_score.py --self-test
 
 SCORE_SETS = $(BUILD)/gold/synthetic.jsonl $(BUILD)/gold/edge_cases.jsonl test/gold/mk_sample.jsonl
@@ -294,8 +294,9 @@ SAN = -fsanitize=$(SAN_ASAN)undefined -fno-sanitize-recover=all -fno-omit-frame-
 # must be explained in test/finder/explained-*.jsonl. Needs the archive
 # (DATA, default ~/artalis.io/data/citation-kane); about 40 minutes on 4 cores.
 FINDER_EXPLAINED ?= $(lastword $(sort $(wildcard test/finder/explained-*.jsonl)))
-finder-gate: $(BUILD)/cik-scan$(EXE)
-	$(PYTHON) -I tools/finder_diff.py --scanner $(BUILD)/cik-scan$(EXE) --explained $(FINDER_EXPLAINED) \
+finder-gate: $(BUILD)/cik-scan$(EXE) $(BUILD)/quote-dump$(EXE)
+	$(PYTHON) -I tools/finder_diff.py --scanner $(BUILD)/cik-scan$(EXE) --quote-dump $(BUILD)/quote-dump$(EXE) \
+	    --explained $(FINDER_EXPLAINED) \
 	    --out $(BUILD)/finder-diff.jsonl
 
 sanitize:

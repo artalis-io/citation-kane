@@ -22,11 +22,17 @@ difference:
 Each line holds the instrument, the act, the citation's byte offset and
 the first words at it.
 
-The gate: every lost sentence and lost instrument must be explained in
---explained (JSONL: {"instrument", "act", "at", "explanation"}, or an
-{"instrument", "act", "explanation"} line covering the pair). The script
-exits 1 if any loss is unexplained, and reports the counts. Python
-standard library only.
+The gate classifies every loss (review of 2026-12-14):
+- known_gap: the current finder reports a gap there (an instruction may be
+  hidden in a quotation; src/quote/quote.h): accepted with that limitation;
+- relocated: the pair's next accepted sentence follows with no amendment
+  formula outside quotations between: decided here, accepted;
+- correct_removal / known_extraction: adjudicated, from --explained (JSONL
+  {"instrument", "act", "at", "class", "explanation"}, or without "at" for a
+  lost pair): accepted;
+- genuine_silent_loss, or no class: fails.
+The script exits 1 if any loss fails, and reports the counts by class.
+Python standard library only.
 """
 import argparse
 import collections
@@ -63,7 +69,8 @@ def baseline_module(ref):
 
 
 def work(args):
-    recs, ref, scanner, data = args
+    recs, ref, scanner, data, dump = args
+    cur.QUOTE_DUMP = dump
     global _baseline
     if _baseline is None:
         _baseline = baseline_module(ref)
@@ -73,9 +80,14 @@ def work(args):
     keep = [(r, t) for r, t in zip(recs, texts) if cur.FORMULA.search(t)]
     if not keep:
         return out
-    for (r, t), cs in zip(keep, cur.scan(scanner, [(t, r["date"]) for r, t in keep])):
+    qas = cur.quote_analysis([(t, r["key"]) for r, t in keep])
+    for (r, t), cs, qa in zip(keep, cur.scan(scanner, [(t, r["date"]) for r, t in keep]), qas):
         b = t.encode("utf-8")
-        q = cur.quoted_spans(b)
+        q = [(x[0], x[1]) for x in qa["quotes"]]
+        # the text with quoted contents masked, for the relocation test
+        masked = bytearray(b)
+        for s0, e0 in q:
+            masked[s0:e0] = b" " * (e0 - s0)
         keys = {x.split(" ")[0] for c in cs if not any(s <= c["start"] < e for s, e in q)
                 for x in cur.targets_of(c) if x}
         for key in sorted(keys):
@@ -88,12 +100,28 @@ def work(args):
                     out.append({"kind": "refused_by_norms", "instrument": r["key"], "act": key})
                 continue
             old = {x["at"] for x in _baseline(key, t, cs)}
-            new = {x["at"] for x in cur.amending_sentences(key, t, cs)}
+            found = cur.amending_sentences(key, t, cs, qa=qa)
+            new = {x["at"] for x in found if not x.get("gap")}
+            gaps = {x["at"] for x in found if x.get("gap")}
             words = lambda at: b[at:at + 60].decode("utf-8", "replace")
             for at in sorted(new - old):
                 out.append({"kind": "new_sentence", "instrument": r["key"], "act": key, "at": at, "words": words(at)})
             for at in sorted(old - new):
-                out.append({"kind": "lost_sentence", "instrument": r["key"], "act": key, "at": at, "words": words(at)})
+                # decisive classes, decided here: the current finder reports a
+                # gap there; or the pair's next accepted sentence follows with
+                # no amendment formula outside quotations between (the lost
+                # citation carried no instruction of its own: a heading)
+                auto = None
+                if at in gaps:
+                    auto = "known_gap"
+                else:
+                    nxt = min((x for x in new if x > at), default=None)
+                    if nxt is not None and nxt - at <= 1500:
+                        mb = bytes(masked[at:nxt]).decode("utf-8", "replace")
+                        if not cur.FORMULA.search(mb):
+                            auto = "relocated"
+                out.append({"kind": "lost_sentence", "instrument": r["key"], "act": key, "at": at,
+                            "words": words(at), "auto": auto})
             if new and not old:
                 out.append({"kind": "new_instrument", "instrument": r["key"], "act": key})
             if old and not new:
@@ -106,6 +134,7 @@ def main():
     ap.add_argument("--baseline-ref", default="finder-frozen-2026-12-13")
     ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/citation-kane"))
     ap.add_argument("--scanner", default=str(ROOT / "build" / "cik-scan"))
+    ap.add_argument("--quote-dump", default=cur.QUOTE_DUMP)
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--since", default="2012")
     ap.add_argument("--explained")
@@ -114,7 +143,7 @@ def main():
     d = Path(a.data) / "mk" / "instruments"
     recs = [r for r in map(json.loads, open(d / "index.jsonl", encoding="utf-8"))
             if r["key"] and r["date"] and r["date"] >= a.since]
-    chunks = [(recs[i:i + 100], a.baseline_ref, a.scanner, a.data) for i in range(0, len(recs), 100)]
+    chunks = [(recs[i:i + 100], a.baseline_ref, a.scanner, a.data, a.quote_dump) for i in range(0, len(recs), 100)]
     diffs = []
     with ProcessPoolExecutor(a.jobs) as ex:
         for part in ex.map(work, chunks):
@@ -123,20 +152,31 @@ def main():
         for x in diffs:
             f.write(json.dumps(x, ensure_ascii=False) + "\n")
     counts = collections.Counter(x["kind"] for x in diffs)
-    explained_at, explained_pair = set(), set()
+    # the release classes: accepted are correct removals, relocated
+    # instructions and known unsupported extractions (a gap, or an extraction
+    # failure adjudicated as such); a genuine silent loss fails, whatever its
+    # explanation, and so does a loss with no class
+    ACCEPT = {"correct_removal", "relocated", "known_gap", "known_extraction"}
+    cls_at, cls_pair = {}, {}
     if a.explained and Path(a.explained).exists():
         for l in open(a.explained, encoding="utf-8"):
             e = json.loads(l)
             if "at" in e:
-                explained_at.add((e["instrument"], e["act"], e["at"]))
+                cls_at[(e["instrument"], e["act"], e["at"])] = e["class"]
             else:
-                explained_pair.add((e["instrument"], e["act"]))
+                cls_pair[(e["instrument"], e["act"])] = e["class"]
     losses = [x for x in diffs if x["kind"].startswith("lost")]
-    unexplained = [x for x in losses if (x["instrument"], x["act"]) not in explained_pair and
-                   (x["instrument"], x["act"], x.get("at")) not in explained_at]
+    by_class = collections.Counter()
+    failing = []
+    for x in losses:
+        c = x.get("auto") or cls_at.get((x["instrument"], x["act"], x.get("at"))) or \
+            cls_pair.get((x["instrument"], x["act"]))
+        by_class[c or "unclassified"] += 1
+        if c not in ACCEPT:
+            failing.append(x)
     print(f"finder_diff against {a.baseline_ref}: {dict(counts)}")
-    print(f"losses {len(losses)}, unexplained {len(unexplained)}")
-    sys.exit(1 if unexplained else 0)
+    print(f"losses {len(losses)} by class {dict(by_class)}; failing {len(failing)}")
+    sys.exit(1 if failing else 0)
 
 
 if __name__ == "__main__":
