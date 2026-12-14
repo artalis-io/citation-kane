@@ -370,14 +370,40 @@ static int match_decree(const cursor *c, size_t i, match *m) {
     if (at(c, j) != ')')
         return 0;
     j = skip_spaces(c, j + 1);
-    char issuer[16];
-    int local = 0;
+    char issuer[48];
+    int local = 0, joint = 0;
     if ((n = lit(c, j, "önkormányzati"))) {
         local = 1;
     } else if (!(n = read_issuer(c, j, issuer, sizeof issuer))) {
         return 0;
+    } else {
+        /* a joint decree: "PM–SZMM együttes rendelet", issuers joined by "–"
+         * or "-", keyed in the order printed ("R/2008/PM-SZMM/9",
+         * docs/gold-format.md) */
+        for (;;) {
+            size_t k = j + n, d = 0;
+            if (at(c, k) == '-')
+                d = 1;
+            else if (lit(c, k, "\xE2\x80\x93"))
+                d = 3;
+            char more[16];
+            size_t m2 = d ? read_issuer(c, k + d, more, sizeof more) : 0;
+            size_t used = strlen(issuer);
+            if (!m2 || used + 1 + strlen(more) >= sizeof issuer)
+                break;
+            issuer[used] = '-';
+            memcpy(issuer + used + 1, more, strlen(more) + 1);
+            n += d + m2;
+            joint = 1;
+        }
     }
     j = skip_spaces(c, j + n);
+    if (joint) {
+        size_t e = lit(c, j, "együttes");
+        if (!e)
+            return 0; /* "A–B" without "együttes": not a joint decree's designation */
+        j = skip_spaces(c, j + e);
+    }
     const char *kind = "R";
     if (!(n = type_word(c, j, "rendelet"))) {
         if (local || !(n = type_word(c, j, "határozat")))
@@ -699,6 +725,15 @@ static size_t unit_word(const cursor *c, size_t i, int kind, int *suffixed) {
         break;
     case K_ANNEX:
         base = lit(c, i, "melléklet");
+        if (!base) {
+            /* the older style: "3. számú melléklete" */
+            size_t s = lit(c, i, "számú");
+            if (s && at(c, i + s) == ' ') {
+                size_t k = skip_spaces(c, i + s), m = lit(c, k, "melléklet");
+                if (m)
+                    base = k + m - i;
+            }
+        }
         break;
     case K_ALCIM:
         base = lit(c, i, "alcím");
@@ -763,9 +798,21 @@ static size_t article_word(const cursor *c, size_t i) {
     return n && at(c, i + n) == ' ' ? skip_spaces(c, i + n) - i : 0;
 }
 
-/* A short-title definition, "(a továbbiakban: Mttv.)". */
+/* A short-title definition, "(a továbbiakban: Mttv.)", or the bracketed form
+ * of the 2025–26 gazette, "[a továbbiakban: 38/2011. (X. 5.) NGM rendelet]",
+ * which may hold parentheses and ends at its "]". */
 static size_t definition(const cursor *c, size_t i) {
-    size_t n = lit(c, i, "(a továbbiakban");
+    size_t n = lit(c, i, "[a továbbiakban");
+    if (n) {
+        for (size_t j = i + n; j < c->limit && j - i < DEFINITION_MAX; j++) {
+            if (c->b[j] == ']')
+                return j + 1 - i;
+            if (c->b[j] == '[')
+                return 0;
+        }
+        return 0;
+    }
+    n = lit(c, i, "(a továbbiakban");
     if (!n)
         return 0;
     for (size_t j = i + n; j < c->limit && j - i < DEFINITION_MAX; j++) {
@@ -896,6 +943,16 @@ static int inherit(const chain *prev, int kind, chain *next) {
  * decree's own. A longer comma run is a list cut short by CHAINS_MAX or
  * MATCH_MAX and stays. Before "tekintetében" (a decree's preamble naming its
  * own units), the expression ends at its first chain with a case suffix. */
+/* Does [from, to) hold the older annex style, "N. számú melléklet"? */
+static int old_annex_in(const cursor *c, size_t from, size_t to) {
+    static const char word[] = "számú";
+    for (size_t i = from; i + sizeof word - 1 <= to; i++)
+        if (lit(c, i, word) && at(c, i + sizeof word - 1) == ' ' &&
+            lit(c, skip_spaces(c, i + sizeof word), "melléklet"))
+            return 1;
+    return 0;
+}
+
 static size_t parse_units(const cursor *c, size_t i, unsigned first, units *u) {
     u->n = 0;
     u->ch[0].n = 0;
@@ -922,6 +979,11 @@ static size_t parse_units(const cursor *c, size_t i, unsigned first, units *u) {
             if (inherit(&u->ch[u->n - 1], lower[l], next))
                 m = parse_chain(c, k, BIT(lower[l]), next);
         if (!m)
+            break;
+        /* the older annex style, read additively, may open a citation's units
+         * but never extends a list of them ("72. § (4) bekezdés o) pontja, 1.
+         * számú melléklet 4.4. pontja" stops before it, as it did before) */
+        if (old_annex_in(c, k, k + m))
             break;
         chain_end[u->n++] = k + m;
         end = k + m;
@@ -1057,10 +1119,36 @@ static void filter_readings(match *m, const units *u) {
 
 /* Targets and status for a unit expression ending at units_end. Several
  * readings are first narrowed by the units' numbering. */
+/* Does [from, to) hold a form read since 2026-12-15, additively: the older
+ * annex style "N. számú melléklet", or a bracketed short-title definition
+ * "[a továbbiakban: …]" before the units? */
+static int additive_form(const cursor *c, size_t from, size_t to) {
+    if (old_annex_in(c, from, to))
+        return 1;
+    for (size_t i = from; i < to; i++)
+        if (lit(c, i, "[a továbbiakban"))
+            return 1;
+    return 0;
+}
+
 static void finish(const cursor *c, match *m, const units *u, size_t units_end) {
     filter_readings(m, u);
-    if (deeper_follows(c, units_end) || !emit(u, m))
+    if (deeper_follows(c, units_end) || !emit(u, m)) {
+        /* The older annex style and the bracketed definition are read
+         * additively: where the units cannot be addressed (a deeper unit the
+         * grammar has no form for, "8.28. alpontja"), the citation stays what
+         * it was before those forms were read, the named instrument alone,
+         * rather than becoming unresolved. Other forms keep their rule
+         * (unresolved). */
+        if (m->ninst == 1 && strcmp(m->inst[0], "?") && m->ident_end > m->start &&
+            additive_form(c, m->ident_end, units_end)) {
+            m->end = m->ident_end;
+            instrument_targets(m);
+            settle(m);
+            return;
+        }
         m->ninst = 0;
+    }
     settle(m);
 }
 

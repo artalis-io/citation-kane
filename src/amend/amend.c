@@ -1067,51 +1067,6 @@ static am_label_kind last_label(const char *addr, char lab[16]) {
     return L_NONE;
 }
 
-/* "… rendelet [a továbbiakban: …] 1. § (4) bekezdése": the scanner gives no
- * unit after a declaration bracket (a scanner gap, recorded in the A2
- * receipt); read one unit reference there, "N. §", "(M)", "x)". Returns
- * whether one was read. */
-static bool unit_after_declaration(am_text x, const am_quotes *qs, size_t from, size_t to,
-                                   const char *act, am_targets *ts) {
-    size_t d = find_unquoted(x, qs, from, to, "[a továbbiakban");
-    if (d == SIZE_MAX)
-        return false;
-    size_t k = d;
-    while (k < to && x.t[k] != ']')
-        k++;
-    if (k >= to)
-        return false;
-    k++;
-    while (k < to && is_space(x.t[k]))
-        k++;
-    char lab[16], addr[AM_ADDRESS_MAX];
-    size_t e;
-    if (label_at(x, k, to, lab, &e) != L_SECTION)
-        return false;
-    snprintf(addr, sizeof addr, "%s \xC2\xA7 %s", act, lab);
-    while (e < to && is_space(x.t[e]))
-        e++;
-    if (label_at(x, e, to, lab, &k) == L_PARA) {
-        size_t l = strlen(addr);
-        snprintf(addr + l, sizeof addr - l, " (%s)", lab);
-        e = k;
-        while (e < to && is_space(x.t[e]))
-            e++;
-        if (match_at(x.t, to, e, "bekezdés")) {
-            while (e < to && !is_space(x.t[e]))
-                e++;
-            while (e < to && is_space(x.t[e]))
-                e++;
-        }
-    }
-    if (label_at(x, e, to, lab, &k) == L_LETTER && match_at(x.t, to, k, " pont")) {
-        size_t l = strlen(addr);
-        snprintf(addr + l, sizeof addr - l, " %s)", lab);
-    }
-    add_target(ts, addr, NULL, act);
-    return true;
-}
-
 /* A re-enactment whose quotation goes on to units the instruction did not
  * cite ("(3)–(5) … helyébe …: „(3) … (6) …”"): the position of the first new
  * label's line, or SIZE_MAX. */
@@ -1633,52 +1588,32 @@ static cik_status court_annulments(const cik_alloc *a, am_text x, const am_quote
     return CIK_OK;
 }
 
-/* "6. számú melléklet 5. pontjában", "2. melléklet B részének …": an annex
- * reference the scanner does not produce, read in [from, to) outside
- * quotations. The annex (and a numbered point directly under it) becomes a
- * target; a division the grammar cannot address goes in within. Returns
- * whether one was read. */
-static bool annex_ref(am_text x, const am_quotes *qs, size_t from, size_t to, const char *act,
-                      am_targets *ts, char *within, size_t within_cap) {
-    for (size_t i = from; i < to; i++) {
-        if (x.t[i] < '0' || x.t[i] > '9' || (i > from && x.t[i - 1] >= '0' && x.t[i - 1] <= '9') ||
-            quote_at(qs, i))
+/* "2. számú melléklet B részének …", "1. melléklet I. rész …", "… melléklet
+ * táblázatában": a division of a cited annex the address grammar cannot
+ * address, read after the annex citation in [from, to) outside quotations,
+ * into within. Returns whether one was read. */
+static bool annex_division(am_text x, const cik_result *cits, const am_quotes *qs, size_t from,
+                           size_t to, char *within, size_t within_cap) {
+    size_t n = cik_result_count(cits);
+    for (size_t i = 0; i < n; i++) {
+        const cik_citation *c = cik_result_get(cits, i);
+        if (c->start < from || c->start >= to || quote_at(qs, c->start) || !c->target_count)
             continue;
-        unsigned n;
-        size_t e = read_uint(x, i, to, &n);
-        if (!e || e >= to || x.t[e] != '.')
-            continue;
-        size_t k = e + 1;
-        while (k < to && is_space(x.t[k]))
-            k++;
-        size_t m = match_at(x.t, to, k, "számú ");
-        if (m)
-            k = m;
-        if (!match_at(x.t, to, k, "mellékle"))
-            continue;
-        size_t w = k + strlen("mellékle");
-        while (w < to && !is_space(x.t[w]))
-            w++; /* "mellékletében", "melléklete" */
+        const char *f = c->targets[0].from, *m = strstr(f, " melleklet:");
+        if (!m || strchr(m + 1, ' '))
+            continue; /* not an annex, or a unit under it already addressed */
+        size_t w = c->end;
         while (w < to && is_space(x.t[w]))
             w++;
-        char addr[AM_ADDRESS_MAX];
-        snprintf(addr, sizeof addr, "%s melleklet:%u", act, n);
-        /* a numbered point directly under it: "5. pontjában" */
-        unsigned pt;
-        size_t pe = read_uint(x, w, to, &pt);
-        if (pe && pe + 2 < to && x.t[pe] == '.' && match_at(x.t, to, pe + 1, " pont")) {
-            size_t l = strlen(addr);
-            snprintf(addr + l, sizeof addr - l, " %u.", pt);
-        } else if (w < to &&
-                   ((x.t[w] >= 'A' && x.t[w] <= 'Z') || match_at(x.t, to, w, "táblázat"))) {
-            /* "I. rész", "B része", "táblázat": a division */
-            size_t de = w;
-            while (de < to && de - w < 40 && x.t[de] != ',' && !match_at(x.t, to, de, " az ") &&
-                   !match_at(x.t, to, de, " a "))
-                de++;
-            snprintf(within, within_cap, "%.*s", (int)(de - w), (const char *)x.t + w);
-        }
-        add_target(ts, addr, NULL, act);
+        if (w >= to || !((x.t[w] >= 'A' && x.t[w] <= 'Z') || match_at(x.t, to, w, "táblázat")))
+            continue;
+        size_t de = w;
+        while (de < to && de - w < 40 && x.t[de] != ',' && !match_at(x.t, to, de, " az ") &&
+               !match_at(x.t, to, de, " a "))
+            de++;
+        while (de > w && de < x.n && (x.t[de] & 0xC0) == 0x80)
+            de--; /* never cut a character */
+        snprintf(within, within_cap, "%.*s", (int)(de - w), (const char *)x.t + w);
         return true;
     }
     return false;
@@ -1801,12 +1736,10 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         targets_in(x, citations, &qs, c.body_start, c.body_end, act, &ts);
         if (ts.n == 0 && c.open_end > c.open_start)
             targets_in(x, citations, &qs, c.open_start, c.open_end, act, &ts);
-        if (ts.n == 0)
-            unit_after_declaration(x, &qs, c.body_start, c.body_end, act, &ts);
         char annex_within[64] = "";
-        if (ts.n == 0 && strcmp(act, key) != 0)
-            annex_ref(x, &qs, c.body_start, c.body_end, act, &ts, annex_within,
-                      sizeof annex_within);
+        if (strcmp(act, key) != 0)
+            annex_division(x, citations, &qs, c.body_start, c.body_end, annex_within,
+                           sizeof annex_within);
 
         am_edit e;
         memset(&e, 0, sizeof e);
@@ -1894,8 +1827,7 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                     memset(&pt, 0, sizeof pt);
                     targets_in(x, citations, &qs, pos, old->open, act, &pt);
                     char within[64] = "";
-                    if (!pt.n)
-                        annex_ref(x, &qs, pos, old->open, act, &pt, within, sizeof within);
+                    annex_division(x, citations, &qs, pos, old->open, within, sizeof within);
                     const am_targets *use = pt.n ? &pt : &ts;
                     am_edit f = e;
                     if (within[0]) {

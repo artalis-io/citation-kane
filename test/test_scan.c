@@ -143,6 +143,42 @@ static void test_instruments(void) {
          "2011/83/EU európai parlamenti és tanácsi irányelv|EU/32011L0083");
     SCAN("A Büntetõ Törvénykönyvrõl szóló 1978. évi IV. törvény",
          "1978. évi IV. törvény|TV/1978/4");
+    /* joint decrees: issuers joined by "–" or "-", then "együttes" */
+    SCAN("szóló 9/2008. (IV. 10.)\nPM–SZMM együttes rendelet 1. §-ában",
+         "9/2008. (IV. 10.)\nPM–SZMM együttes rendelet 1. §-ában|R/2008/PM-SZMM/9 § 1");
+    SCAN("a 77/2009. (XII. 15.) KHEM–IRM–KvVM együttes rendelet szerint",
+         "77/2009. (XII. 15.) KHEM–IRM–KvVM együttes rendelet|R/2009/KHEM-IRM-KVVM/77");
+    SCAN("a 3/2010. (I. 5.) IM-BM együttes rendelete",
+         "3/2010. (I. 5.) IM-BM együttes rendelete|R/2010/IM-BM/3");
+    expect_none("a 3/2010. (I. 5.) IM–BM rendelet"); /* two issuers without "együttes" */
+}
+
+static void test_annexes_and_brackets(void) {
+    /* the older annex style, "3. számú melléklete" */
+    SCAN("Hatályát veszti a 118/2001. (VI. 30.) Korm. rendelet 3. számú melléklete.",
+         "118/2001. (VI. 30.) Korm. rendelet 3. számú melléklete|R/2001/KORM/118 melleklet:3");
+    SCAN("a 2012. évi I. törvény 6. számú mellékletében",
+         "2012. évi I. törvény 6. számú mellékletében|TV/2012/1 melleklet:6");
+    /* read additively: units it cannot address leave the instrument as it was,
+     * resolved alone (the modern style keeps its rule: unresolved) */
+    SCAN_CTX("TV/2013/200", "Az Szja tv. 1. számú melléklet 8. pont 8.28. alpontja helyébe",
+             "Szja tv.|TV/1995/117");
+    SCAN_CTX("TV/2013/200", "Az Szja tv. 1. melléklet 8. pont 8.28. alpontja helyébe",
+             "Szja tv. 1. melléklet 8. pont|");
+    SCAN("A 1595/2023. (XII. 21.) Korm. határozat [a továbbiakban: 1595/2023. (XII. 21.) Korm. "
+         "határozat] 2. pont\n"
+         "2.9. alpontja helyébe",
+         "1595/2023. (XII. 21.) Korm. határozat|H/2023/KORM/1595");
+    SCAN_CTX("TV/2011/193",
+             "Az Szja tv. 72. § (4) bekezdés o) pontja, 1. számú melléklet 4.4. pontja helyébe",
+             "Szja tv. 72. § (4) bekezdés o) pontja|TV/1995/117 § 72 (4) o)", "1. számú melléklet|");
+    /* units after a bracketed short-title definition (the 2025–26 gazette) */
+    SCAN("A 59/2007. (XII. 29.) EüM rendelet [a továbbiakban: 59/2007. (XII. 29.) EüM rendelet] 1. "
+         "§ (4) "
+         "bekezdése helyébe",
+         "59/2007. (XII. 29.) EüM rendelet [a továbbiakban: 59/2007. (XII. 29.) EüM rendelet] 1. § "
+         "(4) "
+         "bekezdése|R/2007/EUM/59 § 1 (4)");
 }
 
 static void test_units(void) {
@@ -674,6 +710,7 @@ int main(void) {
         return 1;
     }
     test_instruments();
+    test_annexes_and_brackets();
     test_units();
     test_list_ends();
     test_bare_units();

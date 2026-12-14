@@ -319,8 +319,8 @@ static void test_instruction_of_instruction(void) {
 
 static void test_annex_refs(void) {
     parse_t p;
-    /* old-style annex references the scanner does not produce: the annex, a
-     * point under it, or a division kept in within */
+    /* old-style annex references (the scanner reads "6. számú melléklet"): the
+     * annex, a point under it, or a division kept in within */
     parse(&p,
           "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény\na) 6. számú melléklet 5. "
           "pontjában az „x” "
@@ -335,6 +335,28 @@ static void test_annex_refs(void) {
         EXPECT(p.e.e[1].within[0] && (p.e.e[1].incomplete & AM_INC_ANNEX_DIVISION) &&
                    p.e.e[1].support == AM_UNSUPPORTED_TARGET,
                "division: within \"%s\" support %d", p.e.e[1].within, (int)p.e.e[1].support);
+    done(&p);
+    /* a long division name is cut at a character boundary, never inside one
+     * (its 40th byte falls inside "é") */
+    parse(
+        &p,
+        "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény 2. számú melléklet Egészségügyi "
+        "Ellátási Különös Részének első sorában a „z” szövegrész helyébe a „w” szöveg lép." CLOSING,
+        "TV/2099/1", "2020-01-10", NULL);
+    if (p.e.n >= 1) {
+        const unsigned char *w = (const unsigned char *)p.e.e[0].within;
+        size_t l = strlen(p.e.e[0].within);
+        EXPECT(l > 0 && (l < 2 || !(w[l - 1] >= 0xC0)) && (w[l - 1] & 0xC0) != 0xC0,
+               "within \"%s\" ends inside a character", p.e.e[0].within);
+        bool valid = true;
+        for (size_t k = 0; k < l; k++)
+            if (w[k] >= 0xC0) {
+                if (k + 1 >= l || (w[k + 1] & 0xC0) != 0x80)
+                    valid = false;
+            }
+        EXPECT(valid, "within \"%s\" is not valid UTF-8", p.e.e[0].within);
+    } else
+        EXPECT(0, "no edit for the long division");
     done(&p);
 }
 
