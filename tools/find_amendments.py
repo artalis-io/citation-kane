@@ -59,7 +59,11 @@ def quoted_spans(b):
     the segmenter's rules: a block quote of several paragraphs opens each
     paragraph with „ and closes once, so a mark opening a line inside an
     open block quote continues it; a mark followed by a space is a stray.
-    Three repairs for the gazette's own slips, all narrow:
+    Four repairs for the gazette's own slips, all narrow:
+    - an open quotation closes before the amending act's own section heading,
+      "N. §" and a tab alone on a line, a shape never found inside quoted
+      wording (26,004 such lines in 3,000 sampled instruments; the 16 inside
+      a quotation were all unclosed quotations);
     - a mark alone on its line inside an open block quote closes it: the
       closing mark of a table, printed as an opening one (2013. évi HM
       rendelet, 2015. évi NFM rendelet);
@@ -73,8 +77,17 @@ def quoted_spans(b):
     o, c = "„".encode(), "”".encode()
     alt_close = ('"'.encode(), "“".encode())
     frame = re.compile(rb"\s+sz\xc3\xb6veg(?:r\xc3\xa9sz)?\s*\n?\s*(?:l\xc3\xa9p|helyett|hely\xc3\xa9be)")
+    heading = re.compile(rb"\n\d+(?:/[A-Z])?\. \xc2\xa7\t")
     i = 0
     while i < len(b):
+        if depth and b[i:i + 1] == b"\n" and heading.match(b, i):
+            # the amending act's own section heading ("3. §" and a tab, alone):
+            # never inside quoted wording; a quotation still open was left
+            # unclosed by the gazette (2021. évi KORM rendelet 215)
+            spans.append((start, i))
+            depth = 0
+            i += 1
+            continue
         if depth and not block and b[i:i + 1] in (b" ", b"\n") and frame.match(b, i):
             spans.append((start, i))
             depth = 0
@@ -181,7 +194,11 @@ def amending_sentences(key, t, cs, quoted_subjects=False):
         # (only where the formula follows the citation in the same
         # sentence: in "Hatályát veszti a) …, b) … szóló …" it comes first)
         after = b[c["end"]:c["end"] + 1200].decode("utf-8", "replace")
-        end = OWN_END.search(after)
+        # the clause ends outside quotation marks: "az „… szóló 273/2012. (IX.
+        # 28.) Korm. rendelet” szövegrész" does not end at "273/2012. ("
+        # (2020. évi KORM rendelet 381); the marks are kept, so ': „' still ends it
+        masked = re.sub(r"„[^„”]*”", lambda m: "„" + " " * (len(m.group()) - 2) + "”", after)
+        end = OWN_END.search(masked)
         if end and after[end.start()] == ":":  # the formula's colon ends the clause after it
             after = after[:end.end()]
         elif end:
@@ -331,6 +348,18 @@ FIXTURES = [
      "foglalkoztatásról szóló 2010. évi LXXV. törvény módosítása]\nAz egyszerűsített foglalkoztatásról szóló "
      "2010. évi LXXV. törvény 3. § (4) bekezdésében az „a” szövegrész helyébe az „b” szöveg lép.\n",
      "2018-12-20", ["2010. évi LXXV. törvény 3. § (4)"], []),
+    ("a quotation the gazette left unclosed ends at the next section heading (215/2021. Korm. rendelet)",
+     "R/2021/KORM/104",
+     "2. §\t\t\nAz R. 22. §-a a következő (2a) bekezdéssel egészül ki:\n„(2a) Ha a rendőrség tudomást szerez,\n"
+     "a) bírságot szabhat ki.\n3. §\t\t\nA védelmi intézkedések ideiglenes szigorításáról szóló 104/2021. (III. 5.) "
+     "Korm. rendelet 1. alcíme a következő 1/B. §-sal egészül ki:\n„1/B. § Új szakasz.”\n",
+     "2021-04-28", ["104/2021. (III. 5.) Korm. rendelet"], []),
+    ("a clause does not end inside quoted old text (381/2020. Korm. rendelet 3. §)",
+     "R/2017/KORM/238",
+     "3. §\t\t\nA tartós külszolgálathoz kapcsolódó felkészítésről szóló 238/2017. (VIII. 18.) Korm. rendelet\na) 7. "
+     "§-ában az „a közszolgálati tisztviselők továbbképzéséről szóló 273/2012. (IX. 28.) Korm. rendelet” "
+     "szövegrész\nhelyébe az „a kormánytisztviselők továbbképzéséről szóló rendelet” szöveg lép.\n",
+     "2020-07-30", ["238/2017. (VIII. 18.) Korm. rendelet"], []),
     ("a citation inside quoted new wording is content, not a target",
      "TV/2012/1",
      "1. § A közszolgálati tisztviselőkről szóló 2011. évi CXCIX. törvény 5. §-a helyébe a következő "

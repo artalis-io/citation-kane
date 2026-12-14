@@ -120,6 +120,19 @@ static bool frame_at(am_text x, size_t i) {
            (i + 6 <= x.n && memcmp(x.t + i, "hely\xC3\xA9", 6) == 0);
 }
 
+/* "3. §\t": a section heading of the amending act itself, as the gazette sets it. */
+static bool heading_at(am_text x, size_t i) {
+    size_t k = i;
+    while (k < x.n && x.t[k] >= '0' && x.t[k] <= '9')
+        k++;
+    if (k == i)
+        return false;
+    if (k + 1 < x.n && x.t[k] == '/' && x.t[k + 1] >= 'A' && x.t[k + 1] <= 'Z')
+        k += 2;
+    return k + 5 <= x.n && x.t[k] == '.' && x.t[k + 1] == ' ' && x.t[k + 2] == 0xC2 &&
+           x.t[k + 3] == 0xA7 && x.t[k + 4] == '\t';
+}
+
 /* Outermost quotations, with the finder's qualified rules: a block quote
  * of several paragraphs opens each and closes once, and a mark alone on
  * its line inside it closes it (a table's closing mark misprinted); a mark
@@ -129,6 +142,16 @@ static cik_status quotations(const cik_alloc *a, am_text x, am_quotes *out) {
     size_t depth = 0, start = 0;
     bool block = false;
     for (size_t i = 0; i < x.n;) {
+        /* the amending act's own section heading, "N. §" and a tab: never
+         * inside quoted wording; a quotation still open was left unclosed */
+        if (depth && x.t[i] == '\n' && heading_at(x, i + 1)) {
+            cik_status st = push_quote(a, out, start, i);
+            if (st)
+                return st;
+            depth = 0;
+            i++;
+            continue;
+        }
         if (depth && !block && frame_at(x, i)) {
             cik_status st = push_quote(a, out, start, i);
             if (st)
