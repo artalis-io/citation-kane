@@ -40,6 +40,20 @@ typedef struct {
 
 static bool is_space(unsigned char c);
 
+/* text[0..n) into dst (cap bytes), cut at a character boundary: never half a
+ * UTF-8 character */
+static void copy_text(char *dst, size_t cap, const unsigned char *text, size_t n) {
+    if (cap == 0)
+        return;
+    if (n > cap - 1) {
+        n = cap - 1;
+        while (n > 0 && (text[n] & 0xC0) == 0x80)
+            n--;
+    }
+    memcpy(dst, text, n);
+    dst[n] = '\0';
+}
+
 /* Does needle match at t[i..]? A space in the needle matches any run of
  * whitespace (the gazette breaks lines anywhere); returns the end, or 0. */
 static size_t match_at(const unsigned char *t, size_t n, size_t i, const char *needle) {
@@ -2124,7 +2138,8 @@ static bool item_division(am_text x, const am_quotes *qs, size_t from, size_t to
         end--; /* "… alpontjában az „" */
     while (end > b && end < x.n && (x.t[end] & 0xC0) == 0x80)
         end--;
-    snprintf(within, cap, "%.*s", (int)(end - b < 120 ? end - b : 120), (const char *)x.t + b);
+    copy_text(within, cap < 121 ? cap : 121, x.t + b,
+              end - b); /* at most 120 bytes, whole characters */
     return true;
 }
 
@@ -2464,8 +2479,7 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                     continue;
                 size_t te = title_name(x, tq);
                 if (te && te <= c.body_end && !title_place(x, te)) {
-                    snprintf(title_within, sizeof title_within, "%.*s", (int)(te - tq->open),
-                             (const char *)x.t + tq->open);
+                    copy_text(title_within, sizeof title_within, x.t + tq->open, te - tq->open);
                     am_span ev = {0, 0};
                     memset(&whole, 0, sizeof whole);
                     copy_addr(whole.from, act);
@@ -2745,8 +2759,7 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                 for (size_t k = 0; k < nq && !e.within[0]; k++) {
                     size_t te = title_name(x, q[k]);
                     if (te && !in_words(&e, q[k]->open)) {
-                        snprintf(e.within, sizeof e.within, "%.*s", (int)(te - q[k]->open),
-                                 (const char *)x.t + q[k]->open);
+                        copy_text(e.within, sizeof e.within, x.t + q[k]->open, te - q[k]->open);
                         e.incomplete |= AM_INC_TITLE;
                     }
                 }

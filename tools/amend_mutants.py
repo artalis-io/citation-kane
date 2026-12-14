@@ -62,6 +62,7 @@ MUTANTS = [
     ("no bracket declaration", "        size_t k = k1 < k2 ? k1 : k2;", "        size_t k = k1;"),
     ("parent scope over siblings", "            t->scope = scope_in(x, qs, t->ev.end, open_end, &t->scope_ev);\n            if (t->scope == AC_SCOPE_UNIT && body_start < limit)\n                t->scope = scope_in(x, qs, body_start, limit, &t->scope_ev);\n            continue;", "            (void)body_start;"),
     ("no item division", "                item_division(x, &qs, c.body_start, c.body_end, e.within, sizeof e.within))", "                0)"),
+    ("division cut mid-character", "        while (n > 0 && (text[n] & 0xC0) == 0x80)\n            n--;", ""),
     ("no label evidence", "    t->ev_kind = AC_EV_LABEL; /* the new wording's own label names the unit */", "    t->ev_kind = AC_EV_NONE;"),
 ]
 

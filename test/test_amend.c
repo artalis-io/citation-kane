@@ -1091,6 +1091,24 @@ static void test_a2b_decisions(void) {
     }
     done(&p);
 
+    /* a long division in accented text: within is cut at a character */
+    parse(&p,
+          "1. § Az Mt. 1. melléklet\na) II. fejezet 1. pont A) pontjának d) alpontjában, a 2. pont "
+          "A) pontjának b) alpontjában, valamint a 3. pont A) pontjának c) alpontjában az „x” "
+          "szövegrész helyébe az „y” szöveg,\nb) címében a „z” szövegrész helyébe a „w” "
+          "szöveg\nlép." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    for (size_t i = 0; i < p.e.n; i++) {
+        const unsigned char *w = (const unsigned char *)p.e.e[i].within;
+        size_t n = strlen(p.e.e[i].within), k = 0, len = 1;
+        while (k < n && (len = cik_utf8_valid(w + k, n - k)) != 0)
+            k += len; /* the whole string, character by character */
+        EXPECT(k == n, "within of edit %zu is not valid UTF-8 at byte %zu", i, k);
+    }
+    EXPECT(p.e.n >= 1 && strlen(p.e.e[0].within) > 100, "long division: \"%s\"",
+           p.e.n ? p.e.e[0].within : "");
+    done(&p);
+
     /* an identified provision of the instrument itself: recognised, unsupported */
     parse(&p, "1. § Hatályát veszti e törvény 5. §-a." CLOSING, "TV/2099/1", "2020-01-10", NULL);
     if ((e = edit_at(&p, 0)))
