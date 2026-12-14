@@ -187,3 +187,63 @@ doubts, every line classified. `test/gold/court-events.jsonl`: 1 event.
   extraction improves.
 - **Unsupported constructs** (tables, titles, annex divisions, annex-carried
   edits) wait for the segmenter.
+
+## Addendum: review of 2026-12-14, A0 closed
+
+**Decision.** The reviewer closed A0 as **qualified with documented
+limitations**. The original freeze, the qualification corrections and
+the receipts are preserved.
+
+**Correction to § 4.** The finder did not miss the amending act.
+2022. évi I. törvény was among its hits for the Abtv., because it also
+re-enacts Abtv. § 44 (1). It missed a second **sentence** in that act,
+§ 35's amendment of § 45 (1). Recall is measured per instrument, so this
+was not a discovery miss, but it hid a provision-level amendment.
+- **Root cause:** the finder's subject rule skipped an amending sentence
+  when another instrument was cited within the 400 bytes before it, and
+  it counted citations **inside quotation marks**. § 34's quoted new
+  wording cites the Alaptörvény, so § 35's "Az Abtv. 45. § (1)
+  bekezdésében …" was taken to belong to another act's context.
+- **Fix:** citations inside quotation marks no longer count as a
+  preceding subject.
+- **Regression fixtures** (`find_amendments.py --self-test`, in
+  `make check`) reproduce the construction without the archive. The old
+  rule fails them.
+- The corpus-wide exposure, and the separately qualified amendment
+  histories of the Jat., the Jszr. and the Abtv., are in
+  [a2-critical-legislation-2026-12-14.md](a2-critical-legislation-2026-12-14.md).
+
+**Reconciliation of § 3 against all 597 edits.** Every edit falls in
+exactly one group:
+
+| Group | Edits | Check | Result |
+| --- | ---: | --- | --- |
+| dated from the amending act's own clauses | 543 | the mechanical reader against the gold | 527 agree; 16 differ, the gold right in all 16 |
+| conditional (`unresolved_temporal`) | 4 | the same | 4 agree, unresolved in both |
+| pre-commencement changes | 47 | their target's commencement as amended | 47 agree |
+| Constitutional Court decisions | 3 | `temporal_basis` (§ 4) | derived and recorded |
+| **total** | **597** | | no overlaps, no exclusions |
+
+The 531 agreements in § 3 are the 527 plus the 4 conditional.
+
+**Scorer qualification.**
+- `amend_score.py --self-test` (in `make check`) scores the gold against
+  itself at 1.0 on every field.
+- It also builds 12 mutants and rejects all 12:
+  - an edit removed;
+  - an edit duplicated;
+  - a target paragraph changed;
+  - an operation changed;
+  - a commencement shifted by a day;
+  - opening and closing words swapped;
+  - an annex subdivision dropped;
+  - a Hungarian diacritic changed;
+  - two edits merged;
+  - an insertion split wrongly;
+  - an unsupported edit turned into a negative;
+  - a whole packet omitted.
+
+**Discontinuous text.** The two interrupted quotations now carry
+`text_refs`: ordered, non-overlapping byte spans in the repaired
+instrument, pinned by its hash, with each excluded span and its reason.
+`amend_gold.py` checks that they rebuild the texts exactly.

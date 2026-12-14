@@ -30,7 +30,7 @@ from pathlib import Path
 
 # The Jszr. formulas, and the non-canonical ones the gazette also uses
 # ("… 204. §-a az alábbiak szerint módosul:", 2013. évi CXCVI. törvény 27. §).
-FORMULA = re.compile(r"helyébe|egészül ki|[Hh]atályát veszti|Nem lép hatályba|szövegrész|"
+FORMULA = re.compile(r"helyébe|egészül ki|[Hh]atályát veszti|[Nn]em lép hatályba|szövegrész|"
                      r"hatályon kívül|eltérő szöveggel|szerint módosul|megsemmisít")
 # The end of the citation's own sentence: a period before a capital, or a
 # colon before quoted wording or a new line ("(a továbbiakban: Mth.)" is not one).
@@ -51,15 +51,30 @@ def can_amend(amender, target):
 
 
 def quoted_spans(b):
-    """Byte spans inside quotation marks „…” (new wording, old text)."""
-    spans, depth, start = [], 0, 0
+    """Byte spans inside quotation marks „…” (new wording, old text), with
+    the segmenter's rules: a block quote of several paragraphs opens each
+    paragraph with „ and closes once, so a mark opening a line inside an
+    open block quote continues it; a mark followed by a space is a stray;
+    and inside an inline quote, the next section heading closes a mark the
+    gazette dropped ("… helyébe a „10. melléklet … pontja szöveg lép.",
+    2021. évi CXLI. törvény), as the segmenter resynchronises."""
+    spans, depth, start, block = [], 0, 0, False
     o, c = "„".encode(), "”".encode()
+    heading = re.compile(rb"\n\d+(?:/[A-Z])?\. \xc2\xa7[\t ]")
     i = 0
     while i < len(b):
+        if depth and not block and b[i:i + 1] == b"\n" and heading.match(b, i):
+            spans.append((start, i))
+            depth = 0
         if b.startswith(o, i):
-            if depth == 0:
-                start = i
-            depth += 1
+            line_start = b.rfind(b"\n", 0, i) + 1
+            at_line_start = b[line_start:i].strip() == b""
+            stray = b[i + len(o):i + len(o) + 1] == b" "
+            if not stray and not (depth > 0 and block and at_line_start):
+                if depth == 0:
+                    start = i
+                    block = at_line_start
+                depth += 1
             i += len(o)
             continue
         if b.startswith(c, i) and depth:
@@ -118,7 +133,10 @@ def amending_sentences(key, t, cs, quoted_subjects=False):
     2026-12-14, which counted citations inside quotation marks as a
     preceding subject (kept to measure that fault's exposure)."""
     b = t.encode("utf-8")
-    quotes = quoted_spans(b)
+    # quoted wording, and opening or closing words in square brackets
+    # ("[A rendszeres illetménypótlékot az Mt. 147. §-ában …;]"), are context:
+    # never a target, never a subject
+    quotes = quoted_spans(b) + [(m.start(), m.end()) for m in re.finditer(rb"\[[^\[\]]{0,2000}\]", b)]
     inq = lambda x: any(qs <= x["start"] < qe for qs, qe in quotes)
     sentences = []
 
@@ -142,12 +160,26 @@ def amending_sentences(key, t, cs, quoted_subjects=False):
         elif end:
             after = after[:end.start()]
         f = FORMULA.search(after)
-        lead_own = b[max(0, c["start"] - 220):c["start"]].decode("utf-8", "replace")
+        # "Hatályát veszti a) …, b) <citation>": the formula opens the
+        # citation's own sentence, however long the items before it (a period
+        # before a capital or at a line end ends a sentence; "13. §", "2010.
+        # évi" do not)
+        lead_all = b[max(0, c["start"] - 3000):c["start"]].decode("utf-8", "replace")
+        ends = list(re.finditer(r"\.(?=\s*\n)|\.\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ])", lead_all))
+        lead_own = lead_all[ends[-1].end():] if ends else lead_all
         formula_first = re.search(r"Hatályát veszti|Nem lép hatályba", lead_own)
         # the citation counts when its own sentence applies a formula to
         # it: the formula after it with no other act's title between, or
         # "Hatályát veszti" / "Nem lép hatályba" before it
-        if not formula_first and (not f or TITLE_OF.search(after[:f.start()])):
+        # "A Jat.-nak az … szóló 2012. évi LXXVI. törvény 73. § (2) bekezdésével
+        # megállapított 31. §-a …": the provision is the cited act's, as the
+        # other act established it; that act's title does not block
+        cited = b[c["start"]:c["end"]].decode("utf-8", "replace")
+        genitive = re.search(r"n[ae]k$", cited) and re.match(r"\s+az?\b", after) or \
+            re.match(r"\s*-?\w*n[ae]k\s+az?\b", after)
+        established = genitive and f and re.search(
+            r"(?:által|-?\w*(?:val|vel))\s+(?:megállapított|módosított|beiktatott)", after[:f.start()])
+        if not formula_first and (not f or (TITLE_OF.search(after[:f.start()]) and not established)):
             continue
         # the amended act is the formula's subject: the first instrument the
         # sentence cites, or what follows "Hatályát veszti". Citations inside
@@ -157,12 +189,12 @@ def amending_sentences(key, t, cs, quoted_subjects=False):
         lead = b[max(0, c["start"] - 220):c["start"]].decode("utf-8", "replace")
         prev = [instr(x) for x in cs[:k] if x["end"] > c["start"] - 400 and instr(x)
                 and (quoted_subjects or not inq(x))]
-        sent_start = max(lead.rfind(". "), lead.rfind(".\n"), lead.rfind(": "))
-        own = lead[sent_start + 1:] if sent_start >= 0 else lead
+        own = lead_own  # the citation's own sentence, as above
         if prev and prev[-1] != key and "Hatályát veszti" not in own and "Nem lép hatályba" not in own:
             continue
-        # the sentence around the citation, in bytes
-        start = max(b.rfind(b". ", 0, c["start"]), b.rfind(b"\n", 0, max(0, c["start"] - 400)))
+        # the sentence around the citation, in bytes: from where its own
+        # sentence starts (as for formula_first above)
+        start = c["start"] - len(lead_own.encode("utf-8"))
         end = b.find(b".\n", c["end"])
         end = len(b) if end < 0 else end + 1
         s = b[max(0, start):min(end, c["end"] + 1200)].decode("utf-8", "replace")
@@ -183,6 +215,49 @@ FIXTURES = [
      "közzé kell tenni.”\n35. § Az Abtv. 45. § (1) bekezdésében az „a hivatalos lapban” szövegrész "
      "helyébe az „a Magyar Közlönyben” szöveg lép.\n",
      "2022-03-18", ["2011. évi CLI. törvény", "Abtv. 45. § (1)"], []),
+    ("a provision of the act as another act established it (2012. évi CXIV. törvény 6. §)",
+     "TV/2010/130",
+     "6. § A jogalkotásról szóló 2010. évi CXXX. törvénynek az egyes törvényeknek és törvényi "
+     "rendelkezéseknek a jogrendszer túlszabályozottságának megszüntetése érdekében szükséges technikai "
+     "deregulációjáról szóló 2012. évi LXXVI. törvény 73. § (2) bekezdésével megállapított 35. §-a a „július” "
+     "szövegrész helyett az „augusztus” szöveggel lép hatályba.\n",
+     "2012-07-20", ["2010. évi CXXX. törvény"], []),
+    ("the same, with a mid-sentence 'nem lép hatályba'",
+     "TV/2010/130",
+     "7. § A jogalkotásról szóló 2010. évi CXXX. törvénynek az egyes törvényeknek és törvényi "
+     "rendelkezéseknek a jogrendszer túlszabályozottságának megszüntetése érdekében szükséges technikai "
+     "deregulációjáról szóló 2012. évi LXXVI. törvény 73. § (2) bekezdésével megállapított 31. §-a nem lép "
+     "hatályba.\n",
+     "2012-07-20", ["2010. évi CXXX. törvény"], []),
+    ("a repeal listed after a long first item (2012. évi XXXVI. törvény)",
+     "TV/2010/130",
+     "160. § (2) Hatályát veszti\na) a médiaszolgáltatásokról és a tömegkommunikációról szóló 2010. évi "
+     "CLXXXV. törvény 13. §-a és az azt megelőző alcím, továbbá az e törvény hatálybalépésekor folyamatban "
+     "lévő ügyekben alkalmazandó, a korábbi szabályozás szerinti eljárási rendelkezések, valamint\nb) a "
+     "jogalkotásról szóló 2010. évi CXXX. törvény 15/A. alcíme.\n",
+     "2012-04-17", ["2010. évi CXXX. törvény"], []),
+    ("a citation inside the opening words in square brackets is context (2016. évi LXIV. törvény 56-57. §)",
+     "TV/2012/1",
+     "56. § A Péptv. 3. § (1) bekezdés c) pontja helyébe a következő rendelkezés lép:\n[A rendszeres "
+     "illetménypótlékot az Mt. 147. §-ában és a 151. § (2)–(4) bekezdésében foglaltak megfelelő alkalmazásával "
+     "kell megállapítani;]\n„c) a munkáltató megszűnik,”\n57. § (1) A Péptv. 4. § (1) bekezdés b) pontja helyébe "
+     "a következő rendelkezés lép:\n„b) a munkáltató megszűnése esetén,”\n",
+     "2016-06-15", [], ["Mt. 147. §"]),
+    ("a dropped closing mark does not leave later quotes unquoted (2021. évi CXLI. törvény 54., 75. §)",
+     "TV/2012/1",
+     "54. §\tA Haj.tv. 1. melléklet 3. pontjában a „4. melléklet” szövegrész helyébe a „10. melléklet 1., 2., "
+     "5., 6.\nés 10. pontja szöveg\nlép.\n75. §\tA Haj.tv. 97. §-a a következő (9e) bekezdéssel egészül ki:\n"
+     "„(9e) Ha a munkaidőkeret megállapodás szerinti leghosszabb tartama, és az e megállapodás alapján 2022. január 1-jén folyamatban lévő, eredetileg 12 hónapnál hosszabb időtartamra közölt munkaidőkeret tartama 12 hónapra változik, és a honvédelmi szervezet 15 napon belül tájékoztatja a honvédelmi alkalmazottat a munkaidőkeret tartamának megváltozott befejező időpontjáról, és a munkaidőkeret tartamát megállapította, akkor erre a munkaidőkeretre az Mt. 99. § (1) bekezdés "
+     "b) pontjában foglaltakat kell figyelembe venni.”\n76. §\tA Haj.tv. 17. alcíme a következő 99/D. §-sal "
+     "egészül ki:\n„99/D. § E rendelkezés.”\n",
+     "2021-12-21", [], ["Mt. 99. §"]),
+    ("a citation inside a multi-paragraph block quote is content (2021. évi CXLI. törvény 75. §)",
+     "TV/2012/1",
+     "75. § A Haj.tv. 99/C. §-a helyébe a következő rendelkezés lép:\n„99/C. § (1) Ha a honvédelmi szervezet "
+     "a munkaidőkeretet megállapította,\n„(2) a munkaidőkeret megállapodás szerinti leghosszabb tartama, és az e megállapodás alapján 2022. január 1-jén folyamatban lévő, eredetileg 12 hónapnál hosszabb időtartamra közölt munkaidőkeret tartama 12 hónapra változik, és a honvédelmi szervezet 15 napon belül tájékoztatja a honvédelmi alkalmazottat a munkaidőkeret tartamának megváltozott befejező időpontjáról, akkor erre a munkaidőkeretre az Mt. 99. § (1) bekezdés b) pontjában "
+     "foglaltakat a munkaidőkeret tartamának átlagában kell figyelembe venni.”\n76. § A Haj.tv. 17. alcíme a "
+     "következő 99/D. §-sal egészül ki: „99/D. § E rendelkezés.”\n",
+     "2021-12-21", [], ["Mt. 99. §"]),
     ("a citation inside quoted new wording is content, not a target",
      "TV/2012/1",
      "1. § A közszolgálati tisztviselőkről szóló 2011. évi CXCIX. törvény 5. §-a helyébe a következő "

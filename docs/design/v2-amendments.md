@@ -489,6 +489,29 @@ receipt.
 | A5f | Formal | Lean models of the interpreter, small enough to prove: determinism, locality (an edit changes only its target), temporal isolation (no edit changes an earlier state without an explicit retroactive rule), exactly-once execution, non-revival (a lapse does not undo an execution), provenance completeness, replay equivalence (incremental equals complete), failure soundness (an unsupported operation yields no qualified state); label order; text replacement |
 | A6 | Hardening, 0.2.0 | API and ABI additions, fuzzing, formal checks, CI, receipts |
 
+**A0 closed** on 2026-12-14 as qualified with documented limitations
+(receipts `docs/validation/a0-*.md`).
+
+**A2 development targets** (review of 2026-12-14). Each is reported with
+raw counts, per slice:
+
+| Measure | Target |
+| --- | ---: |
+| amendment classification precision | ≥ 99% |
+| amendment classification recall | ≥ 99% |
+| operation classification | ≥ 99% |
+| supported target resolution | ≥ 98% |
+| exact quotation extraction | ≥ 99% |
+| supported temporal resolution | ≥ 98% |
+| complete supported-record exact match | ≥ 95% |
+| silent drops of known candidate instructions | 0 |
+| ambiguous matches accepted | 0 |
+| provenance coverage | 100% |
+| deterministic output | 100% |
+
+The drafter's 64% complete-record match on the Labour Code is a progress
+reference only, biased by annotation.
+
 ## 9a. A2: the amendment parser (design, 2026-12-14)
 
 **Scope.** A2 parses legislative instructions into typed, immutable edit
