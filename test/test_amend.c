@@ -317,6 +317,27 @@ static void test_instruction_of_instruction(void) {
     done(&p);
 }
 
+static void test_annex_refs(void) {
+    parse_t p;
+    /* old-style annex references the scanner does not produce: the annex, a
+     * point under it, or a division kept in within */
+    parse(&p,
+          "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény\na) 6. számú melléklet 5. "
+          "pontjában az „x” "
+          "szövegrész helyébe az „y”,\nb) 2. számú melléklet B részének első sorában a „z” "
+          "szövegrész helyébe "
+          "a „w”\nszöveg lép." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 2, "%zu edits, want 2", p.e.n);
+    expect_edit(&p, 0, AM_REPLACE_TEXT, "TV/2012/1 melleklet:6 5.", "x", "y", NULL);
+    expect_edit(&p, 1, AM_REPLACE_TEXT, "TV/2012/1 melleklet:2", "z", "w", NULL);
+    if (p.e.n == 2)
+        EXPECT(p.e.e[1].within[0] && (p.e.e[1].incomplete & AM_INC_ANNEX_DIVISION) &&
+                   p.e.e[1].support == AM_UNSUPPORTED_TARGET,
+               "division: within \"%s\" support %d", p.e.e[1].within, (int)p.e.e[1].support);
+    done(&p);
+}
+
 static void test_context(void) {
     parse_t p;
     /* the Mt. cited inside quoted new wording and inside bracketed opening
@@ -482,6 +503,7 @@ int main(void) {
     test_short_names();
     test_court();
     test_instruction_of_instruction();
+    test_annex_refs();
     test_context();
     test_unsupported_and_time();
     test_determinism_and_provenance();

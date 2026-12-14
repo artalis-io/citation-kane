@@ -1531,6 +1531,57 @@ static cik_status court_annulments(const cik_alloc *a, am_text x, const am_quote
     return CIK_OK;
 }
 
+/* "6. számú melléklet 5. pontjában", "2. melléklet B részének …": an annex
+ * reference the scanner does not produce, read in [from, to) outside
+ * quotations. The annex (and a numbered point directly under it) becomes a
+ * target; a division the grammar cannot address goes in within. Returns
+ * whether one was read. */
+static bool annex_ref(am_text x, const am_quotes *qs, size_t from, size_t to, const char *act,
+                      am_targets *ts, char *within, size_t within_cap) {
+    for (size_t i = from; i < to; i++) {
+        if (x.t[i] < '0' || x.t[i] > '9' || (i > from && x.t[i - 1] >= '0' && x.t[i - 1] <= '9') ||
+            quote_at(qs, i))
+            continue;
+        unsigned n;
+        size_t e = read_uint(x, i, to, &n);
+        if (!e || e >= to || x.t[e] != '.')
+            continue;
+        size_t k = e + 1;
+        while (k < to && is_space(x.t[k]))
+            k++;
+        size_t m = match_at(x.t, to, k, "számú ");
+        if (m)
+            k = m;
+        if (!match_at(x.t, to, k, "mellékle"))
+            continue;
+        size_t w = k + strlen("mellékle");
+        while (w < to && !is_space(x.t[w]))
+            w++; /* "mellékletében", "melléklete" */
+        while (w < to && is_space(x.t[w]))
+            w++;
+        char addr[AM_ADDRESS_MAX];
+        snprintf(addr, sizeof addr, "%s melleklet:%u", act, n);
+        /* a numbered point directly under it: "5. pontjában" */
+        unsigned pt;
+        size_t pe = read_uint(x, w, to, &pt);
+        if (pe && pe + 2 < to && x.t[pe] == '.' && match_at(x.t, to, pe + 1, " pont")) {
+            size_t l = strlen(addr);
+            snprintf(addr + l, sizeof addr - l, " %u.", pt);
+        } else if (w < to &&
+                   ((x.t[w] >= 'A' && x.t[w] <= 'Z') || match_at(x.t, to, w, "táblázat"))) {
+            /* "I. rész", "B része", "táblázat": a division */
+            size_t de = w;
+            while (de < to && de - w < 40 && x.t[de] != ',' && !match_at(x.t, to, de, " az ") &&
+                   !match_at(x.t, to, de, " a "))
+                de++;
+            snprintf(within, within_cap, "%.*s", (int)(de - w), (const char *)x.t + w);
+        }
+        add_target(ts, addr, NULL, act);
+        return true;
+    }
+    return false;
+}
+
 /* ---- the whole parse ------------------------------------------------------------- */
 
 static bool has_children(const seg_units *u, size_t i) {
@@ -1695,8 +1746,15 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                     am_targets pt;
                     memset(&pt, 0, sizeof pt);
                     targets_in(x, citations, &qs, pos, old->open, act, &pt);
+                    char within[64] = "";
+                    if (!pt.n)
+                        annex_ref(x, &qs, pos, old->open, act, &pt, within, sizeof within);
                     const am_targets *use = pt.n ? &pt : &ts;
                     am_edit f = e;
+                    if (within[0]) {
+                        snprintf(f.within, sizeof f.within, "%s", within);
+                        f.incomplete |= AM_INC_ANNEX_DIVISION;
+                    }
                     f.old_text = quote_ref(old);
                     if (neu)
                         f.new_text = quote_ref(neu);
