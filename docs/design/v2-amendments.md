@@ -136,8 +136,32 @@ közlését megelőzően" in Mt. § 65(5) and states the surviving paragraph
 verbatim: "A (3) bekezdés a) és e) pontban meghatározott körülményre a
 munkavállaló csak akkor hivatkozhat, ha erről a munkáltatót tájékoztatta."
 That makes it a fixture with an expected result the gazette itself supplies.
-The date an annulment takes effect (Abtv. § 45, unless the decision says
-otherwise) is still to be read from the promulgated text (open item 7).
+The date an annulment takes effect is set by Abtv. § 45 (read from the
+promulgated text, MK 2011/136; open item 7, closed 2026-12-14):
+- **The rule, § 45 (1):** an annulled provision ceases to have effect, and
+  may not be applied, from the day after the decision is published. A
+  provision promulgated but not yet in force never commences. Under § 45
+  (3) relations arising before the publication are untouched, and under
+  § 45 (4) the Court may depart from (1)–(3).
+- **Historical versions of (1):**
+  - 2012-01-01 to 2022-03-20: the original text, publication "a hivatalos
+    lapban", which § 44 (1) makes the Magyar Közlöny;
+  - from 2022-03-21: as amended by 2022. évi I. törvény § 35, the Magyar
+    Közlöny or the Alkotmánybíróság Határozatai, whichever publishes first;
+  - from 2026-01-01: as amended by 2025. évi CXI. törvény § 9, the
+    Alkotmánybíróság Határozatai.
+
+  § 45 (6) changed in 2018 (reopening criminal proceedings) and in 2026,
+  neither touching dates. The amendment finder missed the 2022 change. It
+  was found by reading the amending act, so the finder's recall on the
+  Abtv. is below 1.
+- **Applied:**
+  - 17/2014 AB: 2014-05-31, statutory;
+  - 22/2023 AB: 2023-10-05, statutory, with an application ban in pending
+    cases;
+  - 1/2025 AB: 2025-02-28, stated by the decision.
+
+  Each record's `temporal_basis` holds the derivation.
 
 ## 4. Scope
 
@@ -589,5 +613,6 @@ Open:
 
    Neither changes the formulas of § 2. The search over 2019–2026, and over
    the Jat.'s own amendments, repeats when the archive fetch is complete.
-7. **Annulment dates:** read Abtv. § 45 (2011. évi CLI. törvény) from its
-   promulgated text.
+7. ~~**Annulment dates:** read Abtv. § 45 (2011. évi CLI. törvény) from its
+   promulgated text.~~ Closed 2026-12-14: see § 3, "The Constitutional
+   Court".
