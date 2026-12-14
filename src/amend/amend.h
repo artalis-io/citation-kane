@@ -1,0 +1,124 @@
+/*
+ * The amendment parser (version 2, A2): an amending instrument's text as
+ * typed, immutable edit records (docs/design/v2-amendments.md § 9a). It
+ * parses legislative instructions; it does not apply them (A4). Internal
+ * until the API is fixed in A6.
+ *
+ * Every text field is a reference into the caller's text: ordered,
+ * non-overlapping byte spans, with every excluded gap and its reason. No
+ * text is copied, so every field's provenance is an offset in repaired_text.
+ * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
+ */
+#ifndef CIK_AMEND_H
+#define CIK_AMEND_H
+
+#include "../core/internal.h"
+#include "../segment/segment.h"
+
+/* ---- text references --------------------------------------------------------- */
+
+typedef struct {
+    uint64_t begin, end; /* bytes into the caller's text, end exclusive */
+} am_span;
+
+typedef enum {
+    AM_EXCLUDED_FOOTNOTE = 1,  /* a page footnote printed inside a quotation */
+    AM_EXCLUDED_OTHER_EDIT = 2 /* another edit's text printed inside the same quotation */
+} am_excluded_reason;
+
+#define AM_SPANS_MAX 4u
+
+typedef struct {
+    uint32_t count; /* 0: the field is absent */
+    am_span spans[AM_SPANS_MAX];
+    uint32_t excluded_count;
+    am_span excluded[AM_SPANS_MAX];
+    uint8_t excluded_reason[AM_SPANS_MAX]; /* am_excluded_reason */
+} am_text_ref;
+
+/* ---- edits ------------------------------------------------------------------ */
+
+typedef enum {
+    AM_REPLACE_TEXT = 1,
+    AM_REENACT,
+    AM_INSERT,
+    AM_REPLACE_TITLE,
+    AM_REPEAL,
+    AM_REPEAL_TEXT,
+    AM_PRE_COMMENCEMENT_CHANGE,
+    AM_CANCEL_COMMENCEMENT,
+    AM_CHANGE_COMMENCEMENT,
+    AM_ANNUL,
+    AM_UNRESOLVED
+} am_operation;
+
+typedef enum {
+    AM_SUPPORTED = 1,
+    AM_UNSUPPORTED_TARGET, /* recognised; the target or content is not addressable yet */
+    AM_UNRESOLVED_TEMPORAL,
+    AM_AMBIGUOUS,
+    AM_UNRECOGNIZED /* a provision holding a formula word no recogniser accepts */
+} am_support;
+
+/* Why a stage left its part of an edit incomplete: a bit set. */
+enum {
+    AM_INC_NO_TARGET = 1u << 0,        /* target resolution found no target */
+    AM_INC_TARGET_PARTIAL = 1u << 1,   /* a target without its instrument */
+    AM_INC_NO_QUOTE = 1u << 2,         /* the operation needs a quotation that is missing */
+    AM_INC_QUOTE_UNBALANCED = 1u << 3, /* a quotation mark without its partner */
+    AM_INC_TIME_CONDITIONAL = 1u << 4, /* commencement depends on an event */
+    AM_INC_TIME_UNREAD = 1u << 5,      /* no commencement clause could be read */
+    AM_INC_TABLE = 1u << 6,            /* the target is a table, row, column or cell */
+    AM_INC_TITLE = 1u << 7,            /* the target is a title the grammar cannot address */
+    AM_INC_ANNEX_DIVISION = 1u << 8,   /* an annex division the grammar cannot address */
+    AM_INC_ANNEX_CARRIED = 1u << 9,    /* the content is in the amending instrument's annex */
+    AM_INC_FORMULA_UNKNOWN = 1u << 10, /* recognition: a formula word, no recogniser */
+    AM_INC_TWO_READINGS = 1u << 11     /* two readings remain */
+};
+
+#define AM_ADDRESS_MAX SEG_ADDRESS_MAX
+
+typedef struct {
+    char from[AM_ADDRESS_MAX];
+    char to[AM_ADDRESS_MAX]; /* "" unless a range */
+} am_target;
+
+#define AM_TARGETS_MAX 8u
+
+typedef struct {
+    char date[11];  /* "YYYY-MM-DD", or "" when unresolved */
+    uint8_t hour;   /* 0-23, or 255 when not given */
+    am_span clause; /* the clause the date was read from, or {0, 0} */
+} am_time;
+
+typedef struct {
+    am_operation operation;
+    am_support support;
+    uint32_t incomplete; /* AM_INC_* */
+    size_t carrier_unit; /* index into the instrument's units */
+    char carrier[AM_ADDRESS_MAX];
+    uint32_t source_operation; /* edits expanded from one instruction share it */
+    uint32_t target_count;
+    am_target targets[AM_TARGETS_MAX];
+    char within[64]; /* a division the grammar cannot express, or "" */
+    am_text_ref old_text, new_text, opening, closing;
+    char after[AM_ADDRESS_MAX];
+    am_time commences, executes;
+} am_edit;
+
+typedef struct {
+    am_edit *e;
+    size_t n, cap;
+} am_edits;
+
+/* Parses the amending instrument text[0..len) (repaired_text, valid UTF-8),
+ * whose key is key ("TV/2013/252") and promulgation date promulgated
+ * ("YYYY-MM-DD"), given its units (cik_seg_build on the same text) and its
+ * citations (cik_scan on the same text, with the instrument as context).
+ * Deterministic. On failure out is empty. */
+cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t len,
+                           const char *key, const char *promulgated, const seg_units *units,
+                           const cik_result *citations, am_edits *out);
+void cik_amend_free(const cik_alloc *a, am_edits *e);
+
+#endif /* CIK_AMEND_H */

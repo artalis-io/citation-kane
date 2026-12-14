@@ -1,0 +1,177 @@
+/*
+ * Development driver for the amendment parser (version 2, A2): one amending
+ * instrument's edits as JSON lines in the gold format
+ * (docs/gold-amendments.md), every text taken from its spans.
+ *
+ *   amend-dump KEY DATE FILE
+ *
+ * Uses the library's internal headers; not installed.
+ * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../src/amend/amend.h"
+
+static const char *const ops[] = {"",
+                                  "REPLACE_TEXT",
+                                  "REENACT",
+                                  "INSERT",
+                                  "REPLACE_TITLE",
+                                  "REPEAL",
+                                  "REPEAL_TEXT",
+                                  "PRE_COMMENCEMENT_CHANGE",
+                                  "CANCEL_COMMENCEMENT",
+                                  "CHANGE_COMMENCEMENT",
+                                  "ANNUL",
+                                  "UNRESOLVED"};
+static const char *const supports[] = {
+    "", "supported", "unsupported_target", "unresolved_temporal", "ambiguous", "unrecognized"};
+
+static void json_str(const char *s, size_t n) {
+    putchar('"');
+    int space = 0;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == '\n' || c == '\r' || c == '\t' || c == '\f' || c == ' ') {
+            space = 1; /* runs of whitespace become one space (gold format) */
+            continue;
+        }
+        if (space) {
+            putchar(' ');
+            space = 0;
+        }
+        if (c == '"' || c == '\\')
+            printf("\\%c", c);
+        else if (c < 0x20)
+            printf("\\u%04x", c);
+        else
+            putchar(c);
+    }
+    putchar('"');
+}
+
+static void text_field(const char *name, const unsigned char *t, const am_text_ref *r) {
+    printf(",\"%s\":", name);
+    if (!r->count) {
+        printf("null");
+        return;
+    }
+    /* the spans joined by one space; leading and trailing space dropped */
+    size_t b = r->spans[0].begin;
+    while (b < r->spans[0].end && (t[b] == ' ' || t[b] == '\n'))
+        b++;
+    size_t total = 0;
+    char *buf = malloc(1 << 20);
+    if (!buf) {
+        printf("null");
+        return;
+    }
+    for (uint32_t k = 0; k < r->count; k++) {
+        size_t s = k == 0 ? b : r->spans[k].begin, e = r->spans[k].end;
+        if (k && total < (1u << 20))
+            buf[total++] = ' ';
+        if (e > s && total + (e - s) < (1u << 20)) {
+            memcpy(buf + total, t + s, e - s);
+            total += e - s;
+        }
+    }
+    while (total && (buf[total - 1] == ' ' || buf[total - 1] == '\n'))
+        total--;
+    json_str(buf, total);
+    free(buf);
+}
+
+static void when(const char *name, const am_time *w) {
+    if (w->date[0])
+        printf(",\"%s\":{\"date\":\"%s\"}", name, w->date);
+    else
+        printf(",\"%s\":{\"unresolved\":\"not read\"}", name);
+}
+
+int main(int argc, char **argv) {
+    if (argc != 4) {
+        fprintf(stderr, "usage: amend-dump KEY DATE FILE\n");
+        return 2;
+    }
+    FILE *f = fopen(argv[3], "rb");
+    if (!f) {
+        fprintf(stderr, "amend-dump: cannot open %s\n", argv[3]);
+        return 1;
+    }
+    size_t cap = 1 << 20, n = 0, got;
+    unsigned char *t = malloc(cap);
+    while (t && (got = fread(t + n, 1, cap - n, f)) > 0) {
+        n += got;
+        if (n == cap) {
+            unsigned char *u = realloc(t, cap * 2);
+            if (!u) {
+                free(t);
+                t = NULL;
+                break;
+            }
+            t = u;
+            cap *= 2;
+        }
+    }
+    fclose(f);
+    if (!t)
+        return 1;
+    cik_alloc a;
+    cik_alloc_init(&a, NULL);
+    seg_units s;
+    cik_context *ctx = NULL;
+    cik_result *res = NULL;
+    am_edits ed;
+    cik_options o = CIK_OPTIONS_INIT;
+    cik_scan_options so = CIK_SCAN_OPTIONS_INIT;
+    so.instrument = argv[1];
+    so.date = argv[2];
+    if (cik_seg_build(&a, t, n, argv[1], &s) || cik_context_create(&o, &ctx) ||
+        cik_scan(ctx, (const char *)t, n, &so, &res) ||
+        cik_amend_build(&a, t, n, argv[1], argv[2], &s, res, &ed)) {
+        fprintf(stderr, "amend-dump: %s\n", cik_last_error());
+        return 1;
+    }
+    for (size_t i = 0; i < ed.n; i++) {
+        const am_edit *e = &ed.e[i];
+        printf("{\"carrier\":");
+        json_str(e->carrier, strlen(e->carrier));
+        printf(",\"operation\":\"%s\",\"source_operation\":%u,\"incomplete\":%u", ops[e->operation],
+               e->source_operation, e->incomplete);
+        printf(",\"support\":\"%s\"", supports[e->support ? e->support : AM_SUPPORTED]);
+        printf(",\"targets\":[");
+        for (uint32_t k = 0; k < e->target_count; k++) {
+            if (k)
+                putchar(',');
+            if (e->targets[k].to[0]) {
+                printf("{\"from\":");
+                json_str(e->targets[k].from, strlen(e->targets[k].from));
+                printf(",\"to\":");
+                json_str(e->targets[k].to, strlen(e->targets[k].to));
+                putchar('}');
+            } else
+                json_str(e->targets[k].from, strlen(e->targets[k].from));
+        }
+        putchar(']');
+        text_field("old_text", t, &e->old_text);
+        text_field("new_text", t, &e->new_text);
+        text_field("opening", t, &e->opening);
+        text_field("closing", t, &e->closing);
+        printf(",\"after\":");
+        if (e->after[0])
+            json_str(e->after, strlen(e->after));
+        else
+            printf("null");
+        when("commences", &e->commences);
+        when("executes", &e->executes);
+        printf("}\n");
+    }
+    cik_amend_free(&a, &ed);
+    cik_result_free(res);
+    cik_context_free(ctx);
+    cik_seg_free(&a, &s);
+    free(t);
+    return 0;
+}
