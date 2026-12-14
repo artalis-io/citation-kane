@@ -338,6 +338,30 @@ static void test_annex_refs(void) {
     done(&p);
 }
 
+static void test_openings_and_siblings(void) {
+    parse_t p;
+    /* opening words over two lines; a re-enacted point and a new point beside it */
+    parse(
+        &p,
+        "1. § Az Mt. 55. § (1) bekezdés j) pontja helyébe a következő rendelkezés lép, és a "
+        "bekezdés a "
+        "következő l) ponttal egészül ki:\n(Mentesül a munkavállaló a rendelkezésre állási és a\n"
+        "munkavégzési kötelezettség teljesítése alól)\n„j) az első,\nl) a harmadik "
+        "esetben.”" CLOSING,
+        "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 2, "%zu edits, want 2", p.e.n);
+    if (p.e.n == 2) {
+        char buf[256];
+        text_of(&p, &p.e.e[0].opening, buf, sizeof buf);
+        EXPECT(strcmp(buf, "Mentesül a munkavállaló a rendelkezésre állási és a munkavégzési "
+                           "kötelezettség teljesítése "
+                           "alól") == 0,
+               "opening \"%s\"", buf);
+        expect_edit(&p, 1, AM_INSERT, "TV/2012/1 § 55 (1) l)", NULL, NULL, NULL);
+    }
+    done(&p);
+}
+
 static void test_context(void) {
     parse_t p;
     /* the Mt. cited inside quoted new wording and inside bracketed opening
@@ -504,6 +528,7 @@ int main(void) {
     test_court();
     test_instruction_of_instruction();
     test_annex_refs();
+    test_openings_and_siblings();
     test_context();
     test_unsupported_and_time();
     test_determinism_and_provenance();

@@ -113,6 +113,8 @@ static bool frame_at(am_text x, size_t i) {
         i += 5;
     while (i < x.n && is_space(x.t[i]))
         i++;
+    if (i < x.n && (x.t[i] == ',' || x.t[i] == ';'))
+        return true; /* "… szöveg, d) …": the list goes on */
     return (i + 4 <= x.n && memcmp(x.t + i, "l\xC3\xA9p", 4) == 0) ||
            (i + 6 <= x.n && memcmp(x.t + i, "helyett", 6) == 0) ||
            (i + 6 <= x.n && memcmp(x.t + i, "hely\xC3\xA9", 6) == 0);
@@ -681,28 +683,43 @@ static void brackets(am_text x, const am_quotes *qs, size_t from, size_t to, am_
         }
     if (first_q == SIZE_MAX)
         return;
-    for (size_t i = from; i < to;) {
-        size_t eol = i;
-        while (eol < to && x.t[eol] != '\n')
-            eol++;
-        size_t b = i, e = eol;
-        while (b < e && is_space(x.t[b]))
+    /* a "[" or "(" opening a line, closed by its partner (possibly lines on)
+     * just before a line end: opening words before the first quotation,
+     * closing words after the last (Jszr. § 107 (1) c), e)) */
+    for (size_t i = from; i < to; i++) {
+        if (i != from && x.t[i - 1] != '\n')
+            continue;
+        size_t b = i;
+        while (b < to && (x.t[b] == ' ' || x.t[b] == '\t'))
             b++;
-        while (e > b && is_space(x.t[e - 1]))
-            e--;
-        if (e - b > 2 &&
-            ((x.t[b] == '[' && x.t[e - 1] == ']') || (x.t[b] == '(' && x.t[e - 1] == ')')) &&
-            !quote_at(qs, b)) {
-            bool label = x.t[b] == '(' && b + 2 < e && x.t[b + 1] >= '0' && x.t[b + 1] <= '9' &&
-                         (x.t[b + 2] == ')' || (b + 3 < e && x.t[b + 3] == ')'));
-            if (!label) {
-                if (e <= first_q && opening->count == 0)
-                    *opening = ref_of(b + 1, e - 1);
-                else if (b > last_q)
-                    *closing = ref_of(b + 1, e - 1);
+        if (b >= to || (x.t[b] != '[' && x.t[b] != '(') || quote_at(qs, b))
+            continue;
+        unsigned char open = x.t[b], close = open == '[' ? ']' : ')';
+        /* "(2)", "(3a)": a label, not opening words */
+        if (open == '(' && b + 1 < to && x.t[b + 1] >= '0' && x.t[b + 1] <= '9')
+            continue;
+        int depth = 0;
+        size_t e = SIZE_MAX;
+        for (size_t k = b; k < to && k < b + 1500; k++) {
+            if (x.t[k] == open)
+                depth++;
+            else if (x.t[k] == close && --depth == 0) {
+                e = k;
+                break;
             }
         }
-        i = eol + 1;
+        if (e == SIZE_MAX)
+            continue;
+        size_t after = e + 1;
+        while (after < to && (x.t[after] == ' ' || x.t[after] == '\t'))
+            after++;
+        if (after < to && x.t[after] != '\n' && x.t[after] != '\r' &&
+            !(after + 3 <= to && memcmp(x.t + after, OPEN_Q, 3) == 0))
+            continue; /* text follows on the line: not set-off words */
+        if (e <= first_q && opening->count == 0)
+            *opening = ref_of(b + 1, e);
+        else if (b > last_q)
+            *closing = ref_of(b + 1, e);
     }
 }
 
@@ -857,6 +874,7 @@ static void insert_targets(am_text x, const am_quote *q, const am_targets *cited
         /* "15/C." … "15/W.": with a suffix, only the same base number
          * continues the run; a "20. §" opening a line is a reference */
         if (label_at(x, j, to, l2, &e2) == kind && label_cmp(l2, last) > 0 &&
+            (kind != L_LETTER || strlen(l2) == strlen(first)) &&
             (!strchr(first, '/') || strtoul(l2, NULL, 10) == strtoul(first, NULL, 10)))
             snprintf(last, sizeof last, "%s", l2);
     }
@@ -872,10 +890,20 @@ static void insert_targets(am_text x, const am_quote *q, const am_targets *cited
         snprintf(a1, sizeof a1, "%s (%s)", base, first);
         snprintf(a2, sizeof a2, "%s (%s)", base, last);
         break;
-    case L_LETTER:
-        snprintf(a1, sizeof a1, "%s %s)", cited0, first);
-        snprintf(a2, sizeof a2, "%s %s)", cited0, last);
+    case L_LETTER: {
+        /* beside a cited point of the same shape ("j)" cited, "l)" new):
+         * under its parent */
+        char par[AM_ADDRESS_MAX];
+        snprintf(par, sizeof par, "%s", cited0);
+        char *sp = strrchr(par, ' ');
+        size_t ll = sp ? strlen(sp + 1) : 0;
+        if (sp && ll >= 2 && par[strlen(par) - 1] == ')' && sp[1] >= 'a' && sp[1] <= 'z' &&
+            ll - 1 == strlen(first))
+            *sp = '\0';
+        snprintf(a1, sizeof a1, "%s %s)", par, first);
+        snprintf(a2, sizeof a2, "%s %s)", par, last);
         break;
+    }
     default:
         snprintf(a1, sizeof a1, "%s %s.", cited0, first);
         snprintf(a2, sizeof a2, "%s %s.", cited0, last);
