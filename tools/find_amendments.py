@@ -54,18 +54,25 @@ def quoted_spans(b):
     """Byte spans inside quotation marks „…” (new wording, old text), with
     the segmenter's rules: a block quote of several paragraphs opens each
     paragraph with „ and closes once, so a mark opening a line inside an
-    open block quote continues it; a mark followed by a space is a stray;
-    and inside an inline quote, the next section heading closes a mark the
-    gazette dropped ("… helyébe a „10. melléklet … pontja szöveg lép.",
-    2021. évi CXLI. törvény), as the segmenter resynchronises."""
+    open block quote continues it; a mark followed by a space is a stray.
+    Two repairs for the gazette's own slips, both narrow:
+    - an inline quote may close with " or “ instead of ” ("… Hivatal"
+      szövegrész", 2012. évi HM rendelet);
+    - an inline quote left open closes before its own frame words, " szöveg
+      lép" or " szövegrész" at the line's end ("… pontja szöveg lép.",
+      2021. évi CXLI. törvény), never at a later section heading, which
+      would swallow the instructions between."""
     spans, depth, start, block = [], 0, 0, False
     o, c = "„".encode(), "”".encode()
-    heading = re.compile(rb"\n\d+(?:/[A-Z])?\. \xc2\xa7[\t ]")
+    alt_close = ('"'.encode(), "“".encode())
+    frame = re.compile(rb"\s+sz\xc3\xb6veg(?:r\xc3\xa9sz)?\s*\n?\s*(?:l\xc3\xa9p|helyett|hely\xc3\xa9be)")
     i = 0
     while i < len(b):
-        if depth and not block and b[i:i + 1] == b"\n" and heading.match(b, i):
+        if depth and not block and b[i:i + 1] in (b" ", b"\n") and frame.match(b, i):
             spans.append((start, i))
             depth = 0
+            i += 1
+            continue
         if b.startswith(o, i):
             line_start = b.rfind(b"\n", 0, i) + 1
             at_line_start = b[line_start:i].strip() == b""
@@ -77,11 +84,12 @@ def quoted_spans(b):
                 depth += 1
             i += len(o)
             continue
-        if b.startswith(c, i) and depth:
+        closer = c if b.startswith(c, i) else next((x for x in alt_close if depth and not block and b.startswith(x, i)), None)
+        if closer and depth:
             depth -= 1
             if depth == 0:
                 spans.append((start, i))
-            i += len(c)
+            i += len(closer)
             continue
         i += 1
     return spans
@@ -165,7 +173,7 @@ def amending_sentences(key, t, cs, quoted_subjects=False):
         # before a capital or at a line end ends a sentence; "13. §", "2010.
         # évi" do not)
         lead_all = b[max(0, c["start"] - 3000):c["start"]].decode("utf-8", "replace")
-        ends = list(re.finditer(r"\.(?=\s*\n)|\.\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ])", lead_all))
+        ends = list(re.finditer(r"\.(?=[ \t]*\n(?![ \t]*(?:[a-z]{1,2}\)|\d+\.\s)))|\.\s+(?=[A-ZÁÉÍÓÖŐÚÜŰ])", lead_all))
         lead_own = lead_all[ends[-1].end():] if ends else lead_all
         formula_first = re.search(r"Hatályát veszti|Nem lép hatályba", lead_own)
         # the citation counts when its own sentence applies a formula to
@@ -258,6 +266,19 @@ FIXTURES = [
      "foglaltakat a munkaidőkeret tartamának átlagában kell figyelembe venni.”\n76. § A Haj.tv. 17. alcíme a "
      "következő 99/D. §-sal egészül ki: „99/D. § E rendelkezés.”\n",
      "2021-12-21", [], ["Mt. 99. §"]),
+    ("a repeal list after an abbreviation ending the line (Kormányrendelet, 'Hatályát veszti a Cvhr.')",
+     "R/2006/IM/21",
+     "1. § A cégeljárásról szóló 21/2006. (V. 18.) IM rendelet (a továbbiakban: Cvhr.) 2. §-a helyébe a "
+     "következő rendelkezés lép:\n„2. § E rendelet.”\n9. § Hatályát veszti a Cvhr.\na) 2. § (6) bekezdése,\n"
+     "b) 9. § (2) bekezdése.\n10. § Ez a rendelet 2012. március 1-jén lép hatályba.\n",
+     "2012-02-20", ["2. § (6) bekezdése", "9. § (2) bekezdése"], []),
+    ("a quotation closed with a straight mark, then a real instruction (2012. évi HM rendelet)",
+     "R/2009/HM/1",
+     "5. § (1) A honvédelmi szervezetekről szóló 1/2009. (I. 30.) HM rendelet (a továbbiakban: R6.) 37. § (3) "
+     "bekezdésében a „Honvédelmi Minisztérium Központi Hivatal\" megjelölés helyébe a „Honvédelmi Minisztérium "
+     "Hatósági Hivatal” megjelölés lép.\n(2) Az R6. 4. melléklet 2. pontjában a „2” szövegrész helyébe a „3” szöveg "
+     "lép.\n6. §\tEz a rendelet a kihirdetését követő napon lép hatályba.\n",
+     "2012-01-10", ["R6. 4. melléklet"], []),
     ("a citation inside quoted new wording is content, not a target",
      "TV/2012/1",
      "1. § A közszolgálati tisztviselőkről szóló 2011. évi CXCIX. törvény 5. §-a helyébe a következő "
