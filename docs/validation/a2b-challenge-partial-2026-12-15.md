@@ -93,7 +93,7 @@ Scoring each covered edit by its covering record's support and date:
 - **Wrong dates accepted under this reading:** 15 of 135 edits.
   - Of the 37 edits whose carrier needs a split, 14 are accepted with a
     wrong date; only 13 are refused as intended.
-  - The negative controls are all correct or covered.
+  - All 34 negative controls (24 organic, 10 synthetic) are correct.
 
 This bears out the reserve's failure inventory: the commencement reader,
 not the validator, decides these dates.
