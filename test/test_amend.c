@@ -823,6 +823,12 @@ static void test_a2b_texts(void) {
           "TV/2099/1", "2020-01-10", NULL);
     expect_edit(&p, 0, AM_REENACT, NULL, NULL, NULL, NULL);
     done(&p);
+    /* "alcíme helyébe" with no section in the new wording: still the whole
+     * subtitle, never its title */
+    parse(&p, "1. § Az Mt. 5. alcíme helyébe a következő rendelkezés lép:\n„5. Új alcím”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    expect_edit(&p, 0, AM_REENACT, NULL, NULL, NULL, NULL);
+    done(&p);
 
     /* a new chapter: the chapter first, then its sections */
     parse(&p,
@@ -996,6 +1002,34 @@ static void test_a2b_audit(void) {
     if ((e = edit_at(&p, 0)))
         EXPECT(e->support == AM_UNSUPPORTED_TARGET, "point in a titled part: support %d (%s)",
                (int)e->support, e->target_count ? e->targets[0].from : "-");
+    done(&p);
+
+    /* a point re-enacted with its sub-points: one re-enactment, no split */
+    parse(&p,
+          "1. § Az Mt. 2. § (4) bekezdés a) pontja helyébe a következő rendelkezés lép:\n„aa) "
+          "első,\nab) második,\nac) harmadik.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 1, "sub-points: %zu edits, want 1", p.e.n);
+    expect_edit(&p, 0, AM_REENACT, "TV/2012/1 § 2 (4) a)", NULL, NULL, NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->support == AM_SUPPORTED, "sub-points: support %d", (int)e->support);
+    done(&p);
+
+    /* a title replaced with a section: a re-enactment */
+    parse(&p,
+          "1. § Az Mt. 27/B. §-a és az azt megelőző alcím címe helyébe a következő rendelkezés "
+          "lép:\n„Új alcím\n27/B. § Szöveg.”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    expect_edit(&p, 0, AM_REENACT, NULL, NULL, NULL, NULL);
+    done(&p);
+
+    /* a new chapter in place of a title: refused */
+    parse(&p,
+          "1. § Az Mt. XIV. Fejezet 7. címe helyébe a következő XIV/A. Fejezet lép:\n„XIV/A. "
+          "FEJEZET ÚJ ELJÁRÁS”" CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    for (size_t i = 0; i < p.e.n; i++)
+        EXPECT(p.e.e[i].support != AM_SUPPORTED, "chapter for a title: edit %zu accepted", i);
     done(&p);
 
     /* a section label printed without its "§": a point directly in an act is

@@ -117,9 +117,12 @@ def texts (op : Nat) (old new helyett outside ctx : Bool) : Nat :=
 
 def numbered (u : Nat) : Bool := u == 6 || u == 7 || u == 8
 
+/-- driver.c gives every row a non-empty new label; a new title's label must
+be the unit's own. -/
 def label (op tu lu : Nat) (equal : Bool) : Nat :=
-  bit ((op == opInsert || op == opReenact) &&
-       ((numbered tu && lu == tu && !equal) || (lu == 3 && (tu != 3 || !equal)))) bLabel
+  bit ((op == opReplaceTitle && !equal) ||
+       ((op == opInsert || op == opReenact) &&
+        ((numbered tu && lu == tu && !equal) || (lu == 3 && (tu != 3 || !equal))))) bLabel
 
 /-! Time: hour code 0 not given, 1 valid, 2 invalid -/
 

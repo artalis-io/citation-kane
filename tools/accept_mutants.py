@@ -44,6 +44,7 @@ MUTANTS = [
     ("new text in the opening", "                r |= AC_TEXT_IN_CONTEXT;", "                ;"),
     ("label mismatch", "            !str_eq(in->new_label, t->label, AC_LABEL_MAX))\n            r |= AC_LABEL_MISMATCH;",
      "            0)\n            r |= AC_LABEL_MISMATCH;"),
+    ("title of another unit", "    if (op == AC_OP_REPLACE_TITLE && in->target_count >= 1 && in->target_count <= AC_TARGETS_MAX &&", "    if (0 && in->target_count >= 1 && in->target_count <= AC_TARGETS_MAX &&"),
     ("chapter heading", "        if (in->new_label_unit == AC_UNIT_CHAPTER &&", "        if (0 &&"),
     ("target time for any op", "        if (op != AC_OP_PRE_COMMENCEMENT_CHANGE)\n            r |= AC_TIME_KIND;\n        return r;",
      "        return r;"),

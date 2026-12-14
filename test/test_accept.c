@@ -244,6 +244,13 @@ static void test_texts(void) {
     in.targets[0].unit = AC_UNIT_CHAPTER;
     snprintf(in.targets[0].label, sizeof in.targets[0].label, "III/A");
     expect_verdict("chapter heading, chapter target", &in, 0, AC_SUPPORTED);
+    /* a new title carries its unit's own label, never another unit's */
+    in = base(AC_OP_REPLACE_TITLE);
+    snprintf(in.new_label, sizeof in.new_label, "VIII/A");
+    in.new_label_unit = AC_UNIT_CHAPTER;
+    expect_verdict("new chapter in place of a title", &in, AC_LABEL_MISMATCH, AC_REFUSED);
+    snprintf(in.new_label, sizeof in.new_label, "XIV");
+    expect_verdict("the chapter's own heading", &in, 0, AC_SUPPORTED);
 }
 
 static void test_time(void) {

@@ -46,6 +46,9 @@ MUTANTS = [
     ("point in an act", "        if (memchr(addr, ' ', (size_t)(sp - addr)) == NULL)\n            return AC_UNIT_NONE;", ""),
     ("title place as object", "                if (te && te <= c.body_end && !title_place(x, te)) {", "                if (te && te <= c.body_end) {"),
     ("point in a titled division", "            if (ts.n && unit_of(ts.t[0].from, lab0) == AC_UNIT_POINT)", "            if (0)"),
+    ("split at a sub-point", "            (kind != L_LETTER || strlen(lab) == strlen(maxlab)))\n            return j;", "            1)\n            return j;"),
+    ("sub-point as the label", "            if (!(in->target_count && in->targets[0].unit == AC_UNIT_POINT &&", "            if (1 || !(in->target_count && in->targets[0].unit == AC_UNIT_POINT &&"),
+    ("title holding a section", "                        op = AM_REENACT;\n                        e.operation = op;", "                        ;"),
     ("no label evidence", "    t->ev_kind = AC_EV_LABEL; /* the new wording's own label names the unit */", "    t->ev_kind = AC_EV_NONE;"),
 ]
 

@@ -1343,8 +1343,11 @@ static size_t reenact_split(am_text x, const am_quote *q, const am_targets *ts) 
             first++;
         if (j <= first)
             continue;
+        /* a sibling of the cited units only: "ab)" under a cited "a)" is
+         * its sub-point, part of its own wording */
         if (label_at(x, j, q->close, lab, &e) == kind && label_cmp(lab, maxlab) > 0 &&
-            opens_provision(x, e, q->close, kind))
+            opens_provision(x, e, q->close, kind) &&
+            (kind != L_LETTER || strlen(lab) == strlen(maxlab)))
             return j;
     }
     return SIZE_MAX;
@@ -2066,6 +2069,12 @@ static void accept_input(am_text x, const char *key, const char *promulgated, co
             in->new_label_unit = AC_UNIT_PARAGRAPH;
             break;
         case L_LETTER:
+            /* "aa)" opening a point "a)"'s new wording: its sub-point, the
+             * point's own content, not a label of the point itself */
+            if (!(in->target_count && in->targets[0].unit == AC_UNIT_POINT &&
+                  strlen(lab) > strlen(in->targets[0].label)))
+                in->new_label_unit = AC_UNIT_POINT;
+            break;
         case L_NUM:
             in->new_label_unit = AC_UNIT_POINT;
             break;
@@ -2402,6 +2411,21 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
             }
             continue;
         }
+        /* "27/B. § és az azt megelőző alcím címe helyébe …": a title
+         * replacement whose new wording holds a section replaces the
+         * section too: a re-enactment (A2b) */
+        if (op == AM_REPLACE_TITLE)
+            for (size_t k = 0; k < nq && op == AM_REPLACE_TITLE; k++)
+                for (size_t i2 = q[k]->open + 3; i2 < q[k]->close; i2++) {
+                    char l2[16];
+                    size_t e2;
+                    if ((i2 == q[k]->open + 3 || is_space(x.t[i2 - 1])) &&
+                        label_at(x, i2, q[k]->close, l2, &e2) == L_SECTION) {
+                        op = AM_REENACT;
+                        e.operation = op;
+                        break;
+                    }
+                }
         /* the new wording: the first quotation that is neither inside the
          * bracketed opening or closing words nor a unit's title named in the
          * instruction ("a „Jármű” alcíme a következő 72/A. §-sal") (A2b) */

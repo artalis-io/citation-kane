@@ -164,6 +164,12 @@ uint32_t cik_accept_texts(const ac_input *in) {
     /* the new wording's own label is the first target's: a numbered unit of
      * the same kind has the same label; a chapter heading opens only the
      * chapter's own record */
+    /* a new title opening with a label carries the unit's own label ("5. A
+     * személyiségi jogok védelme" for subtitle 5): never another unit's, as
+     * a new chapter's heading put in place of a title */
+    if (op == AC_OP_REPLACE_TITLE && in->target_count >= 1 && in->target_count <= AC_TARGETS_MAX &&
+        in->new_label[0] != '\0' && !str_eq(in->new_label, in->targets[0].label, AC_LABEL_MAX))
+        r |= AC_LABEL_MISMATCH;
     if ((op == AC_OP_INSERT || op == AC_OP_REENACT) && in->target_count >= 1 &&
         in->target_count <= AC_TARGETS_MAX && in->new_label[0] != '\0') {
         const ac_target *t = &in->targets[0];
