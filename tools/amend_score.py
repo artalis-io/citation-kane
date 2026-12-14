@@ -161,6 +161,7 @@ def score(gold, pred):
             s["fp_sec"] += (not g_amend) and p_amend
             s["fn_sec"] += g_amend and not p_amend
             s["gold_edits"] += len(ge)
+            s["sup_gold"] += sum(1 for g in ge if g.get("support") == "supported")
             s["pred_edits"] += len(pe)
             # greedy one-to-one matching by agreeing fields
             pairs, used = [], set()
@@ -182,6 +183,10 @@ def score(gold, pred):
                 a2 = agree_a2(p, g)
                 field_ok["temporal_expression"] += a2["commences"]
                 s["exact_record_a2"] += all(a2.values())
+                if g.get("support") == "supported":
+                    s["sup_matched"] += 1
+                    s["sup_exact_a2"] += all(a2.values())
+                    s["sup_targets"] += a2["targets"]
                 k = gold_time_kind(g)
                 tk[k + " matched"] += 1
                 tk[k + " expression right"] += a2["commences"]
@@ -215,6 +220,10 @@ def score(gold, pred):
                                                   "of_gold": pr(s["exact_record_a2"], s["gold_edits"]),
                                                   "count": s["exact_record_a2"]},
             "temporal_kinds": dict(sorted(tk.items())),
+            "supported": {"gold": s["sup_gold"], "matched": s["sup_matched"],
+                          "complete_record_exact_a2": {"count": s["sup_exact_a2"],
+                                                       "of_gold": pr(s["sup_exact_a2"], s["sup_gold"])},
+                          "targets": pr(s["sup_targets"], s["sup_matched"])},
             "unsupported_coverage": {"gold": cov["gold"], "recognised": cov["recognised"],
                                      "same_support_class": cov["same_support"]},
         }
@@ -341,6 +350,9 @@ def main():
         print(f"  grouping {r['grouping']}  complete-record exact (resolved dates): {r['complete_record_exact']}")
         print(f"  complete-record exact (A2 temporal contract): {r['complete_record_exact_a2_contract']}")
         print(f"  temporal kinds: {r['temporal_kinds']}")
+        sp = r["supported"]
+        print(f"  supported edits: {sp['gold']}; complete-record exact (A2) {sp['complete_record_exact_a2']}; "
+              f"targets {sp['targets']}")
         print(f"  unsupported/unresolved/ambiguous coverage: {r['unsupported_coverage']}")
 
 
