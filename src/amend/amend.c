@@ -1785,8 +1785,14 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                     break;
                 const am_quote *old = NULL, *neu = NULL;
                 for (size_t k = 0; k < nq; k++)
-                    if (q[k]->close < sz)
+                    if (q[k]->open >= pos && q[k]->close < sz)
                         old = q[k];
+                if (!old) {
+                    /* "nyitó szövegrészében a „X” szövegrész …": a word, not
+                     * the frame of a pair */
+                    pos = sz + 1;
+                    continue;
+                }
                 size_t hb = find_unquoted(x, &qs, sz, c.body_end, "helyébe");
                 if (hb == SIZE_MAX)
                     hb = find_unquoted(x, &qs, sz, c.body_end, "helyett");

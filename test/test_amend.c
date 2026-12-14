@@ -380,6 +380,23 @@ static void test_broken_references(void) {
     done(&p);
 }
 
+static void test_opening_words_named(void) {
+    parse_t p;
+    /* "nyitó szövegrészében" names where the pair is, it frames no pair */
+    parse(&p,
+          "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény\na) 5. § (1) bekezdés nyitó "
+          "szövegrészében a "
+          "„2014. december 31-éig” szövegrész helyébe a „2015. december\n11-éig” szöveg,\nb) 6. § "
+          "(1) bekezdés "
+          "záró szövegrészében az „x” szövegrész helyébe az „y”\nszöveg lép." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 2, "%zu edits, want 2", p.e.n);
+    expect_edit(&p, 0, AM_REPLACE_TEXT, "TV/2012/1 § 5 (1)", "2014. december 31-éig",
+                "2015. december 11-éig", NULL);
+    expect_edit(&p, 1, AM_REPLACE_TEXT, "TV/2012/1 § 6 (1)", "x", "y", NULL);
+    done(&p);
+}
+
 static void test_context(void) {
     parse_t p;
     /* the Mt. cited inside quoted new wording and inside bracketed opening
@@ -548,6 +565,7 @@ int main(void) {
     test_annex_refs();
     test_openings_and_siblings();
     test_broken_references();
+    test_opening_words_named();
     test_context();
     test_unsupported_and_time();
     test_determinism_and_provenance();
