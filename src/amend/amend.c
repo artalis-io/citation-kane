@@ -591,6 +591,30 @@ static void expand_target(const am_target *t, am_targets *out) {
         *out = r;
 }
 
+/* "A Módtv. 31. § (2) bekezdésének az Abtv. 11. § (5) bekezdését megállapító
+ * rendelkezése …": the edit amends a pending amending instruction; the unit
+ * that instruction acts on, cited between, is recorded apart. */
+static void instruction_target(am_text x, const cik_result *cits, const am_quotes *qs, size_t from,
+                               size_t to, const char *act, char *out) {
+    out[0] = '\0';
+    size_t m = find_unquoted(x, qs, from, to, "megállapító rendelkezés");
+    if (m == SIZE_MAX)
+        m = find_unquoted(x, qs, from, to, "módosító rendelkezés");
+    if (m == SIZE_MAX)
+        return;
+    size_t n = cik_result_count(cits), alen = strlen(act);
+    for (size_t i = 0; i < n; i++) {
+        const cik_citation *c = cik_result_get(cits, i);
+        if (c->start < from || c->start >= m || quote_at(qs, c->start) ||
+            c->status != CIK_RESOLVED || !c->target_count)
+            continue;
+        const char *f = c->targets[0].from;
+        if (strncmp(f, act, alen) == 0 && (f[alen] == ' ' || !f[alen]))
+            continue; /* the amended instruction's own act */
+        snprintf(out, AM_ADDRESS_MAX, "%s", f);
+    }
+}
+
 /* ---- the instruction and its expansion ----------------------------------------- */
 
 static am_text_ref ref_of(size_t b, size_t e) {
@@ -1722,11 +1746,28 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         }
         if (op == AM_REENACT || op == AM_INSERT || op == AM_PRE_COMMENCEMENT_CHANGE ||
             op == AM_REPLACE_TITLE) {
-            if (nq)
+            size_t hy = op == AM_PRE_COMMENCEMENT_CHANGE
+                            ? find_unquoted(x, &qs, c.body_start, c.body_end, "szövegrész helyett")
+                            : SIZE_MAX;
+            if (hy != SIZE_MAX && nq >= 2) {
+                /* "a „X” szövegrész helyett a „Y” szöveggel lép hatályba" */
+                const am_quote *o = NULL, *nw = NULL;
+                for (size_t k = 0; k < nq; k++) {
+                    if (q[k]->close < hy)
+                        o = q[k];
+                    else if (!nw)
+                        nw = q[k];
+                }
+                if (o)
+                    e.old_text = quote_ref(o);
+                if (nw)
+                    e.new_text = quote_ref(nw);
+            } else if (nq)
                 e.new_text = quote_ref(q[0]);
             else
                 e.incomplete |= AM_INC_NO_QUOTE;
         }
+        instruction_target(x, citations, &qs, c.body_start, c.body_end, act, e.instruction_acts_on);
         if (op == AM_INSERT && nq) {
             bool cim = find_in(x, &qs, r, 3, "Címmel") != SIZE_MAX ||
                        find_in(x, &qs, r, 3, " címmel") != SIZE_MAX;

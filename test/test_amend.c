@@ -292,6 +292,31 @@ static void test_court(void) {
     done(&p);
 }
 
+static void test_instruction_of_instruction(void) {
+    parse_t p;
+    /* an amendment of a pending amending instruction: its target is the
+     * instruction's provision; what the instruction acts on stays apart */
+    parse(&p,
+          "1. § (1) Az egyes törvények módosításáról szóló 2026. évi XVIII. törvény (a "
+          "továbbiakban: Módtv.) "
+          "31. § (2) bekezdésének az Alkotmánybíróságról szóló 2011. évi CLI. törvény 11. § (5) "
+          "bekezdését "
+          "megállapító rendelkezése a „vagyonnyilatkozatban” szövegrész helyett a "
+          "„vagyonnyilatkozatában” "
+          "szöveggel lép hatályba." CLOSING,
+          "TV/2099/1", "2026-07-01", NULL);
+    EXPECT(p.e.n == 1, "%zu edits, want 1", p.e.n);
+    if (p.e.n == 1) {
+        expect_edit(&p, 0, AM_PRE_COMMENCEMENT_CHANGE, "TV/2026/18 § 31 (2)",
+                    "vagyonnyilatkozatban", "vagyonnyilatkozatában", NULL);
+        EXPECT(strcmp(p.e.e[0].instruction_acts_on, "TV/2011/151 § 11 (5)") == 0, "acts on \"%s\"",
+               p.e.e[0].instruction_acts_on);
+        EXPECT(p.e.e[0].commences.kind == AM_TIME_TARGET_COMMENCEMENT, "time kind %d",
+               (int)p.e.e[0].commences.kind);
+    }
+    done(&p);
+}
+
 static void test_context(void) {
     parse_t p;
     /* the Mt. cited inside quoted new wording and inside bracketed opening
@@ -456,6 +481,7 @@ int main(void) {
     test_insert_headings();
     test_short_names();
     test_court();
+    test_instruction_of_instruction();
     test_context();
     test_unsupported_and_time();
     test_determinism_and_provenance();

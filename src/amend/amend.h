@@ -121,6 +121,11 @@ typedef struct {
     char within[64]; /* a division the grammar cannot express, or "" */
     am_text_ref old_text, new_text, opening, closing;
     am_text_ref stated_result; /* ANNUL: the text the decision says remains */
+    /* the edit amends a pending amending instruction (its target is that
+     * instruction's provision): the unit the instruction itself acts on, kept
+     * apart, never flattened onto it ("A Módtv. 31. § (2) bekezdésének az Abtv.
+     * 11. § (5) bekezdését megállapító rendelkezése …"); "" otherwise */
+    char instruction_acts_on[AM_ADDRESS_MAX];
     uint32_t
         sentences; /* bit k-1: the target is limited to its k-th sentence ("második mondatában") */
     char after[AM_ADDRESS_MAX];

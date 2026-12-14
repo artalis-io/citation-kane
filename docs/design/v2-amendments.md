@@ -623,6 +623,31 @@ field lies inside its carrier or the act's own clauses), and coverage
 scored once, after the whole pipeline is frozen and tagged, and its first
 receipt is kept before any failure is inspected.
 
+## 9b. Amendments of pending amendment instructions (A2 recognises, A4 executes)
+
+An amending provision can itself be amended before it is executed
+("A Módtv. 31. § (2) bekezdésének az Abtv. 11. § (5) bekezdését
+megállapító rendelkezése a „…” szövegrész helyett a „…” szöveggel lép
+hatályba", 2026. évi XXXV. törvény § 57 (4)). Such an edit's target is
+the instruction, not the unit that instruction acts on.
+
+**A2** records it as an edit of the instruction's provision
+(`TV/2026/18 § 31 (2)`), with the unit the instruction acts on kept
+apart (`instruction_acts_on`: `TV/2011/151 § 11 (5)`). It is never
+flattened onto that unit.
+
+**A4** (review of 2026-12-14) treats amending instructions as objects of
+the state:
+- stable identities;
+- versions, as their own wording is amended;
+- dependencies between instructions;
+- an execution status (pending, executed, lapsed with execution, cancelled);
+- detection of unresolved dependencies and cycles;
+- the original and the modified wording, both kept.
+
+An instruction executes in its version as of its execution time. That is
+a natural subject for the Lean models (A5f).
+
 ## 10. API sketch
 
 The additions follow v1's conventions: struct_size, the injected allocator,

@@ -181,6 +181,11 @@ int main(int argc, char **argv) {
             json_str(e->after, strlen(e->after));
         else
             printf("null");
+        printf(",\"instruction_acts_on\":");
+        if (e->instruction_acts_on[0])
+            json_str(e->instruction_acts_on, strlen(e->instruction_acts_on));
+        else
+            printf("null");
         printf(",\"source_annex\":");
         if (e->source_annex[0])
             json_str(e->source_annex, strlen(e->source_annex));
