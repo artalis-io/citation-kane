@@ -144,7 +144,10 @@ def amending_sentences(key, t, cs, quoted_subjects=False):
     # quoted wording, and opening or closing words in square brackets
     # ("[A rendszeres illetménypótlékot az Mt. 147. §-ában …;]"), are context:
     # never a target, never a subject
-    quotes = quoted_spans(b) + [(m.start(), m.end()) for m in re.finditer(rb"\[[^\[\]]{0,2000}\]", b)]
+    # opening words are brackets that open a line (Jszr. § 107); a bracketed
+    # declaration "[a továbbiakban: 38/2011. (X. 5.) NGM rendelet]" is not one
+    quotes = quoted_spans(b) + [(m.start(1), m.end(1)) for m in re.finditer(
+        rb"(?m)^[ \t]*(\[(?!a tov\xc3\xa1bbiakban)[^\[\]]{0,2000}\])", b)]
     inq = lambda x: any(qs <= x["start"] < qe for qs, qe in quotes)
     sentences = []
 
@@ -279,6 +282,11 @@ FIXTURES = [
      "Hatósági Hivatal” megjelölés lép.\n(2) Az R6. 4. melléklet 2. pontjában a „2” szövegrész helyébe a „3” szöveg "
      "lép.\n6. §\tEz a rendelet a kihirdetését követő napon lép hatályba.\n",
      "2012-01-10", ["R6. 4. melléklet"], []),
+    ("a short-name declaration in square brackets is not context (2026. évi GEM rendelet 1. §)",
+     "R/2011/NGM/38",
+     "1. §\tA gyermekjátékok biztonságáról szóló 38/2011. (X. 5.) NGM rendelet [a továbbiakban: 38/2011. (X. 5.) "
+     "NGM rendelet]\n25. §-a a következő (20) bekezdéssel egészül ki:\n„(20) Ez a rendelet.”\n",
+     "2026-11-20", ["38/2011. (X. 5.) NGM rendelet"], []),
     ("a citation inside quoted new wording is content, not a target",
      "TV/2012/1",
      "1. § A közszolgálati tisztviselőkről szóló 2011. évi CXCIX. törvény 5. §-a helyébe a következő "
