@@ -309,7 +309,7 @@ static void add_target(am_targets *ts, const char *from, const char *to, const c
  * szóló 102/2017. … rendelet 9. § (3) bekezdése": the second), else the
  * first instrument cited at all, else "". */
 static void subject(const cik_result *cits, const am_quotes *qs, size_t from, size_t to,
-                    char *out) {
+                    const char *self, char *out) {
     out[0] = '\0';
     char first[AM_ADDRESS_MAX] = "";
     size_t n = cik_result_count(cits);
@@ -319,6 +319,8 @@ static void subject(const cik_result *cits, const am_quotes *qs, size_t from, si
             continue;
         if (c->status != CIK_RESOLVED || !c->target_count || c->targets[0].from[0] == '?')
             continue;
+        if (c->basis == CIK_BASIS_CONTEXT)
+            continue; /* the amending instrument itself, from context: not the subject */
         const char *f = c->targets[0].from;
         size_t k = instrument_len(f);
         if (k >= AM_ADDRESS_MAX)
@@ -334,6 +336,39 @@ static void subject(const cik_result *cits, const am_quotes *qs, size_t from, si
         }
     }
     memcpy(out, first, sizeof first);
+    if (out[0])
+        return;
+    /* nothing cited outright ("A Rendelet a) 1. § (3) …", a short name the
+     * scanner does not take for a citation): an ambiguous citation whose
+     * readings name exactly one other instrument names the act */
+    for (size_t i = 0; i < n; i++) {
+        const cik_citation *c = cik_result_get(cits, i);
+        if (c->start < from || c->start >= to || quote_at(qs, c->start) ||
+            c->status != CIK_AMBIGUOUS)
+            continue;
+        char other[AM_ADDRESS_MAX] = "";
+        bool unique = true;
+        for (size_t k = 0; k < c->target_count; k++) {
+            const char *f = c->targets[k].from;
+            if (f[0] == '?' || c->basis == CIK_BASIS_CONTEXT)
+                continue;
+            size_t kl = instrument_len(f);
+            if (kl >= AM_ADDRESS_MAX)
+                continue;
+            char inst[AM_ADDRESS_MAX];
+            memcpy(inst, f, kl);
+            inst[kl] = '\0';
+            if (strcmp(inst, self) == 0)
+                continue;
+            if (other[0] && strcmp(other, inst) != 0)
+                unique = false;
+            memcpy(other, inst, kl + 1);
+        }
+        if (other[0] && unique) {
+            memcpy(out, other, sizeof other);
+            return;
+        }
+    }
 }
 
 /* Unit targets cited in [from, to) outside quotations and square brackets,
@@ -350,6 +385,24 @@ static void targets_in(am_text x, const cik_result *cits, const am_quotes *qs, s
         size_t lb = rfind(x, from, c->start, "["), rb = rfind(x, from, c->start, "]");
         if (lb != SIZE_MAX && (rb == SIZE_MAX || rb < lb))
             continue;
+        if (c->basis == CIK_BASIS_CONTEXT && c->status == CIK_RESOLVED && alen &&
+            !(strncmp(c->targets[0].from, act, alen) == 0 &&
+              (c->targets[0].from[alen] == ' ' || !c->targets[0].from[alen]))) {
+            /* "Az R. … 2. § 16. pontjában": a bare unit the scanner gave to the
+             * amending instrument from context belongs to the instruction's act */
+            for (size_t k = 0; k < c->target_count; k++) {
+                const char *f = c->targets[k].from, *t = c->targets[k].to;
+                size_t fl = instrument_len(f);
+                if (f[fl] != ' ')
+                    continue;
+                char ff[AM_ADDRESS_MAX], tt[AM_ADDRESS_MAX];
+                snprintf(ff, sizeof ff, "?%s", f + fl);
+                if (t && t[0])
+                    snprintf(tt, sizeof tt, "?%s", t + instrument_len(t));
+                add_target(ts, ff, t && t[0] ? tt : NULL, act);
+            }
+            continue;
+        }
         if (c->status == CIK_RESOLVED || c->status == CIK_PARTIAL || c->status == CIK_AMBIGUOUS) {
             /* an ambiguous citation: the readings in the instruction's act */
             for (size_t k = 0; k < c->target_count; k++) {
@@ -1175,9 +1228,12 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
             continue;
         /* the amended act: the opening's first instrument, else the carrier's */
         char act[AM_ADDRESS_MAX];
-        subject(citations, &qs, c.open_start, c.open_end, act);
+        subject(citations, &qs, c.open_start, c.open_end, key, act);
         if (!act[0])
-            subject(citations, &qs, c.body_start, c.body_end, act);
+            subject(citations, &qs, c.body_start, c.body_end, key, act);
+        if (!act[0] && c.open_end > c.open_start)
+            /* the whole instruction: a sibling item may name the act */
+            subject(citations, &qs, c.open_start, c.close_end, key, act);
         if (!act[0] && op != AM_ANNUL) {
             /* no other act cited: an own commencement clause or a self reference */
             if (op == AM_UNRESOLVED || op == AM_CANCEL_COMMENCEMENT ||
