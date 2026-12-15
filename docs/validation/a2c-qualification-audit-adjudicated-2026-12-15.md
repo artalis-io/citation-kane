@@ -113,3 +113,42 @@ is run.
                 + 888 × (1 − miss rate)
 
   The interval combines both binomial parts.
+
+## Agreement recheck: results
+
+Outputs SHA-256 prefix `2e5125a6c8e1a24e`.
+
+**Correction to the registration above.** The earlier recheck held 18
+estimate records, and none of them was a miss. qa-1411, the one miss, is in the
+rebound stratum. The registration says "the 1 of 18"; it should say 0 of 18.
+
+**150 agreed estimate records, rechecked blind: 149 correct, 1 wrong.** The
+wrong one is qa-1600, a line-break hyphen kept with a spurious space.
+
+**Why such errors survive the first round.** The pre-registered scorer compares
+only the first and last 8 words of a new text, so a fault inside the text cannot
+show as a disagreement.
+
+**Exhaustive census of that mechanism (mechanical, no judgment).** Every
+estimate record's old and new text is checked against the source for
+`word- word` where the source has `word-\nword`. A following "és" or
+"vagy" is a coordinating hyphen and is excluded: qa-1413 and qa-1694.
+- **13 records** have a spurious space after a line-break hyphen.
+- **Already counted:** 6 of them are among the 40 adjudicated errors, including
+  qa-0380, which is counted under subtitles.
+- **7 are new:** qa-0614, qa-0627, qa-0671, qa-0721, qa-1600, qa-1733 and
+  qa-1990.
+
+**The estimate, corrected.** The other miss mechanisms total 0 of the 167
+non-hyphen agreed records rechecked (Wilson 95% upper bound 2.2%).
+
+| Measure | Value |
+| --- | --- |
+| **Complete-record correctness** | **953 of 1,000: 95.3%** (Wilson 93.8–96.5%) |
+| Wrong records | 47, of which 45 critical |
+| **Conservative lower bound** | **about 92%**, allowing at the 95% upper bound for non-hyphen misses among the 881 remaining agreed records |
+| Reference: A2b reserve, application-qualified records wrong | 0.4% |
+
+**The development result does not generalise.** About 4.7% of the
+application-qualified records sampled independently are wrong, against 0.4% on
+the A2b reserve.
