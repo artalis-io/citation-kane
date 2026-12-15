@@ -131,3 +131,16 @@ wrong field is reconstruction-critical.
   adjudicated.
 - **Pre-November-2011 targets:** how they appear in the qualification totals
   (`OUTSIDE`, identified by designation).
+
+## Amendments (disclosed; made before any adjudication)
+
+1. **Operation vocabulary.** The first instructions listed the operations
+   without defining them. Batches 01–12 were issued under those, and their
+   auditors wrote a whole-unit replacement ("… helyébe a következő rendelkezés
+   lép") as `REPLACE` (46 edits), or as `REPLACE_TEXT` with no old text (24
+   edits). The 914 `REPLACE_TEXT` edits carrying old text are text
+   replacements.
+   - **Scoring:** both of these forms count as `REENACT`.
+   - **Instructions:** from batch 13 on, they define each operation.
+
+   Nothing else in the scoring changed.
