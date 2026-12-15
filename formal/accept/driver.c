@@ -245,13 +245,17 @@ int main(void) {
     close_table();
 
     /* the verifier's confirmations (A2c): [confirmed, bits], past the required bits too */
+    /* [op, time kind, confirmed, bits] */
     open_table("verifiedRows");
-    for (unsigned c = 0; c < 16; c++) {
-        ac_input in = blank(1);
-        in.confirmed = c;
-        unsigned v[2] = {c, cik_accept_verified(&in)};
-        row(v, 2);
-    }
+    for (unsigned op = 0; op <= 12; op++)
+        for (unsigned kind = 0; kind <= 6; kind++)
+            for (unsigned c = 0; c < 16; c++) {
+                ac_input in = blank(op);
+                in.commences.kind = (uint8_t)kind;
+                in.confirmed = c;
+                unsigned v[4] = {op, kind, c, cik_accept_verified(&in)};
+                row(v, 4);
+            }
     close_table();
 
     /* classes: [refusal, class] over every combination of one bit from each of

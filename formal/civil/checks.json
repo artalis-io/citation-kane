@@ -1,0 +1,21 @@
+{
+  "lean": {
+    "driver": "driver.c",
+    "defs": "CivilDefs.lean",
+    "data": "CivilData.lean",
+    "main": "Civil.lean",
+    "namespace": "CikCivil",
+    "run": {"main": "CivilRun.lean", "cases": 1},
+    "theorems": ["table", "coverage", "leap_rule", "months_sum"],
+    "axiom_free": ["table", "coverage", "leap_rule", "months_sum"],
+    "c_mutants": [
+      {
+        "name": "february-always-28",
+        "file": "src/verify/civil.c",
+        "from": "    return m == 2 && leap(y) ? 29 : d[m - 1];",
+        "to": "    return m == 2 ? 28 : d[m - 1];",
+        "theorem": "table"
+      }
+    ]
+  }
+}

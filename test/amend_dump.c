@@ -196,15 +196,19 @@ int main(int argc, char **argv) {
             }
         putchar(']');
         /* A2c: the verifier's reading, per check */
-        static const char *const vchecks[] = {"address", "carrier"};
+        static const char *const vchecks[] = {"address", "carrier", "time"};
         static const char *const vstat[] = {"unread", "confirmed", "contradicted"};
         printf(",\"verify\":{");
         for (unsigned k = 0; k < sizeof vchecks / sizeof vchecks[0]; k++)
             printf("%s\"%s\":\"%s\"", k ? "," : "", vchecks[k],
                    e->verify[k] < 3 ? vstat[e->verify[k]] : "?");
         putchar('}');
-        printf(",\"acceptance\":\"%s\"",
-               e->support == AM_SUPPORTED ? "accepted_as_proposed" : "refused");
+        printf(",\"acceptance\":\"%s\"", e->support != AM_SUPPORTED ? "refused"
+                                         : e->corrected             ? "accepted_after_correction"
+                                                                    : "accepted_as_proposed");
+        if (e->corrected & AM_CORR_TIME)
+            printf(",\"proposed_commences\":{\"date\":\"%s\",\"kind\":%u}",
+                   e->proposed_commences.date, (unsigned)e->proposed_commences.kind);
         text_field("old_text", t, &e->old_text);
         text_field("new_text", t, &e->new_text);
         text_field("opening", t, &e->opening);

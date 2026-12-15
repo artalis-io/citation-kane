@@ -2311,20 +2311,50 @@ static void accept_input(am_text x, const char *key, const char *promulgated, co
 }
 
 static void accept_all(am_text x, const char *key, const char *promulgated, const vf_context *vc,
-                       am_edits *out) {
+                       const vf_clauses *cl, am_edits *out) {
     for (size_t i = 0; i < out->n; i++) {
+        am_edit *e = &out->e[i];
         ac_input in;
-        accept_input(x, key, promulgated, &out->e[i], &in);
+        accept_input(x, key, promulgated, e, &in);
         /* A2c: the independent verifier re-reads the evidence; the kernel
          * requires its confirmations */
         vf_result vr;
-        cik_vf_edit(vc, key, &out->e[i], &vr);
-        for (unsigned k = 0; k < VF_CHECKS && k < sizeof out->e[i].verify; k++)
-            out->e[i].verify[k] = vr.status[k];
+        cik_vf_edit(vc, cl, key, e, &vr);
+        for (unsigned k = 0; k < VF_CHECKS && k < sizeof e->verify; k++)
+            e->verify[k] = vr.status[k];
         in.confirmed = cik_vf_confirmed(&vr);
         ac_verdict v = cik_accept(&in);
-        out->e[i].support = (am_support)v.cls;
-        out->e[i].refusal = v.refusal;
+        /* correction (review of 2026-12-15): the verifier established another time
+         * uniquely; the corrected candidate goes through the whole kernel again */
+        if (v.cls != AC_SUPPORTED && vr.status[2] == VF_CONTRADICTED && vr.time.status == VR_TIME &&
+            vr.time.clause < cl->n) {
+            am_edit c2 = *e;
+            c2.proposed_commences = e->commences;
+            c2.commences.kind =
+                e->commences.kind == AM_TIME_RELATIVE ? AM_TIME_RELATIVE : AM_TIME_ABSOLUTE;
+            memcpy(c2.commences.date, vr.time.time.date, sizeof c2.commences.date);
+            c2.commences.hour = vr.time.time.hour;
+            c2.commences.clause.begin = cl->c[vr.time.clause].begin;
+            c2.commences.clause.end = cl->c[vr.time.clause].end;
+            c2.executes = c2.commences;
+            c2.incomplete &=
+                ~(uint32_t)(AM_INC_TIME_UNREAD | AM_INC_TIME_CONDITIONAL | AM_INC_TIME_PARTIAL);
+            ac_input in2;
+            accept_input(x, key, promulgated, &c2, &in2);
+            vf_result vr2;
+            cik_vf_edit(vc, cl, key, &c2, &vr2);
+            in2.confirmed = cik_vf_confirmed(&vr2);
+            ac_verdict v2 = cik_accept(&in2);
+            if (v2.cls == AC_SUPPORTED) {
+                for (unsigned k = 0; k < VF_CHECKS && k < sizeof c2.verify; k++)
+                    c2.verify[k] = vr2.status[k];
+                c2.corrected = AM_CORR_TIME;
+                *e = c2;
+                v = v2;
+            }
+        }
+        e->support = (am_support)v.cls;
+        e->refusal = v.refusal;
     }
 }
 
@@ -2335,7 +2365,14 @@ static cik_status verify_and_accept(const cik_alloc *a, am_text x, const char *k
     cik_status st = cik_vf_prepare(a, x.t, x.n, &vc);
     if (st != CIK_OK)
         return st;
-    accept_all(x, key, promulgated, &vc, out);
+    vf_clauses cl;
+    st = cik_vf_clauses(a, &vc, promulgated, &cl);
+    if (st != CIK_OK) {
+        cik_vf_free(a, &vc);
+        return st;
+    }
+    accept_all(x, key, promulgated, &vc, &cl, out);
+    cik_vf_clauses_free(a, &cl);
     cik_vf_free(a, &vc);
     return CIK_OK;
 }

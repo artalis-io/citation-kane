@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Positive regression fixtures: correct records that must be accepted.
+
+Usage: fixture_check.py FIXTURES.json RECORDS.jsonl [--require]
+
+FIXTURES.json lists records (instrument, carrier, operation, targets) known
+correct from an audit and refused by a conservative check; RECORDS.jsonl is a
+corpus run (tools/corpus_run.py). Reports, per fixture, whether the run
+accepts it. --require fails unless every fixture is accepted (for the step
+that resolves them). Python standard library only.
+"""
+import argparse
+import json
+import sys
+
+
+def key(x):
+    return (x["instrument"], x["carrier"], x["operation"], json.dumps(x.get("targets") or [], sort_keys=True,
+                                                                     ensure_ascii=False))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("fixtures")
+    ap.add_argument("records")
+    ap.add_argument("--require", action="store_true")
+    a = ap.parse_args()
+    cases = json.load(open(a.fixtures, encoding="utf-8"))["cases"]
+    want = {key(c): c for c in cases}
+    got = {}
+    for line in open(a.records, encoding="utf-8"):
+        x = json.loads(line)
+        if "operation" in x and key(x) in want:
+            got[key(x)] = x
+    accepted = 0
+    for k, c in want.items():
+        x = got.get(k)
+        st = "absent" if x is None else ("accepted" if x.get("support") == "supported" else
+                                         "refused " + ",".join(x.get("refusal") or []))
+        accepted += st == "accepted"
+        print(f"{st:40} {c['carrier']} {c['operation']}")
+    print(f"fixtures accepted: {accepted} of {len(want)}")
+    if a.require and accepted != len(want):
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

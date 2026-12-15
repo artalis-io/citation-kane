@@ -157,6 +157,19 @@ The verifier re-reads every clause of the instrument outside quotations,
 builds the selector sets with its own grammar, and recomputes the
 applicable clause for the carrier.
 
+**As implemented in step 2** (`a2c-step2-commencement-2026-12-15.md`):
+- **Discovery accounts for every "hatályba"** outside quotations: a verb, a
+  known noun or narrative form, or unreadable. An unreadable sentence leaves
+  every date of the instrument unconfirmed.
+- **Four guards make misreadings refuse:**
+  - a designator word left unread in a subject;
+  - an overflowing list;
+  - a set-aside sentence naming the carrier;
+  - a container selector the verifier cannot place.
+- **A unit an exception names must hold a clause** the verifier read.
+- **A uniquely established other date** yields a corrected candidate that
+  goes through the whole kernel again.
+
 ## 4. Governing-instrument binding (A2c.2)
 
 An instrument designation is a noun phrase:
@@ -316,8 +329,8 @@ check that refuses on disagreement, and a receipt.
 | --- | --- | --- | --- | --- |
 | **S** | segmenter addresses | critical | **Independent address reconstruction.** For every carrier the verifier uses, `src/verify` rebuilds the label path from the text alone. It reads the labels that open the enclosing units: "N. §", "(n)", "x)", "n.". It never reads `seg_units`' addresses. Disagreement refuses (`AC_ADDRESS_FAILED`). Corpus differential, triaged | 1 |
 | **Q** | quotation analysis | critical | **Independent delimiter and nesting checks.** For each quotation used as evidence, the verifier checks from the bytes that it opens with „ and closes with its own ”. The inner „ ” and » « must be balanced and properly nested in between. The quotation must not continue a previous one. Disagreement refuses. A Lean model of the balance check with table correspondence. Corpus differential against `src/quote` | 4 |
-| **D** | date arithmetic | high | **Lean reference semantics** of the civil calendar and of relative days and months. **Exhaustive bounded comparison** against the C: every date 1990–2100 against offsets 0–400 days and 0–24 months, and every ISO string the parser emits | 2 |
-| **I** | instrument index | high | **Identity and uniqueness invariants**, checked by a tool with a receipt: each key is unique, well formed and stable across rebuilds; each promulgation date matches its gazette issue's date; no two instruments share a key; every key the verifier binds is in the index | 3 |
+| **D** | date arithmetic (step 2: done for the verifier, formal area `civil`) | high | **Lean reference semantics** of the civil calendar and of relative days and months. **Exhaustive bounded comparison** against the C: every date 1990–2100 against offsets 0–400 days and 0–24 months, and every ISO string the parser emits | 2 |
+| **I** | instrument index (step 2 finding: 13 keys name two texts, three of them distinct instruments, R/2026/EUM/1 by issuer folding EüM to EUM) | high | **Identity and uniqueness invariants**, checked by a tool with a receipt: each key is unique, well formed and stable across rebuilds; each promulgation date matches its gazette issue's date; no two instruments share a key; every key the verifier binds is in the index | 3 |
 | **E** | extracted text | high | **Source mapping:** every record carries the SHA-256 of the text its spans index, so evidence is tied to one extraction. **Anomaly detection:** page-footnote markers, replacement characters, a broken hyphenation or "11 . §" spacing inside an evidence span refuse the record. res-0199-a is the known case | 4 |
 
 The shared assumptions of § 7 remain shared: one address grammar, one

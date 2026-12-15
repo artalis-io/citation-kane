@@ -63,23 +63,23 @@ static uint8_t c5(const char *text, const char *ev, uint8_t kind, const char *fr
         e.carrier_span.begin = (uint64_t)(q - text);
         e.carrier_span.end = e.carrier_span.begin + strlen(carrier_text);
     }
-    snprintf(e.carrier, sizeof e.carrier, "R/2026/IM/4 \xC2\xA7 1");
+    snprintf(e.carrier, sizeof e.carrier, "R/2026/IM/4 § 1");
     snprintf(e.instruction_acts_on, sizeof e.instruction_acts_on, "%s", acts_on);
     vf_result r;
-    cik_vf_edit(&c, "R/2026/IM/4", &e, &r);
+    cik_vf_edit(&c, NULL, "R/2026/IM/4", &e, &r);
     cik_vf_free(&A, &c);
     return r.status[0];
 }
 
 #define T "R/2004/FVM/150"
-#define S "\xC2\xA7"
+#define S "§"
 
 static void test_c5(void) {
-    const char *list = "c) 11. " S " (4), (5), 14. " S " (1) bekezd\xC3\xA9s\xC3\xA9"
-                       "ben, 17. " S " (13) \xC3\xA9s (16) bekezd\xC3\xA9s\xC3\xA9"
-                       "ben az \xE2\x80\x9E"
+    const char *list = "c) 11. " S " (4), (5), 14. " S " (1) bekezdésé"
+                       "ben, 17. " S " (13) és (16) bekezdésé"
+                       "ben az „"
                        "az MVH"
-                       "\xE2\x80\x9D sz\xC3\xB6vegr\xC3\xA9sz";
+                       "” szövegrész";
     /* positive controls: each unit the list names */
     CHECK(c5(list, "11. " S, AC_EV_CITED, T " " S " 11 (4)", NULL, NULL) == VF_CONFIRMED);
     CHECK(c5(list, "11. " S, AC_EV_CITED, T " " S " 11 (5)", NULL, NULL) == VF_CONFIRMED);
@@ -89,22 +89,22 @@ static void test_c5(void) {
     CHECK(c5(list, "11. " S, AC_EV_CITED, T " " S " 11", NULL, NULL) == VF_CONTRADICTED);
     CHECK(c5(list, "14. " S, AC_EV_CITED, T " " S " 14 (4)", NULL, NULL) == VF_CONTRADICTED);
 
-    const char *pt = "a 92. " S " c) pontja 2022. november 30-\xC3\xA1n";
+    const char *pt = "a 92. " S " c) pontja 2022. november 30-án";
     CHECK(c5(pt, "92. " S, AC_EV_CITED, T " " S " 92 c)", NULL, NULL) == VF_CONFIRMED);
     CHECK(c5(pt, "92. " S, AC_EV_CITED, T " " S " 92 a)", NULL, NULL) == VF_CONTRADICTED);
     CHECK(c5(pt, "92. " S, AC_EV_CITED, T " " S " 9 c)", NULL, NULL) == VF_CONTRADICTED);
     CHECK(c5(pt, "92. " S, AC_EV_CITED, T " " S " 92", NULL, NULL) == VF_CONTRADICTED);
     CHECK(c5(pt, "92. " S, AC_EV_CITED, T " " S " 92 c) ca)", NULL, NULL) == VF_CONTRADICTED);
 
-    const char *deep = "11. " S " (1) bekezd\xC3\xA9s a) pontj\xC3\xA1"
-                       "ban \xC3\xA9s 11. " S " (8) bekezd\xC3\xA9s\xC3\xA9"
+    const char *deep = "11. " S " (1) bekezdés a) pontjá"
+                       "ban és 11. " S " (8) bekezdésé"
                        "ben";
     CHECK(c5(deep, "11. " S, AC_EV_CITED, T " " S " 11 (1) a)", NULL, NULL) == VF_CONFIRMED);
     CHECK(c5(deep, "11. " S, AC_EV_CITED, T " " S " 11 (8)", NULL, NULL) == VF_CONFIRMED);
     CHECK(c5(deep, "11. " S, AC_EV_CITED, T " " S " 11 (1)", NULL, NULL) == VF_CONTRADICTED);
 
     /* "(1) és (2) bekezdés b) pontjában": b) of each paragraph, or of the last only */
-    const char *dist = "31/D. " S " (1) \xC3\xA9s (2) bekezd\xC3\xA9s b) pontj\xC3\xA1"
+    const char *dist = "31/D. " S " (1) és (2) bekezdés b) pontjá"
                        "ban";
     CHECK(c5(dist, "31/D", AC_EV_CITED, T " " S " 31/D (1) b)", NULL, NULL) == VF_CONFIRMED);
     CHECK(c5(dist, "31/D", AC_EV_CITED, T " " S " 31/D (2) b)", NULL, NULL) == VF_CONFIRMED);
@@ -112,13 +112,13 @@ static void test_c5(void) {
     CHECK(c5(dist, "31/D", AC_EV_CITED, T " " S " 31/D (2)", NULL, NULL) == VF_CONTRADICTED);
     CHECK(c5(dist, "31/D", AC_EV_CITED, T " " S " 31/D (3) b)", NULL, NULL) == VF_CONTRADICTED);
 
-    const char *minus = "4. " S " 1\xE2\x88\x92"
-                        "4. pontj\xC3\xA1"
+    const char *minus = "4. " S " 1−"
+                        "4. pontjá"
                         "ban";
     CHECK(c5(minus, "4. " S, AC_EV_CITED, T " " S " 4 2.", NULL, NULL) == VF_CONFIRMED);
     CHECK(c5(minus, "4. " S, AC_EV_CITED, T " " S " 4 5.", NULL, NULL) == VF_CONTRADICTED);
 
-    const char *range = "f) 84. " S " (3)\xE2\x80\x93(5) bekezd\xC3\xA9se.";
+    const char *range = "f) 84. " S " (3)–(5) bekezdése.";
     CHECK(c5(range, "84. " S, AC_EV_CITED, "TV/2005/183 " S " 84 (3)", "TV/2005/183 " S " 84 (5)",
              NULL) == VF_CONFIRMED);
     CHECK(c5(range, "84. " S, AC_EV_CITED, "TV/2005/183 " S " 84 (4)", NULL, NULL) ==
@@ -126,32 +126,31 @@ static void test_c5(void) {
     CHECK(c5(range, "84. " S, AC_EV_CITED, "TV/2005/183 " S " 84 (6)", NULL, NULL) ==
           VF_CONTRADICTED);
 
-    const char *annex = "a 8. sz\xC3\xA1m\xC3\xBA mell\xC3\xA9kletének 2. pontj\xC3\xA1"
+    const char *annex = "a 8. számú mellékletének 2. pontjá"
                         "ban";
     CHECK(c5(annex, "8. sz", AC_EV_CITED, T " melleklet:8 2.", NULL, NULL) == VF_CONFIRMED);
     CHECK(c5(annex, "8. sz", AC_EV_CITED, T " melleklet:8", NULL, NULL) == VF_CONTRADICTED);
 
     /* res-0257: a new annex point "3.7." given as "3." */
-    const char *ins =
-        "a k\xC3\xB6vetkez\xC5\x91 3.7. ponttal eg\xC3\xA9sz\xC3\xBCl ki: \xE2\x80\x9E"
-        "3.7. az a tev\xC3\xA9kenys\xC3\xA9g\xE2\x80\x9D";
+    const char *ins = "a következő 3.7. ponttal egészül ki: „"
+                      "3.7. az a tevékenység”";
     CHECK(c5(ins, "3.7. az", AC_EV_LABEL, "TV/1995/117 melleklet:1 3.7.", NULL, NULL) ==
           VF_CONFIRMED);
     CHECK(c5(ins, "3.7. az", AC_EV_LABEL, "TV/1995/117 melleklet:1 3.", NULL, NULL) ==
           VF_CONTRADICTED);
 
     /* res-0131: an item naming a subtitle by its title, under the parent's annex */
-    const char *par = "Hat\xC3\xA1ly\xC3\xA1t veszti az R. 2. mell\xC3\xA9klet\n"
-                      "a) \xE2\x80\x9E"
-                      "9. KATONAI SZAK\xE2\x80\x9D alc\xC3\xADm 8. pont 8.2. "
-                      "alpontj\xC3\xA1"
-                      "ban a \xE2\x80\x9E"
-                      "szerinti\xE2\x80\x9D;\n"
-                      "b) 8. pont 8.3. alpontj\xC3\xA1"
-                      "ban a \xE2\x80\x9E"
-                      "x\xE2\x80\x9D.";
+    const char *par = "Hatályát veszti az R. 2. melléklet\n"
+                      "a) „"
+                      "9. KATONAI SZAK” alcím 8. pont 8.2. "
+                      "alpontjá"
+                      "ban a „"
+                      "szerinti”;\n"
+                      "b) 8. pont 8.3. alpontjá"
+                      "ban a „"
+                      "x”.";
     CHECK(c5(par, "R. 2. mell", AC_EV_PARENT, "R/2019/KORM/222 melleklet:2", NULL,
-             "a) \xE2\x80\x9E"
+             "a) „"
              "9.") == VF_CONTRADICTED);
     CHECK(c5(par, "R. 2. mell", AC_EV_PARENT, "R/2019/KORM/222 melleklet:2 8. 8.3.", NULL,
              "b) 8. pont") == VF_CONFIRMED);
@@ -159,9 +158,9 @@ static void test_c5(void) {
           VF_CONTRADICTED);
 
     /* a pending instruction's provision: the parent names it, the item what it acts on */
-    const char *pend = "Nem l\xC3\xA9p hat\xC3\xA1lyba az \xC3\x89tv. m\xC3\xB3"
-                       "d. 62. " S " (2) bekezd\xC3\xA9s\xC3\xA9vel meg\xC3\xA1llap\xC3\xADtott\n"
-                       "d) 67. " S " (3) bekezd\xC3\xA9se.";
+    const char *pend = "Nem lép hatályba az Étv. mó"
+                       "d. 62. " S " (2) bekezdésével megállapított\n"
+                       "d) 67. " S " (3) bekezdése.";
     acts_on = "TV/2012/157 " S " 67 (3)";
     CHECK(c5(pend, "62. " S, AC_EV_PARENT, "TV/2012/157 " S " 62 (2)", NULL, "d) 67.") ==
           VF_CONFIRMED);
@@ -191,7 +190,7 @@ static uint8_t s_check(const char *text, const char *at, const char *carrier) {
     e.carrier_span.end = n;
     snprintf(e.carrier, sizeof e.carrier, "%s", carrier);
     vf_result r;
-    cik_vf_edit(&c, "R/2026/IM/4", &e, &r);
+    cik_vf_edit(&c, NULL, "R/2026/IM/4", &e, &r);
     cik_vf_free(&A, &c);
     return r.status[1];
 }
@@ -199,10 +198,10 @@ static uint8_t s_check(const char *text, const char *at, const char *carrier) {
 #define K "R/2026/IM/4 " S
 
 static void test_s(void) {
-    const char *txt = "1. " S " (1) Az R. 2. " S "-a hat\xC3\xA1lyát veszti.\n"
+    const char *txt = "1. " S " (1) Az R. 2. " S "-a hatályát veszti.\n"
                       "(2) Az R. 3. " S "-a helyébe a következő rendelkezés lép:\n"
-                      "\xE2\x80\x9E"
-                      "3. " S " (1) A quoted section.\n(2) Its paragraph.\xE2\x80\x9D\n"
+                      "„"
+                      "3. " S " (1) A quoted section.\n(2) Its paragraph.”\n"
                       "2. " S " Az R.\na) 5. " S "-a,\nb) 6. " S "-a hatályát veszti.\n"
                       "3. " S " (1) Ez a rendelet a kihirdetését követő napon lép hatályba.\n";
     CHECK(s_check(txt, "(1) Az R. 2.", K " 1 (1)") == VF_CONFIRMED);
@@ -227,17 +226,16 @@ static void test_s(void) {
 
     /* a reference broken over a line before a point's label opens no point ("f) pontjában,"),
      * and "8. számú melléklet I. fejezet" is no annex heading */
-    const char *cont = "8. " S " (2) Az R.\na) 4. " S " (1) bekezd\xC3\xA9s\n"
-                       "f) pontj\xC3\xA1"
-                       "ban, 15. sz\xC3\xA1m\xC3\xBA mell\xC3\xA9klet 2.\n"
-                       "8. sz\xC3\xA1m\xC3\xBA mell\xC3\xA9klet I. fejezet 3. pontj\xC3\xA1"
-                       "ban a „x” sz\xC3\xB6veg,\n"
+    const char *cont = "8. " S " (2) Az R.\na) 4. " S " (1) bekezdés\n"
+                       "f) pontjá"
+                       "ban, 15. számú melléklet 2.\n"
+                       "8. számú melléklet I. fejezet 3. pontjá"
+                       "ban a „x” szöveg,\n"
                        "b) 5. " S "-a\n";
     CHECK(s_check(cont, "b) 5.", K " 8 (2) b)") == VF_CONFIRMED);
     CHECK(s_check(cont, "f) pontj", K " 8 (2) f)") == VF_CONTRADICTED);
-    const char *anx =
-        "9. " S " Ez a rendelet.\n1. mell\xC3\xA9klet a 4/2026. (I. 5.) IM rendelethez\n"
-        "1. Az els\xC5\x91 pont.\n";
+    const char *anx = "9. " S " Ez a rendelet.\n1. melléklet a 4/2026. (I. 5.) IM rendelethez\n"
+                      "1. Az első pont.\n";
     CHECK(s_check(anx, "1. Az", "R/2026/IM/4 melleklet:1 1.") == VF_CONFIRMED);
     CHECK(s_check(anx, "1. Az", K " 9 1.") == VF_CONTRADICTED); /* the annex, not § 9 */
     /* a court's decision: the carrier is the decision itself */
@@ -246,53 +244,53 @@ static void test_s(void) {
 
     /* a runaway quotation (its close missing) ends at the next own section */
     const char *run = "5. " S " (1) Az R. 7. " S "-a helyébe a következő rendelkezés lép:\n"
-                      "\xE2\x80\x9E"
+                      "„"
                       "7. " S " A quoted section, its close missing.\n"
                       "(2) Az R. 8. " S "-a hatályát veszti.\n"
                       "6. " S " (1) Az R. 9. " S "-a hatályát veszti.\n";
     CHECK(s_check(run, "(1) Az R. 9.", K " 6 (1)") == VF_CONFIRMED);
     CHECK(s_check(run, "(2) Az R. 8.", K " 5 (2)") == VF_CONTRADICTED); /* hidden: not confirmed */
     /* ... or at the own list's next item, after a line ending an instruction */
-    const char *run2 = "7. " S " Az R.\na) 5. " S "-\xC3\xA1"
-                       "ban az \xE2\x80\x9E"
-                       "x\xE2\x80\x9D "
-                       "sz\xC3\xB6vegr\xC3\xA9sz hely\xC3\xA9"
-                       "be az \xE2\x80\x9E"
-                       "y sz\xC3\xB6veg,\n"
-                       "b) 6. " S "-\xC3\xA1"
-                       "ban az \xE2\x80\x9E"
-                       "z\xE2\x80\x9D sz\xC3\xB6vegr\xC3\xA9sz,\n"
+    const char *run2 = "7. " S " Az R.\na) 5. " S "-á"
+                       "ban az „"
+                       "x” "
+                       "szövegrész helyé"
+                       "be az „"
+                       "y szöveg,\n"
+                       "b) 6. " S "-á"
+                       "ban az „"
+                       "z” szövegrész,\n"
                        "d) 8. " S "-a\n";
     CHECK(s_check(run2, "b) 6.", K " 7 b)") == VF_CONFIRMED);
     /* ... or at the own section's next paragraph, after a line closing a quotation */
     const char *run4 = "8. " S " (1) Az R. 3. " S "-a helyébe a következő rendelkezés lép:\n"
-                       "\xE2\x80\x9E"
-                       "3. " S " A \xE2\x80\x9E"
-                       "x sz\xC3\xB6veg.\xE2\x80\x9D\n"
-                       "(2) Az R. 4. " S "-a hat\xC3\xA1lyát veszti.\n";
+                       "„"
+                       "3. " S " A „"
+                       "x szöveg.”\n"
+                       "(2) Az R. 4. " S "-a hatályát veszti.\n";
     CHECK(s_check(run4, "(2) Az R. 4.", K " 8 (2)") == VF_CONFIRMED);
     /* ... an item whose new text omits "szöveg" ("helyébe „y”,") */
-    const char *run5 = "9. " S " Az R.\na) 5. " S "-\xC3\xA1"
-                       "ban az \xE2\x80\x9E"
-                       "x\xE2\x80\x9D "
-                       "hely\xC3\xA9"
-                       "be \xE2\x80\x9E"
-                       "y \xE2\x80\x9E"
-                       "z\xE2\x80\x9D,\n"
+    const char *run5 = "9. " S " Az R.\na) 5. " S "-á"
+                       "ban az „"
+                       "x” "
+                       "helyé"
+                       "be „"
+                       "y „"
+                       "z”,\n"
                        "b) 6. " S "-a\n";
     CHECK(s_check(run5, "b) 6.", K " 9 b)") == VF_CONFIRMED);
     /* a typewriter mark closing „ */
-    const char *run6 = "9. " S " Az R.\na) 5. " S "-\xC3\xA1"
-                       "ban \xE2\x80\x9E"
+    const char *run6 = "9. " S " Az R.\na) 5. " S "-á"
+                       "ban „"
                        "x\",\nb) 6. " S "-a\n";
     CHECK(s_check(run6, "b) 6.", K " 9 b)") == VF_CONFIRMED);
     /* "14. – az …": an item, not a range */
-    const char *item = "9. " S " Hat\xC3\xA1lyát veszti\n13. az R.,\n14. \xE2\x80\x93 az R2.\n";
-    CHECK(s_check(item, "14. \xE2\x80\x93", K " 9 14.") == VF_CONFIRMED);
+    const char *item = "9. " S " Hatályát veszti\n13. az R.,\n14. – az R2.\n";
+    CHECK(s_check(item, "14. –", K " 9 14.") == VF_CONFIRMED);
     /* not the next label: no resync ("d)" after "b)") */
-    const char *run3 = "7. " S " Az R.\na) 5. " S "-\xC3\xA1"
-                       "ban az \xE2\x80\x9E"
-                       "y sz\xC3\xB6veg,\n"
+    const char *run3 = "7. " S " Az R.\na) 5. " S "-á"
+                       "ban az „"
+                       "y szöveg,\n"
                        "c) 6. " S "-a\n";
     CHECK(s_check(run3, "c) 6.", K " 7 c)") == VF_CONTRADICTED);
 }
@@ -301,28 +299,240 @@ static void test_s(void) {
 
 static void test_chain(void) {
     vf_chain c;
-    const char *t1 = "az 5. " S " (1) bekezd\xC3\xA9s c) pont cb) alpontj\xC3\xA1"
+    const char *t1 = "az 5. " S " (1) bekezdés c) pont cb) alpontjá"
                      "ban";
     CHECK(cik_vf_chain((const unsigned char *)t1, strlen(t1), 0, strlen(t1), &c) == 1);
     CHECK(c.p[0].n == 4 && c.p[0].s[3].level == 3 && !strcmp(c.p[0].s[3].lo, "cb)"));
-    const char *t2 = "a 3\xE2\x80\x93"
+    const char *t2 = "a 3–"
                      "6. " S "-a";
     CHECK(cik_vf_chain((const unsigned char *)t2, strlen(t2), 0, strlen(t2), &c) == 1);
     CHECK(!strcmp(c.p[0].s[0].lo, "3") && !strcmp(c.p[0].s[0].hi, "6"));
-    const char *t3 = "a 2011. \xC3\xA9vi CXII. t\xC3\xB6rv\xC3\xA9ny"; /* no designator */
+    const char *t3 = "a 2011. évi CXII. törvény"; /* no designator */
     CHECK(cik_vf_chain((const unsigned char *)t3, strlen(t3), 0, strlen(t3), &c) == 0);
-    const char *t4 = "a 36\xE2\x80\x93"
-                     "46. alc\xC3\xADm";
+    const char *t4 = "a 36–"
+                     "46. alcím";
     CHECK(cik_vf_chain((const unsigned char *)t4, strlen(t4), 0, strlen(t4), &c) == 1);
     CHECK(c.p[0].s[0].kind == CA_SUBTITLE && !strcmp(c.p[0].s[0].hi, "46"));
-    const char *t5 = "2. \xC3\xA9s 3. pontj\xC3\xA1"
+    const char *t5 = "2. és 3. pontjá"
                      "ban";
     CHECK(cik_vf_chain((const unsigned char *)t5, strlen(t5), 0, strlen(t5), &c) == 2);
     CHECK(!strcmp(c.p[1].s[0].lo, "3."));
 }
 
+/* ---- C1: commencement, read by the verifier itself ---------------------------------------- */
+
+/* The instrument's carriers and its own commencement section (promulgated 2026-03-17). */
+static const char *const CT_BODY = "1. § Az R. 5. §-a hatályát veszti.\n"
+                                   "2. § Az R. 6. §-a\n"
+                                   "a) (1) bekezdésében a „x” szövegrész helyé"
+                                   "be a „y” szöveg,\n"
+                                   "b) (2) bekezdésében a „z” szövegrész helyé"
+                                   "be a „w” szöveg\n"
+                                   "lép.\n"
+                                   "3. § Az R. 7. §-a hatályát veszti.\n";
+
+/* the time the verifier establishes for carrier `carrier` (at `at`) in body + tail, against
+ * a proposed date; returns the check status and the resolution */
+static uint8_t c1(const char *tail, const char *at, const char *carrier, const char *proposed,
+                  vf_resolved *res) {
+    char text[4096];
+    snprintf(text, sizeof text, "%s%s", CT_BODY, tail);
+    size_t n = strlen(text);
+    vf_context c;
+    CHECK(cik_vf_prepare(&A, (const unsigned char *)text, n, &c) == CIK_OK);
+    vf_clauses cl;
+    CHECK(cik_vf_clauses(&A, &c, "2026-03-17", &cl) == CIK_OK);
+    am_edit e;
+    memset(&e, 0, sizeof e);
+    e.operation = AM_REPEAL;
+    const char *p = strstr(text, at);
+    CHECK(p != NULL);
+    e.carrier_span.begin = (uint64_t)(p - text);
+    e.carrier_span.end = n;
+    snprintf(e.carrier, sizeof e.carrier, "R/2026/IM/4 § %s", carrier);
+    e.commences.kind = AM_TIME_ABSOLUTE;
+    snprintf(e.commences.date, sizeof e.commences.date, "%s", proposed);
+    e.commences.hour = 255;
+    vf_result r;
+    cik_vf_edit(&c, &cl, "R/2026/IM/4", &e, &r);
+    if (res)
+        *res = r.time;
+    cik_vf_clauses_free(&A, &cl);
+    cik_vf_free(&A, &c);
+    return r.status[2];
+}
+
+#define GEN                                                                                        \
+    "4. § (1) Ez a rendelet – a (2) és (3) bekezdésben foglalt kivétellel – a kihirdetését "       \
+    "követő napon lép hatályba.\n"
+#define P2A "(2) A 2. § a) pontja 2026. július 1-jén lép hatályba.\n"
+#define P3 "(3) A 3. § 2027. január 1-jén lép hatályba.\n"
+
+static void test_c1(void) {
+    vf_resolved r;
+    const char *all = GEN P2A P3;
+    /* positive controls: every carrier's own date */
+    CHECK(c1(all, "1. § Az", "1", "2026-03-18", NULL) == VF_CONFIRMED);
+    CHECK(c1(all, "a) (1)", "2 a)", "2026-07-01", NULL) == VF_CONFIRMED);
+    CHECK(c1(all, "b) (2)", "2 b)", "2026-03-18", NULL) == VF_CONFIRMED);
+    CHECK(c1(all, "3. § Az", "3", "2027-01-01", NULL) == VF_CONFIRMED);
+
+    /* the proposal's mutations, each refused or corrected by the clauses read */
+    /* a sibling point substituted: b) dated by the clause naming a) (res-0303, res-0041) */
+    CHECK(c1(all, "b) (2)", "2 b)", "2026-07-01", &r) == VF_CONTRADICTED);
+    CHECK(r.status == VR_TIME && !strcmp(r.time.date, "2026-03-18")); /* corrected */
+    /* a selector truncated to its section ("A 2. §"): both points would take July */
+    CHECK(c1(all, "b) (2)", "2 b)", "2026-07-01", NULL) != VF_CONFIRMED);
+    /* a point broadened to its section: § 2 commences in parts, refused */
+    CHECK(c1(all, "2. § Az", "2", "2026-03-18", &r) != VF_CONFIRMED);
+    CHECK(r.status == VR_SPLIT);
+    /* a competing clause omitted by the proposer: § 3 dated by the general clause */
+    CHECK(c1(all, "3. § Az", "3", "2026-03-18", &r) == VF_CONTRADICTED);
+    CHECK(r.status == VR_TIME && !strcmp(r.time.date, "2027-01-01"));
+
+    /* the text's mutations: the verifier reads what the text says */
+    /* an exception by name the proposer ignored: "– a 3. § kivételével –" with no clause
+     * for § 3: the general date is not § 3's */
+    const char *exc =
+        "4. § Ez a rendelet – a 3. § kivételével – a kihirdetését követő napon lép hatályba.\n";
+    CHECK(c1(exc, "3. § Az", "3", "2026-03-18", &r) != VF_CONFIRMED);
+    CHECK(r.status == VR_NONE_COVERS);
+    CHECK(c1(exc, "1. § Az", "1", "2026-03-18", NULL) == VF_CONFIRMED);
+    /* the exception removed from the text: the general date is § 3's */
+    const char *noexc = "4. § Ez a rendelet a kihirdetését követő napon lép hatályba.\n";
+    CHECK(c1(noexc, "3. § Az", "3", "2026-03-18", NULL) == VF_CONFIRMED);
+    /* a selector truncated in the text ("A 2. §"): § 2 b) is July's */
+    const char *trunc = GEN "(2) A 2. § 2026. július 1-jén lép hatályba.\n" P3;
+    CHECK(c1(trunc, "b) (2)", "2 b)", "2026-07-01", NULL) == VF_CONFIRMED);
+    /* a competing clause omitted from the text: § 3 takes the general date */
+    const char *nocomp = GEN P2A "(3) Ez a bekezdés üres.\n";
+    CHECK(c1(nocomp, "3. § Az", "3", "2026-03-18", &r) != VF_CONFIRMED); /* (3) holds no clause */
+    /* a clause whose verb is broken over a line is still found */
+    const char *split = GEN P2A "(3) A 3. § 2027. január 1-jén lép\nhatályba.\n";
+    CHECK(c1(split, "3. § Az", "3", "2027-01-01", NULL) == VF_CONFIRMED);
+    /* a "hatályba" it cannot place: nothing is confirmed */
+    const char *odd = GEN P2A P3 "(4) A rendeletet hatályba helyezik.\n";
+    CHECK(c1(odd, "1. § Az", "1", "2026-03-18", NULL) == VF_UNREAD);
+    /* a designator the grammar leaves unread in a subject: nothing is confirmed */
+    const char *gap = GEN P2A "(3) A 3. §, a 4 pontja 2027. január 1-jén lép hatályba.\n";
+    CHECK(c1(gap, "1. § Az", "1", "2026-03-18", NULL) == VF_UNREAD);
+    /* a number or a point's label no chain read: "a 26 és 27. §", "a 2. § c–f) pontja" */
+    const char *nodot = GEN P2A "(3) A 26 és 3. § 2027. január 1-jén lép hatályba.\n";
+    CHECK(c1(nodot, "1. § Az", "1", "2026-03-18", NULL) == VF_UNREAD);
+    const char *nobr = GEN P2A "(3) A 2. § c–f) pontja 2027. január 1-jén lép hatályba.\n";
+    CHECK(c1(nobr, "1. § Az", "1", "2026-03-18", NULL) == VF_UNREAD);
+    /* the subject ends at another word: the rest describes another document's event */
+    const char *evd = GEN P2A "(3) A 3. § az egyes törvények módosításáról szóló 2024. évi LXXX. "
+                              "törvény 127. §-ának hatálybalépésével egyidejűleg lép hatályba.\n";
+    CHECK(c1(evd, "3. § Az", "3", "2026-03-18", &r) != VF_CONFIRMED);
+    CHECK(r.status == VR_EVENT);
+    CHECK(c1(evd, "1. § Az", "1", "2026-03-18", NULL) == VF_CONFIRMED);
+    /* ... but this instrument's own units after it are units unread */
+    const char *own =
+        GEN P2A "(3) A 3. §, továbbá e rendelet 1. §-a 2027. január 1-jén lép hatályba.\n";
+    CHECK(c1(own, "1. § Az", "1", "2026-03-18", NULL) == VF_UNREAD);
+    /* items listed after the verb, with their labels */
+    const char *lst = GEN P2A "(3) 2027. január 1-jén lép hatályba\na) a 3. §,\nb) az 1. §.\n";
+    CHECK(c1(lst, "3. § Az", "3", "2027-01-01", NULL) == VF_CONFIRMED);
+    /* two printing slips read as written: a space after a range's dash, a dot after "§" */
+    const char *slip =
+        GEN P2A "(3) Az 1– 3. §., valamint a 3. § 2027. január 1-jén lép hatályba.\n";
+    CHECK(c1(slip, "1. § Az", "1", "2027-01-01", NULL) == VF_CONFIRMED);
+    /* an event ("de legkorábban"), and another document's publication */
+    const char *ev = GEN P2A "(3) A 3. § a határozat jogerőre emelkedését követő napon, de legkorá"
+                             "bban 2027. január 1-jén lép hatályba.\n";
+    CHECK(c1(ev, "3. § Az", "3", "2027-01-01", &r) != VF_CONFIRMED);
+    CHECK(r.status == VR_EVENT);
+    const char *pub =
+        GEN P2A "(3) A 3. § a kormányhatározat közzétételét követő napon lép hatályba.\n";
+    CHECK(c1(pub, "3. § Az", "3", "2026-03-18", &r) != VF_CONFIRMED);
+    CHECK(r.status == VR_EVENT);
+    /* an exception without dashes before the time */
+    const char *nd = "4. § (1) Ez a rendelet a (2) bekezdésben foglalt kivétellel a kihirdetését "
+                     "követő napon lép hatályba.\n" P2A;
+    CHECK(c1(nd, "1. § Az", "1", "2026-03-18", NULL) == VF_CONFIRMED);
+    /* a clause's list wrapped so that a line opens "3. § 1–4. pontja": no section heading */
+    const char *wrap =
+        GEN P2A "(3) A 2. §, 3. §\n3. § 1. pontja 2027. január 1-jén lép hatályba.\n";
+    CHECK(c1(wrap, "1. § Az", "1", "2026-03-18", NULL) == VF_CONFIRMED);
+    /* relative days, across a line break; a month's first day */
+    const char *rel =
+        GEN P2A "(3) A 3. § az e rendelet kihirdetését követő\n8. napon lép hatályba.\n";
+    CHECK(c1(rel, "3. § Az", "3", "2026-03-25", NULL) == VF_CONFIRMED);
+    const char *mon =
+        GEN P2A "(3) A 3. § a kihirdetését követő harmadik hónap első napján lép hatályba.\n";
+    CHECK(c1(mon, "3. § Az", "3", "2026-06-01", NULL) == VF_CONFIRMED);
+    /* a partial dating of a carrier's content ("a 3. §-sal megállapított …") */
+    const char *part = GEN P2A "(3) Az R.-nek a 3. §-sal megállapított 7. § (2) bekezdése 2027. "
+                               "január 1-jén lép hatályba.\n";
+    CHECK(c1(part, "3. § Az", "3", "2026-03-18", &r) != VF_CONFIRMED);
+    CHECK(r.status == VR_PARTIAL);
+    /* a section range written with both designators ("az 1. §–3. §") */
+    const char *rng = GEN P2A "(3) Az 1. §–"
+                              "3. § 2027. január 1-jén lép hatályba.\n";
+    CHECK(c1(rng, "2. § Az", "2", "2027-01-01", NULL) != VF_CONFIRMED); /* § 2 a) in parts */
+    CHECK(c1(rng, "1. § Az", "1", "2027-01-01", NULL) == VF_CONFIRMED);
+    CHECK(c1(rng, "b) (2)", "2 b)", "2027-01-01", NULL) == VF_CONFIRMED); /* inside the range */
+    /* a sentence set aside as another act's that names the carrier's unit: not trusted */
+    /* a sentence set aside on weak evidence (no other instrument designated) that names the
+     * carrier's unit: not trusted; one whose other instrument is designated: set aside */
+    const char *weak =
+        GEN P2A P3 "(4) Az 1. § az „x” szövegrész helyett az „y” szöveggel lép hatályba.\n";
+    CHECK(c1(weak, "1. § Az", "1", "2026-03-18", NULL) == VF_UNREAD);
+    const char *fgn = GEN P2A P3 "(4) Az Mt. 1. §-a 2028. január 1-jén lép hatályba.\n";
+    CHECK(c1(fgn, "1. § Az", "1", "2026-03-18", NULL) == VF_CONFIRMED);
+    /* a short name with a digit designates another act ("Az R7. 1. melléklete …") */
+    const char *r7 = GEN P2A P3 "(4) Az R7. 1. §-a 2028. január 1-jén lép hatályba.\n";
+    CHECK(c1(r7, "1. § Az", "1", "2026-03-18", NULL) == VF_CONFIRMED);
+    /* the narrative past tense is not a clause */
+    const char *past = GEN P2A P3 "(4) Az R. 2025-ben lépett hatályba.\n";
+    CHECK(c1(past, "1. § Az", "1", "2026-03-18", NULL) == VF_CONFIRMED);
+    /* a chapter named by its number: the verifier places the carrier in it */
+    {
+        const char *ch =
+            "I. FEJEZET\n1. § Az R. 5. §-a hatályát veszti.\nII. FEJEZET\n"
+            "2. § Az R. 6. §-a hatályát veszti.\n"
+            "3. § (1) Ez a rendelet – a (2) bekezdésben foglalt kivétellel – a kihirdetését "
+            "követő napon lép hatályba.\n(2) A II. Fejezet 2027. január 1-jén lép hatályba.\n";
+        size_t n = strlen(ch);
+        vf_context cc;
+        CHECK(cik_vf_prepare(&A, (const unsigned char *)ch, n, &cc) == CIK_OK);
+        vf_clauses cl;
+        CHECK(cik_vf_clauses(&A, &cc, "2026-03-17", &cl) == CIK_OK);
+        const char *at[2] = {"1. § Az", "2. § Az"}, *lab[2] = {"1", "2"},
+                   *want[2] = {"2026-03-18", "2027-01-01"};
+        for (int q = 0; q < 2; q++) {
+            am_edit e;
+            memset(&e, 0, sizeof e);
+            e.operation = AM_REPEAL;
+            e.carrier_span.begin = (uint64_t)(strstr(ch, at[q]) - ch);
+            e.carrier_span.end = n;
+            snprintf(e.carrier, sizeof e.carrier, "R/2026/IM/4 § %s", lab[q]);
+            e.commences.kind = AM_TIME_ABSOLUTE;
+            snprintf(e.commences.date, sizeof e.commences.date, "%s", want[q]);
+            e.commences.hour = 255;
+            vf_result rr;
+            cik_vf_edit(&cc, &cl, "R/2026/IM/4", &e, &rr);
+            CHECK(rr.status[2] == VF_CONFIRMED);
+        }
+        cik_vf_clauses_free(&A, &cl);
+        cik_vf_free(&A, &cc);
+    }
+    /* the civil calendar: round trip and leap years */
+    for (long d = -1000; d < 60000; d += 7) {
+        int y;
+        unsigned m, dd;
+        cik_vf_civil(d, &y, &m, &dd);
+        CHECK(cik_vf_days(y, m, dd) == d);
+    }
+    CHECK(cik_vf_days(2024, 3, 1) - cik_vf_days(2024, 2, 28) == 2);
+    CHECK(cik_vf_days(2100, 3, 1) - cik_vf_days(2100, 2, 28) == 1);
+    CHECK(cik_vf_days(2000, 3, 1) - cik_vf_days(2000, 2, 28) == 2);
+}
+
 int main(void) {
     test_chain();
+    test_c1();
     test_c5();
     test_s();
     if (failures) {

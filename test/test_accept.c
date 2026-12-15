@@ -54,7 +54,7 @@ static ac_input base(uint8_t op) {
     snprintf(in.commences.date, sizeof in.commences.date, "2026-03-18");
     in.commences.hour = 255;
     in.commences.clause = sp(700, 760);
-    in.confirmed = AC_VC_REQUIRED; /* A2c: the verifier confirmed every required check */
+    in.confirmed = AC_VC_REQUIRED | AC_VC_TIME; /* A2c: the verifier confirmed every check */
     switch (op) {
     case AC_OP_REPLACE_TEXT:
         in.old_text.present = in.new_text.present = true;
@@ -392,12 +392,17 @@ static void test_verified(void) {
     for (uint8_t op = AC_OP_REPLACE_TEXT; op <= AC_OP_ANNUL; op++) {
         ac_input in = base(op);
         expect_verdict("verified: all confirmed", &in, 0, AC_SUPPORTED);
-        in.confirmed = AC_VC_REQUIRED & ~AC_VC_ADDRESS;
+        /* the time check: required for a clause's calendar time only */
+        uint32_t tb = (op == AC_OP_ANNUL || op == AC_OP_PRE_COMMENCEMENT_CHANGE) ? 0 : AC_VF_TIME;
+        in.confirmed = (AC_VC_REQUIRED | AC_VC_TIME) & ~AC_VC_ADDRESS;
         expect_verdict("verified: address unconfirmed", &in, AC_VF_ADDRESS, AC_REFUSED);
-        in.confirmed = AC_VC_REQUIRED & ~AC_VC_CARRIER;
+        in.confirmed = (AC_VC_REQUIRED | AC_VC_TIME) & ~AC_VC_CARRIER;
         expect_verdict("verified: carrier unconfirmed", &in, AC_VF_CARRIER, AC_REFUSED);
+        in.confirmed = AC_VC_REQUIRED;
+        expect_verdict("verified: time unconfirmed", &in, tb,
+                       tb ? AC_UNRESOLVED_TEMPORAL : AC_SUPPORTED);
         in.confirmed = 0;
-        expect_verdict("verified: none", &in, AC_VF_ADDRESS | AC_VF_CARRIER, AC_REFUSED);
+        expect_verdict("verified: none", &in, AC_VF_ADDRESS | AC_VF_CARRIER | tb, AC_REFUSED);
         in.confirmed = 0xFFFFFFFFu;
         expect_verdict("verified: extra bits", &in, 0, AC_SUPPORTED);
         /* a time-only refusal stays temporal; with a verifier refusal it is refused */
@@ -406,12 +411,23 @@ static void test_verified(void) {
             continue;
         in.commences.kind = AC_TIME_CONDITIONAL;
         expect_verdict("verified: time only", &in, AC_TIME_UNRESOLVED_BIT, AC_UNRESOLVED_TEMPORAL);
-        in.confirmed = AC_VC_CARRIER;
+        in.confirmed = AC_VC_CARRIER | AC_VC_TIME;
         expect_verdict("verified: time and address", &in, AC_TIME_UNRESOLVED_BIT | AC_VF_ADDRESS,
                        AC_REFUSED);
+        /* a target's commencement needs no clause's time */
+        in = base(AC_OP_PRE_COMMENCEMENT_CHANGE);
+        in.confirmed = AC_VC_REQUIRED;
+        expect_verdict("verified: pre-commencement, no time check", &in, 0, AC_SUPPORTED);
+        /* a court's annulment with the date its decision states: not a clause's time either */
+        in = base(AC_OP_ANNUL);
+        in.commences.kind = AC_TIME_ABSOLUTE;
+        in.commences.clause = sp(700, 760);
+        in.confirmed = AC_VC_REQUIRED;
+        expect_verdict("verified: annulment, no time check", &in, 0, AC_SUPPORTED);
     }
     EXPECT(!strcmp(cik_accept_reason_name(AC_VF_ADDRESS), "verify_address") &&
-               !strcmp(cik_accept_reason_name(AC_VF_CARRIER), "verify_carrier"),
+               !strcmp(cik_accept_reason_name(AC_VF_CARRIER), "verify_carrier") &&
+               !strcmp(cik_accept_reason_name(AC_VF_TIME), "verify_time"),
            "verifier reason names");
 }
 

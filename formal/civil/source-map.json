@@ -1,0 +1,6 @@
+{
+  "scope": "cik_vf_days, cik_vf_civil, cik_vf_month_days (src/verify/civil.c): the verifier's civil calendar (A2c, assurance item D), against CivilDefs.lean.",
+  "files": {
+    "src/verify/civil.c": "4e0e07e8236fccb2123972d42f016a23af0cc580a3b90140407574fa563f02fb"
+  }
+}

@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # (name, the text in accept.c, its replacement): each must occur exactly once
 MUTANTS = [
+    ("time confirmation ignored", "&& !(in->confirmed & AC_VC_TIME))\n        r |= AC_VF_TIME;", "&& 0)\n        r |= AC_VF_TIME;"),
+    ("time check for every operation", "    if (calendar && in->operation != AC_OP_ANNUL &&\n        in->operation != AC_OP_PRE_COMMENCEMENT_CHANGE && !(in->confirmed & AC_VC_TIME))", "    if (calendar && !(in->confirmed & AC_VC_TIME))"),
     ("address confirmation ignored", "        r |= AC_VF_ADDRESS;", "        ;"),
     ("carrier confirmation ignored", "        r |= AC_VF_CARRIER;", "        ;"),
     ("verifier group dropped", "cik_accept_time(in) | cik_accept_verified(in);", "cik_accept_time(in);"),

@@ -144,10 +144,13 @@ typedef struct {
 /* The verifier's checks (numbered as VF_* in src/verify/verify.h). */
 enum {
     AC_VC_ADDRESS = 1u << 0, /* C5: the target's designators, read from its evidence */
-    AC_VC_CARRIER = 1u << 1  /* item S: the carrier's address, rebuilt from the text */
+    AC_VC_CARRIER = 1u << 1, /* item S: the carrier's address, rebuilt from the text */
+    AC_VC_TIME = 1u << 2     /* C1: the carrier's time, from the clauses the verifier read */
 };
 
-/* The checks every acceptance requires (A2c, grown step by step). */
+/* The checks every acceptance requires (A2c, grown step by step); the time
+ * check also for a calendar time (absolute or relative), except a court's
+ * annulment and a pre-commencement change, whose times are not a clause's. */
 #define AC_VC_REQUIRED (AC_VC_ADDRESS | AC_VC_CARRIER)
 
 /* Refusal reasons: a bit per invariant. */
@@ -175,6 +178,7 @@ enum {
     AC_TIME_HOUR = 1u << 20,
     AC_VF_ADDRESS = 1u << 21, /* A2c: the target's address is not confirmed by its evidence */
     AC_VF_CARRIER = 1u << 22, /* A2c: the carrier's address is not confirmed by the text */
+    AC_VF_TIME = 1u << 23,    /* A2c: the carrier's time is not confirmed by the clauses */
     AC_UNADDRESSABLE = 1u << 24,
     AC_UNRECOGNIZED = 1u << 25,
     AC_AMBIGUOUS = 1u << 26,
@@ -189,7 +193,8 @@ enum {
     (AC_NO_OLD_TEXT | AC_NO_NEW_TEXT | AC_TEXT_NOT_ALLOWED | AC_TEXT_OUTSIDE |                     \
      AC_TEXT_IN_CONTEXT | AC_LABEL_MISMATCH)
 #define AC_TIME_BITS                                                                               \
-    (AC_TIME_UNRESOLVED_BIT | AC_TIME_KIND | AC_TIME_EVIDENCE | AC_TIME_BEFORE | AC_TIME_HOUR)
+    (AC_TIME_UNRESOLVED_BIT | AC_TIME_KIND | AC_TIME_EVIDENCE | AC_TIME_BEFORE | AC_TIME_HOUR |    \
+     AC_VF_TIME)
 
 /* The verdict: the support class, numbered as am_support. */
 typedef enum {

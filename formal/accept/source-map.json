@@ -1,6 +1,6 @@
 {
   "scope": "cik_accept and its invariant groups (src/accept/accept.c): the acceptance validator of A2b.",
   "files": {
-    "src/accept/accept.c": "f34b94cd84f7f414dffc2cf87ed80f6003fad1c71a421908335ce6c883208dce"
+    "src/accept/accept.c": "b2aa38a77802d98c7dc7623b6ba0b49bfbd7a083779e810e64c7b8b8e3225b3b"
   }
 }

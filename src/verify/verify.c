@@ -184,6 +184,8 @@ static void lex(const unsigned char *t, size_t len, size_t i, tok *tk) {
         tk->type = K_N_SECTION;
         if (e < len && t[e] == '-')
             e = skip_word(t, len, e + 1);
+        else if (e + 1 < len && t[e] == '.' && (t[e + 1] == ',' || t[e + 1] == ';'))
+            e++; /* "az 54. §., …": a stray dot before the list goes on */
         tk->e = e;
         return;
     }
@@ -267,6 +269,8 @@ static void lex(const unsigned char *t, size_t len, size_t i, tok *tk) {
             return;
         size_t hb = 0, he = 0, lo_end = k;
         size_t d = dash(t, len, k);
+        if (d && d + 1 < len && t[d] == ' ' && digit(t[d + 1]))
+            d++; /* "a 204– 207. §": a space after the range's dash */
         if (d && d < len && digit(t[d])) {
             size_t k2 = num_core(t, len, d);
             if (k2 && k2 < len && t[k2] == '.') {
@@ -551,6 +555,26 @@ static size_t chain_at(const unsigned char *t, size_t len, size_t from, vf_chain
             run.kind = kind;
             run.level = level;
             run.sep_before = run_sep_before;
+            /* "az 58. §–65. §", "a 141. § –146. §": a range written with both designators */
+            if (kind == CA_SECTION && run.n && run.hi[run.n - 1][0] == '\0') {
+                size_t p = tk.e;
+                while (p < len && (t[p] == ' ' || t[p] == '\t'))
+                    p++;
+                size_t d = dash(t, len, p);
+                if (d) {
+                    while (d < len && (t[d] == ' ' || t[d] == '\t'))
+                        d++;
+                    tok t2, t3;
+                    lex(t, len, d, &t2);
+                    if (t2.type == K_NUM && t2.b == d && !t2.hi[0]) {
+                        lex(t, len, t2.e, &t3);
+                        if (t3.type == K_N_SECTION) {
+                            memcpy(run.hi[run.n - 1], t2.lo, CA_LABEL_MAX);
+                            tk.e = t3.e;
+                        }
+                    }
+                }
+            }
             if (kind == CA_POINT && form == F_NUM)
                 for (size_t k = 0; k < run.n; k++) { /* "3.7." as the canonical point label */
                     size_t l = strlen(run.lo[k]);
@@ -775,18 +799,22 @@ static uint8_t check_address(const vf_context *c, const am_edit *e) {
         }
         case AC_EV_CITED:
         case AC_EV_CONTEXT: {
-            vf_chain ch;
+            vf_chain *chp = &c->scratch[0];
+#define ch (*chp)
             if (!cik_vf_chain(c->t, c->len, eb, ee, &ch) || ch.overflow) {
                 unread = true;
                 continue;
             }
             if (!chain_names(&ch, &from) || (range && !chain_names(&ch, &to)))
                 return VF_CONTRADICTED;
+#undef ch
             continue;
         }
         case AC_EV_PARENT: {
             /* the parent's chain, refined by the item's own designators */
-            vf_chain pc, ic;
+            vf_chain *pcp = &c->scratch[1], *icp = &c->scratch[2];
+#define pc (*pcp)
+#define ic (*icp)
             size_t np = cik_vf_chain(c->t, c->len, eb, ee, &pc);
             size_t ib = after_own_label(c->t, c->len, (size_t)e->carrier_span.begin,
                                         (size_t)e->carrier_span.end);
@@ -842,6 +870,8 @@ static uint8_t check_address(const vf_context *c, const am_edit *e) {
             }
             if (!ok_from || !ok_to)
                 return VF_CONTRADICTED;
+#undef pc
+#undef ic
             continue;
         }
         default:
@@ -966,7 +996,18 @@ static bool opens_text(const unsigned char *t, size_t len, size_t i) {
         return (c == 0xC3 && i + 1 < len && t[i + 1] >= 0x80 && t[i + 1] <= 0x9F) ||
                (c == 0xC5 && i + 1 < len && (t[i + 1] == 0x90 || t[i + 1] == 0xB0));
     }
-    if (upper(c) || digit(c) || c == '[')
+    if (digit(c)) {
+        /* "145. § 1–4. pontja, …": a citation going on over a line, not a provision's text */
+        size_t k = i;
+        while (k < len && (digit(t[k]) || t[k] == '.' || t[k] == '/' || dash(t, len, k)))
+            k = dash(t, len, k) ? dash(t, len, k) : k + 1;
+        while (k < len && (t[k] == ' ' || t[k] == '\t'))
+            k++;
+        return !(at(t, len, k, "pont") || at(t, len, k, "alpont") || at(t, len, k, SECT) ||
+                 at(t, len, k, "bekezd\xC3\xA9s") || (k < len && t[k] == ',') ||
+                 at(t, len, k, "\xC3\xA9s "));
+    }
+    if (upper(c) || c == '[')
         return true;
     if (at(t, len, i, QOPEN))
         return true;
@@ -999,6 +1040,24 @@ static bool continues_reference(const unsigned char *t, size_t len, size_t e) {
                                         "valamint",
                                         "illetve",
                                         "tov\xC3\xA1\x62\x62\xC3\xA1"};
+    for (size_t k = 0; k < sizeof words / sizeof words[0]; k++)
+        if (at(t, len, w, words[k]))
+            return true;
+    return false;
+}
+
+/* After a number at e: a month or "évi" ("2013. szeptember 1-jén", "2011. évi"): a
+ * date or a year, broken over a line, never a point's label. */
+static bool date_follows(const unsigned char *t, size_t len, size_t e) {
+    static const char *const words[] = {"janu\xC3\xA1r",        "febru\xC3\xA1r", "m\xC3\xA1rcius",
+                                        "\xC3\xA1prilis",       "m\xC3\xA1jus",   "j\xC3\xBAnius",
+                                        "j\xC3\xBAlius",        "augusztus",      "szeptember",
+                                        "okt\xC3\xB3\x62\x65r", "november",       "december",
+                                        "\xC3\xA9vi ",          "napon",          "napj\xC3\xA1n",
+                                        "h\xC3\xB3nap"};
+    size_t w = e;
+    while (w < len && (t[w] == ' ' || t[w] == '\t'))
+        w++;
     for (size_t k = 0; k < sizeof words / sizeof words[0]; k++)
         if (at(t, len, w, words[k]))
             return true;
@@ -1041,7 +1100,8 @@ static bool line_label(const unsigned char *t, size_t len, size_t i, vf_line *l)
             memcpy(l->label, tk.lo, CA_LABEL_MAX);
             return true;
         }
-        if (tk.e < len && ws(t[tk.e]) && !continues_reference(t, len, tk.e)) {
+        if (tk.e < len && ws(t[tk.e]) && !continues_reference(t, len, tk.e) &&
+            !date_follows(t, len, tk.e)) {
             /* "3." opening a numbered point */
             size_t n = strlen(tk.lo);
             if (n + 1 >= CA_LABEL_MAX || strchr(tk.lo, '/') || strchr(tk.lo, ':'))
@@ -1053,6 +1113,19 @@ static bool line_label(const unsigned char *t, size_t len, size_t i, vf_line *l)
         }
         return false;
     }
+    case K_ROMAN: /* "IV. FEJEZET", "IV/A. Fejezet": a chapter's heading, alone on its line */
+        lex(t, len, tk.e, &n2);
+        if (n2.type == K_N_CHAPTER) {
+            size_t e2 = n2.e;
+            while (e2 < len && (t[e2] == ' ' || t[e2] == '\t' || t[e2] == '\r'))
+                e2++;
+            if (e2 >= len || t[e2] == '\n') {
+                l->kind = CA_CHAPTER;
+                memcpy(l->label, tk.lo, CA_LABEL_MAX);
+                return true;
+            }
+        }
+        return false;
     case K_PAREN:
         if (tk.e < len && ws(t[tk.e]) && opens_text(t, len, tk.e)) {
             l->kind = CA_PARAGRAPH;
@@ -1155,28 +1228,63 @@ static unsigned section_number(const char *l) {
     return v;
 }
 
+/* Records a quotation [b, e); nonzero when out of memory. */
+static int push_span(const cik_alloc *a, vf_context *c, size_t *cap, size_t b, size_t e) {
+    if (c->nq == *cap) {
+        size_t nc = *cap ? *cap * 2 : 64, bytes;
+        if (cik_mul_overflow(nc, 2 * sizeof *c->qspan, &bytes))
+            return 1;
+        size_t *p = cik_realloc(a, c->qspan, bytes);
+        if (!p)
+            return 1;
+        c->qspan = p;
+        *cap = nc;
+    }
+    c->qspan[2 * c->nq] = b;
+    c->qspan[2 * c->nq + 1] = e;
+    c->nq++;
+    return 0;
+}
+
+bool cik_vf_quoted(const vf_context *c, size_t i) {
+    size_t lo = 0, hi = c->nq;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (c->qspan[2 * mid + 1] <= i)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo < c->nq && c->qspan[2 * lo] <= i;
+}
+
 cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len, vf_context *out) {
     memset(out, 0, sizeof *out);
     out->t = t;
     out->len = len;
-    size_t cap = 0;
+    out->scratch = cik_calloc(a, 3, sizeof *out->scratch);
+    if (!out->scratch)
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "verify: out of memory");
+    size_t cap = 0, qcap = 0, qopen = 0;
     unsigned depth = 0, last_section = 0;
     char last_point[CA_LABEL_MAX] = "", last_para[CA_LABEL_MAX] = "";
     for (size_t i = 0; i < len;) {
         size_t f;
         if ((f = at(t, len, i, QOPEN))) {
-            depth++;
+            if (depth++ == 0)
+                qopen = i;
             i = f;
             continue;
         }
         if ((f = at(t, len, i, QCLOSE))) {
-            if (depth)
-                depth--;
+            if (depth && --depth == 0 && push_span(a, out, &qcap, qopen, f))
+                goto oom;
             i = f;
             continue;
         }
         if (t[i] == '"' && depth) { /* a typewriter mark closing „ (a typesetting slip) */
-            depth--;
+            if (--depth == 0 && push_span(a, out, &qcap, qopen, i + 1))
+                goto oom;
             i++;
             continue;
         }
@@ -1194,6 +1302,8 @@ cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len
                 section_number(l.label) == last_section + 1 && last_section) {
                 depth = 0;
                 out->resyncs++;
+                if (push_span(a, out, &qcap, qopen, i))
+                    goto oom;
             }
             /* ... or a line opening the instrument's own list's next item, after a line
              * that ends an instruction ("… szöveg,") */
@@ -1202,12 +1312,16 @@ cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len
                 next_label(last_point, want) && strcmp(l.label, want) == 0 && ends_item(t, i)) {
                 depth = 0;
                 out->resyncs++;
+                if (push_span(a, out, &qcap, qopen, i))
+                    goto oom;
             }
             /* ... or the own section's next paragraph, after a line that closes a quotation */
             if (depth > 0 && last_para[0] && line_label(t, len, s, &l) && l.kind == CA_PARAGRAPH &&
                 next_paragraph(last_para, want) && strcmp(l.label, want) == 0 && ends_quote(t, i)) {
                 depth = 0;
                 out->resyncs++;
+                if (push_span(a, out, &qcap, qopen, i))
+                    goto oom;
             }
             if (depth == 0 && line_label(t, len, s, &l)) {
                 if (l.kind == CA_SECTION && section_number(l.label))
@@ -1255,6 +1369,8 @@ cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len
         i++;
     }
     out->qdepth_end = depth;
+    if (depth && push_span(a, out, &qcap, qopen, len))
+        goto oom;
     return CIK_OK;
 oom:
     cik_vf_free(a, out);
@@ -1264,16 +1380,75 @@ oom:
 void cik_vf_free(const cik_alloc *a, vf_context *c) {
     if (c->lines)
         cik_free(a, c->lines);
+    if (c->qspan)
+        cik_free(a, c->qspan);
+    if (c->scratch)
+        cik_free(a, c->scratch);
     memset(c, 0, sizeof *c);
 }
 
 /* ---- checks ------------------------------------------------------------------------------------
  */
 
-void cik_vf_edit(const vf_context *c, const char *key, const am_edit *e, vf_result *out) {
+/* ---- the carrier's time (C1) ---------------------------------------------------------------- */
+
+/* The time the proposal states, as the verifier's vf_time; false when it is
+ * not a calendar time (a target's commencement, a condition, unresolved). */
+static bool proposed_time(const am_edit *e, vf_time *t) {
+    memset(t, 0, sizeof *t);
+    if (e->commences.kind != AM_TIME_ABSOLUTE && e->commences.kind != AM_TIME_RELATIVE)
+        return false;
+    t->kind = VT_DATE;
+    memcpy(t->date, e->commences.date, 10);
+    t->hour = e->commences.hour;
+    return true;
+}
+
+static uint8_t check_time(const vf_context *c, const vf_clauses *cl, const am_edit *e,
+                          vf_resolved *r) {
+    memset(r, 0, sizeof *r);
+    r->status = VR_UNREAD;
+    /* a target's commencement or a court's statutory default: not a clause's time */
+    if (e->operation == AM_PRE_COMMENCEMENT_CHANGE || e->operation == AM_ANNUL ||
+        e->commences.kind == AM_TIME_TARGET_COMMENCEMENT ||
+        e->commences.kind == AM_TIME_STATUTORY_DEFAULT)
+        return VF_UNREAD;
+    if (!cl || cl->unreadable)
+        return VF_UNREAD; /* a commencement sentence it could not read: nothing is confirmed */
+    vf_loc x;
+    if (!cik_vf_loc(c, e->carrier, (size_t)e->carrier_span.begin, &x))
+        return VF_UNREAD;
+    /* a container selector the location cannot place (a chapter; a subtitle not found) */
+    for (size_t k = 0; k < cl->n; k++)
+        for (size_t q = 0; q < cl->c[k].nsel; q++) {
+            const vf_sel *s = &cl->c[k].sel[q];
+            if (s->type != VS_CONTAINER)
+                continue;
+            bool placed = false;
+            for (size_t j = 0; j < x.ncont; j++)
+                placed |= x.cont[j].kind == s->s[0].kind;
+            if (!placed)
+                return VF_UNREAD;
+        }
+    /* a set-aside sentence naming the carrier's unit: the classification is not trusted */
+    if (cik_vf_foreign_names(c, cl, &x))
+        return VF_UNREAD;
+    *r = cik_vf_resolve(cl->c, cl->n, &x);
+    vf_time p;
+    if (r->status != VR_TIME)
+        return proposed_time(e, &p) ? VF_CONTRADICTED : VF_UNREAD;
+    if (!proposed_time(e, &p))
+        return VF_CONTRADICTED; /* the proposal has no date; the verifier has one */
+    return memcmp(p.date, r->time.date, 10) == 0 && p.hour == r->time.hour ? VF_CONFIRMED
+                                                                           : VF_CONTRADICTED;
+}
+
+void cik_vf_edit(const vf_context *c, const vf_clauses *cl, const char *key, const am_edit *e,
+                 vf_result *out) {
     memset(out, 0, sizeof *out);
     out->status[0] = check_address(c, e);
     out->status[1] = check_carrier(c, key, e);
+    out->status[2] = check_time(c, cl, e, &out->time);
 }
 
 uint32_t cik_vf_confirmed(const vf_result *r) {

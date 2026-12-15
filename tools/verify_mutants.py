@@ -10,8 +10,9 @@ mutant applied; the unmutated copy must pass first. Not mutants, being
 second safeguards whose removal changes no verdict: the title flag in
 path_names (a title-named unit has no label, so the label comparison refuses
 it as well), and the "named unit without the target's level" test there (the
-label comparison against an absent level refuses it). Python standard
-library only.
+label comparison against an absent level refuses it), and the refusal of
+an overflowing designator list in chain_sels (the designator guard refuses
+the unread rest of the list as well). Python standard library only.
 """
 import argparse
 import os
@@ -24,10 +25,36 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ["src/core/foundation.c", "src/scan/abbrev.c", "src/scan/scan.c", "src/check/check.c",
        "src/segment/segment.c", "src/quote/quote.c", "src/accept/accept.c", "src/addr/addr.c",
-       "src/verify/verify.c", "src/verify/commence.c", "src/amend/amend.c"]
+       "src/verify/verify.c", "src/verify/commence.c", "src/verify/clauses.c",
+       "src/verify/civil.c", "src/amend/amend.c"]
 F = "src/verify/verify.c"
+CL = "src/verify/clauses.c"
 
+# (name, from, to) mutate verify.c; (name, from, to, file) another file
 MUTANTS = [
+    ("C1: exceptions dropped", "        if (has_exc) {\n            /* the exception's chain", "        if (0) {\n            /* the exception's chain", CL),
+    ("C1: an unplaced hatályba ignored", "            /* a \"hatályba\" it cannot place: unreadable */\n            if (out->unreadable < 8) {", "            continue;\n            if (out->unreadable < 8) {", CL),
+    ("C1: designator guard off", "        if (designator_word(t, i, w) != SIZE_MAX)\n            return 1;", "        if (0)\n            return 1;", CL),
+    ("C1: another document's publication read as own", "        if (!prom || !own_publication(t, b, k)) {", "        if (!prom) {", CL),
+    ("C1: no 'de legkorábban' event", "    if (find(t, b, e, \"legkor\\xC3\\xA1\\x62\\x62\\x61n\") != SIZE_MAX ||", "    if (0 ||", CL),
+    ("C1: relative day off by one", "            put_date(&out, base + (long)n);", "            put_date(&out, base + (long)n - 1);", CL),
+    ("C1: the verb broken over a line missed", "        while (kb > 0 && is_ws(c->t[kb - 1]))", "        while (kb > 0 && c->t[kb - 1] == ' ')", CL),
+    ("C1: partial dating ignored", "            cl.partial = true;\n            vf_chain *pc", "            cl.partial = false;\n            vf_chain *pc", CL),
+    ("C1: an empty excepted unit accepted", "            if (!hit[q])\n                cl->except_unread = true;", "            ;", CL),
+    ("C1: past tense read as a clause", "            if (narrative)\n                continue;", "            ;", CL),
+    ("C1: section range with both designators read as two", "                        if (t3.type == K_N_SECTION) {", "                        if (0) {"),
+    ("C1: the foreign-names guard off", "    if (cik_vf_foreign_names(c, cl, &x))\n        return VF_UNREAD;", "    ;"),
+    ("C1: whole words for the instrument itself", "        if (w - s == n && memcmp(t + s, self_nouns[q], n) == 0)", "        if (w - s >= n && memcmp(t + w - n, self_nouns[q], n) == 0)", CL),
+    ("C1: chapters not placed", "        if (l->kind == CA_CHAPTER) {\n            if (out->ncont < VF_CONTAINERS_MAX) {", "        if (0) {\n            if (out->ncont < VF_CONTAINERS_MAX) {", CL),
+    ("C1: a stray number in a subject ignored", "        if (is_digit(t[i]))\n            return i;", "        if (0)\n            return i;", CL),
+    ("C1: own units after the subject's end dropped", "            return describes_other(c->t, stop, e); /* the subject ended before this chain */", "            return true;", CL),
+    ("C1: an item's label read as a stray label", "        if (line_start && label) {", "        if (0) {", CL),
+    ("C1: no space after a range's dash", "        if (d && d + 1 < len && t[d] == ' ' && digit(t[d + 1]))\n            d++;", "        if (0)\n            d++;"),
+    ("C1: no stray dot after the section sign", "        else if (e + 1 < len && t[e] == '.' && (t[e + 1] == ',' || t[e + 1] == ';'))", "        else if (0)"),
+    ("C1: designated foreign sentences guarded too", "    if (designated)\n        return 0;", "    ;", CL),
+    ("C1: a wrapped citation read as a heading", "        return !(at(t, len, k, \"pont\") || at(t, len, k, \"alpont\") || at(t, len, k, SECT) ||", "        return 1 || !(at(t, len, k, \"pont\") || at(t, len, k, \"alpont\") || at(t, len, k, SECT) ||"),
+    ("C1: an exception's last word not the subject's end", "    static const char *const own[] = {\"kiv\\xC3\\xA9tellel\",", "    static const char *const own[] = {\"#\",", CL),
+    ("C1: leap years", "    return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;", "    return y % 4 == 0;", "src/verify/civil.c"),
     ("no refinement (siblings merge)", "        if (!g->sep_before && g->level > p->level && p->n) {", "        if (0) {"),
     ("label evidence unchecked", "            if (cik_label_cmp(kind, got, want) != 0)\n                return VF_CONTRADICTED;", "            ;"),
     ("a range names anything", "    if (s->hi[0] == '\\0')\n        return cik_label_cmp(kind, s->lo, label) == 0;", "    if (s->hi[0] == '\\0')\n        return true;"),
@@ -37,9 +64,9 @@ MUTANTS = [
     ("parent alone for an item", "                if (to_levels(&from, &lf) && path_names(&p, &lf))", "                if (to_levels(&from, &lf))"),
     ("unread as confirmed", "    return unread ? VF_UNREAD : VF_CONFIRMED;", "    return VF_CONFIRMED;"),
     ("carrier's own label unchecked", "    if (li == SIZE_MAX || c->lines[li].at != b)", "    if (li == SIZE_MAX)"),
-    ("quotations ignored", "            depth++;\n            i = f;", "            i = f;"),
+    ("quotations ignored", "            if (depth++ == 0)\n                qopen = i;", "            if (0)\n                qopen = i;"),
     ("no resync", "section_number(l.label) == last_section + 1 && last_section) {\n                depth = 0;", "section_number(l.label) == last_section + 1 && last_section) {\n                (void)0;"),
-    ("lower case opens a unit", "    if (upper(c) || digit(c) || c == '[')\n        return true;", "    if (1)\n        return true;"),
+    ("lower case opens a unit", "    if (upper(c) || c == '[')\n        return true;", "    if (1)\n        return true;"),
     ("paragraph between unchecked", "            if (c->lines[k].kind == CA_PARAGRAPH && c->lines[k].at < b)\n                return VF_CONTRADICTED;", "            ;"),
     ("no distributive reading", "            b->nalt[p->level] = p->n - 1;", "            b->nalt[p->level] = 0;"),
     ("no item resync", "next_label(last_point, want) && strcmp(l.label, want) == 0 && ends_item(t, i)) {\n                depth = 0;", "next_label(last_point, want) && strcmp(l.label, want) == 0 && ends_item(t, i)) {\n                (void)0;"),
@@ -88,20 +115,22 @@ def main():
         if rc != 0:
             print("verify_mutants: the unmutated copy fails:", err)
             sys.exit(1)
-        orig = (ROOT / F).read_text(encoding="utf-8")
         survived = []
-        for name, frm, to in MUTANTS:
+        for m in MUTANTS:
+            name, frm, to = m[:3]
+            f = m[3] if len(m) > 3 else F
+            orig = (ROOT / f).read_text(encoding="utf-8")
             if orig.count(frm) != 1:
                 print(f"verify_mutants: {name}: the anchor occurs {orig.count(frm)} times")
                 sys.exit(1)
-            (Path(tmp) / F).write_text(orig.replace(frm, to), encoding="utf-8")
+            (Path(tmp) / f).write_text(orig.replace(frm, to), encoding="utf-8")
             rc, err = build_and_test(tmp, a.cc)
+            (Path(tmp) / f).write_text(orig, encoding="utf-8")
             if rc is None:
                 print(f"verify_mutants: {name}: does not compile: {err[:300]}")
                 sys.exit(1)
             if rc == 0:
                 survived.append(name)
-        (Path(tmp) / F).write_text(orig, encoding="utf-8")
     if survived:
         print("verify_mutants: survived:", ", ".join(survived))
         sys.exit(1)

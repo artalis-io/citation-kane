@@ -28,9 +28,10 @@ import sys
 from pathlib import Path
 
 
-def run_one(dump, key, date, path):
-    r = subprocess.run([dump, key, date, str(path)], capture_output=True, text=True)
-    return key, r.returncode, r.stdout
+def run_one(dump, key, date, path, file):
+    r = subprocess.run([dump, key, date, str(path)], capture_output=True)
+    # invalid UTF-8 is kept visible (U+FFFD), not fatal: an older build emitted it
+    return file, r.returncode, r.stdout.decode("utf-8", errors="replace")
 
 
 def do_run(a):
@@ -40,7 +41,10 @@ def do_run(a):
     idx = [r for r in idx if r.get("key")]
     res = {}
     with cf.ThreadPoolExecutor(a.jobs) as ex:
-        futs = [ex.submit(run_one, a.dump, r["key"], r["date"], d / "mk/instruments" / r["file"]) for r in idx]
+        # results by text file: an instrument key is not unique in the index (13 keys name
+        # two texts, 2026-12-15; assurance item I)
+        futs = [ex.submit(run_one, a.dump, r["key"], r["date"], d / "mk/instruments" / r["file"], r["file"])
+                for r in idx]
         for f in cf.as_completed(futs):
             k, rc, so = f.result()
             res[k] = (rc, so)
@@ -48,13 +52,14 @@ def do_run(a):
     fails = []
     with open(out / "records.jsonl", "w", encoding="utf-8") as f:
         for r in idx:
-            rc, so = res[r["key"]]
+            rc, so = res[r["file"]]
             if rc != 0:
-                fails.append(r["key"])
+                fails.append(r["file"])
                 continue
             for line in so.splitlines():
                 x = json.loads(line)
                 x["instrument"] = r["key"]
+                x["file"] = r["file"]
                 if "operation" in x:
                     counts["records"] += 1
                     counts["accepted" if x.get("support") == "supported" else "not_accepted"] += 1
@@ -69,7 +74,7 @@ def do_run(a):
 
 def key_of(x):
     t = json.dumps(x.get("targets") or [], ensure_ascii=False, sort_keys=True)
-    return (x["instrument"], x["carrier"], x["operation"], t)
+    return (x.get("file") or x["instrument"], x["carrier"], x["operation"], t)
 
 
 def load(p):

@@ -61,6 +61,7 @@ def bTimeBefore := 524288
 def bHour := 1048576
 def bVfAddress := 2097152
 def bVfCarrier := 4194304
+def bVfTime := 8388608
 def bUnaddressable := 16777216
 def bUnrecognized := 33554432
 def bAmbiguous := 67108864
@@ -69,7 +70,7 @@ def bBad := 1073741824
 def targetBits := [bNoTarget, bSelf, bEvidence, bOutside, bMixed, bWhole, bTitle, bTooMany, bAddress, bScope,
   bVfAddress, bVfCarrier]
 def textBits := [bNoOld, bNoNew, bNotAllowed, bTextOutside, bInContext, bLabel]
-def timeBits := [bTimeUnresolved, bTimeKind, bTimeEvidence, bTimeBefore, bHour]
+def timeBits := [bTimeUnresolved, bTimeKind, bTimeEvidence, bTimeBefore, bHour, bVfTime]
 
 /-- The model builds refusal sets by adding distinct bits (each bit at most
 once per sum), and tests a bit by division: no bitwise operation, whose
@@ -171,11 +172,16 @@ def markers (op m : Nat) : Nat :=
     bit (has m 8 || has m 16) bTimeUnresolved +
     bit (has m 32) bAddress
 
-/-! The verifier's confirmations (A2c): 1 address (C5), 2 carrier (item S);
-every required check unconfirmed refuses with its own target bit -/
+/-! The verifier's confirmations (A2c): 1 address (C5), 2 carrier (item S),
+4 time (C1); every required check unconfirmed refuses with its own bit. The
+time is required for a clause's calendar time (absolute 1, relative 2), not
+for a court's annulment or a pre-commencement change. -/
 
-def verified (c : Nat) : Nat :=
-  bit (!has c 1) bVfAddress + bit (!has c 2) bVfCarrier
+def timeRequired (op kind : Nat) : Bool :=
+  (kind == 1 || kind == 2) && op != opAnnul && op != opPre
+
+def verified (op kind c : Nat) : Nat :=
+  bit (!has c 1) bVfAddress + bit (!has c 2) bVfCarrier + bit (timeRequired op kind && !has c 4) bVfTime
 
 /-! The class: 1 supported, 2 unsupported target, 3 unresolved temporal,
 4 ambiguous, 5 unrecognised, 6 refused -/
@@ -221,7 +227,7 @@ theorem timeTable :
 theorem markerTable : markerRows.all (fun r => markers r[0]! r[1]! == r[2]!) = true := by
   decide
 
-theorem verifiedTable : verifiedRows.all (fun r => verified r[0]! == r[1]!) = true := by
+theorem verifiedTable : verifiedRows.all (fun r => verified r[0]! r[1]! r[2]! == r[3]!) = true := by
   decide
 
 theorem classTable : classRows.all (fun r => cls r[0]! == r[1]!) = true := by
@@ -231,7 +237,7 @@ theorem classTable : classRows.all (fun r => cls r[0]! == r[1]!) = true := by
 theorem coverage :
     localRows.length = 224 ∧ countRows.length = 20 ∧ textRows.length = 416 ∧ labelRows.length = 2600 ∧
       timeRows.length = 2184 ∧ markerRows.length = 832 ∧ classRows.length = 8192 ∧
-      verifiedRows.length = 16 ∧
+      verifiedRows.length = 1456 ∧
       targetRows.length = 1898 ∧ scopeRows.length = 2340 := by
   decide
 
@@ -293,13 +299,18 @@ theorem time_accepted :
            (kind.val == 5 && op.val == opAnnul && d))) = true := by
   decide
 
-/-- A2c: no verifier bit exactly when both required checks are confirmed
+/-- A2c: no verifier bit exactly when the address and the carrier are
+confirmed, and the time too wherever a clause's calendar time is required
 (other bits of the confirmation set are irrelevant). -/
 theorem verified_required :
-    ∀ c : Fin 16, verified c.val = 0 ↔ (has c.val 1 && has c.val 2) = true := by
+    ∀ op : Fin 13, ∀ kind : Fin 7, ∀ c : Fin 16,
+      verified op.val kind.val c.val = 0 ↔
+        (has c.val 1 && has c.val 2 && (!timeRequired op.val kind.val || has c.val 4)) = true := by
   decide
 
-/-- Non-vacuity of `verified_required`: both sides are reached. -/
-example : verified 3 = 0 ∧ verified 1 ≠ 0 ∧ verified 2 ≠ 0 ∧ verified 0 ≠ 0 := by decide
+/-- Non-vacuity of `verified_required`: every side is reached, the time
+requirement both applied and waived. -/
+example : verified opRepeal 1 7 = 0 ∧ verified opRepeal 1 3 ≠ 0 ∧ verified opAnnul 1 3 = 0 ∧
+    verified opPre 3 3 = 0 ∧ verified opRepeal 1 1 ≠ 0 ∧ verified opRepeal 1 2 ≠ 0 := by decide
 
 end CikAccept

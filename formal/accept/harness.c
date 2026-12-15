@@ -130,6 +130,11 @@ void check_accept_sound(void) {
     /* A2c: every check the kernel requires was confirmed by the independent verifier */
     __CPROVER_assert((in.confirmed & AC_VC_REQUIRED) == AC_VC_REQUIRED, "verifier confirmations");
     __CPROVER_assert(
+        !((in.commences.kind == AC_TIME_ABSOLUTE || in.commences.kind == AC_TIME_RELATIVE) &&
+          op != AC_OP_ANNUL && op != AC_OP_PRE_COMMENCEMENT_CHANGE) ||
+            (in.confirmed & AC_VC_TIME),
+        "a clause's calendar time confirmed by the verifier");
+    __CPROVER_assert(
         !(in.markers & (AC_MARK_UNADDRESSABLE | AC_MARK_UNRECOGNIZED | AC_MARK_AMBIGUOUS |
                         AC_MARK_TIME_CONDITIONAL | AC_MARK_TIME_UNREAD | AC_MARK_ADDRESS)),
         "no recognition marker");

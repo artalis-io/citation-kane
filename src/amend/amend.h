@@ -156,7 +156,13 @@ typedef struct {
     /* A2c: the independent verifier's reading of the evidence (src/verify):
      * per check, 0 unread, 1 confirmed, 2 contradicted */
     uint8_t verify[8];
+    /* A2c: accepted after correction by independently established evidence
+     * (AM_CORR_*), with the proposal's own value kept */
+    uint8_t corrected;
+    am_time proposed_commences;
 } am_edit;
+
+enum { AM_CORR_TIME = 1u << 0 };
 
 /* A target in the amending instrument itself (A2b, decision of 2026-12-15):
  * an identified provision of the same instrument is recognised and, for now,

@@ -1,0 +1,251 @@
+{
+ "source": "A2c step-1 collateral audit (docs/validation/a2c-step1-addresses-2026-12-15.md)",
+ "cases": [
+  {
+   "instrument": "R/2013/VM/45",
+   "carrier": "R/2013/VM/45 § 21 (6) e)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/1997/FM/78 § 23 (1)"
+   ],
+   "commences": {
+    "date": "2013-06-04",
+    "kind": "relative"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 0",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "TV/2015/191",
+   "carrier": "TV/2015/191 § 39 15.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2003/92 § 52 (1a)"
+   ],
+   "commences": {
+    "date": "2016-01-01",
+    "kind": "absolute"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 11",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "TV/2013/252",
+   "carrier": "TV/2013/252 § 158 (2) b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2004/134 § 19 (9)"
+   ],
+   "commences": {
+    "date": "2014-01-01",
+    "kind": "absolute"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 12",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "R/2020/KORM/649",
+   "carrier": "R/2020/KORM/649 § 4 (12)",
+   "operation": "REENACT",
+   "targets": [
+    "R/2019/KORM/329 § 4 (1)"
+   ],
+   "commences": {
+    "date": "2021-01-01",
+    "kind": "absolute"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 24",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "R/2012/KORM/23",
+   "carrier": "R/2012/KORM/23 § 58 (2)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2010/KORM/231 § 3 (2)"
+   ],
+   "commences": {
+    "date": "2012-03-15",
+    "kind": "absolute"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 26",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "R/2016/NGM/62",
+   "carrier": "R/2016/NGM/62 § 32 (5) b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2016/NGM/1 § 22 (4)"
+   ],
+   "commences": {
+    "date": "2017-01-01",
+    "kind": "absolute"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 30",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "TV/2013/125",
+   "carrier": "TV/2013/125 § 35 (3)",
+   "operation": "REENACT",
+   "targets": [
+    "TV/2012/185 § 35"
+   ],
+   "commences": {
+    "date": "2015-01-01",
+    "kind": "absolute"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 36",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "TV/2020/160",
+   "carrier": "TV/2020/160 § 14 (2)",
+   "operation": "INSERT",
+   "targets": [
+    "TV/2015/57 § 15/C"
+   ],
+   "commences": {
+    "date": "2021-01-06",
+    "kind": "relative"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 39",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "R/2022/KORM/618",
+   "carrier": "R/2022/KORM/618 § 20 (9)",
+   "operation": "REENACT",
+   "targets": [
+    "R/2018/KORM/314 § 6 (1)"
+   ],
+   "commences": {
+    "date": "2023-01-01",
+    "kind": "absolute"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 42",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "TV/2025/56",
+   "carrier": "TV/2025/56 § 12 (3)",
+   "operation": "INSERT",
+   "targets": [
+    "TV/2013/67 § 2 76."
+   ],
+   "commences": {
+    "date": "2025-09-01",
+    "kind": "absolute"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 43",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "R/2018/AM/40",
+   "carrier": "R/2018/AM/40 § 4 (14)",
+   "operation": "INSERT",
+   "targets": [
+    {
+     "from": "R/2007/FVM/119 § 4 (4) e) ee)",
+     "to": "R/2007/FVM/119 § 4 (4) e) ef)"
+    }
+   ],
+   "commences": {
+    "date": "2018-12-23",
+    "kind": "relative"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 51",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "TV/2016/121",
+   "carrier": "TV/2016/121 § 73 (4) b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2011/199 § 258 (8)"
+   ],
+   "commences": {
+    "date": "2016-11-26",
+    "kind": "relative"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 55",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "TV/2024/26",
+   "carrier": "TV/2024/26 § 43 (2)",
+   "operation": "INSERT",
+   "targets": [
+    {
+     "from": "TV/2013/67 § 2 74.",
+     "to": "TV/2013/67 § 2 75."
+    }
+   ],
+   "commences": {
+    "date": "2024-05-13",
+    "kind": "relative"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 58",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "TV/2011/179",
+   "carrier": "TV/2011/179 § 223 h)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2010/126 § 83 (1) l)"
+   ],
+   "commences": {
+    "date": "2011-12-20",
+    "kind": "relative"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 61",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "R/2011/NGM/44",
+   "carrier": "R/2011/NGM/44 § 8 (7) b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2010/SZMM/16 § 8 (2)"
+   ],
+   "commences": {
+    "date": "2011-12-17",
+    "kind": "relative"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 62",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  },
+  {
+   "instrument": "R/2013/VM/45",
+   "carrier": "R/2013/VM/45 § 21 (6) f)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/1997/FM/78 § 31"
+   ],
+   "commences": {
+    "date": "2013-06-04",
+    "kind": "relative"
+   },
+   "audit": "step-1 corpus audit, seed 2, sample 76",
+   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+  }
+ ]
+}

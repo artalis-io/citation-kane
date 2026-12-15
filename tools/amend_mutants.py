@@ -19,7 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ["src/core/foundation.c", "src/scan/abbrev.c", "src/scan/scan.c", "src/check/check.c",
        "src/segment/segment.c", "src/quote/quote.c", "src/accept/accept.c", "src/addr/addr.c",
-       "src/verify/verify.c", "src/verify/commence.c", "src/amend/amend.c"]
+       "src/verify/verify.c", "src/verify/commence.c", "src/verify/clauses.c",
+       "src/verify/civil.c", "src/amend/amend.c"]
 
 # (Not a mutant since A2c: "point in an act", the AC_UNIT_NONE of a unit
 # without its section in unit_of. The independent verifier (src/verify) now
@@ -47,7 +48,7 @@ MUTANTS = [
     ("pairs inherit every unit", "                    prev = *use;", "                    prev = ts;"),
     ("division over all units", "                        if (use->n > 1)\n                            own_division(", "                        if (0)\n                            own_division("),
     ("no chapter target", "    size_t ce = chapter_heading(x, b, to, chap);", "    size_t ce = 0;"),
-    ("no acceptance", "        out->e[i].support = (am_support)v.cls;", "        out->e[i].support = AM_SUPPORTED;"),
+    ("no acceptance", "        e->support = (am_support)v.cls;", "        e->support = AM_SUPPORTED;"),
     ("title chain as whole", "                return false;\n        }\n        memset(out, 0, sizeof *out);", "                ;\n        }\n        memset(out, 0, sizeof *out);"),
     ("own instrument by any mention", "        if (match_at(x.t, to, w, \"hatálybalépés\") || match_at(x.t, to, w, \"kihirdetés\"))\n            continue;", ""),
     ("renumbering split", "        if (j <= first)\n            continue;", ""),

@@ -283,6 +283,11 @@ uint32_t cik_accept_verified(const ac_input *in) {
         r |= AC_VF_ADDRESS;
     if (missing & AC_VC_CARRIER)
         r |= AC_VF_CARRIER;
+    bool calendar =
+        in->commences.kind == AC_TIME_ABSOLUTE || in->commences.kind == AC_TIME_RELATIVE;
+    if (calendar && in->operation != AC_OP_ANNUL &&
+        in->operation != AC_OP_PRE_COMMENCEMENT_CHANGE && !(in->confirmed & AC_VC_TIME))
+        r |= AC_VF_TIME;
     return r;
 }
 
@@ -364,6 +369,8 @@ const char *cik_accept_reason_name(uint32_t bit) {
         return "verify_address";
     case AC_VF_CARRIER:
         return "verify_carrier";
+    case AC_VF_TIME:
+        return "verify_time";
     case AC_BAD_INPUT:
         return "bad_input";
     default:

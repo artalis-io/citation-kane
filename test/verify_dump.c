@@ -29,6 +29,48 @@ static void xfree(void *c, void *p) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 4 && !strcmp(argv[1], "clauses")) {
+        FILE *g = fopen(argv[2], "rb");
+        if (!g)
+            return 1;
+        fseek(g, 0, SEEK_END);
+        long m = ftell(g);
+        fseek(g, 0, SEEK_SET);
+        unsigned char *u = malloc((size_t)m + 1);
+        if (!u || fread(u, 1, (size_t)m, g) != (size_t)m)
+            return 1;
+        fclose(g);
+        cik_alloc a0 = {NULL, xalloc, xrealloc, xfree};
+        vf_context vc;
+        vf_clauses cl;
+        if (cik_vf_prepare(&a0, u, (size_t)m, &vc) != CIK_OK ||
+            cik_vf_clauses(&a0, &vc, argv[3], &cl) != CIK_OK)
+            return 1;
+        static const char *const tk[] = {"", "date", "event", "unread"};
+        static const char *const st[] = {"whole", "units", "container"};
+        printf("clauses %zu unreadable %zu foreign %zu\n", cl.n, cl.unreadable, cl.foreign);
+        for (size_t k = 0; k < cl.n; k++) {
+            const vf_clause *c = &cl.c[k];
+            printf("[%zu] %s %s eu=%d partial=%d exc=%zu exs=%zu :", k, tk[c->time.kind],
+                   c->time.date, c->except_unread, c->partial, c->nexc, c->nexs);
+            for (size_t q = 0; q < c->nsel; q++) {
+                printf(" %s(", st[c->sel[q].type]);
+                for (unsigned z = 0; z < c->sel[q].n; z++)
+                    printf("%s%s%s%s", z ? " " : "", c->sel[q].s[z].lo,
+                           c->sel[q].s[z].hi[0] ? "-" : "", c->sel[q].s[z].hi);
+                printf(")");
+            }
+            printf("  | %.*s\n", (int)(c->end - c->begin < 160 ? c->end - c->begin : 160),
+                   u + c->begin);
+        }
+        for (size_t k = 0; k < cl.unreadable && k < 8; k++)
+            printf("UNREAD | %.*s\n",
+                   (int)(cl.unread_at[k][1] - cl.unread_at[k][0] < 220
+                             ? cl.unread_at[k][1] - cl.unread_at[k][0]
+                             : 220),
+                   u + cl.unread_at[k][0]);
+        return 0;
+    }
     if (argc != 2 && argc != 4) {
         fprintf(stderr, "usage: verify-dump FILE [FROM TO]\n");
         return 2;

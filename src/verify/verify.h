@@ -46,7 +46,7 @@ typedef struct {
     bool title; /* a unit named by its title ("„9. … SZAK” alcím"): not addressable */
 } vf_path;
 
-#define VF_PATHS_MAX 128u
+#define VF_PATHS_MAX 512u
 
 typedef struct {
     size_t n;
@@ -82,8 +82,8 @@ typedef struct {
     uint8_t hour;  /* 0-23, or 255 */
 } vf_time;
 
-#define VF_SELS_MAX 48u
-#define VF_EXCEPTS_MAX 8u
+#define VF_SELS_MAX 512u
+#define VF_EXCEPTS_MAX 32u
 
 typedef struct {
     size_t nsel;
@@ -128,6 +128,19 @@ typedef struct {
  * `resolve`, clause for clause. Pure and total. */
 vf_resolved cik_vf_resolve(const vf_clause *cs, size_t n, const vf_loc *x);
 
+/* ---- commencement clauses, discovered and read by the verifier (C1, item D) ----------------- */
+
+typedef struct {
+    vf_clause *c;
+    size_t n;
+    size_t unreadable; /* commencement sentences it could not read: every date is refused */
+    size_t foreign;    /* sentences about another instrument's provisions, set aside */
+    size_t *fspan;     /* the [begin, end) pairs of those set aside on weak evidence: one naming
+                          the carrier's unit leaves its time unconfirmed (a guard) */
+    size_t nfspan;
+    size_t unread_at[8][2]; /* the first unreadable sentences, [begin, end) (diagnostic) */
+} vf_clauses;
+
 /* ---- per-instrument context --------------------------------------------------------------- */
 
 /* A line that opens a unit, outside quotations, as the verifier reads it. */
@@ -145,7 +158,13 @@ typedef struct {
     size_t nlines;
     size_t qdepth_end; /* the quotation depth at the end of the text (0 when balanced) */
     size_t resyncs;    /* runaway quotations closed at the instrument's next own section */
+    vf_chain *scratch; /* three chains of working space (a chain is large: kept off the stack) */
+    size_t *qspan;     /* the verifier's own quotations, as [begin, end) pairs, in order */
+    size_t nq;         /* pairs in qspan */
 } vf_context;
+
+/* Is position i inside one of the verifier's own quotations? */
+bool cik_vf_quoted(const vf_context *c, size_t i);
 
 cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len, vf_context *out);
 void cik_vf_free(const cik_alloc *a, vf_context *c);
@@ -154,15 +173,37 @@ void cik_vf_free(const cik_alloc *a, vf_context *c);
 
 typedef enum { VF_UNREAD = 0, VF_CONFIRMED, VF_CONTRADICTED } vf_status;
 
-enum { VF_ADDRESS = 1u << 0, VF_CARRIER = 1u << 1, VF_CHECKS = 2u };
+enum { VF_ADDRESS = 1u << 0, VF_CARRIER = 1u << 1, VF_TIME = 1u << 2, VF_CHECKS = 3u };
 
 typedef struct {
     uint8_t status[VF_CHECKS]; /* vf_status, by bit position */
+    vf_resolved time;          /* VF_TIME: the verifier's resolution of the carrier's time */
 } vf_result;
 
 /* Verifies the proposal e (its target addresses, evidence spans and
  * carrier) against the text alone. key is the amending instrument's. */
-void cik_vf_edit(const vf_context *c, const char *key, const am_edit *e, vf_result *out);
+void cik_vf_edit(const vf_context *c, const vf_clauses *cl, const char *key, const am_edit *e,
+                 vf_result *out);
+
+/* Every commencement clause of the instrument, read from its own text
+ * outside quotations; promulgated ("YYYY-MM-DD") resolves relative times. */
+cik_status cik_vf_clauses(const cik_alloc *a, const vf_context *c, const char *promulgated,
+                          vf_clauses *out);
+void cik_vf_clauses_free(const cik_alloc *a, vf_clauses *cl);
+
+/* Does a sentence the reader set aside as foreign name a unit covering x? */
+bool cik_vf_foreign_names(const vf_context *c, const vf_clauses *cl, const vf_loc *x);
+
+/* The carrier's location (its units, and the subtitles and chapters around it),
+ * from its address and the verifier's own reading of the headings. False when
+ * the address does not parse. */
+bool cik_vf_loc(const vf_context *c, const char *carrier, size_t carrier_begin, vf_loc *out);
+
+/* The verifier's own civil calendar (assurance item D; the reference is
+ * formal/dates/Civil.lean): days since 1970-01-01, and back. */
+long cik_vf_days(int y, unsigned m, unsigned d);
+unsigned cik_vf_month_days(int y, unsigned m); /* 28-31 */
+void cik_vf_civil(long days, int *y, unsigned *m, unsigned *d);
 
 /* The confirmed checks of a result, as a bit set of VF_*. */
 uint32_t cik_vf_confirmed(const vf_result *r);

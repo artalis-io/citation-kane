@@ -76,6 +76,13 @@
         "theorem": "verifiedTable"
       },
       {
+        "name": "time-confirmation-ignored",
+        "file": "src/accept/accept.c",
+        "from": "        in->operation != AC_OP_PRE_COMMENCEMENT_CHANGE && !(in->confirmed & AC_VC_TIME))",
+        "to": "        in->operation != AC_OP_PRE_COMMENCEMENT_CHANGE && 0)",
+        "theorem": "verifiedTable"
+      },
+      {
         "name": "time-class-with-target-bit",
         "file": "src/accept/accept.c",
         "from": "    if ((refusal & AC_TIME_BITS) && !(refusal & (AC_TARGET_BITS | AC_TEXT_BITS)))",

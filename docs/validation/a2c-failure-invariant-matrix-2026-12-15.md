@@ -86,6 +86,14 @@ counts as demonstrated only when `tools/a2c_regress.py` finds the case no
 longer accepted incorrectly in a run of the A2c pipeline.
 - Baseline, the frozen A2b output: 0 of 47 prevented.
 - Each implementation step's receipt reports the count it demonstrates.
+- **Step 1** (`a2c-step1-addresses-2026-12-15.md`): 6 of the 45 critical
+  (C5).
+- **Step 2** (`a2c-step2-commencement-2026-12-15.md`): 31 of the 45
+  critical. Every commencement case is included.
+  - res-0225-f and -p6 clear as grouping differences, as predicted.
+  - res-0225-a is no longer an incorrect acceptance. Its gold annex point is
+    still not produced, so the measure classes it as not exact.
+  - Remaining: governing 11, operation 2, quotation 1.
 
 ## Collateral refusals: what must be measured
 

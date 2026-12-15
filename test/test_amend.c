@@ -853,8 +853,9 @@ static void test_a2b_time(void) {
           "TV/2099/1", "2020-01-10", NULL);
     expect_edit(&p, 0, AM_REPEAL, "TV/2012/1 § 12", NULL, NULL, "2020-01-20");
     if ((e = edit_at(&p, 0)))
-        EXPECT(e->commences.hour == 18 && e->support == AM_SUPPORTED, "hour %u support %d",
-               e->commences.hour, (int)e->support);
+        EXPECT(e->commences.hour == 18 && e->support == AM_SUPPORTED && !e->corrected,
+               "hour %u support %d (the parser's own reading, not a correction)", e->commences.hour,
+               (int)e->support);
     done(&p);
     /* an hour in a clause that names the carrier */
     parse(&p,
@@ -863,7 +864,8 @@ static void test_a2b_time(void) {
           "TV/2099/1", "2020-01-10", NULL);
     expect_edit(&p, 0, AM_REPEAL, "TV/2012/1 § 12", NULL, NULL, "2020-01-20");
     if ((e = edit_at(&p, 0)))
-        EXPECT(e->commences.hour == 18, "named hour %u", e->commences.hour);
+        EXPECT(e->commences.hour == 18 && !e->corrected, "named hour %u (uncorrected)",
+               e->commences.hour);
     done(&p);
     /* an hour on a relative day */
     parse(&p,
@@ -872,7 +874,7 @@ static void test_a2b_time(void) {
           "TV/2099/1", "2020-01-10", NULL);
     expect_edit(&p, 0, AM_REPEAL, "TV/2012/1 § 12", NULL, NULL, "2020-01-10");
     if ((e = edit_at(&p, 0)))
-        EXPECT(e->commences.hour == 14 && e->commences.kind == AM_TIME_RELATIVE,
+        EXPECT(e->commences.hour == 14 && e->commences.kind == AM_TIME_RELATIVE && !e->corrected,
                "relative hour %u kind %d", e->commences.hour, (int)e->commences.kind);
     done(&p);
     /* "…-kor" without an hour is an event */
