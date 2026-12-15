@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ["src/core/foundation.c", "src/scan/abbrev.c", "src/scan/scan.c", "src/check/check.c",
        "src/segment/segment.c", "src/quote/quote.c", "src/accept/accept.c", "src/addr/addr.c",
-       "src/verify/verify.c", "src/verify/commence.c", "src/verify/scope.c", "src/verify/clauses.c",
+       "src/verify/verify.c", "src/verify/commence.c", "src/verify/scope.c", "src/verify/bind.c", "src/verify/clauses.c",
        "src/verify/civil.c", "src/amend/amend.c"]
 
 # (Not a mutant since A2c: "point in an act", the AC_UNIT_NONE of a unit

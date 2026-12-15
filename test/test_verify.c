@@ -89,6 +89,12 @@ static void test_c5(void) {
     CHECK(c5(list, "11. " S, AC_EV_CITED, T " " S " 11", NULL, NULL) == VF_CONTRADICTED);
     CHECK(c5(list, "14. " S, AC_EV_CITED, T " " S " 14 (4)", NULL, NULL) == VF_CONTRADICTED);
 
+    /* an establishing reference is no target: "159. § (22) bekezdésével megállapított 20. §"
+     * (bind-057) */
+    const char *estab = "b) 159. § (22) bekezdésével megállapított 20. § (1) bekezdés e) pontja.";
+    CHECK(c5(estab, "159. " S " (22)", AC_EV_CITED, T " " S " 159 (22)", NULL, NULL) == VF_UNREAD);
+    CHECK(c5(estab, "20. " S " (1)", AC_EV_CITED, T " " S " 20 (1) e)", NULL, NULL) ==
+          VF_CONFIRMED);
     /* a designation the chain stops short of (cor-306, cor-264): unread, not confirmed */
     const char *g36 = "2. 2. " S " (1) bekezdés 36g. pontjában a „résztevékenységet” szövegrész "
                       "helyébe a „tevékenységet” szöveg,";
@@ -721,7 +727,195 @@ static void test_c1(void) {
     CHECK(cik_vf_days(2000, 3, 1) - cik_vf_days(2000, 2, 28) == 2);
 }
 
+/* ---- C2: the governing instrument ----------------------------------------------------------- */
+
+static const char *des(const char *t) {
+    static vf_inst d;
+    return cik_vf_designation((const unsigned char *)t, strlen(t), 0, &d) ? d.key : "";
+}
+
+/* the governing instrument of the units at `ev` in a carrier starting at `carrier` */
+static uint8_t gov(const char *text, const char *carrier, const char *ev, char key[VF_KEY_MAX]) {
+    vf_context c;
+    CHECK(cik_vf_prepare(&A, (const unsigned char *)text, strlen(text), &c) == CIK_OK);
+    const char *cb = strstr(text, carrier), *at = strstr(text, ev);
+    CHECK(cb != NULL && at != NULL);
+    uint8_t st = cik_vf_governing(&c, "R/2026/IM/4", (size_t)(cb - text), (size_t)(at - text), key);
+    cik_vf_free(&A, &c);
+    return st;
+}
+
+static void test_c2(void) {
+    /* designations */
+    CHECK(!strcmp(des("2011. évi LXXXV. törvény"), "TV/2011/85"));
+    CHECK(!strcmp(des("1988. évi 1. törvény"), "TV/1988/1"));
+    CHECK(!strcmp(des("2012. évi I. törvénnyel"), "TV/2012/1"));
+    CHECK(!strcmp(des("343/2011. (XII. 29.) Korm. rendelet"), "R/2011/KORM/343"));
+    CHECK(!strcmp(des("43/2009. (XII. 11.) EüM rendelete"), "R/2009/EUM/43"));
+    CHECK(!strcmp(des("57/2009. (X. 30.) IRM–ÖM–PTNM együttes rendelet"), "R/2009/IRM-OM-PTNM/57"));
+    CHECK(!strcmp(des("97/2009. (XII. 15.) OGY határozat"), "H/2009/OGY/97"));
+    CHECK(!strcmp(des("1982. évi 17. törvényerejű rendelet"), "")); /* not keyed */
+    CHECK(!strcmp(des("57/2009. (X. 30.) IRM–ÖM rendelet"), ""));   /* joint without "együttes" */
+    char k[VF_KEY_MAX];
+    /* a nested title: the decree governs, the act is part of its title (res-0249) */
+    const char *nest =
+        "4. § A környezetvédelmi termékdíjról szóló 2011. évi LXXXV. törvény végrehajtásáról "
+        "szóló 343/2011. (XII. 29.)\nKorm. rendelet\na) 2. § (2) bekezdésében az „x” szövegrész "
+        "helyébe az „y” szöveg,\nb) 2/A. § (1) bekezdésében az „x” szövegrész helyébe az „y” "
+        "szöveg\nlép.\n";
+    CHECK(gov(nest, "b) 2/A.", "2/A. §", k) == VF_CONFIRMED && !strcmp(k, "R/2011/KORM/343"));
+    /* a short name, declared after a designation; with and without the article; another case */
+    const char *nm =
+        "1. § A választási eljárásról szóló 2013. évi XXXVI. törvény (a továbbiakban: Ve.) 2. §-a "
+        "hatályát veszti.\n2. § Az Országos Tűzvédelmi Szabályzatról szóló 54/2014. (XII. 5.) BM "
+        "rendelet (továbbiakban: R.) 3. §-a hatályát veszti.\n3. § (1) A Ve. 173. §-a hatályát "
+        "veszti.\n(2) Az r. 4. §-a hatályát veszti.\n";
+    CHECK(gov(nm, "3. § (1)", "Ve. 173.", k) == VF_CONFIRMED && !strcmp(k, "TV/2013/36"));
+    CHECK(gov(nm, "(2) Az r.", "4. §-a", k) == VF_CONFIRMED && !strcmp(k, "R/2014/BM/54"));
+    /* the evidence opens inside a designation ("Korm. rendelet 7. §") */
+    const char *mid = "3. § A 178/2010. (VIII. 5.) Korm. rendelet 7. §-a hatályát veszti.\n";
+    CHECK(gov(mid, "3. §", "Korm. rendelet 7.", k) == VF_CONFIRMED &&
+          !strcmp(k, "R/2010/KORM/178"));
+    /* "e törvény" only before units */
+    const char *self =
+        "5. § Az Mt. hatálybalépésekor hatályos szöveg helyett az e törvény hatálybalépésekor "
+        "hatályos 4. §-a hatályát veszti.\n";
+    CHECK(gov(self, "5. §", "4. §-a", k) == VF_UNREAD);
+    const char *self2 = "5. § Hatályát veszti e rendelet 4. §-a.\n";
+    CHECK(gov(self2, "5. §", "4. §-a", k) == VF_CONFIRMED && !strcmp(k, "R/2026/IM/4"));
+    /* an undeclared abbreviation before the units; nothing named; a quoted designation */
+    CHECK(gov("2. § A Pp. 212. §-a hatályát veszti.\n", "2. §", "212. §", k) == VF_UNREAD);
+    CHECK(gov("2. § A 9. § (4) bekezdése hatályát veszti.\n", "2. §", "9. §", k) == VF_UNREAD);
+    CHECK(gov("2. § Az „1990. évi XCIII. törvény” szövegrész helyett a 3. §-ban hatályát veszti.\n",
+              "2. §", "3. §", k) == VF_UNREAD);
+    /* an undeclared abbreviation after a declared name: unread, not the earlier name */
+    const char *ab = "1. § A választási eljárásról szóló 2013. évi XXXVI. törvény (a továbbiakban: "
+                     "Ve.) 2. §-a és "
+                     "a Pp. 212. §-a hatályát veszti.\n";
+    CHECK(gov(ab, "1. §", "212. §", k) == VF_UNREAD);
+    /* the evidence opens with its designation, after another one in the carrier */
+    const char *two =
+        "3. § A 2010. évi I. törvény 2. §-a és a 2011. évi II. törvény 5. §-a hatályát veszti.\n";
+    CHECK(gov(two, "3. §", "2011. évi II. törvény 5.", k) == VF_CONFIRMED &&
+          !strcmp(k, "TV/2011/2"));
+    /* a designation inside a quotation names nothing */
+    CHECK(
+        gov("2. § Az R. 3. §-ában az „a 1990. évi XCIII. törvény” szövegrész helyébe a 4. § lép.\n",
+            "2. §", "4. §", k) == VF_UNREAD);
+    /* a name is not matched inside a longer one ("6/2013. Korm. r." in "246/2013. Korm. r."),
+     * a declaration's own words name nothing new, and a name may be printed across a line */
+    const char *sfx =
+        "1. § A 6/2013. (I. 9.) Korm. rendelet (a továbbiakban: 6/2013. Korm. r.) 2. §-a hatályát "
+        "veszti.\n2. § A kozmetikai termékekről szóló 246/2013. (VII. 2.) Korm. rendelet (a "
+        "továbbiakban: 246/2013. Korm. r.)\na) 2. §-ában az „x” szövegrész helyébe az „y” szöveg "
+        "lép.\n"
+        "3. § A 221/2004. (VII. 21.) Korm. rendelet (a továbbiakban: 221/2004.\nKorm. rendelet) 1. "
+        "§-a "
+        "hatályát veszti.\n4. § A 221/2004.\nKorm. rendelet 5. §-a hatályát veszti.\n";
+    CHECK(gov(sfx, "a) 2. §", "2. §-ában az", k) == VF_CONFIRMED && !strcmp(k, "R/2013/KORM/246"));
+    CHECK(gov(sfx, "4. §", "5. §-a", k) == VF_CONFIRMED && !strcmp(k, "R/2004/KORM/221"));
+    /* an undeclared longer name whose tail is a declared one: unread, not the shorter */
+    const char *tail =
+        "1. § A 6/2013. (I. 9.) Korm. rendelet (a továbbiakban: 6/2013. Korm. r.) 2. §-a hatályát "
+        "veszti.\n2. § A 246/2013. Korm. r. 5. §-a hatályát veszti.\n";
+    CHECK(gov(tail, "2. § A 246", "5. §-a", k) == VF_UNREAD);
+    /* a list parent re-declaring a name: its new instrument, not the name's old one */
+    const char *redecl = "1. § Az a) szóló 2010. évi I. törvény (a továbbiakban: R.) 1. §-a "
+                         "hatályát veszti.\n2. § A b) "
+                         "szóló 2011. évi II. törvény (a továbbiakban: R.)\na) 2. §-a,\nb) 3. "
+                         "§-a\nhatályát veszti.\n";
+    CHECK(gov(redecl, "b) 3.", "3. §-a", k) == VF_CONFIRMED && !strcmp(k, "TV/2011/2"));
+    /* an establishing reference between the instrument found and the units: unread
+     * (bind-025, bind-054, bind-057) */
+    const char *est =
+        "264. § (12) Hatályát veszti a Tftv.\n3. a … szóló 2011. évi CXCVIII. törvény 16. §-ával "
+        "megállapított 17. § (2) bekezdése.\n35. § Hatályát veszti a … szóló 2013. évi LXXVI. "
+        "törvénnyel megállapított\na) 4. § (3) bekezdése,\nc) 48. § (4) bekezdése.\n12. § Hatályát "
+        "veszti a … szóló 360/2019. (XII. 30.) Korm. rendelet\na) 159. § (17) bekezdésével "
+        "megállapított 18. § (3a) bekezdése.\n";
+    CHECK(gov(est, "3. a", "17. § (2)", k) == VF_UNREAD);
+    CHECK(gov(est, "c) 48.", "48. § (4)", k) == VF_UNREAD);
+    CHECK(gov(est, "a) 159.", "18. § (3a)", k) == VF_UNREAD);
+    /* a list parent's opening words name it */
+    const char *lst = "208. § (3) Hatályát veszti az egyes eljárásokról szóló 1952. évi III. "
+                      "törvény\na) 10. § (4) "
+                      "bekezdése,\nb) 212. § (2) bekezdése.\n";
+    CHECK(gov(lst, "b) 212.", "212. §", k) == VF_CONFIRMED && !strcmp(k, "TV/1952/3"));
+    /* a later declaration of the same name governs after it */
+    const char *re = "1. § Az a) szóló 2010. évi I. törvény (a továbbiakban: R.) 1. §-a hatályát "
+                     "veszti.\n2. § A b) "
+                     "szóló 2011. évi II. törvény (a továbbiakban: R.) 2. §-a hatályát veszti.\n3. "
+                     "§ Az R. 5. §-a "
+                     "hatályát veszti.\n";
+    CHECK(gov(re, "3. §", "R. 5.", k) == VF_CONFIRMED && !strcmp(k, "TV/2011/2"));
+    /* the instrument check on an edit: the verifier's reading against the proposal's */
+    {
+        const char *tx = "1. § A választási eljárásról szóló 2013. évi XXXVI. törvény 173. §-a "
+                         "hatályát veszti.\n";
+        size_t n = strlen(tx);
+        vf_context cx;
+        CHECK(cik_vf_prepare(&A, (const unsigned char *)tx, n, &cx) == CIK_OK);
+        am_edit e;
+        memset(&e, 0, sizeof e);
+        e.operation = AM_REPEAL;
+        e.target_count = 1;
+        e.targets[0].ev_kind = AC_EV_CITED;
+        e.targets[0].ev.begin = (uint64_t)(strstr(tx, "173.") - tx);
+        e.targets[0].ev.end = e.targets[0].ev.begin + 4;
+        e.carrier_span.begin = 0;
+        e.carrier_span.end = n;
+        snprintf(e.carrier, sizeof e.carrier, "R/2026/IM/4 § 1");
+        snprintf(e.targets[0].from, sizeof e.targets[0].from, "TV/2013/36 § 173");
+        vf_result r1;
+        cik_vf_edit(&cx, NULL, "R/2026/IM/4", &e, &r1);
+        CHECK(r1.status[3] == VF_CONFIRMED);
+        snprintf(e.targets[0].from, sizeof e.targets[0].from, "TV/2013/37 § 173");
+        cik_vf_edit(&cx, NULL, "R/2026/IM/4", &e, &r1);
+        CHECK(r1.status[3] == VF_CONTRADICTED && !strcmp(r1.inst[0], "TV/2013/36"));
+        cik_vf_free(&A, &cx);
+    }
+    /* item I: the own heading's date against the index's: relative times not counted */
+    {
+        const char *h = "A Kormány 633/2022. (XII. 28.) Korm. rendelete\n1. § Az R. 5. §-a "
+                        "hatályát veszti.\n2. § Ez "
+                        "a rendelet a kihirdetését követő napon lép hatályba.\n";
+        vf_context hc;
+        vf_clauses hcl;
+        CHECK(cik_vf_prepare(&A, (const unsigned char *)h, strlen(h), &hc) == CIK_OK);
+        CHECK(cik_vf_clauses(&A, &hc, "2022-12-28", &hcl) == CIK_OK);
+        CHECK(!hcl.own_date_mismatch && hcl.n == 1 && hcl.c[0].time.kind == VT_DATE &&
+              !strcmp(hcl.c[0].time.date, "2022-12-29"));
+        cik_vf_clauses_free(&A, &hcl);
+        CHECK(cik_vf_clauses(&A, &hc, "2022-12-29", &hcl) == CIK_OK);
+        CHECK(hcl.own_date_mismatch && hcl.n == 1 && hcl.c[0].time.kind != VT_DATE);
+        cik_vf_clauses_free(&A, &hcl);
+        CHECK(cik_vf_clauses(&A, &hc, "2023-12-28", &hcl) == CIK_OK);
+        CHECK(hcl.own_date_mismatch); /* another year */
+        cik_vf_clauses_free(&A, &hcl);
+        cik_vf_free(&A, &hc);
+        /* a first line citing another instrument is no heading */
+        const char *pre = "Az Országgyűlés a munka törvénykönyvéről szóló 2012. évi I. törvény (a "
+                          "továbbiakban: Mt.) "
+                          "módosítására a következő törvényt alkotja:\n1. § Hatályát veszti az Mt. "
+                          "5. §-a.\n2. § Ez a "
+                          "törvény a kihirdetését követő napon lép hatályba.\n";
+        CHECK(cik_vf_prepare(&A, (const unsigned char *)pre, strlen(pre), &hc) == CIK_OK);
+        CHECK(cik_vf_clauses(&A, &hc, "2020-01-10", &hcl) == CIK_OK);
+        CHECK(!hcl.own_date_mismatch);
+        cik_vf_clauses_free(&A, &hcl);
+        cik_vf_free(&A, &hc);
+    }
+    /* the kernel's address confirmation requires the instrument's */
+    vf_result vr;
+    memset(&vr, 0, sizeof vr);
+    vr.status[0] = vr.status[1] = vr.status[2] = VF_CONFIRMED;
+    CHECK(cik_vf_confirmed(&vr) == (VF_CARRIER | VF_TIME));
+    vr.status[3] = VF_CONFIRMED;
+    CHECK(cik_vf_confirmed(&vr) == (VF_ADDRESS | VF_CARRIER | VF_TIME));
+}
+
 int main(void) {
+    test_c2();
     test_chain();
     test_c1();
     test_c5();

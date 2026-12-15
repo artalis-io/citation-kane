@@ -767,6 +767,25 @@ static uint8_t scope_of(const vf_path *p, size_t n, const bool *exact, const cik
     return a == VF_UNREAD || b == VF_UNREAD ? VF_UNREAD : VF_CONFIRMED;
 }
 
+/* Is the chain ending at `end` an establishing reference ("159. § (22) bekezdésével
+ * megállapított …", "16. §-ával módosított …")? It names the provision that set the wording,
+ * not a target. */
+static bool establishing_word(const unsigned char *t, size_t len, size_t i) {
+    return at(t, len, i, "meg\xC3\xA1llap\xC3\xADtott") ||
+           at(t, len, i, "m\xC3\xB3\x64os\xC3\xADtott") || at(t, len, i, "beiktatott");
+}
+
+static bool establishing_after(const unsigned char *t, size_t len, size_t end) {
+    size_t i = skip_ws(t, len, end);
+    if (establishing_word(t, len, i))
+        return true;
+    if (i < len && t[i] == '-') /* "§-ával" */
+        i++;
+    i = skip_word(t, len, i); /* the head noun, inflected ("bekezdésével") */
+    i = skip_ws(t, len, i);
+    return establishing_word(t, len, i);
+}
+
 static uint8_t check_address(const vf_context *c, const am_edit *e) {
     if (e->target_count == 0 || e->target_count > AM_TARGETS_MAX)
         return VF_UNREAD;
@@ -817,6 +836,11 @@ static uint8_t check_address(const vf_context *c, const am_edit *e) {
                     cend = i;
                     break;
                 }
+            /* at the evidence's end: the verifier's chain reads on past the verb */
+            if (establishing_after(c->t, c->len, ee)) {
+                unread = true;
+                continue;
+            }
             bool *ex = c->exact;
             exactness(c, &ch, cend, ex);
             uint8_t st = scope_of(ch.p, ch.n, ex, &from, &to, range);
@@ -898,6 +922,75 @@ static uint8_t check_address(const vf_context *c, const am_edit *e) {
         }
     }
     return unread ? VF_UNREAD : VF_CONFIRMED;
+}
+
+/* ---- the governing instrument (C2) ------------------------------------------------------- */
+
+/* The instrument of a target address: "TV/2011/85 § 2 (2)" -> "TV/2011/85". */
+static void inst_of(const char *addr, char out[VF_KEY_MAX]) {
+    size_t n = 0;
+    while (addr[n] && addr[n] != ' ' && n + 1 < VF_KEY_MAX)
+        n++;
+    memcpy(out, addr, n);
+    out[n] = '\0';
+}
+
+static uint8_t check_instrument(const vf_context *c, const char *key, const am_edit *e,
+                                char inst[8][VF_KEY_MAX]) {
+    if (e->target_count == 0 || e->target_count > AM_TARGETS_MAX)
+        return VF_UNREAD;
+    bool unread = false, contradicted = false;
+    for (uint32_t k = 0; k < e->target_count; k++) {
+        const am_target *tg = &e->targets[k];
+        char want[VF_KEY_MAX], got[VF_KEY_MAX], want_to[VF_KEY_MAX];
+        inst_of(tg->from, want);
+        if (k < 8)
+            inst[k][0] = '\0';
+        if (tg->to[0]) {
+            inst_of(tg->to, want_to);
+            if (strcmp(want, want_to) != 0)
+                return VF_CONTRADICTED; /* a range across instruments */
+        }
+        size_t eb = (size_t)tg->ev.begin, ee = (size_t)tg->ev.end;
+        if (ee <= eb || ee > c->len) {
+            unread = true;
+            continue;
+        }
+        size_t cb = (size_t)e->carrier_span.begin, at = eb;
+        if (tg->ev_kind == AC_EV_INSTRUMENT) {
+            /* the evidence is the designation or short name itself */
+            vf_inst d;
+            if (cik_vf_designation(c->t, c->len, eb, &d))
+                memcpy(got, d.key, VF_KEY_MAX);
+            else if (cik_vf_governing(c, key, eb, eb, got) != VF_CONFIRMED) {
+                unread = true;
+                continue;
+            }
+            if (k < 8)
+                memcpy(inst[k], got, VF_KEY_MAX);
+            if (strcmp(got, want) != 0)
+                contradicted = true;
+            continue;
+        }
+        if (tg->ev_kind == AC_EV_LABEL) {
+            /* an inserted unit's label: the instruction's words, up to their colon ("…
+             * egészül ki:") or the quotation; the frame after it ("(E rendelet
+             * alkalmazásában:)") is the amended unit's, not a designation */
+            at = cb;
+            while (at < c->len && at < (size_t)e->carrier_span.end && !cik_vf_quoted(c, at) &&
+                   c->t[at] != ':')
+                at++;
+        }
+        if (cik_vf_governing(c, key, cb, at, got) != VF_CONFIRMED) {
+            unread = true;
+            continue;
+        }
+        if (k < 8)
+            memcpy(inst[k], got, VF_KEY_MAX);
+        if (strcmp(got, want) != 0)
+            contradicted = true; /* read on: a correction needs every target's instrument */
+    }
+    return contradicted ? VF_CONTRADICTED : unread ? VF_UNREAD : VF_CONFIRMED;
 }
 
 /* ---- the carrier's address, rebuilt (item S) ------------------------------------------------- */
@@ -1392,6 +1485,13 @@ cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len
     out->qdepth_end = depth;
     if (depth && push_span(a, out, &qcap, qopen, len))
         goto oom;
+    {
+        cik_status ns = cik_vf_names_collect(a, out);
+        if (ns != CIK_OK) {
+            cik_vf_free(a, out);
+            return ns;
+        }
+    }
     return CIK_OK;
 oom:
     cik_vf_free(a, out);
@@ -1407,6 +1507,8 @@ void cik_vf_free(const cik_alloc *a, vf_context *c) {
         cik_free(a, c->scratch);
     if (c->exact)
         cik_free(a, c->exact);
+    if (c->names)
+        cik_free(a, c->names);
     memset(c, 0, sizeof *c);
 }
 
@@ -1569,12 +1671,17 @@ void cik_vf_edit(const vf_context *c, const vf_clauses *cl, const char *key, con
     out->status[0] = check_address(c, e);
     out->status[1] = check_carrier(c, key, e);
     out->status[2] = check_time(c, cl, e, &out->time);
+    out->status[3] = check_instrument(c, key, e, out->inst);
 }
 
 uint32_t cik_vf_confirmed(const vf_result *r) {
+    /* the kernel's three confirmations; an address is confirmed only with its governing
+     * instrument (C2) */
     uint32_t bits = 0;
-    for (unsigned k = 0; k < VF_CHECKS; k++)
+    for (unsigned k = 0; k < 3; k++)
         if (r->status[k] == VF_CONFIRMED)
             bits |= 1u << k;
+    if (r->status[3] != VF_CONFIRMED)
+        bits &= ~(uint32_t)VF_ADDRESS;
     return bits;
 }

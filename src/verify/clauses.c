@@ -14,6 +14,8 @@
  */
 #include "verify.h"
 
+#include <stdlib.h>
+
 #include <stdio.h>
 #include <string.h>
 
@@ -837,9 +839,43 @@ static bool second_heading(const vf_context *c) {
     return false;
 }
 
+/* Item I: does the instrument's own heading (its first line, a designation) agree with
+ * the promulgation date the index gives? A decree or resolution prints its
+ * date; an act only its year. No heading read: no disagreement found. */
+static bool own_date_agrees(const vf_context *c, const char *promulgated) {
+    int y;
+    unsigned m, d;
+    if (!iso(promulgated, &y, &m, &d))
+        return true;
+    /* the heading is the first line, ending with the designation ("2024. évi LXXIX.
+     * törvény", "A Kormány 633/2022. (XII. 28.) Korm. rendelete"); a first line citing
+     * another instrument ("Az Országgyűlés a … 2012. évi I. törvény (a továbbiakban: …)
+     * módosítására …") is no heading */
+    size_t eol = 0;
+    while (eol < c->len && c->t[eol] != '\n')
+        eol++;
+    for (size_t i = 0; i < eol; i++) {
+        vf_inst h;
+        if (cik_vf_quoted(c, i) || !cik_vf_designation(c->t, c->len, i, &h))
+            continue;
+        size_t z = h.end;
+        while (z < eol && (c->t[z] == ' ' || c->t[z] == '\t' || c->t[z] == '\r' || c->t[z] == '*'))
+            z++;
+        if (z != eol)
+            return true; /* not a heading line: nothing to compare */
+        const char *slash = strchr(h.key, '/');
+        int hy = slash ? atoi(slash + 1) : 0;
+        if (hy != y)
+            return false;
+        return h.month == 0 || (h.month == m && h.day == d);
+    }
+    return true;
+}
+
 cik_status cik_vf_clauses(const cik_alloc *a, const vf_context *c, const char *promulgated,
                           vf_clauses *out) {
     memset(out, 0, sizeof *out);
+    out->own_date_mismatch = !own_date_agrees(c, promulgated);
     size_t cap = 0;
     /* working space, large: kept off the stack */
     vf_clause *work = cik_calloc(a, 3, sizeof *work);
@@ -971,7 +1007,7 @@ cik_status cik_vf_clauses(const cik_alloc *a, const vf_context *c, const char *p
         cl.begin = b;
         cl.end = e;
         /* the time: from the subject's end to the verb */
-        cl.time = read_time(c->t, b, v, promulgated);
+        cl.time = read_time(c->t, b, v, out->own_date_mismatch ? "" : promulgated);
         /* the subject: the self designation, or the own units it names */
         size_t sb = b, se = v;
         size_t xb = 0, xe = 0, wb = 0, we = 0;

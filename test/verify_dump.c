@@ -71,6 +71,34 @@ int main(int argc, char **argv) {
                    u + cl.unread_at[k][0]);
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[1], "names")) { /* the short names and designations (C2) */
+        FILE *g = fopen(argv[2], "rb");
+        if (!g)
+            return 1;
+        fseek(g, 0, SEEK_END);
+        long m = ftell(g);
+        fseek(g, 0, SEEK_SET);
+        unsigned char *u = malloc((size_t)m + 1);
+        if (!u || fread(u, 1, (size_t)m, g) != (size_t)m)
+            return 1;
+        fclose(g);
+        cik_alloc a0 = {NULL, xalloc, xrealloc, xfree};
+        vf_context vc;
+        if (cik_vf_prepare(&a0, u, (size_t)m, &vc) != CIK_OK)
+            return 1;
+        for (size_t k = 0; k < vc.nnames; k++)
+            printf("name %s = %s from %zu\n", vc.names[k].name, vc.names[k].key, vc.names[k].from);
+        for (size_t i = 0; i < (size_t)m; i++) {
+            vf_inst d;
+            size_t e = cik_vf_designation(u, (size_t)m, i, &d);
+            if (e) {
+                printf("designation %s at %zu%s\n", d.key, i,
+                       cik_vf_quoted(&vc, i) ? " (quoted)" : "");
+                i = e - 1;
+            }
+        }
+        return 0;
+    }
     if (argc != 2 && argc != 4) {
         fprintf(stderr, "usage: verify-dump FILE [FROM TO]\n");
         return 2;

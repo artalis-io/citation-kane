@@ -90,8 +90,11 @@ int main(void) {
     EXPECT(n >= 2 && sup == 0 && fail == n, "long carrier: %zu edits, %zu supported, %zu failed", n,
            sup, fail);
 
-    /* the control: short addresses are accepted */
-    n = run("1. § Hatályát veszti az Mt. 5. §-a." CLOSING, "TV/2099/1", &sup, &fail);
+    /* the control: short addresses are accepted (the short name declared, as the verifier
+     * binds only declared names, C2) */
+    n = run("1. § A munka törvénykönyvéről szóló 2012. évi I. törvény (a továbbiakban: Mt.) 5. §-a "
+            "hatályát veszti." CLOSING,
+            "TV/2099/1", &sup, &fail);
     EXPECT(n == 1 && sup == 1 && fail == 0, "control: %zu edits, %zu supported, %zu failed", n, sup,
            fail);
 

@@ -2322,8 +2322,53 @@ static void accept_all(am_text x, const char *key, const char *promulgated, cons
         cik_vf_edit(vc, cl, key, e, &vr);
         for (unsigned k = 0; k < VF_CHECKS && k < sizeof e->verify; k++)
             e->verify[k] = vr.status[k];
+        memcpy(e->verify_instrument, vr.inst[0], sizeof e->verify_instrument);
         in.confirmed = cik_vf_confirmed(&vr);
         ac_verdict v = cik_accept(&in);
+        /* correction of the governing instrument (C2): the verifier read another
+         * instrument for every target; the rebound candidate goes through every check and
+         * the whole kernel again (never into the instrument itself) */
+        if (v.cls != AC_SUPPORTED && vr.status[3] == VF_CONTRADICTED && e->target_count <= 8) {
+            am_edit c2 = *e;
+            bool ok = true;
+            for (uint32_t k = 0; k < c2.target_count && ok; k++) {
+                const char *g = vr.inst[k];
+                ok = g[0] && strcmp(g, key) != 0;
+                for (int end = 0; end < 2 && ok; end++) {
+                    char *ad = end ? c2.targets[k].to : c2.targets[k].from;
+                    if (!ad[0])
+                        continue;
+                    const char *rest = strchr(ad, ' ');
+                    char buf[AM_ADDRESS_MAX];
+                    int w = snprintf(buf, sizeof buf, "%s%s", g, rest ? rest : "");
+                    ok = w > 0 && (size_t)w < sizeof buf;
+                    if (ok)
+                        memcpy(ad, buf, sizeof buf);
+                }
+            }
+            if (ok) {
+                const char *sp = strchr(e->targets[0].from, ' ');
+                size_t n = sp ? (size_t)(sp - e->targets[0].from) : strlen(e->targets[0].from);
+                if (n >= sizeof c2.proposed_instrument)
+                    n = sizeof c2.proposed_instrument - 1;
+                memcpy(c2.proposed_instrument, e->targets[0].from, n);
+                c2.proposed_instrument[n] = '\0';
+                ac_input in2;
+                accept_input(x, key, promulgated, &c2, &in2);
+                vf_result vr2;
+                cik_vf_edit(vc, cl, key, &c2, &vr2);
+                in2.confirmed = cik_vf_confirmed(&vr2);
+                ac_verdict v2 = cik_accept(&in2);
+                if (vr2.status[3] == VF_CONFIRMED && vr2.status[0] == VF_CONFIRMED) {
+                    c2.corrected |= AM_CORR_INSTRUMENT;
+                    for (unsigned k = 0; k < VF_CHECKS && k < sizeof c2.verify; k++)
+                        c2.verify[k] = vr2.status[k];
+                    *e = c2;
+                    vr = vr2;
+                    v = v2; /* a time correction may still follow */
+                }
+            }
+        }
         /* correction (review of 2026-12-15): the verifier established another time
          * uniquely; the corrected candidate goes through the whole kernel again */
         if (v.cls != AC_SUPPORTED && vr.status[2] == VF_CONTRADICTED && vr.time.status == VR_TIME &&
@@ -2348,7 +2393,7 @@ static void accept_all(am_text x, const char *key, const char *promulgated, cons
             if (v2.cls == AC_SUPPORTED) {
                 for (unsigned k = 0; k < VF_CHECKS && k < sizeof c2.verify; k++)
                     c2.verify[k] = vr2.status[k];
-                c2.corrected = AM_CORR_TIME;
+                c2.corrected |= AM_CORR_TIME;
                 *e = c2;
                 v = v2;
             }

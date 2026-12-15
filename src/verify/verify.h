@@ -156,7 +156,32 @@ typedef struct {
                           the carrier's unit leaves its time unconfirmed (a guard) */
     size_t nfspan;
     size_t unread_at[8][2]; /* the first unreadable sentences, [begin, end) (diagnostic) */
+    /* item I: the instrument's own heading prints another date than the index gives
+     * ("633/2022. (XII. 28.)" against 2022-12-29): no time is counted from promulgation */
+    bool own_date_mismatch;
 } vf_clauses;
+
+/* ---- the governing instrument (C2; bind.c) -------------------------------------------------- */
+
+#define VF_KEY_MAX 40u
+#define VF_NAME_MAX 96u
+
+/* An instrument's designation as the verifier reads it. */
+typedef struct {
+    char key[VF_KEY_MAX]; /* "TV/2011/85", "R/2011/KORM/343", "H/2009/OGY/97" */
+    size_t begin, end;    /* its bytes */
+    uint8_t month, day;   /* a decree's or resolution's printed date (0 for an act) */
+} vf_inst;
+
+/* A short name declared "(a továbbiakban: Kkt.)" right after a designation. */
+typedef struct {
+    char name[VF_NAME_MAX];
+    char key[VF_KEY_MAX];
+    size_t from; /* in force from this byte */
+} vf_name;
+
+/* A designation starting at i; returns its end, 0 if none. */
+size_t cik_vf_designation(const unsigned char *t, size_t len, size_t i, vf_inst *out);
 
 /* ---- per-instrument context --------------------------------------------------------------- */
 
@@ -177,8 +202,10 @@ typedef struct {
     size_t resyncs;    /* runaway quotations closed at the instrument's next own section */
     vf_chain *scratch; /* three chains of working space (a chain is large: kept off the stack) */
     bool *exact;       /* VF_PATHS_MAX flags: each path's exactness (formal/scope) */
-    size_t *qspan;     /* the verifier's own quotations, as [begin, end) pairs, in order */
-    size_t nq;         /* pairs in qspan */
+    vf_name *names;    /* the short names declared outside quotations, in order */
+    size_t nnames;
+    size_t *qspan; /* the verifier's own quotations, as [begin, end) pairs, in order */
+    size_t nq;     /* pairs in qspan */
 } vf_context;
 
 /* Is position i inside one of the verifier's own quotations? */
@@ -187,15 +214,31 @@ bool cik_vf_quoted(const vf_context *c, size_t i);
 cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len, vf_context *out);
 void cik_vf_free(const cik_alloc *a, vf_context *c);
 
+/* Collects the short names (called by cik_vf_prepare). */
+cik_status cik_vf_names_collect(const cik_alloc *a, vf_context *c);
+
+/* The instrument governing a unit designation at `at` in a carrier starting at carrier_begin
+ * (own: the instrument's own key, for "e törvény"): VF_CONFIRMED with its key, or VF_UNREAD. */
+uint8_t cik_vf_governing(const vf_context *c, const char *own, size_t carrier_begin, size_t at,
+                         char key[VF_KEY_MAX]);
+
 /* ---- checks ---------------------------------------------------------------------------------- */
 
 typedef enum { VF_UNREAD = 0, VF_CONFIRMED, VF_CONTRADICTED } vf_status;
 
-enum { VF_ADDRESS = 1u << 0, VF_CARRIER = 1u << 1, VF_TIME = 1u << 2, VF_CHECKS = 3u };
+enum {
+    VF_ADDRESS = 1u << 0,
+    VF_CARRIER = 1u << 1,
+    VF_TIME = 1u << 2,
+    VF_INSTRUMENT = 1u << 3,
+    VF_CHECKS = 4u
+};
 
 typedef struct {
     uint8_t status[VF_CHECKS]; /* vf_status, by bit position */
     vf_resolved time;          /* VF_TIME: the verifier's resolution of the carrier's time */
+    /* VF_INSTRUMENT: per target, the governing instrument the verifier read ("" unread) */
+    char inst[8][VF_KEY_MAX];
 } vf_result;
 
 /* Verifies the proposal e (its target addresses, evidence spans and

@@ -196,7 +196,7 @@ int main(int argc, char **argv) {
             }
         putchar(']');
         /* A2c: the verifier's reading, per check */
-        static const char *const vchecks[] = {"address", "carrier", "time"};
+        static const char *const vchecks[] = {"address", "carrier", "time", "instrument"};
         static const char *const vstat[] = {"unread", "confirmed", "contradicted"};
         printf(",\"verify\":{");
         for (unsigned k = 0; k < sizeof vchecks / sizeof vchecks[0]; k++)
@@ -206,6 +206,10 @@ int main(int argc, char **argv) {
         printf(",\"acceptance\":\"%s\"", e->support != AM_SUPPORTED ? "refused"
                                          : e->corrected             ? "accepted_after_correction"
                                                                     : "accepted_as_proposed");
+        if (e->verify_instrument[0])
+            printf(",\"verify_instrument\":\"%s\"", e->verify_instrument);
+        if (e->corrected & AM_CORR_INSTRUMENT)
+            printf(",\"proposed_instrument\":\"%s\"", e->proposed_instrument);
         if (e->corrected & AM_CORR_TIME)
             printf(",\"proposed_commences\":{\"date\":\"%s\",\"kind\":%u}",
                    e->proposed_commences.date, (unsigned)e->proposed_commences.kind);

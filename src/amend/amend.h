@@ -160,9 +160,11 @@ typedef struct {
      * (AM_CORR_*), with the proposal's own value kept */
     uint8_t corrected;
     am_time proposed_commences;
+    char proposed_instrument[40]; /* AM_CORR_INSTRUMENT: the proposal's first target's act */
+    char verify_instrument[40];   /* the verifier's governing instrument of the first target */
 } am_edit;
 
-enum { AM_CORR_TIME = 1u << 0 };
+enum { AM_CORR_TIME = 1u << 0, AM_CORR_INSTRUMENT = 1u << 1 };
 
 /* A target in the amending instrument itself (A2b, decision of 2026-12-15):
  * an identified provision of the same instrument is recognised and, for now,

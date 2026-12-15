@@ -1,5 +1,5 @@
 {
- "source": "A2c step-2b blind audit of 372 corrected records (docs/validation/a2c-step2b-correction-audit-2026-12-15.md)",
+ "source": "A2c step-2b blind audit of 372 corrected records and step-3 blind binding audit of 160 records (docs/validation/)",
  "cases": [
   {
    "case": "cor-049",
@@ -222,6 +222,77 @@
     "TV/2012/185 § 2 (1)"
    ],
    "finding": "\"36g. pontjában\" dropped: the target cut to § 2 (1)",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "bind-130",
+   "instrument": "R/2014/NFM/51",
+   "carrier": "R/2014/NFM/51 § 1",
+   "operation": "INSERT",
+   "targets": [
+    "R/2009/KHEM/80 § 94 (2) c)"
+   ],
+   "finding": "a re-enactment of R. 2. § (1) whose new text lists \"c) 81. § (5)\" read as an insertion of points into § 94 (2); neither the proposal (Ket.) nor the rebinding (R.) is right",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "bind-130",
+   "instrument": "R/2014/NFM/51",
+   "carrier": "R/2014/NFM/51 § 1",
+   "operation": "INSERT",
+   "targets": [
+    {
+     "from": "R/2009/KHEM/80 § 94 (2) c)",
+     "to": "R/2009/KHEM/80 § 94 (2) i)"
+    }
+   ],
+   "finding": "a re-enactment of R. 2. § (1) whose new text lists \"c) 81. § (5)\" read as an insertion of points into § 94 (2); neither the proposal (Ket.) nor the rebinding (R.) is right",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "bind-130",
+   "instrument": "R/2014/NFM/51",
+   "carrier": "R/2014/NFM/51 § 1",
+   "operation": "INSERT",
+   "targets": [
+    {
+     "from": "TV/2004/140 § 94 (2) c)",
+     "to": "TV/2004/140 § 94 (2) i)"
+    }
+   ],
+   "finding": "a re-enactment of R. 2. § (1) whose new text lists \"c) 81. § (5)\" read as an insertion of points into § 94 (2); neither the proposal (Ket.) nor the rebinding (R.) is right",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "bind-057s",
+   "instrument": "R/2020/KORM/425",
+   "carrier": "R/2020/KORM/425 § 12 b)",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2016/KORM/383 § 159 (22)"
+   ],
+   "finding": "\"159. § (22) bekezdésével megállapított 20. § (1) …\": the establishing provision read as a repeal target",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "bind-057s",
+   "instrument": "R/2020/KORM/425",
+   "carrier": "R/2020/KORM/425 § 12 b)",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2019/KORM/360 § 159 (22)"
+   ],
+   "finding": "\"159. § (22) bekezdésével megállapított 20. § (1) …\": the establishing provision read as a repeal target",
    "kind": "field",
    "truth_commences": null,
    "expected": "refused"

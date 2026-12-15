@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run an amend-dump build over every instrument of the local corpus.
 
-Usage: corpus_run.py --dump AMEND_DUMP --out DIR [--data DIR] [--jobs N]
+Usage: corpus_run.py --dump AMEND_DUMP --out DIR [--data DIR] [--jobs N] [--identity IDENT.json]
        corpus_run.py --diff OLD_DIR NEW_DIR [--json] [--sample N --seed S]
 
 Run: writes DIR/records.jsonl (each dump line with "instrument" added, in
@@ -12,7 +12,10 @@ Git.
 Diff: matches records of two runs by instrument, carrier, operation and
 targets, and reports by support change: newly refused (collateral
 refusals), newly accepted, changed field values, and records present in
-one run only; by instrument and by refusal reason. --sample draws a
+one run only; by instrument and by refusal reason. --identity applies the
+identity gate of assurance item I (tools/index_check.py --json): every record
+of an instrument whose key is ambiguous, and every record binding a target to
+such a key, is refused (identity_own_key, identity_target_key). --sample draws a
 seeded, reproducible sample of the newly refused records for audit.
 Python standard library only.
 """
@@ -48,6 +51,14 @@ def do_run(a):
         for f in cf.as_completed(futs):
             k, rc, so = f.result()
             res[k] = (rc, so)
+    # assurance item I: keys the index check found ambiguous (a key naming two distinct
+    # instruments, or a key its own heading disagrees with): no record of such an instrument,
+    # and no record binding a target to such a key, is accepted
+    bad_keys = set()
+    if a.identity:
+        ident = json.load(open(a.identity, encoding="utf-8"))
+        bad_keys = {e["key"] for e in ident.get("collision_distinct", [])} | \
+                   {e["key"] for e in ident.get("heading", []) if e.get("key")}
     counts = collections.Counter()
     fails = []
     with open(out / "records.jsonl", "w", encoding="utf-8") as f:
@@ -60,6 +71,15 @@ def do_run(a):
                 x = json.loads(line)
                 x["instrument"] = r["key"]
                 x["file"] = r["file"]
+                if "operation" in x and bad_keys:
+                    tkeys = {(t if isinstance(t, str) else t.get("from", "")).split(" ")[0]
+                             for t in x.get("targets") or []}
+                    gate = ("identity_own_key" if r["key"] in bad_keys else
+                            "identity_target_key" if tkeys & bad_keys else None)
+                    if gate:
+                        x["support"] = "refused"
+                        x["acceptance"] = "refused"
+                        x["refusal"] = list(x.get("refusal") or []) + [gate]
                 if "operation" in x:
                     counts["records"] += 1
                     counts["accepted" if x.get("support") == "supported" else "not_accepted"] += 1
@@ -67,7 +87,8 @@ def do_run(a):
                         counts["acceptance:" + x["acceptance"]] += 1
                 f.write(json.dumps(x, ensure_ascii=False) + "\n")
     sha = hashlib.sha256(open(a.dump, "rb").read()).hexdigest()
-    json.dump({"dump_sha256": sha, "instruments": len(idx), "failures": fails, "counts": dict(counts)},
+    json.dump({"dump_sha256": sha, "instruments": len(idx), "failures": fails, "counts": dict(counts),
+               "identity_gate_keys": sorted(bad_keys)},
               open(out / "run.json", "w"), indent=1)
     print(json.dumps({"instruments": len(idx), "failures": len(fails), **counts}))
 
@@ -146,6 +167,7 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--data", default=os.environ.get("CIK_DATA", os.path.expanduser("~/artalis.io/data/citation-kane")))
     ap.add_argument("--jobs", type=int, default=6)
+    ap.add_argument("--identity", help="tools/index_check.py --json output: the identity gate (item I)")
     ap.add_argument("--diff", nargs=2)
     ap.add_argument("--sample", type=int, default=0)
     ap.add_argument("--seed", type=int, default=20261215)

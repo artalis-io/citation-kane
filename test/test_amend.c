@@ -35,9 +35,22 @@ typedef struct {
     cik_status st;
 } parse_t;
 
+/* A fixture naming "the Mt." without declaring it gets the enacting preamble that declares
+ * it, as an amending act does: the verifier binds only declared short names (C2). */
+#define MT_PREAMBLE                                                                                \
+    "Az Országgyűlés a munka törvénykönyvéről szóló 2012. évi I. törvény (a továbbiakban: Mt.) "   \
+    "módosítására a következő törvényt alkotja:\n"
+static char fixture_buf[8192];
+static bool mt_preamble; /* set by the A2b support tests, whose fixtures are support checks */
+
 static void parse(parse_t *p, const char *text, const char *key, const char *date,
                   const cik_alloc *alloc) {
     memset(p, 0, sizeof *p);
+    if (mt_preamble && strstr(text, "Mt.") && !strstr(text, "a továbbiakban: Mt.") &&
+        strlen(text) + sizeof MT_PREAMBLE < sizeof fixture_buf) {
+        snprintf(fixture_buf, sizeof fixture_buf, "%s%s", MT_PREAMBLE, text);
+        text = fixture_buf;
+    }
     p->text = text;
     if (alloc)
         p->a = *alloc;
@@ -96,10 +109,15 @@ static void expect_edit(const parse_t *p, size_t i, am_operation op, const char 
     const am_edit *e = &p->e.e[i];
     char buf[512];
     EXPECT(e->operation == op, "edit %zu: operation %d, want %d", i, (int)e->operation, (int)op);
-    if (target)
+    if (target) {
         EXPECT(e->target_count && strcmp(e->targets[0].from, target) == 0,
                "edit %zu: target %s, want %s", i, e->target_count ? e->targets[0].from : "(none)",
                target);
+        /* the parser's own binding: a target the verifier had to rebind (C2) is the
+         * parser's error, whatever the record ends with */
+        EXPECT(!(e->corrected & AM_CORR_INSTRUMENT), "edit %zu: instrument corrected from %s", i,
+               e->proposed_instrument);
+    }
     if (old) {
         text_of(p, &e->old_text, buf, sizeof buf);
         EXPECT(strcmp(buf, old) == 0, "edit %zu: old text \"%s\", want \"%s\"", i, buf, old);
@@ -434,6 +452,18 @@ static void test_bracket_declaration(void) {
     expect_edit(&p, 0, AM_REENACT, "TV/2012/1 § 1 (4)", NULL, "(4) Új szöveg.", NULL);
     expect_edit(&p, 1, AM_REPEAL_TEXT, "TV/2012/1 § 36 (2)", "régi", NULL, NULL);
     done(&p);
+    /* a bracketed short name that is no designation, used later: its instrument */
+    parse(&p,
+          "1. § Az egyes rendeletek módosításáról szóló 37/2011. (III. 22.) Korm. rendelet [a "
+          "továbbiakban: 37/2011. (III. 22.) Korm. r.] 2. §-a hatályát veszti.\n2. § A 37/2011. "
+          "(III. "
+          "22.) Korm. r. 5. §-a hatályát veszti." CLOSING,
+          "TV/2099/1", "2026-01-10", NULL);
+    EXPECT(p.e.n == 2, "%zu edits, want 2", p.e.n);
+    expect_edit(&p, 1, AM_REPEAL, "R/2011/KORM/37 § 5", NULL, NULL, NULL);
+    if (p.e.n == 2)
+        EXPECT(p.e.e[1].support == AM_SUPPORTED, "bracket name: support %d", (int)p.e.e[1].support);
+    done(&p);
     /* the article dropped: "helyébe következő rendelkezés lép" */
     parse(&p,
           "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény 3. § (1) bekezdése helyébe "
@@ -691,6 +721,7 @@ static const am_edit *edit_at(const parse_t *p, size_t i) {
 /* A2b: recognition rules for the gaps the A2 held-out evaluation found, each
  * with a case it must not fire on; and every accepted target's evidence. */
 static void test_a2b_targets(void) {
+    mt_preamble = true;
     parse_t p;
     const am_edit *e;
     /* a whole instrument repealed: the instrument, evidenced by its citation */
@@ -741,6 +772,49 @@ static void test_a2b_targets(void) {
                    strcmp(e->within, "„Különös szabályok” alcíme") == 0,
                "title: support %d within \"%s\"", (int)e->support, e->within);
     done(&p);
+    /* a nested title: whatever the parser binds, the record that is accepted names the
+     * decree, the outermost designation (res-0249, C2) */
+    parse(
+        &p,
+        "1. § A környezetvédelmi termékdíjról szóló 2011. évi LXXXV. törvény végrehajtásáról szóló "
+        "343/2011. (XII. 29.)\nKorm. rendelet 2. § (2) bekezdésében az „adó- és vámhatóság” "
+        "szövegrész "
+        "helyébe az „adóhatóság” szöveg lép." CLOSING,
+        "TV/2099/1", "2020-01-10", NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->support != AM_SUPPORTED ||
+                   strncmp(e->targets[0].from, "R/2011/KORM/343 ", 16) == 0,
+               "nested title: %s support %d", e->targets[0].from, (int)e->support);
+    done(&p);
+    /* the list form (res-0249 b)): the parser binds the act, the verifier the decree; the
+     * record is accepted after correction with the proposal's act kept */
+    parse(
+        &p,
+        "4. § A környezetvédelmi termékdíjról szóló 2011. évi LXXXV. törvény végrehajtásáról szóló "
+        "343/2011. (XII. 29.)\nKorm. rendelet\na) 2. § (2) bekezdésében az „adó- és vámhatóság” "
+        "szövegrész helyébe az „adóhatóság”,\nb) 2/A. § (1) bekezdésében az „adó- és vámhatóság” "
+        "szövegrész helyébe az „adóhatóság”\nszöveg lép." CLOSING,
+        "TV/2099/1", "2020-01-10", NULL);
+    for (size_t q = 0; q < p.e.n; q++) {
+        e = &p.e.e[q];
+        if (e->support == AM_SUPPORTED)
+            EXPECT(strncmp(e->targets[0].from, "R/2011/KORM/343 ", 16) == 0, "nested list: %s",
+                   e->targets[0].from);
+        if (strstr(e->carrier, "§ 4 b)"))
+            EXPECT(e->support == AM_SUPPORTED && (e->corrected & AM_CORR_INSTRUMENT) &&
+                       !strcmp(e->proposed_instrument, "TV/2011/85"),
+                   "nested list b): support %d corrected %u proposed %s", (int)e->support,
+                   (unsigned)e->corrected, e->proposed_instrument);
+    }
+    done(&p);
+    /* the same without the preamble: "Mt." declared nowhere, its instrument unread (C2) */
+    mt_preamble = false;
+    parse(&p, "1. § Hatályát veszti az Mt. 5. §-a." CLOSING, "TV/2099/1", "2020-01-10", NULL);
+    if ((e = edit_at(&p, 0)))
+        EXPECT(e->support != AM_SUPPORTED && e->verify[3] == 0, "undeclared Mt.: support %d",
+               (int)e->support);
+    done(&p);
+    mt_preamble = true;
     /* a whole act repealed, without a title: supported */
     parse(&p, "1. § Hatályát veszti az Mt." CLOSING, "TV/2099/1", "2020-01-10", NULL);
     if ((e = edit_at(&p, 0)))
@@ -782,6 +856,7 @@ static void test_a2b_targets(void) {
 }
 
 static void test_a2b_texts(void) {
+    mt_preamble = true;
     parse_t p;
     const am_edit *e;
     /* a quotation naming a unit by its title is not the new wording */
@@ -844,6 +919,7 @@ static void test_a2b_texts(void) {
 }
 
 static void test_a2b_time(void) {
+    mt_preamble = true;
     parse_t p;
     const am_edit *e;
     /* an hour of a stated day */
@@ -912,6 +988,7 @@ static void test_a2b_time(void) {
 /* Every accepted edit's targets carry evidence inside the text, and the
  * stored verdict is the validator's. */
 static void test_a2b_evidence(void) {
+    mt_preamble = true;
     parse_t p;
     parse(&p,
           "1. § Az Mt. 10. § (1) bekezdésében a „jogát” szövegrész helyébe a „személyiségi jogát” "
@@ -934,6 +1011,7 @@ static void test_a2b_evidence(void) {
 
 /* A2b, from the corpus-differential audit: each rule with its case. */
 static void test_a2b_audit(void) {
+    mt_preamble = true;
     parse_t p;
     const am_edit *e;
     /* an act named inside another's title: the whole-instrument target is
@@ -1047,6 +1125,7 @@ static void test_a2b_audit(void) {
 /* Review of 2026-12-15: structural scope, self-references, lifecycle events,
  * the act named in an ancestor, declarations in brackets. */
 static void test_a2b_decisions(void) {
+    mt_preamble = true;
     parse_t p;
     const am_edit *e;
     /* the opening words of one listed unit only */
@@ -1208,6 +1287,7 @@ int main(void) {
     test_a2b_evidence();
     test_a2b_audit();
     test_a2b_decisions();
+    mt_preamble = false; /* the corpus fixtures check offsets: as written */
     test_determinism_and_provenance();
     test_allocation_failures();
     if (failures) {
