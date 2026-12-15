@@ -642,7 +642,7 @@ typedef struct {
 
 static bool to_levels(const cik_addr *a, levels *lv) {
     memset(lv, 0, sizeof *lv);
-    size_t u = ca_first_unit(a);
+    size_t u = cik_addr_first_unit(a);
     if (u == a->n) { /* a container alone: its last container at level 0 */
         if (a->n == 0)
             return false;
@@ -906,7 +906,7 @@ static uint8_t check_carrier(const vf_context *c, const char *key, const am_edit
     if (!cik_addr_parse(e->carrier, strlen(e->carrier), &a) ||
         strncmp(a.instrument, key, CA_KEY_MAX) != 0)
         return VF_CONTRADICTED;
-    size_t u = ca_first_unit(&a);
+    size_t u = cik_addr_first_unit(&a);
     if (a.n == 0)
         return VF_CONFIRMED; /* the instrument itself (a court's decision): the key matched */
     if (u == a.n)

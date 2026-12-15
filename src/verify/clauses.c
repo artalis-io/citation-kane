@@ -1146,7 +1146,7 @@ bool cik_vf_loc(const vf_context *c, const char *carrier, size_t carrier_begin, 
     cik_addr a;
     if (!cik_addr_parse(carrier, strlen(carrier), &a))
         return false;
-    size_t u = ca_first_unit(&a);
+    size_t u = cik_addr_first_unit(&a);
     unsigned points = 0;
     for (size_t j = u; j < a.n && out->units.n < VF_STEPS_MAX; j++) {
         vf_step *s = &out->units.s[out->units.n++];

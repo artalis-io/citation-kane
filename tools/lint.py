@@ -101,7 +101,7 @@ def self_test():
     print(f"lint self-test: {len(PLANTED)} planted violations reported, {len(clean)} clean lines passed")
 
 
-VERIFY_CALLS = {"cik_addr_parse", "cik_addr_format", "cik_addr_valid", "cik_label_cmp", "ca_first_unit",
+VERIFY_CALLS = {"cik_addr_parse", "cik_addr_format", "cik_addr_valid", "cik_label_cmp", "cik_addr_first_unit",
                 "ca_is_container", "cik_addr_relation", "cik_addr_within", "cik_mul_overflow", "cik_realloc",
                 "cik_free", "cik_malloc", "cik_calloc", "cik_fail", "cik_utf8_valid"}
 

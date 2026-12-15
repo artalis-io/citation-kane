@@ -77,7 +77,7 @@ bool cik_addr_valid(const cik_addr *a);
 int cik_label_cmp(uint8_t kind, const char *a, const char *b);
 
 /* The units proper of a (its elements after the containers). */
-size_t ca_first_unit(const cik_addr *a);
+size_t cik_addr_first_unit(const cik_addr *a);
 
 typedef enum {
     CA_DISJOINT = 0, /* neither contains the other (siblings, cousins, other instruments) */

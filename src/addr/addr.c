@@ -371,7 +371,7 @@ int cik_label_cmp(uint8_t kind, const char *a, const char *b) {
 
 /* ---- containment --------------------------------------------------------------------- */
 
-size_t ca_first_unit(const cik_addr *a) {
+size_t cik_addr_first_unit(const cik_addr *a) {
     size_t i = 0;
     while (i < a->n && ca_is_container(a->e[i].kind))
         i++;
@@ -386,7 +386,7 @@ static bool same_elem(const ca_elem *x, const ca_elem *y) {
 static bool contains_or_equal(const cik_addr *a, const cik_addr *b) {
     if (strncmp(a->instrument, b->instrument, CA_KEY_MAX) != 0)
         return false;
-    size_t ua = ca_first_unit(a), ub = ca_first_unit(b);
+    size_t ua = cik_addr_first_unit(a), ub = cik_addr_first_unit(b);
     for (size_t i = 0; i < ua; i++) {
         bool found = false;
         for (size_t j = 0; j < ub && !found; j++)
