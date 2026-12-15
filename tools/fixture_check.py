@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Positive regression fixtures: correct records that must be accepted.
+"""Regression fixtures: correct records that must be accepted, wrong ones that must not.
 
-Usage: fixture_check.py FIXTURES.json RECORDS.jsonl [--require]
+Usage: fixture_check.py FIXTURES.json RECORDS.jsonl [--require | --forbid]
 
 FIXTURES.json lists records (instrument, carrier, operation, targets) known
 correct from an audit and refused by a conservative check; RECORDS.jsonl is a
 corpus run (tools/corpus_run.py). Reports, per fixture, whether the run
 accepts it. --require fails unless every fixture is accepted (for the step
-that resolves them). Python standard library only.
+that resolves them). --forbid takes negative fixtures (records an audit found
+wrong): each must be refused, or accepted only with its audited
+truth_commences (a corrected date); any other acceptance fails. Python
+standard library only.
 """
 import argparse
 import json
@@ -23,7 +26,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("fixtures")
     ap.add_argument("records")
-    ap.add_argument("--require", action="store_true")
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--require", action="store_true")
+    g.add_argument("--forbid", action="store_true")
     a = ap.parse_args()
     cases = json.load(open(a.fixtures, encoding="utf-8"))["cases"]
     want = {key(c): c for c in cases}
@@ -32,6 +37,22 @@ def main():
         x = json.loads(line)
         if "operation" in x and key(x) in want:
             got[key(x)] = x
+    if a.forbid:
+        bad = 0
+        for k, c in want.items():
+            x = got.get(k)
+            if x is None:
+                st = "absent"
+            elif x.get("support") != "supported":
+                st = "refused " + ",".join(x.get("refusal") or [])
+            elif c.get("truth_commences") and (x.get("commences") or {}).get("date") == c["truth_commences"]:
+                st = "accepted with the audited date"
+            else:
+                st = "WRONGLY ACCEPTED"
+                bad += 1
+            print(f"{st:40} {c.get('case', '')} {c['carrier']} {c['operation']}")
+        print(f"negative fixtures wrongly accepted: {bad} of {len(want)}")
+        sys.exit(1 if bad else 0)
     accepted = 0
     for k, c in want.items():
         x = got.get(k)

@@ -699,6 +699,21 @@ static bool path_names(const vf_path *p, const levels *lv) {
     return true;
 }
 
+/* Does the chain's last top unit (section, annex), the one it stopped in, hold lv's? */
+static bool same_top(const vf_chain *c, const levels *lv) {
+    if (!lv->has[0])
+        return false;
+    for (size_t q = c->n; q-- > 0;) {
+        const vf_path *p = &c->p[q];
+        if (p->title) /* a title or a quoted name ("„A változat” rész"): not a top unit */
+            continue;
+        for (unsigned k = 0; k < p->n; k++)
+            if (p->s[k].level == 0)
+                return step_has(&p->s[k], lv->kind[0], lv->label[0]);
+    }
+    return false;
+}
+
 static bool chain_names(const vf_chain *c, const cik_addr *a) {
     levels lv;
     if (!to_levels(a, &lv))
@@ -763,6 +778,58 @@ static size_t after_own_label(const unsigned char *t, size_t len, size_t b, size
     return i < e ? i : e;
 }
 
+/* After the verifier's chain, before the instruction's own words ("szövegrész",
+ * "helyébe", "hatályát", "a következő", "kiegészül", "lép") and outside quotation marks:
+ * does a designator word follow (a point, row, sentence, column, a named part)? Then the
+ * chain stopped short of the unit the text designates ("2. § (1) bekezdés 36g. pontjában",
+ * "1. számú melléklet „A változat” rész F. pont III/1. sor"): the address is not
+ * established. */
+static bool designation_continues(const unsigned char *t, size_t len, size_t from) {
+    static const char *const stop[] = {"sz\xC3\xB6veg",   "hely\xC3\xA9\x62\x65", "hat\xC3\xA1ly",
+                                       "k\xC3\xB6vetkez", "kieg\xC3\xA9sz",       "l\xC3\xA9p",
+                                       "helyett",         "megsz\xC3\xBCn"};
+    static const char *const des[] = {"pont",   "alpont", "sor",        "mondat",
+                                      "oszlop", "cell",   "r\xC3\xA9sz"};
+    size_t end = from + 240 < len ? from + 240 : len;
+    bool quoted = false;
+    /* the chain's own head noun ("b) | pontja", "(1) | bekezdésében") is not a continuation */
+    from = skip_ws(t, len, from);
+    for (size_t k = 0; k < sizeof des / sizeof des[0]; k++)
+        if (at(t, len, from, des[k]) || at(t, len, from, "bekezd")) {
+            from = skip_word(t, len, from);
+            break;
+        }
+    for (size_t i = from; i < end; i++) {
+        if (i + 2 < len && t[i] == 0xE2 && t[i + 1] == 0x80 && t[i + 2] == 0x9E) { /* „ */
+            quoted = true;
+            continue;
+        }
+        if (i + 2 < len && t[i] == 0xE2 && t[i + 1] == 0x80 && t[i + 2] == 0x9D) { /* ” */
+            quoted = false;
+            continue;
+        }
+        if (quoted)
+            continue;
+        /* a list item's end: ",", ";", "." before a digit, a capital or a line break; a
+         * new unit's "§" */
+        if (t[i] == ',' || t[i] == ';' || (t[i] == 0xC2 && i + 1 < len && t[i + 1] == 0xA7))
+            return false;
+        if (t[i] == '.' && i + 1 < len && (t[i + 1] == '\n' || t[i + 1] == '\r'))
+            return false;
+        if (t[i] == '.' && i + 2 < len && t[i + 1] == ' ' && (digit(t[i + 2]) || upper(t[i + 2])))
+            return false;
+        if (i > 0 && wordc(t[i - 1]))
+            continue;
+        for (size_t k = 0; k < sizeof stop / sizeof stop[0]; k++)
+            if (at(t, len, i, stop[k]))
+                return false;
+        for (size_t k = 0; k < sizeof des / sizeof des[0]; k++)
+            if (at(t, len, i, des[k]))
+                return true;
+    }
+    return false;
+}
+
 static uint8_t check_address(const vf_context *c, const am_edit *e) {
     if (e->target_count == 0 || e->target_count > AM_TARGETS_MAX)
         return VF_UNREAD;
@@ -807,6 +874,21 @@ static uint8_t check_address(const vf_context *c, const am_edit *e) {
             }
             if (!chain_names(&ch, &from) || (range && !chain_names(&ch, &to)))
                 return VF_CONTRADICTED;
+            levels lv;
+            /* only where the chain stopped: its last path, in the target's own top unit */
+            /* a chain that went on into the next list item's label ("pontja,\nb)") ends at
+             * the item's separator */
+            size_t cend = ch.end;
+            for (size_t i = ee; i < ch.end; i++)
+                if (c->t[i] == ',' || c->t[i] == ';' || c->t[i] == '\n') {
+                    cend = i;
+                    break;
+                }
+            if (ch.n && to_levels(range ? &to : &from, &lv) && same_top(&ch, &lv) &&
+                designation_continues(c->t, c->len, cend)) {
+                unread = true;
+                continue;
+            }
 #undef ch
             continue;
         }
@@ -839,6 +921,12 @@ static uint8_t check_address(const vf_context *c, const am_edit *e) {
                 }
                 if (!chain_names(&pc, &from) || (range && !chain_names(&pc, &to)))
                     return VF_CONTRADICTED;
+                levels lp;
+                if (to_levels(range ? &to : &from, &lp) && same_top(&pc, &lp) &&
+                    designation_continues(c->t, c->len, pc.end)) {
+                    unread = true;
+                    continue;
+                }
                 continue;
             }
             /* the item's paths, under the parent's (one parent path at most) */
@@ -870,6 +958,11 @@ static uint8_t check_address(const vf_context *c, const am_edit *e) {
             }
             if (!ok_from || !ok_to)
                 return VF_CONTRADICTED;
+            /* the item's chain stopped short of what it designates */
+            if (ic.n && designation_continues(c->t, c->len, ic.end)) {
+                unread = true;
+                continue;
+            }
 #undef pc
 #undef ic
             continue;
@@ -1404,6 +1497,66 @@ static bool proposed_time(const am_edit *e, vf_time *t) {
     return true;
 }
 
+/* Does the carrier's section amend by "… szöveggel lép hatályba", "… kiegészülve lép
+ * hatályba" (outside quotations)? Such a change is made to a provision before it
+ * commences and takes effect with it: its time is the target's commencement, which no
+ * clause of this instrument gives, whatever operation the proposer read (cor-196: a
+ * list of 26 points sharing the verb of the last). */
+static bool takes_effect_form(const vf_context *c, size_t at) {
+    size_t sb = 0, se = c->len;
+    for (size_t k = 0; k < c->nlines; k++) {
+        if (c->lines[k].kind != CA_SECTION || cik_vf_quoted(c, c->lines[k].at))
+            continue;
+        if (c->lines[k].at <= at)
+            sb = c->lines[k].at;
+        else {
+            se = c->lines[k].at;
+            break;
+        }
+    }
+    static const char *const v[] = {"l\xC3\xA9p hat\xC3\xA1lyba", "hat\xC3\xA1lyba l\xC3\xA9p"};
+    for (size_t i = sb; i < se; i++)
+        for (size_t k = 0; k < 2; k++) {
+            size_t n = strlen(v[k]);
+            if (i + n <= se && memcmp(c->t + i, v[k], n) == 0 && !cik_vf_quoted(c, i)) {
+                /* not a commencement clause of this instrument's own ("Ez a törvény …",
+                 * "E rendelet …"): those sit in their own sections; here the subject is
+                 * a quoted text or an amended unit */
+                size_t b = i > 200 ? i - 200 : sb;
+                if (b < sb)
+                    b = sb;
+                bool own = false;
+                for (size_t j = b; j + 3 < i && !own; j++)
+                    own = (memcmp(c->t + j, "Ez a ", 5) == 0 && j + 5 < i) ||
+                          memcmp(c->t + j, "E rendelet", 10) == 0;
+                if (!own)
+                    return true;
+            }
+        }
+    return false;
+}
+
+/* Does the carrier's span run into the instrument's own commencement ("9.§ Ez a rendelet
+ * a kihirdetését követő napon lép hatályba, és … hatályát veszti", cor-203: a section
+ * label printed without its space, so the proposer's carrier swallowed the next
+ * section)? Its operation may have been read from that sentence: nothing is confirmed. */
+static bool carrier_runs_into_own_clause(const vf_context *c, const am_edit *e) {
+    size_t b = (size_t)e->carrier_span.begin, en = (size_t)e->carrier_span.end;
+    if (en > c->len)
+        en = c->len;
+    static const char *const own[] = {"Ez a rendelet", "Ez a t\xC3\xB6rv\xC3\xA9ny", "E rendelet",
+                                      "Ez a hat\xC3\xA1rozat"};
+    for (size_t i = b; i < en; i++)
+        for (size_t k = 0; k < sizeof own / sizeof own[0]; k++)
+            if (at(c->t, en, i, own[k]) && !cik_vf_quoted(c, i)) {
+                size_t z = i + 400 < en ? i + 400 : en;
+                for (size_t j = i; j + 8 < z; j++)
+                    if (memcmp(c->t + j, "hat\xC3\xA1lyba", 9) == 0)
+                        return true;
+            }
+    return false;
+}
+
 static uint8_t check_time(const vf_context *c, const vf_clauses *cl, const am_edit *e,
                           vf_resolved *r) {
     memset(r, 0, sizeof *r);
@@ -1415,6 +1568,11 @@ static uint8_t check_time(const vf_context *c, const vf_clauses *cl, const am_ed
         return VF_UNREAD;
     if (!cl || cl->unreadable)
         return VF_UNREAD; /* a commencement sentence it could not read: nothing is confirmed */
+    if (carrier_runs_into_own_clause(c, e))
+        return VF_UNREAD;
+    if (e->operation != AM_CANCEL_COMMENCEMENT && e->operation != AM_CHANGE_COMMENCEMENT &&
+        takes_effect_form(c, (size_t)e->carrier_span.begin))
+        return VF_UNREAD;
     vf_loc x;
     if (!cik_vf_loc(c, e->carrier, (size_t)e->carrier_span.begin, &x))
         return VF_UNREAD;
@@ -1429,6 +1587,28 @@ static uint8_t check_time(const vf_context *c, const vf_clauses *cl, const am_ed
                 placed |= x.cont[j].kind == s->s[0].kind;
             if (!placed)
                 return VF_UNREAD;
+        }
+    /* a selector that agrees with the carrier's path and then skips a level the carrier
+     * has ("a 15. § c)–i) pontja" where § 15 has paragraphs): which paragraph it means is
+     * not stated, so the carrier's time is not established */
+    for (size_t k = 0; k < cl->n; k++)
+        for (size_t q = 0; q < cl->c[k].nsel; q++) {
+            const vf_sel *sl = &cl->c[k].sel[q];
+            /* only a selector anchored at a section: a bare point ("a 2. pont") is the
+             * clause's own section's, not every carrier's */
+            if (sl->type != VS_UNITS || sl->n == 0 || sl->s[0].level != 0)
+                continue;
+            for (unsigned j = 0; j < sl->n && j < x.units.n; j++) {
+                const vf_step *a = &sl->s[j], *u = &x.units.s[j];
+                if (a->level > u->level)
+                    return VF_UNREAD;
+                if (a->level != u->level || a->kind != u->kind)
+                    break;
+                int lo = cik_label_cmp(a->kind, a->lo, u->lo),
+                    hi = cik_label_cmp(a->kind, u->lo, a->hi[0] ? a->hi : a->lo);
+                if (!((lo == -1 || lo == 0) && (hi == -1 || hi == 0)))
+                    break;
+            }
         }
     /* a set-aside sentence naming the carrier's unit: the classification is not trusted */
     if (cik_vf_foreign_names(c, cl, &x))

@@ -12,7 +12,9 @@ path_names (a title-named unit has no label, so the label comparison refuses
 it as well), and the "named unit without the target's level" test there (the
 label comparison against an absent level refuses it), and the refusal of
 an overflowing designator list in chain_sels (the designator guard refuses
-the unread rest of the list as well). Python standard library only.
+the unread rest of the list as well), and the refusal of an exception embedded
+in a specific clause's list (a misread of it leaves a selector skipping a level,
+which the level guard of check_time refuses). Python standard library only.
 """
 import argparse
 import os
@@ -39,13 +41,13 @@ MUTANTS = [
     ("C1: no 'de legkorábban' event", "    if (find(t, b, e, \"legkor\\xC3\\xA1\\x62\\x62\\x61n\") != SIZE_MAX ||", "    if (0 ||", CL),
     ("C1: relative day off by one", "            put_date(&out, base + (long)n);", "            put_date(&out, base + (long)n - 1);", CL),
     ("C1: the verb broken over a line missed", "        while (kb > 0 && is_ws(c->t[kb - 1]))", "        while (kb > 0 && c->t[kb - 1] == ' ')", CL),
-    ("C1: partial dating ignored", "            cl.partial = true;\n            vf_chain *pc", "            cl.partial = false;\n            vf_chain *pc", CL),
+    ("C1: partial dating ignored", "            pc->partial = true;", "            pc->partial = false;", CL),
     ("C1: an empty excepted unit accepted", "            if (!hit[q])\n                cl->except_unread = true;", "            ;", CL),
     ("C1: past tense read as a clause", "            if (narrative)\n                continue;", "            ;", CL),
     ("C1: section range with both designators read as two", "                        if (t3.type == K_N_SECTION) {", "                        if (0) {"),
     ("C1: the foreign-names guard off", "    if (cik_vf_foreign_names(c, cl, &x))\n        return VF_UNREAD;", "    ;"),
     ("C1: whole words for the instrument itself", "        if (w - s == n && memcmp(t + s, self_nouns[q], n) == 0)", "        if (w - s >= n && memcmp(t + w - n, self_nouns[q], n) == 0)", CL),
-    ("C1: chapters not placed", "        if (l->kind == CA_CHAPTER) {\n            if (out->ncont < VF_CONTAINERS_MAX) {", "        if (0) {\n            if (out->ncont < VF_CONTAINERS_MAX) {", CL),
+    ("C1: chapters not placed", "        if (l->kind == CA_CHAPTER) {\n            /* the same sequence check", "        if (0) {\n            /* the same sequence check", CL),
     ("C1: a stray number in a subject ignored", "        if (is_digit(t[i]))\n            return i;", "        if (0)\n            return i;", CL),
     ("C1: own units after the subject's end dropped", "            return describes_other(c->t, stop, e); /* the subject ended before this chain */", "            return true;", CL),
     ("C1: an item's label read as a stray label", "        if (line_start && label) {", "        if (0) {", CL),
@@ -54,6 +56,16 @@ MUTANTS = [
     ("C1: designated foreign sentences guarded too", "    if (designated)\n        return 0;", "    ;", CL),
     ("C1: a wrapped citation read as a heading", "        return !(at(t, len, k, \"pont\") || at(t, len, k, \"alpont\") || at(t, len, k, SECT) ||", "        return 1 || !(at(t, len, k, \"pont\") || at(t, len, k, \"alpont\") || at(t, len, k, SECT) ||"),
     ("C1: an exception's last word not the subject's end", "    static const char *const own[] = {\"kiv\\xC3\\xA9tellel\",", "    static const char *const own[] = {\"#\",", CL),
+    ("C1: a second instrument's clauses read", "    if (second_heading(c)) {", "    if (0) {", CL),
+    ("C1: a hidden subtitle heading ignored", "            if (before && (!after || after == before + 1 || after == before) &&", "            if (before &&", CL),
+    ("C1: a skipped level read as no cover", "                if (a->level > u->level)\n                    return VF_UNREAD;", "                if (0)\n                    return VF_UNREAD;"),
+    ("C1: an adjectival date read as a time", "            if (w - e2 - 1 < 2 || match(t, len, e2 + 1, \"i \") || (w - e2 == 2 && t[e2 + 1] == 'i'))\n                return 0;", "            ;", CL),
+    ("C1: the whole list made partial", "            cl.nsel--;", "            cl.nsel = 0;", CL),
+    ("C1: the list after a partial phrase dropped", "            if (nchains > 1 || nsec > 1) {", "            if (0) {", CL),
+    ("C1: a change before commencement dated by the amending act", "        takes_effect_form(c, (size_t)e->carrier_span.begin))", "        0)"),
+    ("C1: a carrier running into the own clause", "    if (carrier_runs_into_own_clause(c, e))\n        return VF_UNREAD;", "    ;"),
+    ("C5: a designation the chain stopped short of", "            if (ch.n && to_levels(range ? &to : &from, &lv) && same_top(&ch, &lv) &&", "            if (0 &&"),
+    ("C1: the level guard on unanchored selectors", "            if (sl->type != VS_UNITS || sl->n == 0 || sl->s[0].level != 0)", "            if (sl->type != VS_UNITS || sl->n == 0)"),
     ("C1: leap years", "    return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;", "    return y % 4 == 0;", "src/verify/civil.c"),
     ("no refinement (siblings merge)", "        if (!g->sep_before && g->level > p->level && p->n) {", "        if (0) {"),
     ("label evidence unchecked", "            if (cik_label_cmp(kind, got, want) != 0)\n                return VF_CONTRADICTED;", "            ;"),

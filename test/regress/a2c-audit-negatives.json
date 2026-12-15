@@ -1,0 +1,230 @@
+{
+ "source": "A2c step-2b blind audit of 372 corrected records (docs/validation/a2c-step2b-correction-audit-2026-12-15.md)",
+ "cases": [
+  {
+   "case": "cor-049",
+   "instrument": "R/2009/IRM/62",
+   "carrier": "R/2009/IRM/62 § 60",
+   "operation": "REPEAL",
+   "targets": [
+    "R/1991/IM/13 § 23/A"
+   ],
+   "finding": "a split commencement (two dates for parts of § 60)",
+   "kind": "date",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "cor-059",
+   "instrument": "TV/2018/97",
+   "carrier": "TV/2018/97 § 11",
+   "operation": "CANCEL_COMMENCEMENT",
+   "targets": [
+    {
+     "from": "TV/2017/203 § 2",
+     "to": "TV/2017/203 § 4"
+    }
+   ],
+   "finding": "reversed quotation marks hid subtitle heading 4; dated from subtitle 3",
+   "kind": "date",
+   "truth_commences": "2018-12-09",
+   "expected": "refused, or accepted with truth_commences"
+  },
+  {
+   "case": "cor-126",
+   "instrument": "TV/2013/245",
+   "carrier": "TV/2013/245 § 35",
+   "operation": "INSERT",
+   "targets": [
+    "TV/2003/100 § 163/G"
+   ],
+   "finding": "a list continued after a partial-dating phrase was misread",
+   "kind": "date",
+   "truth_commences": "2014-01-01",
+   "expected": "refused, or accepted with truth_commences"
+  },
+  {
+   "case": "cor-179",
+   "instrument": "TV/2011/176",
+   "carrier": "TV/2011/176 § 149 (2)",
+   "operation": "REENACT",
+   "targets": [
+    "TV/2006/132 § 8 (1) f)"
+   ],
+   "finding": "\"149. § (2)\" named; the reader took another clause",
+   "kind": "date",
+   "truth_commences": "2012-01-01",
+   "expected": "refused, or accepted with truth_commences"
+  },
+  {
+   "case": "cor-181",
+   "instrument": "R/2012/KORM/414",
+   "carrier": "R/2012/KORM/414 § 15 (1) f)",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2008/KORM/358 § 11 (6)"
+   ],
+   "finding": "\"15. § c)–i)\" names points without their paragraph",
+   "kind": "date",
+   "truth_commences": "2013-01-01",
+   "expected": "refused, or accepted with truth_commences"
+  },
+  {
+   "case": "cor-194",
+   "instrument": "TV/2015/128",
+   "carrier": "TV/2015/128 § 2 (2)",
+   "operation": "REENACT",
+   "targets": [
+    "TV/2001/20 § 3 (9)"
+   ],
+   "finding": "the extracted file also holds the next act; its clause applied",
+   "kind": "date",
+   "truth_commences": "2015-07-14",
+   "expected": "refused, or accepted with truth_commences"
+  },
+  {
+   "case": "cor-317",
+   "instrument": "TV/2012/217",
+   "carrier": "TV/2012/217 § 126 28.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2008/40 § 119 (3a)"
+   ],
+   "finding": "an exception embedded in a specific clause's list",
+   "kind": "date",
+   "truth_commences": "2013-01-01",
+   "expected": "refused, or accepted with truth_commences"
+  },
+  {
+   "case": "cor-368",
+   "instrument": "TV/2012/76",
+   "carrier": "TV/2012/76 § 8 (1)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2010/40"
+   ],
+   "finding": "an event (an EU Official Journal notice); \"23-i\" read as a date",
+   "kind": "date",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "cor-066",
+   "instrument": "R/2022/KORM/429",
+   "carrier": "R/2022/KORM/429 § 2 (1)",
+   "operation": "CANCEL_COMMENCEMENT",
+   "targets": [
+    "TV/2013/5 § 1",
+    "TV/2013/5 § 8:2"
+   ],
+   "finding": "a provision that amends nothing read as CANCEL_COMMENCEMENT",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "cor-106",
+   "instrument": "TV/2017/70",
+   "carrier": "TV/2017/70 § 42 d)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2011/204 § 41/E (4)"
+   ],
+   "finding": "only the second sentence of (4) is repealed; read as the whole paragraph",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "cor-196",
+   "instrument": "TV/2012/31",
+   "carrier": "TV/2012/31 § 28 2.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2012/2 § 55 (1)"
+   ],
+   "finding": "a change before commencement (shared \"szöveggel lép hatályba\") read as REPLACE_TEXT",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "cor-203",
+   "instrument": "R/2012/VM/28",
+   "carrier": "R/2012/VM/28 § 8",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2010/FVM/24 § 13"
+   ],
+   "finding": "\"9.§\" without its space: the carrier ran into the commencement section; an INSERT read as REPEAL",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "cor-264",
+   "instrument": "TV/2013/200",
+   "carrier": "TV/2013/200 § 231 3.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2000/100 melleklet:1"
+   ],
+   "finding": "target \"1. számú melléklet „A változat” rész F. pont III/1. sor\" cut to the whole annex",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "cor-265",
+   "instrument": "TV/2023/9",
+   "carrier": "TV/2023/9 § 32 d)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/1994/53 § 250/A (3) a)"
+   ],
+   "finding": "a stray closing quotation mark cut \"pontjában\" from the new text",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "cor-287",
+   "instrument": "TV/2018/90",
+   "carrier": "TV/2018/90 § 31 23.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2011/204 § 114/D (1) a)"
+   ],
+   "finding": "point a) given point e)'s old and new text",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "cor-290",
+   "instrument": "TV/2015/132",
+   "carrier": "TV/2015/132 § 9 (1) d)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2011/132 § 21/A (1) b)"
+   ],
+   "finding": "\"a„honvéd”\" (no space before the mark): REPEAL_TEXT read as REPEAL of the point",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  },
+  {
+   "case": "cor-306",
+   "instrument": "TV/2022/76",
+   "carrier": "TV/2022/76 § 49 2.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2012/185 § 2 (1)"
+   ],
+   "finding": "\"36g. pontjában\" dropped: the target cut to § 2 (1)",
+   "kind": "field",
+   "truth_commences": null,
+   "expected": "refused"
+  }
+ ]
+}

@@ -89,6 +89,17 @@ static void test_c5(void) {
     CHECK(c5(list, "11. " S, AC_EV_CITED, T " " S " 11", NULL, NULL) == VF_CONTRADICTED);
     CHECK(c5(list, "14. " S, AC_EV_CITED, T " " S " 14 (4)", NULL, NULL) == VF_CONTRADICTED);
 
+    /* a designation the chain stops short of (cor-306, cor-264): unread, not confirmed */
+    const char *g36 = "2. 2. " S " (1) bekezdés 36g. pontjában a „résztevékenységet” szövegrész "
+                      "helyébe a „tevékenységet” szöveg,";
+    CHECK(c5(g36, "2. " S " (1) bekezdés", AC_EV_CITED, T " " S " 2 (1)", NULL, NULL) == VF_UNREAD);
+    const char *anx = "az 1. számú melléklet „A változat” rész F. pont III/1. sorában az „x” "
+                      "szövegrész helyébe az „y” szöveg";
+    CHECK(c5(anx, "1. számú melléklet", AC_EV_CITED, T " melleklet:1", NULL, NULL) == VF_UNREAD);
+    /* … but not a list going on after the item ends */
+    const char *li = "a) 92. " S " (1) bekezdés b) pontja,\nb) 2. melléklet 38. pontja";
+    CHECK(c5(li, "92. " S " (1) bekezdés b) pontja", AC_EV_CITED, T " " S " 92 (1) b)", NULL,
+             NULL) == VF_CONFIRMED);
     const char *pt = "a 92. " S " c) pontja 2022. november 30-án";
     CHECK(c5(pt, "92. " S, AC_EV_CITED, T " " S " 92 c)", NULL, NULL) == VF_CONFIRMED);
     CHECK(c5(pt, "92. " S, AC_EV_CITED, T " " S " 92 a)", NULL, NULL) == VF_CONTRADICTED);
@@ -187,7 +198,9 @@ static uint8_t s_check(const char *text, const char *at, const char *carrier) {
     const char *p = strstr(text, at);
     CHECK(p != NULL);
     e.carrier_span.begin = (uint64_t)(p - text);
-    e.carrier_span.end = n;
+    /* the carrier ends at the end of its line, as the proposer's does at the next unit */
+    const char *nl = strchr(p, '\n');
+    e.carrier_span.end = nl ? (uint64_t)(nl - text) : n;
     snprintf(e.carrier, sizeof e.carrier, "%s", carrier);
     vf_result r;
     cik_vf_edit(&c, NULL, "R/2026/IM/4", &e, &r);
@@ -348,7 +361,9 @@ static uint8_t c1(const char *tail, const char *at, const char *carrier, const c
     const char *p = strstr(text, at);
     CHECK(p != NULL);
     e.carrier_span.begin = (uint64_t)(p - text);
-    e.carrier_span.end = n;
+    /* the carrier ends at the end of its line, as the proposer's does at the next unit */
+    const char *nl = strchr(p, '\n');
+    e.carrier_span.end = nl ? (uint64_t)(nl - text) : n;
     snprintf(e.carrier, sizeof e.carrier, "R/2026/IM/4 § %s", carrier);
     e.commences.kind = AM_TIME_ABSOLUTE;
     snprintf(e.commences.date, sizeof e.commences.date, "%s", proposed);
@@ -506,7 +521,7 @@ static void test_c1(void) {
             memset(&e, 0, sizeof e);
             e.operation = AM_REPEAL;
             e.carrier_span.begin = (uint64_t)(strstr(ch, at[q]) - ch);
-            e.carrier_span.end = n;
+            e.carrier_span.end = (uint64_t)(strchr(ch + e.carrier_span.begin, '\n') - ch);
             snprintf(e.carrier, sizeof e.carrier, "R/2026/IM/4 § %s", lab[q]);
             e.commences.kind = AM_TIME_ABSOLUTE;
             snprintf(e.commences.date, sizeof e.commences.date, "%s", want[q]);
@@ -518,6 +533,163 @@ static void test_c1(void) {
         cik_vf_clauses_free(&A, &cl);
         cik_vf_free(&A, &cc);
     }
+    /* a subtitle heading hidden by a misread quotation: the placement is unknown, refused
+     * (cor-059, TV/2018/97: a reversed „ ” pair hid the heading "4. …") */
+    {
+        const char *hid =
+            "1. Első\n1. § Az R. 5. §-a hatályát veszti.\n2. Második\n2. § Az R. 6. §-ában "
+            "a ”x„ szövegrész helyébe az „y” szöveg lép.\n3. Harmadik\n3. § Az R. 7. §-a "
+            "hatályát veszti.\n4. Záró\n4. § (1) Ez a rendelet – a (2) bekezdésben foglalt "
+            "kivétellel – a kihirdetését követő napon lép hatályba.\n(2) A 2. alcím 2027. "
+            "január 1-jén lép hatályba.\n";
+        size_t n = strlen(hid);
+        vf_context hc;
+        CHECK(cik_vf_prepare(&A, (const unsigned char *)hid, n, &hc) == CIK_OK);
+        vf_clauses hcl;
+        CHECK(cik_vf_clauses(&A, &hc, "2026-03-17", &hcl) == CIK_OK);
+        am_edit e;
+        memset(&e, 0, sizeof e);
+        e.operation = AM_REPEAL;
+        e.carrier_span.begin = (uint64_t)(strstr(hid, "3. § Az") - hid);
+        e.carrier_span.end = (uint64_t)(strchr(hid + e.carrier_span.begin, '\n') - hid);
+        snprintf(e.carrier, sizeof e.carrier, "R/2026/IM/4 § 3");
+        e.commences.kind = AM_TIME_ABSOLUTE;
+        snprintf(e.commences.date, sizeof e.commences.date, "2026-03-18");
+        e.commences.hour = 255;
+        vf_result hr;
+        cik_vf_edit(&hc, &hcl, "R/2026/IM/4", &e, &hr);
+        CHECK(hr.status[2] != VF_CONFIRMED && hr.status[2] != VF_CONTRADICTED); /* unread */
+        cik_vf_clauses_free(&A, &hcl);
+        cik_vf_free(&A, &hc);
+    }
+    /* a carrier running into the instrument's own commencement (cor-203: "9.§" printed
+     * without its space) */
+    {
+        const char *ru =
+            "8. § Az R. 13. §-a a következő (4) bekezdéssel egészül ki:\n„(4) Szöveg.”\n9.§ Ez a "
+            "rendelet a kihirdetését követő napon lép hatályba, és a hatályba lépését követő napon "
+            "hatályát veszti.\n";
+        size_t n = strlen(ru);
+        vf_context rx;
+        CHECK(cik_vf_prepare(&A, (const unsigned char *)ru, n, &rx) == CIK_OK);
+        vf_clauses rcl;
+        CHECK(cik_vf_clauses(&A, &rx, "2026-03-17", &rcl) == CIK_OK);
+        am_edit e;
+        memset(&e, 0, sizeof e);
+        e.operation = AM_REPEAL;
+        e.carrier_span.begin = 0;
+        e.carrier_span.end = n;
+        snprintf(e.carrier, sizeof e.carrier, "R/2026/VM/1 § 8");
+        e.commences.kind = AM_TIME_ABSOLUTE;
+        snprintf(e.commences.date, sizeof e.commences.date, "2026-03-18");
+        e.commences.hour = 255;
+        vf_result rr2;
+        cik_vf_edit(&rx, &rcl, "R/2026/VM/1", &e, &rr2);
+        CHECK(rr2.status[2] == VF_UNREAD);
+        e.carrier_span.end = (uint64_t)(strstr(ru, "9.§") - ru); /* the carrier alone */
+        cik_vf_edit(&rx, &rcl, "R/2026/VM/1", &e, &rr2);
+        CHECK(rr2.status[2] == VF_CONFIRMED);
+        cik_vf_clauses_free(&A, &rcl);
+        cik_vf_free(&A, &rx);
+    }
+    /* a second instrument in the extracted text (cor-194): every date unconfirmed */
+    const char *two = GEN P2A P3 "Áder János s. k.\n\n2015. évi CXXIX. törvény\na valamiről\n1. § "
+                                 "Szöveg.\n2. § Ez a törvény 2015. október 1-jén lép hatályba.\n";
+    CHECK(c1(two, "1. § Az", "1", "2026-03-18", NULL) == VF_UNREAD);
+    /* the audit's faults (cor-049, -126, -179, -181, -317, -368), each now refused or read */
+    /* partial dating of the last unit of a list: the others keep the clause's time */
+    const char *pl = GEN P2A "(3) Az 1. §, a 3. §-sal megállapított R. 7. § (2) bekezdése 2027. "
+                             "január 1-jén lép hatályba.\n";
+    CHECK(c1(pl, "1. § Az", "1", "2027-01-01", NULL) == VF_CONFIRMED);
+    CHECK(c1(pl, "3. § Az", "3", "2027-01-01", &r) != VF_CONFIRMED);
+    CHECK(r.status == VR_PARTIAL);
+    /* the list going on after a partial phrase (cor-126): unreadable */
+    const char *pm = GEN P2A "(3) Az 1. §-sal megállapított R. 7. § (2) bekezdése, a 3. § 2027. "
+                             "január 1-jén lép hatályba.\n";
+    CHECK(c1(pm, "3. § Az", "3", "2026-03-18", NULL) == VF_UNREAD);
+    /* an exception embedded in a specific clause's list: unreadable */
+    const char *emb = GEN P2A "(3) Az 1. § és a (4) bekezdésben meghatározott kivétellel a 3. § "
+                              "2027. január 1-jén lép hatályba.\n";
+    CHECK(c1(emb, "1. § Az", "1", "2027-01-01", NULL) == VF_UNREAD);
+    const char *emb2 = GEN P2A "(3) Az 1. §, a (4) bekezdésben meghatározott kivétellel a 3. § "
+                               "2027. január 1-jén lép hatályba.\n";
+    CHECK(c1(emb2, "3. § Az", "3", "2026-03-18", NULL) == VF_UNREAD);
+    /* points named without their paragraph where the carrier has one */
+    {
+        const char *sk =
+            "5. § (1) Az R.\na) 5. §-a,\nb) 6. §-a hatályát veszti.\n(2) Az R. 7. §-a hatályát "
+            "veszti.\n"
+            "6. § (1) Ez a rendelet – a (2) bekezdésben foglalt kivétellel – a kihirdetését "
+            "követő napon lép hatályba.\n(2) Az 5. § b) pontja 2027. január 1-jén lép hatályba.\n";
+        size_t n = strlen(sk);
+        vf_context kc;
+        CHECK(cik_vf_prepare(&A, (const unsigned char *)sk, n, &kc) == CIK_OK);
+        vf_clauses kcl;
+        CHECK(cik_vf_clauses(&A, &kc, "2026-03-17", &kcl) == CIK_OK);
+        am_edit e;
+        memset(&e, 0, sizeof e);
+        e.operation = AM_REPEAL;
+        e.carrier_span.begin = (uint64_t)(strstr(sk, "b) 6.") - sk);
+        e.carrier_span.end = (uint64_t)(strchr(sk + e.carrier_span.begin, '\n') - sk);
+        snprintf(e.carrier, sizeof e.carrier, "R/2026/IM/4 § 5 (1) b)");
+        e.commences.kind = AM_TIME_ABSOLUTE;
+        snprintf(e.commences.date, sizeof e.commences.date, "2026-03-18");
+        e.commences.hour = 255;
+        vf_result kr;
+        cik_vf_edit(&kc, &kcl, "R/2026/IM/4", &e, &kr);
+        CHECK(kr.status[2] == VF_UNREAD); /* which paragraph "5. § b)" means is not stated */
+        cik_vf_clauses_free(&A, &kcl);
+        cik_vf_free(&A, &kc);
+        /* a bare point selector ("A 2. pont", the TV/2016/125 omnibus) names no section:
+         * it does not make every carrier's time unread */
+        const char *bp =
+            "5. § (1) Az R.\na) 5. §-a,\nb) 6. §-a hatályát veszti.\n(2) Az R. 7. §-a hatályát "
+            "veszti.\n6. § (1) Ez a rendelet – a (2) bekezdésben foglalt kivétellel – a "
+            "kihirdetését "
+            "követő napon lép hatályba.\n(2) A 2. pont 2027. január 1-jén lép hatályba.\n";
+        n = strlen(bp);
+        CHECK(cik_vf_prepare(&A, (const unsigned char *)bp, n, &kc) == CIK_OK);
+        CHECK(cik_vf_clauses(&A, &kc, "2026-03-17", &kcl) == CIK_OK);
+        e.carrier_span.begin = (uint64_t)(strstr(bp, "(2) Az R. 7.") - bp);
+        e.carrier_span.end = (uint64_t)(strchr(bp + e.carrier_span.begin, '\n') - bp);
+        snprintf(e.carrier, sizeof e.carrier, "R/2026/IM/4 § 5 (2)");
+        cik_vf_edit(&kc, &kcl, "R/2026/IM/4", &e, &kr);
+        CHECK(kr.status[2] == VF_CONFIRMED);
+        cik_vf_clauses_free(&A, &kcl);
+        cik_vf_free(&A, &kc);
+    }
+    /* a list sharing a closing "… szöveggel lép hatályba" (cor-196): a change before
+     * the target commences, whose time no clause here gives */
+    {
+        const char *pc =
+            "1. § A Szabs. tv.\n1. 5. §-ában a „x” szövegrész helyett az „y”,\n2. 6. §-ában a „z” "
+            "szövegrész helyett a „w”\nszöveggel lép hatályba.\n2. § Ez a törvény a kihirdetését "
+            "követő napon lép hatályba.\n";
+        size_t n = strlen(pc);
+        vf_context pcx;
+        CHECK(cik_vf_prepare(&A, (const unsigned char *)pc, n, &pcx) == CIK_OK);
+        vf_clauses pcl;
+        CHECK(cik_vf_clauses(&A, &pcx, "2026-03-17", &pcl) == CIK_OK);
+        am_edit e;
+        memset(&e, 0, sizeof e);
+        e.operation = AM_REPLACE_TEXT;
+        e.carrier_span.begin = (uint64_t)(strstr(pc, "1. 5.") - pc);
+        e.carrier_span.end = (uint64_t)(strstr(pc, "2. 6.") - pc);
+        snprintf(e.carrier, sizeof e.carrier, "TV/2026/1 § 1 1.");
+        e.commences.kind = AM_TIME_ABSOLUTE;
+        snprintf(e.commences.date, sizeof e.commences.date, "2026-03-18");
+        e.commences.hour = 255;
+        vf_result pr;
+        cik_vf_edit(&pcx, &pcl, "TV/2026/1", &e, &pr);
+        CHECK(pr.status[2] == VF_UNREAD);
+        cik_vf_clauses_free(&A, &pcl);
+        cik_vf_free(&A, &pcx);
+    }
+    /* an adjectival date ("23-i") is not a commencement */
+    const char *adj = GEN P2A "(3) A 3. § a 2008. június 23-i határozat alkalmazásának kezdetét "
+                              "követő napon lép hatályba.\n";
+    CHECK(c1(adj, "3. § Az", "3", "2026-03-18", &r) != VF_CONFIRMED);
+    CHECK(r.status == VR_EVENT);
     /* the civil calendar: round trip and leap years */
     for (long d = -1000; d < 60000; d += 7) {
         int y;

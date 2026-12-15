@@ -132,8 +132,9 @@ Partial-commencement set (corrected scoring), A2b → step 2:
 - organic: correct 70 → 76, **wrong accepted 8 → 1**, refused 5 → 6;
 - synthetic: correct 35 → 38, **wrong accepted 7 → 0**, refused 9 → 13.
 
-The remaining organic error (pc-24-a) is a pre-commencement operation read
-for a replacement. That is step 4 (C4), not a date.
+The remaining organic case (pc-24-a) was misdescribed here; see
+*Corrections after review* below: its date and its operation are right, and
+the disagreement is a labelling convention.
 
 **The 47 held-out errors** (`tools/a2c_regress.py`): **31 of 45 critical
 demonstrated prevented** (step 1: 6). **All 25 commencement cases** are
@@ -222,3 +223,36 @@ The 16 correct records that item S refused in the step-1 audit (its own
 quotation tracking) are `test/regress/step4-quotation-collateral.json`, with
 `tools/fixture_check.py`. They are refused now, conservatively. Step 4 must
 accept them (`--require`).
+
+## Corrections after review (2026-12-15)
+
+**pc-24-a.** The record's operation is PRE_COMMENCEMENT_CHANGE, which is
+right; it was not read for a replacement. The label gives the amending
+decree's own commencement (2023-10-31 23:00); the record gives the target
+provision's commencement (2023-11-01), which the A2 contract asks for. So the
+organic partial set has **0 wrong dates** and **1 record scored incorrect on
+a labelling convention**, not a parser or verifier error. It is recorded for
+the label set's next revision.
+
+**Transitions against A2b.** Record identities are stable across runs (keyed
+by text file and record order; 377,898 matched in every diff):
+
+| A2b | Step 2 | Records |
+| --- | --- | ---: |
+| accepted | accepted | 303,027 |
+| accepted | refused | 20,096 |
+| refused | accepted | 3,046 |
+| refused | refused | 51,729 |
+
+So 323,123 − 20,096 + 3,046 = 306,073, a net reduction of 17,050. The 3,046
+newly accepted are all accepted after correction: 3,034 times the parser
+left unresolved, 8 before promulgation, 4 conditional. They are audited as
+their own stratum in the step-2b receipt.
+
+**The 34-of-34 correction audit was too small** to bound the error rate
+usefully (Wilson 95% upper bound about 10%). It is superseded by the 372-case
+stratified blind audit in `a2c-step2b-correction-audit-2026-12-15.md`, which
+found wrong corrections this audit missed.
+
+**CI.** This commit's run (49516776789) and the follow-up 69e143e's
+(49517995352) are recorded in the step-2b receipt.

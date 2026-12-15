@@ -128,6 +128,10 @@ static size_t absolute_at(const unsigned char *t, size_t len, size_t i, int *y, 
             size_t w = e2 + 1;
             while (w < len && is_letter(t[w]))
                 w++;
+            /* "1-jén", "30-án", "15-én", "1-től": a time; "23-i" (an adjective) names a
+             * date, not a commencement */
+            if (w - e2 - 1 < 2 || match(t, len, e2 + 1, "i ") || (w - e2 == 2 && t[e2 + 1] == 'i'))
+                return 0;
             *y = (int)yy;
             *m = mo + 1;
             *d = dd;
@@ -367,7 +371,9 @@ static vf_time read_time(const unsigned char *t, size_t b, size_t e, const char 
             int yy = py + (int)(months / 12);
             unsigned mm = months % 12 + 1;
             out.kind = VT_DATE;
-            snprintf(out.date, sizeof out.date, "%04d-%02u-01", yy, mm);
+            if (yy < 1 || yy > 9999)
+                return out; /* outside the civil calendar's range: not read */
+            snprintf(out.date, sizeof out.date, "%04d-%02u-01", yy, mm % 100u);
             return out;
         }
         return out; /* "követő" something it does not read */
@@ -789,12 +795,54 @@ static void own_unit(const vf_context *c, size_t i, const vf_line **sec, const v
 
 #define SELS_CAP 512u
 
+/* A line, outside quotations and past the first, that is an instrument's own heading. */
+static bool second_heading(const vf_context *c) {
+    const unsigned char *t = c->t;
+    for (size_t i = 1; i < c->len; i++) {
+        if (t[i - 1] != '\n' || cik_vf_quoted(c, i) || i < 200)
+            continue;
+        size_t e = i;
+        while (e < c->len && t[e] != '\n')
+            e++;
+        size_t z = e;
+        while (z > i && is_ws(t[z - 1]))
+            z--;
+        if (z - i > 200)
+            continue;
+        /* a new instrument begins after the previous one's signature ("Áder János s. k.")
+         * within the few lines before it; a cited title wrapped onto a line of its own
+         * ("… szóló\n2011. évi CXII. törvény") has none */
+        size_t back = i > 400 ? i - 400 : 0;
+        if (find(t, back, i, "s. k.") == SIZE_MAX)
+            continue;
+        /* "2015. évi CXXIX. törvény" alone */
+        if (z - i >= 18 && is_digit(t[i]) && is_digit(t[i + 3]) &&
+            match(t, z, i + 4, ". \xC3\xA9vi ") && z >= i + 9 &&
+            memcmp(t + z - 9, "t\xC3\xB6rv\xC3\xA9ny", 9) == 0) {
+            bool roman_only = true;
+            for (size_t k = i + 10; k + 9 < z && roman_only; k++)
+                roman_only = t[k] == '.' || t[k] == ' ' || (t[k] >= 'C' && t[k] <= 'X');
+            if (roman_only)
+                return true;
+        }
+        /* "A Kormány 12/2020. (I. 31.) Korm. rendelete", "Az … miniszter 3/2021. (II. 5.) …
+         * rendelete" */
+        if ((match(t, z, i, "A ") || match(t, z, i, "Az ")) && find(t, i, z, ". (") != SIZE_MAX &&
+            find(t, i, z, "/") != SIZE_MAX &&
+            ((z >= i + 10 && memcmp(t + z - 10, "rendelete", 9) == 0 && t[z - 1] == 'e') ||
+             (z >= i + 9 && memcmp(t + z - 9, "rendelete", 9) == 0) ||
+             (z >= i + 11 && memcmp(t + z - 11, "hat\xC3\xA1rozata", 11) == 0)))
+            return true;
+    }
+    return false;
+}
+
 cik_status cik_vf_clauses(const cik_alloc *a, const vf_context *c, const char *promulgated,
                           vf_clauses *out) {
     memset(out, 0, sizeof *out);
     size_t cap = 0;
     /* working space, large: kept off the stack */
-    vf_clause *work = cik_calloc(a, 2, sizeof *work);
+    vf_clause *work = cik_calloc(a, 3, sizeof *work);
     vf_sel *sels = cik_calloc(a, 2 * SELS_CAP, sizeof *sels);
     if (!work || !sels) {
         cik_free(a, work);
@@ -804,6 +852,17 @@ cik_status cik_vf_clauses(const cik_alloc *a, const vf_context *c, const char *p
     vf_sel *xs = sels + SELS_CAP;
     cik_status result = CIK_OK;
     size_t fcap = 0;
+    /* An extraction anomaly (item E): a second instrument's heading in the text ("2015.
+     * évi CXXIX. törvény", "A Kormány 12/2020. (I. 31.) Korm. rendelete" on a line of
+     * its own, outside quotations). Its clauses would date this instrument's units:
+     * every date is unconfirmed. */
+    if (second_heading(c)) {
+        if (out->unreadable < 8) {
+            out->unread_at[out->unreadable][0] = 0;
+            out->unread_at[out->unreadable][1] = 0;
+        }
+        out->unreadable++;
+    }
     /* Every "hatályba" outside quotations is accounted for: a verb ("lép(nek)
      * hatályba", "hatályba lép(nek)", across any white space), a noun ("hatályba
      * lépés", "hatályba léptető"), or it is unreadable. */
@@ -915,11 +974,27 @@ cik_status cik_vf_clauses(const cik_alloc *a, const vf_context *c, const char *p
         cl.time = read_time(c->t, b, v, promulgated);
         /* the subject: the self designation, or the own units it names */
         size_t sb = b, se = v;
-        size_t xb, xe, wb, we;
+        size_t xb = 0, xe = 0, wb = 0, we = 0;
         bool of_clauses = false,
              has_exc = exception_in(c->t, b, v, &xb, &xe, &of_clauses, &wb, &we);
+        bool partial_phrase = find(c->t, b, v, "meg\xC3\xA1llap\xC3\xADt\xC3\xB3") != SIZE_MAX ||
+                              find(c->t, b, v, "meg\xC3\xA1llap\xC3\xADtott") != SIZE_MAX;
         bool self = false;
         size_t self_end = sb;
+        bool self_seen = false;
+        for (size_t k = 0; k < sizeof SELF / sizeof SELF[0]; k++)
+            self_seen |= match(c->t, c->len, sb, SELF[k]) != 0;
+        /* "… a (4) bekezdésben meghatározott kivétellel a 22. alcím …": an exception scoped
+         * to one item of a specific clause's list, which the clause model cannot hold */
+        if (has_exc && !self_seen && !partial_phrase) {
+            if (out->unreadable < 8) {
+                out->unread_at[out->unreadable][0] = b;
+                out->unread_at[out->unreadable][1] = e;
+            }
+            out->unreadable++;
+            i = v + vl;
+            continue;
+        }
         for (size_t k = 0; k < sizeof SELF / sizeof SELF[0]; k++)
             if (match(c->t, c->len, sb, SELF[k])) {
                 self = true;
@@ -935,12 +1010,45 @@ cik_status cik_vf_clauses(const cik_alloc *a, const vf_context *c, const char *p
         size_t ns = 0;
         bool ok = true;
         /* a partial dating names its own unit first; the rest is the amended act's */
-        bool partial_phrase = find(c->t, b, v, "meg\xC3\xA1llap\xC3\xADt\xC3\xB3") != SIZE_MAX ||
-                              find(c->t, b, v, "meg\xC3\xA1llap\xC3\xADtott") != SIZE_MAX;
+        size_t partial_at = SIZE_MAX;
+        bool partial_whole = false;
         if (partial_phrase) {
-            memset(&sels[0], 0, sizeof sels[0]);
-            sels[0].type = VS_WHOLE;
-            ns = 1; /* replaced below by the own unit named */
+            size_t p1 = find(c->t, b, v, "meg\xC3\xA1llap\xC3\xADt\xC3\xB3"),
+                   p2 = find(c->t, b, v, "meg\xC3\xA1llap\xC3\xADtott");
+            partial_at = p1 < p2 ? p1 : p2;
+            /* after the phrase only the amended act's designation may follow: a further
+             * chain is the list going on ("… megállapított Eht. 149/A. § (2)–(11)
+             * bekezdése, a 35–38. §, …"), which this reading cannot separate: unread */
+            size_t ts = time_start(c->t, partial_at, v), nchains = 0, nsec = 0;
+            char sec0[CA_LABEL_MAX] = "";
+            vf_chain *qc = &c->scratch[1];
+            for (size_t q = partial_at; q < ts && nchains < 3;) {
+                if (!cik_vf_chain(c->t, c->len, q, ts, qc) || qc->begin >= ts)
+                    break;
+                nchains++;
+                for (size_t z = 0; z < qc->n; z++) /* distinct section-level units */
+                    if (qc->p[z].n && qc->p[z].s[0].level == 0 && strcmp(qc->p[z].s[0].lo, sec0)) {
+                        memcpy(sec0, qc->p[z].s[0].lo, CA_LABEL_MAX);
+                        nsec++;
+                    }
+                q = qc->end > q ? qc->end : q + 1;
+            }
+            if (nchains > 1 || nsec > 1) {
+                if (out->unreadable < 8) {
+                    out->unread_at[out->unreadable][0] = b;
+                    out->unread_at[out->unreadable][1] = e;
+                }
+                out->unreadable++;
+                i = v + vl;
+                continue;
+            }
+            /* the units named before it; the last of them is dated only in part */
+            if (!chain_sels(c, self ? self_end : sb, partial_at, sels, SELS_CAP, &ns) || ns == 0) {
+                memset(&sels[0], 0, sizeof sels[0]);
+                sels[0].type = VS_WHOLE; /* which own unit, unread: every carrier refuses */
+                ns = 1;
+                partial_whole = true;
+            }
         } else if (self) {
             /* "A rendelet 1–12. §-a" (res-0141): the self designation, then units */
             size_t n2 = 0;
@@ -1003,19 +1111,8 @@ cik_status cik_vf_clauses(const cik_alloc *a, const vf_context *c, const char *p
          * megállapított 46/A. § (3) bekezdése": a part of an own unit's content. The
          * clause names that own unit only (the first chain); the rest is the amended
          * act's */
-        if (find(c->t, b, v, "meg\xC3\xA1llap\xC3\xADt\xC3\xB3") != SIZE_MAX ||
-            find(c->t, b, v, "meg\xC3\xA1llap\xC3\xADtott") != SIZE_MAX) {
+        if (partial_phrase && partial_whole)
             cl.partial = true;
-            vf_chain *pc = &c->scratch[1];
-            if (cik_vf_chain(c->t, c->len, sb, v, pc) && !pc->overflow && pc->n >= 1 &&
-                path_to_sel(&pc->p[0], &cl.sel[0]))
-                cl.nsel = 1;
-            else {
-                cl.nsel = 1;
-                memset(&cl.sel[0], 0, sizeof cl.sel[0]);
-                cl.sel[0].type = VS_WHOLE; /* which own unit, unread: every carrier refuses */
-            }
-        }
         if (has_exc) {
             /* the exception's chain, relative to this clause's own section */
             size_t nx = 0;
@@ -1041,7 +1138,7 @@ cik_status cik_vf_clauses(const cik_alloc *a, const vf_context *c, const char *p
                         vf_sel *x = &xs[k];
                         /* a bare paragraph: of this section */
                         if (x->type == VS_UNITS && x->s[0].level == 1 && sec) {
-                            if (x->n + 1 > VF_STEPS_MAX) {
+                            if (x->n + 1u > (unsigned)VF_STEPS_MAX) {
                                 cl.except_unread = true;
                                 break;
                             }
@@ -1060,7 +1157,24 @@ cik_status cik_vf_clauses(const cik_alloc *a, const vf_context *c, const char *p
                 }
             }
         }
-        cik_status st = push_clause(a, out, &cap, &cl);
+        cik_status st = CIK_OK;
+        if (partial_phrase && !partial_whole) {
+            /* "a 34. §-sal megállapított …": the last unit named before the phrase is dated
+             * only in part; the others take the clause's time */
+            vf_clause *pc = &work[2];
+            *pc = cl;
+            pc->nsel = 1;
+            pc->sel[0] = cl.sel[cl.nsel - 1];
+            pc->partial = true;
+            pc->nexc = pc->nexs = 0;
+            pc->except_unread = false;
+            cl.nsel--;
+            if (cl.nsel)
+                st = push_clause(a, out, &cap, &cl);
+            if (st == CIK_OK)
+                st = push_clause(a, out, &cap, pc);
+        } else
+            st = push_clause(a, out, &cap, &cl);
 #undef cl
         if (st != CIK_OK) {
             cik_vf_clauses_free(a, out);
@@ -1141,6 +1255,55 @@ void cik_vf_clauses_free(const cik_alloc *a, vf_clauses *cl) {
 
 /* ---- the carrier's location ------------------------------------------------------------------ */
 
+/* A subtitle's heading: a numbered line ("3.") opening with a capital, followed by a
+ * section's line. */
+static bool subtitle_heading(const vf_context *c, size_t k) {
+    if (k + 1 >= c->nlines)
+        return false;
+    const vf_line *l = &c->lines[k], *next = &c->lines[k + 1];
+    size_t n = strlen(l->label);
+    if (l->kind != CA_POINT || n < 2 || l->label[n - 1] != '.' || next->kind != CA_SECTION)
+        return false;
+    size_t p = l->at + n;
+    while (p < c->len && (c->t[p] == ' ' || c->t[p] == '\t'))
+        p++;
+    return is_upper_at(c->t, c->len, p);
+}
+
+/* "36." → 36; 0 for "36/A." or a dotted label */
+static unsigned heading_number(const char *l) {
+    unsigned v = 0;
+    size_t i = 0;
+    for (; is_digit((unsigned char)l[i]); i++)
+        v = v * 10 + (unsigned)(l[i] - '0');
+    return l[i] == '.' && l[i + 1] == '\0' ? v : 0;
+}
+
+/* Is chapter label b the successor of a ("IV" → "V", "IV" → "IV/A", "IV/A" → "IV/B" or
+ * "V")? */
+static bool chapter_follows(const char *a, const char *b) {
+    static const char *const r[] = {
+        "",     "I",     "II",   "III", "IV",   "V",     "VI",     "VII",   "VIII", "IX", "X",
+        "XI",   "XII",   "XIII", "XIV", "XV",   "XVI",   "XVII",   "XVIII", "XIX",  "XX", "XXI",
+        "XXII", "XXIII", "XXIV", "XXV", "XXVI", "XXVII", "XXVIII", "XXIX",  "XXX"};
+    char ra[CA_LABEL_MAX] = "", rb[CA_LABEL_MAX] = "";
+    char sa = 0, sb = 0;
+    sscanf(a, "%15[IVXLC]/%c", ra, &sa);
+    sscanf(b, "%15[IVXLC]/%c", rb, &sb);
+    int va = -1, vb = -1;
+    for (int k = 1; k <= 30; k++) {
+        if (!strcmp(r[k], ra))
+            va = k;
+        if (!strcmp(r[k], rb))
+            vb = k;
+    }
+    if (va < 0 || vb < 0)
+        return false;
+    if (vb == va)
+        return sb && (sa ? sb == sa + 1 : sb == 'A');
+    return vb == va + 1 && !sb;
+}
+
 bool cik_vf_loc(const vf_context *c, const char *carrier, size_t carrier_begin, vf_loc *out) {
     memset(out, 0, sizeof *out);
     cik_addr a;
@@ -1157,21 +1320,28 @@ bool cik_vf_loc(const vf_context *c, const char *carrier, size_t carrier_begin, 
         memcpy(s->lo, a.e[j].label, CA_LABEL_MAX);
     }
     /* the subtitle around it: the nearest numbered heading line before its section
-     * whose next unit-opening line is a section and whose text opens with a capital */
+     * whose next unit-opening line is a section and whose text opens with a capital.
+     * Headings are numbered in sequence: when the next heading after the carrier skips
+     * a number, a heading is hidden (inside a quotation the verifier's tracking misread)
+     * and the placement is unknown: no subtitle, so a subtitle selector refuses */
     size_t li = line_of(c, carrier_begin);
     for (size_t k = li; k != SIZE_MAX && k > 0; k--) {
-        const vf_line *l = &c->lines[k - 1], *next = &c->lines[k];
-        size_t n = strlen(l->label);
-        if (l->kind == CA_POINT && n >= 2 && l->label[n - 1] == '.' && next->kind == CA_SECTION) {
-            size_t p = l->at + n;
-            while (p < c->len && (c->t[p] == ' ' || c->t[p] == '\t'))
-                p++;
-            if (is_upper_at(c->t, c->len, p) && out->ncont < VF_CONTAINERS_MAX) {
+        const vf_line *l = &c->lines[k - 1];
+        if (subtitle_heading(c, k - 1)) {
+            unsigned before = heading_number(l->label), after = 0;
+            for (size_t q = li + 1; q < c->nlines && !after; q++) {
+                if (c->lines[q].kind == CA_ANNEX)
+                    break;
+                if (subtitle_heading(c, q))
+                    after = heading_number(c->lines[q].label);
+            }
+            if (before && (!after || after == before + 1 || after == before) &&
+                out->ncont < VF_CONTAINERS_MAX) {
                 vf_step *s = &out->cont[out->ncont++];
                 s->kind = CA_SUBTITLE;
-                memcpy(s->lo, l->label, n - 1);
-                break;
+                memcpy(s->lo, l->label, strlen(l->label) - 1);
             }
+            break;
         }
         if (l->kind == CA_ANNEX)
             break;
@@ -1182,7 +1352,17 @@ bool cik_vf_loc(const vf_context *c, const char *carrier, size_t carrier_begin, 
         if (l->kind == CA_ANNEX)
             break;
         if (l->kind == CA_CHAPTER) {
-            if (out->ncont < VF_CONTAINERS_MAX) {
+            /* the same sequence check: the next chapter heading is this one's successor */
+            bool seq = true;
+            for (size_t q = li + 1; q < c->nlines; q++) {
+                if (c->lines[q].kind == CA_ANNEX)
+                    break;
+                if (c->lines[q].kind == CA_CHAPTER) {
+                    seq = chapter_follows(l->label, c->lines[q].label);
+                    break;
+                }
+            }
+            if (seq && out->ncont < VF_CONTAINERS_MAX) {
                 vf_step *s = &out->cont[out->ncont++];
                 s->kind = CA_CHAPTER;
                 memcpy(s->lo, l->label, CA_LABEL_MAX);
