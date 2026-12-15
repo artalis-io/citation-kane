@@ -244,17 +244,27 @@ int main(void) {
         }
     close_table();
 
+    /* the verifier's confirmations (A2c): [confirmed, bits], past the required bits too */
+    open_table("verifiedRows");
+    for (unsigned c = 0; c < 16; c++) {
+        ac_input in = blank(1);
+        in.confirmed = c;
+        unsigned v[2] = {c, cik_accept_verified(&in)};
+        row(v, 2);
+    }
+    close_table();
+
     /* classes: [refusal, class] over every combination of one bit from each of
      * the groups (none, a target bit, a text bit, a time bit, unaddressable,
      * unrecognised, ambiguous, bad input) */
     open_table("classRows");
-    static const uint32_t reps[] = {AC_NO_TARGET,     AC_LABEL_MISMATCH, AC_TIME_BEFORE,
-                                    AC_UNADDRESSABLE, AC_UNRECOGNIZED,   AC_AMBIGUOUS,
-                                    AC_BAD_INPUT,     AC_TARGET_OUTSIDE, AC_TEXT_OUTSIDE,
-                                    AC_TIME_HOUR,     AC_SCOPE,          AC_ADDRESS_FAILED};
-    for (uint32_t m = 0; m < (1u << 12); m++) {
+    static const uint32_t reps[] = {
+        AC_NO_TARGET, AC_LABEL_MISMATCH, AC_TIME_BEFORE,    AC_UNADDRESSABLE, AC_UNRECOGNIZED,
+        AC_AMBIGUOUS, AC_BAD_INPUT,      AC_TARGET_OUTSIDE, AC_TEXT_OUTSIDE,  AC_TIME_HOUR,
+        AC_SCOPE,     AC_ADDRESS_FAILED, AC_VF_ADDRESS};
+    for (uint32_t m = 0; m < (1u << 13); m++) {
         uint32_t r = 0;
-        for (unsigned k = 0; k < 12; k++)
+        for (unsigned k = 0; k < 13; k++)
             if (m & (1u << k))
                 r |= reps[k];
         unsigned v[2] = {r, cik_accept_class(r)};

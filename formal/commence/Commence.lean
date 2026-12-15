@@ -33,148 +33,17 @@ reference semantics, written before the production C resolver
   - non-vacuity: concrete clause sets reach every result, and witnesses of
     non-monotonicity (`nonmono_conflict`, `nonmono_exception`).
 -/
+import CommenceData
+set_option maxRecDepth 100000
+set_option maxHeartbeats 4000000
 namespace CikCommence
 
-/-- A unit of the carrier's path: level (0 section or annex, 1 paragraph,
-2 point, 3 subpoint), kind, label key. -/
-structure Step where
-  level : Nat
-  kind : Nat
-  label : Nat
-deriving DecidableEq, Repr
+/-! Tables: the C resolver (src/verify/commence.c) equals `resolve` on every
+row CommenceData.lean exports (`decide`, no axioms) -/
 
-structure Loc where
-  containers : List (Nat × Nat)
-  units : List Step
-deriving DecidableEq, Repr
-
-/-- A selector step: a label, or a range of labels lo..hi. -/
-structure SelStep where
-  level : Nat
-  kind : Nat
-  lo : Nat
-  hi : Nat
-deriving DecidableEq, Repr
-
-inductive Sel where
-  | whole
-  | units (path : List SelStep)
-  | container (kind lo hi : Nat)
-deriving DecidableEq, Repr
-
-def stepIn (s : SelStep) (u : Step) : Bool :=
-  s.level == u.level && s.kind == u.kind && decide (s.lo ≤ u.label) && decide (u.label ≤ s.hi)
-
-/-- The selector's path is a prefix of the unit path, step by step. -/
-def prefixCovers : List SelStep → List Step → Bool
-  | [], _ => true
-  | _ :: _, [] => false
-  | s :: ss, u :: us => stepIn s u && prefixCovers ss us
-
-def covers : Sel → Loc → Bool
-  | .whole, _ => true
-  | .units p, x => !p.isEmpty && prefixCovers p x.units
-  | .container k lo hi, x => x.containers.any (fun c => c.1 == k && decide (lo ≤ c.2) && decide (c.2 ≤ hi))
-
-/-- A path selector naming a unit strictly inside the carrier: the carrier's
-path is its proper prefix, exactly. -/
-def exactly (s : SelStep) (u : Step) : Bool :=
-  s.level == u.level && s.kind == u.kind && s.lo == u.label && s.hi == u.label
-
-def properPrefix : List Step → List SelStep → Bool
-  | [], _ :: _ => true
-  | [], [] => false
-  | _ :: _, [] => false
-  | u :: us, s :: ss => exactly s u && properPrefix us ss
-
-def inside : Sel → Loc → Bool
-  | .units p, x => !x.units.isEmpty && properPrefix x.units p
-  | _, _ => false
-
-def spec : Sel → Nat
-  | .whole => 0
-  | .container .. => 1
-  | .units p => 2 + p.length
-
-inductive Time where
-  | date (d : Nat)
-  | event
-  | unread
-deriving DecidableEq, Repr
-
-structure Clause where
-  sels : List Sel
-  time : Time
-  excepts : List Nat
-  exceptUnread : Bool
-  partialDate : Bool
-deriving DecidableEq, Repr
-
-inductive Reason where
-  | noneCovers | ambiguous | event | unread | exceptionUnread | partialDate | split
-deriving DecidableEq, Repr
-
-inductive Result where
-  | time (d : Nat) (clause : Nat)
-  | refuse (r : Reason)
-deriving DecidableEq, Repr
-
-/-- The specificity at which a clause covers x: the best covering selector's,
-or none. -/
-def coverSpec (c : Clause) (x : Loc) : Option Nat :=
-  (c.sels.filter (fun s => covers s x)).foldl (fun acc s => some (max (acc.getD 0) (spec s))) none
-
-def coversAny (c : Clause) (x : Loc) : Bool := (coverSpec c x).isSome
-
-/-- Clause i excepts x: one of the clauses it excepts covers x. -/
-def excepted (cs : List Clause) (c : Clause) (x : Loc) : Bool :=
-  c.excepts.any (fun j => match cs[j]? with
-    | some e => coversAny e x
-    | none => false)
-
-def candidates (cs : List Clause) (x : Loc) : List Nat :=
-  (List.range cs.length).filter (fun i => match cs[i]? with
-    | some c => coversAny c x && !excepted cs c x
-    | none => false)
-
-def specOf (cs : List Clause) (x : Loc) (i : Nat) : Nat :=
-  match cs[i]? with
-  | some c => (coverSpec c x).getD 0
-  | none => 0
-
-def best (cs : List Clause) (x : Loc) (cand : List Nat) : Nat :=
-  cand.foldl (fun m i => max m (specOf cs x i)) 0
-
-def timeOf (cs : List Clause) (i : Nat) : Time :=
-  match cs[i]? with
-  | some c => c.time
-  | none => .unread
-
-def flagOf (cs : List Clause) (i : Nat) (f : Clause → Bool) : Bool :=
-  match cs[i]? with
-  | some c => f c
-  | none => false
-
-def resolve (cs : List Clause) (x : Loc) : Result :=
-  if cs.any (fun c => c.sels.any (fun s => inside s x)) then .refuse .split
-  else
-    let cand := candidates cs x
-    match cand with
-    | [] => .refuse .noneCovers
-    | _ :: _ =>
-      if cand.any (fun i => flagOf cs i (·.exceptUnread)) then .refuse .exceptionUnread
-      else
-        let m := best cs x cand
-        let top := cand.filter (fun i => specOf cs x i == m)
-        match top with
-        | [] => .refuse .noneCovers
-        | i :: _ =>
-          if !(top.all (fun j => timeOf cs j == timeOf cs i)) then .refuse .ambiguous
-          else if flagOf cs i (·.partialDate) then .refuse .partialDate
-          else match timeOf cs i with
-            | .date d => .time d i
-            | .event => .refuse .event
-            | .unread => .refuse .unread
+theorem oneTable : oneRows.all check = true := by decide
+theorem twoTable : twoRows.all check = true := by decide
+theorem coverage : oneRows.length = 720 ∧ twoRows.length = 450 := by decide
 
 /-! Theorems -/
 
@@ -321,11 +190,13 @@ theorem get_snoc_gt (cs : List Clause) (d : Clause) (j : Nat) (h : cs.length < j
   · apply List.getElem?_eq_none; simp; omega
   · apply List.getElem?_eq_none; omega
 
-theorem excepted_snoc (cs : List Clause) (d c : Clause) (x : Loc) (hd : coversAny d x = false) :
-    excepted (cs ++ [d]) c x = excepted cs c x := by
-  unfold excepted
-  congr 1
-  funext j
+theorem look_snoc (cs : List Clause) (d : Clause) (x : Loc) (hd : coversAny d x = false) (j : Nat) :
+    (match (cs ++ [d])[j]? with
+      | some e => coversAny e x
+      | none => false) =
+    (match cs[j]? with
+      | some e => coversAny e x
+      | none => false) := by
   by_cases h1 : j < cs.length
   · rw [get_snoc_lt cs d j h1]
   · by_cases h2 : j = cs.length
@@ -333,15 +204,18 @@ theorem excepted_snoc (cs : List Clause) (d c : Clause) (x : Loc) (hd : coversAn
     · obtain ⟨a, b⟩ := get_snoc_gt cs d j (by omega)
       rw [a, b]
 
+theorem excepted_snoc (cs : List Clause) (d c : Clause) (x : Loc) (hd : coversAny d x = false) :
+    excepted (cs ++ [d]) c x = excepted cs c x := by
+  unfold excepted
+  congr 1
+  exact congrArg c.excepts.any (funext fun j => look_snoc cs d x hd j)
+
 theorem candidates_snoc (cs : List Clause) (d : Clause) (x : Loc) (hd : coversAny d x = false) :
     candidates (cs ++ [d]) x = candidates cs x := by
   unfold candidates
   rw [List.length_append, List.length_singleton, List.range_succ, List.filter_append]
-  have hlast : List.filter (fun i => match (cs ++ [d])[i]? with
-      | some c => coversAny c x && !excepted (cs ++ [d]) c x
-      | none => false) [cs.length] = [] := by
-    simp [hd]
-  rw [hlast, List.append_nil]
+  simp only [List.filter_cons, List.filter_nil, get_snoc_eq, hd, Bool.false_and, Bool.false_eq_true,
+    ↓reduceIte, List.append_nil]
   apply List.filter_congr
   intro i hi
   rw [List.mem_range] at hi
@@ -450,12 +324,16 @@ theorem foldl_max_le (l : List Nat) (f : Nat → Nat) (a k : Nat) (ha : a ≤ k)
 theorem excepted_snoc_mono (cs : List Clause) (d c : Clause) (x : Loc)
     (h : excepted cs c x = true) : excepted (cs ++ [d]) c x = true := by
   unfold excepted at *
-  rw [List.any_eq_true] at *
-  obtain ⟨j, hj, hc⟩ := h
-  refine ⟨j, hj, ?_⟩
-  by_cases h1 : j < cs.length
-  · rw [get_snoc_lt cs d j h1]; exact hc
-  · rw [List.getElem?_eq_none (by omega : cs.length ≤ j)] at hc; cases hc
+  rw [Bool.or_eq_true] at *
+  rcases h with h | h
+  · exact Or.inl h
+  · right
+    rw [List.any_eq_true] at *
+    obtain ⟨j, hj, hc⟩ := h
+    refine ⟨j, hj, ?_⟩
+    by_cases h1 : j < cs.length
+    · rw [get_snoc_lt cs d j h1]; exact hc
+    · rw [List.getElem?_eq_none (by omega : cs.length ≤ j)] at hc; cases hc
 
 /-- Invalidation: if x's time was t through clause i, a newly read clause that
 covers x at least as specifically, is not excepted for x, and gives another
@@ -512,22 +390,22 @@ def spt (n : Nat) : SelStep := ⟨2, 9, n, n⟩
 def at92 (n : Nat) : Loc := ⟨[], [sec 92, pt n]⟩
 
 /-- The general clause, and § 92 c) on its own date (res-0303). -/
-def general : Clause := ⟨[.whole], .date 100, [], false, false⟩
-def c92c : Clause := ⟨[.units [ssec 92, spt 3]], .date 200, [], false, false⟩
+def general : Clause := ⟨[.whole], .date 100, [], [], false, false⟩
+def c92c : Clause := ⟨[.units [ssec 92, spt 3]], .date 200, [], [], false, false⟩
 
 example : resolve [general, c92c] (at92 3) = .time 200 1 := by decide
 example : resolve [general, c92c] (at92 1) = .time 100 0 := by decide   -- § 92 a): isolation
 example : resolve [] (at92 1) = .refuse .noneCovers := by decide
-example : resolve [general, ⟨[.whole], .date 101, [], false, false⟩] (at92 1) = .refuse .ambiguous := by decide
-example : resolve [⟨[.whole], .event, [], false, false⟩] (at92 1) = .refuse .event := by decide
-example : resolve [⟨[.whole], .unread, [], false, false⟩] (at92 1) = .refuse .unread := by decide
-example : resolve [⟨[.whole], .date 100, [], true, false⟩] (at92 1) = .refuse .exceptionUnread := by decide
-example : resolve [⟨[.whole], .date 100, [], false, true⟩] (at92 1) = .refuse .partialDate := by decide
+example : resolve [general, ⟨[.whole], .date 101, [], [], false, false⟩] (at92 1) = .refuse .ambiguous := by decide
+example : resolve [⟨[.whole], .event, [], [], false, false⟩] (at92 1) = .refuse .event := by decide
+example : resolve [⟨[.whole], .unread, [], [], false, false⟩] (at92 1) = .refuse .unread := by decide
+example : resolve [⟨[.whole], .date 100, [], [], true, false⟩] (at92 1) = .refuse .exceptionUnread := by decide
+example : resolve [⟨[.whole], .date 100, [], [], false, true⟩] (at92 1) = .refuse .partialDate := by decide
 example : resolve [general, c92c] ⟨[], [sec 92]⟩ = .refuse .split := by decide  -- § 92 in parts
 /-- An exception: the general clause excepts what clause 1 covers. -/
-example : resolve [⟨[.whole], .date 100, [1], false, false⟩, c92c] (at92 3) = .time 200 1 := by decide
+example : resolve [⟨[.whole], .date 100, [], [1], false, false⟩, c92c] (at92 3) = .time 200 1 := by decide
 /-- A container range ("a 36–46. alcím") covers a carrier in subtitle 40. -/
-example : resolve [general, ⟨[.container 4 36 46], .date 300, [], false, false⟩] ⟨[(4, 40)], [sec 7]⟩ =
+example : resolve [general, ⟨[.container 4 36 46], .date 300, [], [], false, false⟩] ⟨[(4, 40)], [sec 7]⟩ =
     .time 300 1 := by decide
 
 /-! Non-monotonicity in the evidence, deliberate (design § 6) -/
@@ -535,14 +413,14 @@ example : resolve [general, ⟨[.container 4 36 46], .date 300, [], false, false
 /-- A conflicting clause, newly read, invalidates an accepted date. -/
 theorem nonmono_conflict :
     resolve [general] (at92 1) = .time 100 0 ∧
-      resolve [general, ⟨[.whole], .date 101, [], false, false⟩] (at92 1) = .refuse .ambiguous := by
+      resolve [general, ⟨[.whole], .date 101, [], [], false, false⟩] (at92 1) = .refuse .ambiguous := by
   decide
 
 /-- An exception, newly read, invalidates the general clause's date: here the
 excepting clause cannot be read, and the carrier is refused. -/
 theorem nonmono_exception :
     resolve [general] (at92 1) = .time 100 0 ∧
-      resolve [⟨[.whole], .date 100, [], true, false⟩] (at92 1) = .refuse .exceptionUnread := by
+      resolve [⟨[.whole], .date 100, [], [], true, false⟩] (at92 1) = .refuse .exceptionUnread := by
   decide
 
 /-- Non-vacuity of `frame` and `invalidation`: their hypotheses are met. -/

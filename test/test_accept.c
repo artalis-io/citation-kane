@@ -54,6 +54,7 @@ static ac_input base(uint8_t op) {
     snprintf(in.commences.date, sizeof in.commences.date, "2026-03-18");
     in.commences.hour = 255;
     in.commences.clause = sp(700, 760);
+    in.confirmed = AC_VC_REQUIRED; /* A2c: the verifier confirmed every required check */
     switch (op) {
     case AC_OP_REPLACE_TEXT:
         in.old_text.present = in.new_text.present = true;
@@ -379,9 +380,39 @@ static void test_union(void) {
     in.commences.hour = 30;
     ac_verdict v = cik_accept(&in);
     EXPECT(v.refusal == (cik_accept_targets(&in) | cik_accept_texts(&in) | cik_accept_time(&in) |
-                         cik_accept_markers(&in)) &&
+                         cik_accept_markers(&in) | cik_accept_verified(&in)) &&
                v.refusal == (AC_NO_TARGET | AC_NO_NEW_TEXT | AC_TIME_HOUR),
            "union %#x", v.refusal);
+}
+
+/* A2c: each required check, unconfirmed, refuses with its own bit, and a
+ * target-class refusal; confirmations beyond the required ones change nothing
+ * (positive and negative controls) */
+static void test_verified(void) {
+    for (uint8_t op = AC_OP_REPLACE_TEXT; op <= AC_OP_ANNUL; op++) {
+        ac_input in = base(op);
+        expect_verdict("verified: all confirmed", &in, 0, AC_SUPPORTED);
+        in.confirmed = AC_VC_REQUIRED & ~AC_VC_ADDRESS;
+        expect_verdict("verified: address unconfirmed", &in, AC_VF_ADDRESS, AC_REFUSED);
+        in.confirmed = AC_VC_REQUIRED & ~AC_VC_CARRIER;
+        expect_verdict("verified: carrier unconfirmed", &in, AC_VF_CARRIER, AC_REFUSED);
+        in.confirmed = 0;
+        expect_verdict("verified: none", &in, AC_VF_ADDRESS | AC_VF_CARRIER, AC_REFUSED);
+        in.confirmed = 0xFFFFFFFFu;
+        expect_verdict("verified: extra bits", &in, 0, AC_SUPPORTED);
+        /* a time-only refusal stays temporal; with a verifier refusal it is refused */
+        in = base(op);
+        if (op == AC_OP_PRE_COMMENCEMENT_CHANGE || op == AC_OP_ANNUL)
+            continue;
+        in.commences.kind = AC_TIME_CONDITIONAL;
+        expect_verdict("verified: time only", &in, AC_TIME_UNRESOLVED_BIT, AC_UNRESOLVED_TEMPORAL);
+        in.confirmed = AC_VC_CARRIER;
+        expect_verdict("verified: time and address", &in, AC_TIME_UNRESOLVED_BIT | AC_VF_ADDRESS,
+                       AC_REFUSED);
+    }
+    EXPECT(!strcmp(cik_accept_reason_name(AC_VF_ADDRESS), "verify_address") &&
+               !strcmp(cik_accept_reason_name(AC_VF_CARRIER), "verify_carrier"),
+           "verifier reason names");
 }
 
 int main(void) {
@@ -392,6 +423,7 @@ int main(void) {
     test_time();
     test_markers_and_classes();
     test_union();
+    test_verified();
     if (failures) {
         fprintf(stderr, "test_accept: %d failures\n", failures);
         return 1;

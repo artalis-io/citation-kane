@@ -20,6 +20,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # (name, the text in accept.c, its replacement): each must occur exactly once
 MUTANTS = [
+    ("address confirmation ignored", "        r |= AC_VF_ADDRESS;", "        ;"),
+    ("carrier confirmation ignored", "        r |= AC_VF_CARRIER;", "        ;"),
+    ("verifier group dropped", "cik_accept_time(in) | cik_accept_verified(in);", "cik_accept_time(in);"),
+    ("confirmation of anything", "AC_VC_REQUIRED & ~in->confirmed;", "AC_VC_REQUIRED & ~in->confirmed & 0;"),
     ("no target accepted", "        return AC_NO_TARGET;", "        return 0;"),
     ("too many accepted", "        return AC_TOO_MANY_TARGETS;", "        return 0;"),
     ("self target accepted", "            r |= AC_TARGET_SELF;", "            ;"),

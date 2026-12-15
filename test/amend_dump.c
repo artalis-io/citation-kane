@@ -195,6 +195,16 @@ int main(int argc, char **argv) {
                 first = 0;
             }
         putchar(']');
+        /* A2c: the verifier's reading, per check */
+        static const char *const vchecks[] = {"address", "carrier"};
+        static const char *const vstat[] = {"unread", "confirmed", "contradicted"};
+        printf(",\"verify\":{");
+        for (unsigned k = 0; k < sizeof vchecks / sizeof vchecks[0]; k++)
+            printf("%s\"%s\":\"%s\"", k ? "," : "", vchecks[k],
+                   e->verify[k] < 3 ? vstat[e->verify[k]] : "?");
+        putchar('}');
+        printf(",\"acceptance\":\"%s\"",
+               e->support == AM_SUPPORTED ? "accepted_as_proposed" : "refused");
         text_field("old_text", t, &e->old_text);
         text_field("new_text", t, &e->new_text);
         text_field("opening", t, &e->opening);

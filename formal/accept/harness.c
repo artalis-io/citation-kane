@@ -38,8 +38,9 @@ void check_accept_total(void) {
     ac_input in = any_input();
     ac_verdict v = cik_accept(&in);
     __CPROVER_assert((v.cls == AC_SUPPORTED) == (v.refusal == 0), "supported iff no refusal");
-    __CPROVER_assert(v.refusal == (cik_accept_targets(&in) | cik_accept_texts(&in) |
-                                   cik_accept_time(&in) | cik_accept_markers(&in)),
+    __CPROVER_assert(v.refusal ==
+                         (cik_accept_targets(&in) | cik_accept_texts(&in) | cik_accept_time(&in) |
+                          cik_accept_markers(&in) | cik_accept_verified(&in)),
                      "the union of the groups");
     __CPROVER_assert(v.cls >= AC_SUPPORTED && v.cls <= AC_REFUSED, "a class");
     /* non-vacuity (cbmc --cover cover): every class, and every refusal bit,
@@ -126,6 +127,8 @@ void check_accept_sound(void) {
     COVER(in.target_count == AC_TARGETS_MAX);
     COVER(in.commences.hour <= 23);
     __CPROVER_assert(op >= AC_OP_REPLACE_TEXT && op < AC_OP_UNRESOLVED, "a known operation");
+    /* A2c: every check the kernel requires was confirmed by the independent verifier */
+    __CPROVER_assert((in.confirmed & AC_VC_REQUIRED) == AC_VC_REQUIRED, "verifier confirmations");
     __CPROVER_assert(
         !(in.markers & (AC_MARK_UNADDRESSABLE | AC_MARK_UNRECOGNIZED | AC_MARK_AMBIGUOUS |
                         AC_MARK_TIME_CONDITIONAL | AC_MARK_TIME_UNREAD | AC_MARK_ADDRESS)),

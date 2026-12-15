@@ -41,6 +41,7 @@ def run(cases, pred, gold):
             else:
                 bad_spur.add(spur_key(byid[c["pred"]]))
     why = {g: k for k, ids in m["supported_not_exact_cases"].items() for g in ids}
+    gsup = {g["id"]: g.get("support") for g in gold}
     out = []
     for c in cases:
         cid = c["case"]
@@ -49,6 +50,8 @@ def run(cases, pred, gold):
             how = None if cid in bad_spur else "not_accepted_or_grouping"
         elif cid in bad_gold:
             st, how = "still_accepted", ",".join(bad_gold[cid][1])
+        elif gsup.get(cid) != "supported":
+            st, how = "prevented", "not_accepted (gold " + str(gsup.get(cid)) + ")"
         else:
             st, how = "prevented", why.get(cid, "exact")
         out.append({**c, "status": st, "how": how})

@@ -1,0 +1,55 @@
+{
+  "lean": {
+    "driver": "driver.c",
+    "defs": "CommenceDefs.lean",
+    "data": "CommenceData.lean",
+    "main": "Commence.lean",
+    "namespace": "CikCommence",
+    "run": {"main": "CommenceRun.lean", "cases": 100000},
+    "theorems": [
+      "oneTable",
+      "twoTable",
+      "coverage",
+      "resolve_time",
+      "sound",
+      "exception_sound",
+      "unique",
+      "isolation",
+      "isolated_never_applies",
+      "frame",
+      "invalidation",
+      "nonmono_conflict",
+      "nonmono_exception"
+    ],
+    "axiom_free": [
+      "oneTable",
+      "twoTable",
+      "coverage",
+      "nonmono_conflict",
+      "nonmono_exception"
+    ],
+    "c_mutants": [
+      {
+        "name": "exceptions-ignored",
+        "file": "src/verify/commence.c",
+        "from": "        if (cover_spec(&cs[i], x, &s) && !excepted(cs, n, &cs[i], x)) {",
+        "to": "        if (cover_spec(&cs[i], x, &s)) {",
+        "theorem": "twoTable"
+      },
+      {
+        "name": "siblings-inherit",
+        "file": "src/verify/commence.c",
+        "from": "        return s->n > 0 && prefix_covers(s->s, s->n, &x->units);",
+        "to": "        return s->n > 0 && prefix_covers(s->s, 1, &x->units);",
+        "theorem": "oneTable"
+      },
+      {
+        "name": "first-wins-not-ambiguous",
+        "file": "src/verify/commence.c",
+        "from": "            else if (!same_time(&cs[cand[k]].time, &cs[first].time)) {",
+        "to": "            else if (0) {",
+        "theorem": "twoTable"
+      }
+    ]
+  }
+}

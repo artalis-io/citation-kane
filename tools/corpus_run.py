@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Run an amend-dump build over every instrument of the local corpus.
+
+Usage: corpus_run.py --dump AMEND_DUMP --out DIR [--data DIR] [--jobs N]
+       corpus_run.py --diff OLD_DIR NEW_DIR [--json] [--sample N --seed S]
+
+Run: writes DIR/records.jsonl (each dump line with "instrument" added, in
+index order) and DIR/run.json (the dump's SHA-256, counts, failures). DIR
+must not exist. The corpus is local (CIK_DATA) and nothing it writes enters
+Git.
+
+Diff: matches records of two runs by instrument, carrier, operation and
+targets, and reports by support change: newly refused (collateral
+refusals), newly accepted, changed field values, and records present in
+one run only; by instrument and by refusal reason. --sample draws a
+seeded, reproducible sample of the newly refused records for audit.
+Python standard library only.
+"""
+import argparse
+import collections
+import concurrent.futures as cf
+import hashlib
+import json
+import os
+import random
+import subprocess
+import sys
+from pathlib import Path
+
+
+def run_one(dump, key, date, path):
+    r = subprocess.run([dump, key, date, str(path)], capture_output=True, text=True)
+    return key, r.returncode, r.stdout
+
+
+def do_run(a):
+    d, out = Path(a.data), Path(a.out)
+    out.mkdir(parents=True, exist_ok=False)
+    idx = [json.loads(l) for l in open(d / "mk/instruments/index.jsonl", encoding="utf-8")]
+    idx = [r for r in idx if r.get("key")]
+    res = {}
+    with cf.ThreadPoolExecutor(a.jobs) as ex:
+        futs = [ex.submit(run_one, a.dump, r["key"], r["date"], d / "mk/instruments" / r["file"]) for r in idx]
+        for f in cf.as_completed(futs):
+            k, rc, so = f.result()
+            res[k] = (rc, so)
+    counts = collections.Counter()
+    fails = []
+    with open(out / "records.jsonl", "w", encoding="utf-8") as f:
+        for r in idx:
+            rc, so = res[r["key"]]
+            if rc != 0:
+                fails.append(r["key"])
+                continue
+            for line in so.splitlines():
+                x = json.loads(line)
+                x["instrument"] = r["key"]
+                if "operation" in x:
+                    counts["records"] += 1
+                    counts["accepted" if x.get("support") == "supported" else "not_accepted"] += 1
+                    if x.get("acceptance"):
+                        counts["acceptance:" + x["acceptance"]] += 1
+                f.write(json.dumps(x, ensure_ascii=False) + "\n")
+    sha = hashlib.sha256(open(a.dump, "rb").read()).hexdigest()
+    json.dump({"dump_sha256": sha, "instruments": len(idx), "failures": fails, "counts": dict(counts)},
+              open(out / "run.json", "w"), indent=1)
+    print(json.dumps({"instruments": len(idx), "failures": len(fails), **counts}))
+
+
+def key_of(x):
+    t = json.dumps(x.get("targets") or [], ensure_ascii=False, sort_keys=True)
+    return (x["instrument"], x["carrier"], x["operation"], t)
+
+
+def load(p):
+    recs = collections.defaultdict(list)
+    for line in open(Path(p) / "records.jsonl", encoding="utf-8"):
+        x = json.loads(line)
+        if "operation" in x and "carrier" in x:
+            recs[key_of(x)].append(x)
+    return recs
+
+
+FIELDS = ("support", "commences", "old_text", "new_text", "within", "scope")
+
+
+def do_diff(a):
+    old, new = load(a.diff[0]), load(a.diff[1])
+    c = collections.Counter()
+    by_reason = collections.Counter()
+    by_inst = collections.Counter()
+    changed = collections.Counter()
+    newly_refused, newly_accepted, only_old_acc = [], [], []
+    for k in old.keys() | new.keys():
+        o, n = old.get(k, []), new.get(k, [])
+        for i in range(max(len(o), len(n))):
+            x = o[i] if i < len(o) else None
+            y = n[i] if i < len(n) else None
+            if y is None:
+                c["only_old"] += 1
+                if x.get("support") == "supported":
+                    only_old_acc.append(x)
+                continue
+            if x is None:
+                c["only_new"] += 1
+                if y.get("support") == "supported":
+                    newly_accepted.append(y)
+                continue
+            xa, ya = x.get("support") == "supported", y.get("support") == "supported"
+            if xa and not ya:
+                newly_refused.append(y)
+                for r in y.get("refusal") or ["(none)"]:
+                    by_reason[r] += 1
+                by_inst[y["instrument"]] += 1
+            elif ya and not xa:
+                newly_accepted.append(y)
+            elif xa and ya:
+                for f in FIELDS:
+                    if x.get(f) != y.get(f):
+                        changed[f] += 1
+                if y.get("acceptance") == "accepted_after_correction":
+                    c["accepted_after_correction"] += 1
+            c["matched"] += 1
+    rep = {"counts": dict(c), "newly_refused": len(newly_refused), "newly_accepted": len(newly_accepted),
+           "accepted_only_in_old": len(only_old_acc), "changed_fields_among_accepted": dict(changed),
+           "newly_refused_by_reason": dict(by_reason.most_common()),
+           "newly_refused_instruments": len(by_inst),
+           "newly_refused_top_instruments": by_inst.most_common(10)}
+    if a.sample:
+        rnd = random.Random(a.seed)
+        pool = sorted(newly_refused, key=lambda x: json.dumps(key_of(x), ensure_ascii=False))
+        rep["sample"] = [{k: x.get(k) for k in ("instrument", "carrier", "operation", "targets", "refusal",
+                                                 "commences", "acceptance")}
+                         for x in rnd.sample(pool, min(a.sample, len(pool)))]
+    print(json.dumps(rep, ensure_ascii=False, indent=1))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dump")
+    ap.add_argument("--out")
+    ap.add_argument("--data", default=os.environ.get("CIK_DATA", os.path.expanduser("~/artalis.io/data/citation-kane")))
+    ap.add_argument("--jobs", type=int, default=6)
+    ap.add_argument("--diff", nargs=2)
+    ap.add_argument("--sample", type=int, default=0)
+    ap.add_argument("--seed", type=int, default=20261215)
+    a = ap.parse_args()
+    if a.diff:
+        do_diff(a)
+    elif a.dump and a.out:
+        do_run(a)
+    else:
+        ap.error("--dump and --out, or --diff")
+
+
+if __name__ == "__main__":
+    main()

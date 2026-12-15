@@ -181,6 +181,10 @@ def run_mutants(area, spec, a, lean):
             out.mkdir()
             stem = spec["data"][: -len(".lean")]
             env = dict(os.environ, LEAN_PATH=str(out))
+            if spec.get("defs"):  # definitions the table and the main file import
+                dstem = spec["defs"][: -len(".lean")]
+                capped([lean, "-s", "65536", "-o", str(out / f"{dstem}.olean"), spec["defs"]],
+                       a.rss_mb, a.timeout, cwd=d, env=env)
             code, log, _, _ = capped([lean, "-s", "65536", "-o", str(out / f"{stem}.olean"), spec["data"]],
                                      a.rss_mb, a.timeout, cwd=d, env=env)
             if code is None or code != 0:
@@ -225,7 +229,12 @@ def run_lean(area, spec, a):
         probe = Path(out) / "Axioms.lean"
         probe.write_text(f"import {main}\n" + "".join(
             f"#print axioms {spec['namespace']}.{t}\n" for t in spec.get("axiom_free", [])))
-        for f, cmd in ((spec["data"], [lean, "-s", "65536", "-o", str(Path(out) / f"{stem}.olean"),
+        steps = []
+        if spec.get("defs"):
+            dstem = spec["defs"][: -len(".lean")]
+            steps.append((spec["defs"], [lean, "-s", "65536", "-o", str(Path(out) / f"{dstem}.olean"),
+                                         spec["defs"]]))
+        for f, cmd in (*steps, (spec["data"], [lean, "-s", "65536", "-o", str(Path(out) / f"{stem}.olean"),
                                        spec["data"]]),
                        (spec["main"], [lean, "-s", "65536", "-o", str(Path(out) / f"{main}.olean"),
                                        spec["main"]]),
@@ -245,6 +254,25 @@ def run_lean(area, spec, a):
                 print(log[:4000])
                 ok = False
                 break
+        # the executable differential: the driver's random cases against the Lean
+        # specification run as a program (`lean --run`), every case compared
+        if ok and spec.get("run"):
+            run = spec["run"]
+            with tempfile.TemporaryDirectory() as tmp2:
+                exe = Path(tmp2) / "driver"
+                subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O1", "-I", str(ROOT / "include"),
+                                "-DCIK_VERSION_STRING=\"formal\"", str(d / spec["driver"]), "-o", str(exe)],
+                               check=True, capture_output=True)
+                cases = Path(tmp2) / "cases.txt"
+                cases.write_text(subprocess.run([str(exe), "random", str(run["cases"])], capture_output=True,
+                                                text=True, check=True).stdout)
+                with open(cases) as fin:
+                    r = subprocess.run([lean, "--run", run["main"]], stdin=fin, capture_output=True, text=True,
+                                       cwd=d, env=env, timeout=a.timeout)
+                good = r.returncode == 0
+                print(f"formal {area}: lean --run {run['main']}: {'pass' if good else 'FAIL'}: "
+                      f"{r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr[:500]}", flush=True)
+                ok &= good
     if ok and not a.no_mutants:
         ok &= run_mutants(area, spec, a, lean)
     text = (d / spec["main"]).read_text(encoding="utf-8") + (d / spec["data"]).read_text(encoding="utf-8")

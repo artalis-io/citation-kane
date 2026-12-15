@@ -1,0 +1,1285 @@
+/*
+ * The independent evidence verifier (A2c): see verify.h.
+ *
+ * Written from the design's grammar (docs/design/a2c-evidence.md § 2, § 3,
+ * § 7) without the parser's code. It includes no other module's readers:
+ * only src/addr (the canonical address type, a shared assumption) and the
+ * allocation and UTF-8 helpers of src/core.
+ * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
+ */
+#include "verify.h"
+
+#include <stdio.h>
+#include <string.h>
+
+/* ---- bytes ------------------------------------------------------------------------------------
+ */
+
+static bool ws(unsigned char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
+}
+
+static bool digit(unsigned char c) {
+    return c >= '0' && c <= '9';
+}
+
+static bool lower(unsigned char c) {
+    return c >= 'a' && c <= 'z';
+}
+
+static bool upper(unsigned char c) {
+    return c >= 'A' && c <= 'Z';
+}
+
+static bool roman(unsigned char c) {
+    return c == 'I' || c == 'V' || c == 'X' || c == 'L' || c == 'C' || c == 'D' || c == 'M';
+}
+
+/* a byte of a word: ASCII letters and every byte of a multi-byte character */
+static bool wordc(unsigned char c) {
+    return lower(c) || upper(c) || c >= 0x80;
+}
+
+static size_t at(const unsigned char *t, size_t len, size_t i, const char *s) {
+    size_t n = strlen(s);
+    return i + n <= len && memcmp(t + i, s, n) == 0 ? i + n : 0;
+}
+
+static size_t skip_ws(const unsigned char *t, size_t len, size_t i) {
+    while (i < len && ws(t[i]))
+        i++;
+    return i;
+}
+
+static size_t skip_word(const unsigned char *t, size_t len, size_t i) {
+    while (i < len && (wordc(t[i]) || t[i] == '-'))
+        i++;
+    return i;
+}
+
+#define DASH "\xE2\x80\x93"   /* – */
+#define SECT "\xC2\xA7"       /* § */
+#define QOPEN "\xE2\x80\x9E"  /* „ */
+#define QCLOSE "\xE2\x80\x9D" /* ” */
+
+/* a range dash: "–", "−" (the minus sign, as printed in some issues) or "-" */
+static size_t dash(const unsigned char *t, size_t len, size_t i) {
+    size_t e = at(t, len, i, DASH);
+    if (e)
+        return e;
+    if ((e = at(t, len, i, "\xE2\x88\x92")))
+        return e;
+    return i < len && t[i] == '-' ? i + 1 : 0;
+}
+
+/* ---- tokens ------------------------------------------------------------------------------------
+ */
+
+typedef enum {
+    K_END = 0,
+    K_NUM,    /* "11", "12/A", "6:519", "3.7" (its ordinal dot read) */
+    K_ROMAN,  /* "IV", "V/A" (its dot read) */
+    K_PAREN,  /* "(5)", "(6a)" */
+    K_LETTER, /* "a)", "ba)" */
+    K_TITLE,  /* "„…” alcím": a unit named by its title */
+    K_SEP,    /* ",", "és", "valamint", "továbbá", "illetve" */
+    K_N_SECTION,
+    K_N_PARA,
+    K_N_POINT,
+    K_N_SUBPOINT,
+    K_N_ANNEX,
+    K_N_SUBTITLE,
+    K_N_CHAPTER
+} ktype;
+
+typedef struct {
+    uint8_t type;
+    char lo[CA_LABEL_MAX], hi[CA_LABEL_MAX];
+    size_t b, e;
+} tok;
+
+static void put(char dst[CA_LABEL_MAX], const unsigned char *s, size_t n) {
+    if (n >= CA_LABEL_MAX)
+        n = 0; /* too long: the empty label, which no comparison accepts */
+    memcpy(dst, s, n);
+    dst[n] = '\0';
+}
+
+/* a number's core: digits, then "/A" or ":519", or dotted "3.7" (no final dot) */
+static size_t num_core(const unsigned char *t, size_t len, size_t i) {
+    size_t k = i;
+    while (k < len && digit(t[k]) && k - i < 6)
+        k++;
+    if (k == i || (t[i] == '0' && k > i + 1))
+        return 0;
+    if (k + 1 < len && t[k] == '/' && upper(t[k + 1])) {
+        k += 2;
+        if (k < len && upper(t[k]))
+            k++;
+        return k;
+    }
+    if (k + 1 < len && t[k] == ':' && digit(t[k + 1])) {
+        k++;
+        while (k < len && digit(t[k]))
+            k++;
+        return k;
+    }
+    /* dotted: "3.7", "8.2.1" (each part followed by a dot) */
+    while (k + 1 < len && t[k] == '.' && digit(t[k + 1])) {
+        size_t m = k + 1;
+        while (m < len && digit(t[m]))
+            m++;
+        if (m < len && t[m] == '.')
+            k = m;
+        else
+            break;
+    }
+    return k;
+}
+
+static size_t roman_core(const unsigned char *t, size_t len, size_t i) {
+    size_t k = i;
+    while (k < len && roman(t[k]) && k - i < 8)
+        k++;
+    if (k == i)
+        return 0;
+    if (k + 1 < len && t[k] == '/' && upper(t[k + 1]))
+        k += 2;
+    return k;
+}
+
+static bool word_is(const unsigned char *t, size_t len, size_t i, const char *w) {
+    size_t e = at(t, len, i, w);
+    return e && (e >= len || !wordc(t[e]));
+}
+
+/* The token at i (after white space); its end in tk->e. K_END when none. */
+static void lex(const unsigned char *t, size_t len, size_t i, tok *tk) {
+    memset(tk, 0, sizeof *tk);
+    i = skip_ws(t, len, i);
+    /* an article before a designator */
+    if ((word_is(t, len, i, "a") || word_is(t, len, i, "az") || word_is(t, len, i, "A") ||
+         word_is(t, len, i, "Az")) &&
+        !(i + 1 < len && t[i + 1] == ')'))
+        i = skip_ws(t, len, skip_word(t, len, i));
+    tk->b = i;
+    if (i >= len)
+        return;
+    size_t e;
+    if (t[i] == ',') {
+        tk->type = K_SEP;
+        tk->e = i + 1;
+        return;
+    }
+    if (word_is(t, len, i, "\xC3\xA9s") || word_is(t, len, i, "valamint") ||
+        word_is(t, len, i,
+                "tov\xC3\xA1"
+                "bb\xC3\xA1") ||
+        word_is(t, len, i, "illetve")) {
+        tk->type = K_SEP;
+        tk->e = skip_word(t, len, i);
+        return;
+    }
+    if ((e = at(t, len, i, SECT))) {
+        tk->type = K_N_SECTION;
+        if (e < len && t[e] == '-')
+            e = skip_word(t, len, e + 1);
+        tk->e = e;
+        return;
+    }
+    if ((e = at(t, len, i, QOPEN))) {
+        /* the quotation's own close, nested „ ” counted */
+        unsigned depth = 1;
+        size_t k = e, lim = len < e + 600 ? len : e + 600;
+        while (k < lim && depth) {
+            size_t f;
+            if ((f = at(t, len, k, QOPEN))) {
+                depth++;
+                k = f;
+            } else if ((f = at(t, len, k, QCLOSE))) {
+                depth--;
+                k = f;
+            } else
+                k++;
+        }
+        if (depth)
+            return;
+        size_t w = skip_ws(t, len, k);
+        if (at(t, len, w, "c\xC3\xADm\xC5\xB1")) /* "című" */
+            w = skip_ws(t, len, skip_word(t, len, w));
+        if (at(t, len, w, "alc\xC3\xADm") || at(t, len, w, "fejezet") ||
+            at(t, len, w, "r\xC3\xA9sz")) {
+            tk->type = K_TITLE;
+            tk->e = skip_word(t, len, w);
+        }
+        return;
+    }
+    if (t[i] == '(') {
+        size_t k = i + 1;
+        while (k < len && digit(t[k]) && k - i < 5)
+            k++;
+        if (k == i + 1)
+            return;
+        while (k < len && lower(t[k]) && k - i < 7)
+            k++;
+        if (k >= len || t[k] != ')')
+            return;
+        tk->type = K_PAREN;
+        put(tk->lo, t + i, k + 1 - i);
+        tk->e = k + 1;
+        size_t d = dash(t, len, tk->e);
+        if (d && d < len && t[d] == '(') {
+            size_t m = d + 1;
+            while (m < len && (digit(t[m]) || lower(t[m])) && m - d < 6)
+                m++;
+            if (m < len && t[m] == ')') {
+                put(tk->hi, t + d, m + 1 - d);
+                tk->e = m + 1;
+            }
+        }
+        return;
+    }
+    if (lower(t[i])) {
+        size_t k = i;
+        while (k < len && lower(t[k]) && k - i < 3)
+            k++;
+        if (k >= len || t[k] != ')' ||
+            (k + 1 < len && !(ws(t[k + 1]) || t[k + 1] == ',' || dash(t, len, k + 1))))
+            goto words;
+        tk->type = K_LETTER;
+        put(tk->lo, t + i, k + 1 - i);
+        tk->e = k + 1;
+        size_t d = dash(t, len, tk->e);
+        if (d && d < len && lower(t[d])) {
+            size_t m = d;
+            while (m < len && lower(t[m]) && m - d < 3)
+                m++;
+            if (m < len && t[m] == ')') {
+                put(tk->hi, t + d, m + 1 - d);
+                tk->e = m + 1;
+            }
+        }
+        return;
+    }
+    if (digit(t[i])) {
+        size_t k = num_core(t, len, i);
+        if (!k)
+            return;
+        size_t hb = 0, he = 0, lo_end = k;
+        size_t d = dash(t, len, k);
+        if (d && d < len && digit(t[d])) {
+            size_t k2 = num_core(t, len, d);
+            if (k2 && k2 < len && t[k2] == '.') {
+                hb = d;
+                he = k2;
+                k = k2;
+            }
+        }
+        /* "11 . §": a stray space before the dot (an extraction fault, read as written) */
+        size_t dot = k;
+        if (dot + 1 < len && t[dot] == ' ' && t[dot + 1] == '.')
+            dot++;
+        if (dot >= len || t[dot] != '.' || (dot + 1 < len && digit(t[dot + 1])))
+            return;
+        tk->type = K_NUM;
+        put(tk->lo, t + i, lo_end - i);
+        if (hb)
+            put(tk->hi, t + hb, he - hb);
+        tk->e = dot + 1;
+        return;
+    }
+    if (roman(t[i])) {
+        size_t k = roman_core(t, len, i);
+        if (!k || k >= len || t[k] != '.')
+            goto words;
+        size_t w = skip_ws(t, len, k + 1);
+        if (!(at(t, len, w, "Fejezet") || at(t, len, w, "fejezet") || at(t, len, w, "FEJEZET")))
+            return;
+        tk->type = K_ROMAN;
+        put(tk->lo, t + i, k - i);
+        tk->e = k + 1;
+        return;
+    }
+words:
+    if (at(t, len, i, "bekezd\xC3\xA9s"))
+        tk->type = K_N_PARA;
+    else if (at(t, len, i, "alpont"))
+        tk->type = K_N_SUBPOINT;
+    else if (at(t, len, i, "pont"))
+        tk->type = K_N_POINT;
+    else if (at(t, len, i, "mell\xC3\xA9klet"))
+        tk->type = K_N_ANNEX;
+    else if (at(t, len, i, "alc\xC3\xADm"))
+        tk->type = K_N_SUBTITLE;
+    else if (at(t, len, i, "Fejezet") || at(t, len, i, "fejezet") || at(t, len, i, "FEJEZET"))
+        tk->type = K_N_CHAPTER;
+    else if (word_is(t, len, i, "sz\xC3\xA1m\xC3\xBA")) { /* "8. számú melléklet" */
+        size_t w = skip_ws(t, len, skip_word(t, len, i));
+        if (at(t, len, w, "mell\xC3\xA9klet")) {
+            tk->type = K_N_ANNEX;
+            tk->e = skip_word(t, len, w);
+        }
+        return;
+    }
+    if (tk->type)
+        tk->e = skip_word(t, len, i);
+}
+
+/* ---- chains ------------------------------------------------------------------------------------
+ */
+
+enum { F_NONE = 0, F_NUM, F_ROMAN, F_PAREN, F_LETTER };
+
+#define RUN_MAX 24u
+
+typedef struct {
+    uint8_t kind, level;
+    bool title;
+    size_t n;
+    char lo[RUN_MAX][CA_LABEL_MAX], hi[RUN_MAX][CA_LABEL_MAX];
+    bool sep_before; /* a separator between the previous group and this one */
+} group;
+
+typedef struct {
+    vf_chain *out;
+    vf_step ctx[4];
+    bool has[4];
+    bool title[4];
+    /* "(1) és (2) bekezdés b) pontjában": a deeper unit after a list may
+     * belong to each member (the distributive reading) or to the last only;
+     * both readings are named. alt[l] holds the list's other members. */
+    size_t nalt[4];
+    char alt_lo[4][RUN_MAX][CA_LABEL_MAX], alt_hi[4][RUN_MAX][CA_LABEL_MAX];
+    group prev;
+    bool have_prev;
+} builder;
+
+static vf_path *new_path(vf_chain *c) {
+    if (c->n >= VF_PATHS_MAX) {
+        c->overflow = true;
+        return NULL;
+    }
+    vf_path *p = &c->p[c->n++];
+    memset(p, 0, sizeof *p);
+    return p;
+}
+
+static void emit(builder *b, const group *g, size_t k) {
+    vf_chain *c = b->out;
+    size_t first = c->n;
+    vf_path *p = new_path(c);
+    if (!p)
+        return;
+    for (unsigned l = 0; l < g->level && l < 4; l++)
+        if (b->has[l]) {
+            p->s[p->n++] = b->ctx[l];
+            p->title |= b->title[l];
+        }
+    vf_step *s = &p->s[p->n++];
+    s->kind = g->kind;
+    s->level = g->level;
+    memcpy(s->lo, g->lo[k], CA_LABEL_MAX);
+    memcpy(s->hi, g->hi[k], CA_LABEL_MAX);
+    p->title |= g->title;
+    /* the distributive readings: each ancestor list's other members */
+    for (unsigned l = 0; l < g->level && l < 4; l++) {
+        if (!b->has[l] || !b->nalt[l])
+            continue;
+        size_t last = c->n;
+        for (size_t q = first; q < last; q++)
+            for (size_t a = 0; a < b->nalt[l]; a++) {
+                vf_path *v = new_path(c);
+                if (!v)
+                    return;
+                *v = c->p[q];
+                for (unsigned m = 0; m < v->n; m++)
+                    if (v->s[m].level == l) {
+                        memcpy(v->s[m].lo, b->alt_lo[l][a], CA_LABEL_MAX);
+                        memcpy(v->s[m].hi, b->alt_hi[l][a], CA_LABEL_MAX);
+                    }
+            }
+    }
+}
+
+static void add_group(builder *b, group *g) {
+    if (b->have_prev) {
+        group *p = &b->prev;
+        if (!g->sep_before && g->level > p->level && p->n) {
+            for (size_t k = 0; k + 1 < p->n; k++)
+                emit(b, p, k);
+            vf_step *s = &b->ctx[p->level];
+            s->kind = p->kind;
+            s->level = p->level;
+            memcpy(s->lo, p->lo[p->n - 1], CA_LABEL_MAX);
+            memcpy(s->hi, p->hi[p->n - 1], CA_LABEL_MAX);
+            b->has[p->level] = true;
+            b->title[p->level] = p->title;
+            b->nalt[p->level] = p->n - 1;
+            for (size_t k = 0; k + 1 < p->n; k++) {
+                memcpy(b->alt_lo[p->level][k], p->lo[k], CA_LABEL_MAX);
+                memcpy(b->alt_hi[p->level][k], p->hi[k], CA_LABEL_MAX);
+            }
+        } else
+            for (size_t k = 0; k < p->n; k++)
+                emit(b, p, k);
+    }
+    for (unsigned l = g->level; l < 4; l++) {
+        b->has[l] = b->title[l] = false;
+        b->nalt[l] = 0;
+    }
+    b->prev = *g;
+    b->have_prev = true;
+}
+
+static void finish(builder *b) {
+    if (b->have_prev)
+        for (size_t k = 0; k < b->prev.n; k++)
+            emit(b, &b->prev, k);
+    b->have_prev = false;
+}
+
+static size_t chain_at(const unsigned char *t, size_t len, size_t from, vf_chain *out) {
+    memset(out, 0, sizeof *out);
+    builder b;
+    memset(&b, 0, sizeof b);
+    b.out = out;
+    group run;
+    memset(&run, 0, sizeof run);
+    uint8_t form = F_NONE;
+    bool sep = false, run_sep_before = false, any = false;
+    size_t i = from, last_end = from;
+    tok tk;
+    for (unsigned guard = 0; guard < 256; guard++) {
+        lex(t, len, i, &tk);
+        uint8_t f = tk.type == K_NUM      ? F_NUM
+                    : tk.type == K_ROMAN  ? F_ROMAN
+                    : tk.type == K_PAREN  ? F_PAREN
+                    : tk.type == K_LETTER ? F_LETTER
+                                          : F_NONE;
+        if (f) {
+            if (form != F_NONE && (f != form || !sep)) {
+                if (form != F_PAREN)
+                    break; /* a number or letter run without its noun */
+                run.kind = CA_PARAGRAPH;
+                run.level = 1;
+                add_group(&b, &run);
+                any = true;
+                memset(&run, 0, sizeof run);
+                form = F_NONE;
+            }
+            if (form == F_NONE) {
+                memset(&run, 0, sizeof run);
+                run_sep_before = sep;
+                form = f;
+            }
+            if (run.n >= RUN_MAX) {
+                out->overflow = true;
+                break;
+            }
+            memcpy(run.lo[run.n], tk.lo, CA_LABEL_MAX);
+            memcpy(run.hi[run.n], tk.hi, CA_LABEL_MAX);
+            run.n++;
+            sep = false;
+            i = last_end = tk.e;
+            continue;
+        }
+        if (tk.type == K_SEP) {
+            sep = true;
+            i = tk.e;
+            continue;
+        }
+        if (tk.type == K_TITLE) {
+            if (form == F_PAREN) {
+                run.kind = CA_PARAGRAPH;
+                run.level = 1;
+                add_group(&b, &run);
+                any = true;
+            } else if (form != F_NONE)
+                break;
+            memset(&run, 0, sizeof run);
+            run.kind = CA_SUBTITLE;
+            run.level = 0;
+            run.title = true;
+            run.n = 1;
+            run.sep_before = sep;
+            add_group(&b, &run);
+            any = true;
+            memset(&run, 0, sizeof run);
+            form = F_NONE;
+            sep = false;
+            i = last_end = tk.e;
+            continue;
+        }
+        if (tk.type >= K_N_SECTION && form != F_NONE) {
+            uint8_t kind = CA_NONE, level = 0;
+            switch (tk.type) {
+            case K_N_SECTION:
+                if (form == F_NUM)
+                    kind = CA_SECTION;
+                break;
+            case K_N_PARA:
+                if (form == F_PAREN)
+                    kind = CA_PARAGRAPH, level = 1;
+                break;
+            case K_N_POINT:
+            case K_N_SUBPOINT:
+                if (form == F_NUM || form == F_LETTER) {
+                    kind = CA_POINT;
+                    level = tk.type == K_N_SUBPOINT ? 3 : 2;
+                    /* a point directly under a point is its subpoint */
+                    if (level == 2 && b.have_prev && b.prev.level == 2 && !run_sep_before)
+                        level = 3;
+                }
+                break;
+            case K_N_ANNEX:
+                if (form == F_NUM || form == F_ROMAN)
+                    kind = CA_ANNEX;
+                break;
+            case K_N_SUBTITLE:
+                if (form == F_NUM)
+                    kind = CA_SUBTITLE;
+                break;
+            case K_N_CHAPTER:
+                if (form == F_ROMAN)
+                    kind = CA_CHAPTER;
+                break;
+            default:
+                break;
+            }
+            if (kind == CA_NONE)
+                break;
+            run.kind = kind;
+            run.level = level;
+            run.sep_before = run_sep_before;
+            if (kind == CA_POINT && form == F_NUM)
+                for (size_t k = 0; k < run.n; k++) { /* "3.7." as the canonical point label */
+                    size_t l = strlen(run.lo[k]);
+                    if (l + 1 < CA_LABEL_MAX) {
+                        run.lo[k][l] = '.';
+                        run.lo[k][l + 1] = '\0';
+                    } else
+                        run.lo[k][0] = '\0';
+                    l = strlen(run.hi[k]);
+                    if (l && l + 1 < CA_LABEL_MAX) {
+                        run.hi[k][l] = '.';
+                        run.hi[k][l + 1] = '\0';
+                    }
+                }
+            add_group(&b, &run);
+            any = true;
+            memset(&run, 0, sizeof run);
+            form = F_NONE;
+            sep = false;
+            i = last_end = tk.e;
+            continue;
+        }
+        break;
+    }
+    if (form == F_PAREN) {
+        run.kind = CA_PARAGRAPH;
+        run.level = 1;
+        run.sep_before = run_sep_before;
+        add_group(&b, &run);
+        any = true;
+    }
+    finish(&b);
+    if (!any)
+        out->n = 0;
+    out->begin = from;
+    out->end = last_end;
+    return out->n;
+}
+
+size_t cik_vf_chain(const unsigned char *t, size_t len, size_t from, size_t limit, vf_chain *out) {
+    memset(out, 0, sizeof *out);
+    if (!t || from >= len)
+        return 0;
+    if (limit > len)
+        limit = len;
+    for (size_t i = from; i < limit; i++) {
+        if (i > from && wordc(t[i - 1]) && !(t[i - 1] >= 0x80))
+            continue; /* not at a word's start */
+        if (!(digit(t[i]) || t[i] == '(' || lower(t[i]) || roman(t[i]) || t[i] == 0xE2))
+            continue;
+        if (chain_at(t, len, i, out))
+            return out->n;
+    }
+    memset(out, 0, sizeof *out);
+    return 0;
+}
+
+/* ---- matching a target address against a chain ------------------------------------------- */
+
+typedef struct {
+    bool has[4];
+    uint8_t kind[4];
+    const char *label[4];
+} levels;
+
+static bool to_levels(const cik_addr *a, levels *lv) {
+    memset(lv, 0, sizeof *lv);
+    size_t u = ca_first_unit(a);
+    if (u == a->n) { /* a container alone: its last container at level 0 */
+        if (a->n == 0)
+            return false;
+        lv->has[0] = true;
+        lv->kind[0] = a->e[a->n - 1].kind;
+        lv->label[0] = a->e[a->n - 1].label;
+        return true;
+    }
+    unsigned points = 0;
+    for (size_t j = u; j < a->n; j++) {
+        uint8_t k = a->e[j].kind;
+        unsigned l = k == CA_PARAGRAPH ? 1 : k == CA_POINT ? 2 + points++ : 0;
+        if (l > 3)
+            return false;
+        if (k == CA_POINT && j == u) /* a resolution's point: level 2 under nothing */
+            l = 2;
+        lv->has[l] = true;
+        lv->kind[l] = k;
+        lv->label[l] = a->e[j].label;
+    }
+    return true;
+}
+
+static bool step_has(const vf_step *s, uint8_t kind, const char *label) {
+    if (s->kind != kind)
+        return false;
+    if (s->hi[0] == '\0')
+        return cik_label_cmp(kind, s->lo, label) == 0;
+    int a = cik_label_cmp(kind, s->lo, label), b = cik_label_cmp(kind, label, s->hi);
+    return (a == -1 || a == 0) && (b == -1 || b == 0);
+}
+
+/* Does path p name exactly the unit at lv (one unit, or a unit inside a
+ * named range)? Levels the path lacks above its first are the context's. */
+static bool path_names(const vf_path *p, const levels *lv) {
+    if (p->title || p->n == 0)
+        return false;
+    unsigned minl = p->s[0].level;
+    const vf_step *at_l[4] = {0};
+    for (unsigned k = 0; k < p->n; k++)
+        if (p->s[k].level < 4)
+            at_l[p->s[k].level] = &p->s[k];
+    for (unsigned l = 0; l < 4; l++) {
+        if (at_l[l] && !lv->has[l])
+            return false;
+        if (!at_l[l] && lv->has[l]) {
+            if (l < minl)
+                continue;
+            return false;
+        }
+        if (at_l[l] && !step_has(at_l[l], lv->kind[l], lv->label[l]))
+            return false;
+    }
+    return true;
+}
+
+static bool chain_names(const vf_chain *c, const cik_addr *a) {
+    levels lv;
+    if (!to_levels(a, &lv))
+        return false;
+    for (size_t k = 0; k < c->n; k++)
+        if (path_names(&c->p[k], &lv))
+            return true;
+    return false;
+}
+
+/* The label of a new unit at i ("3.7.", "48/M. §", "(6a)", "b)", "IV/A. FEJEZET"), as the
+ * canonical label of a unit of kind `kind`. */
+static bool label_here(const unsigned char *t, size_t len, size_t i, uint8_t kind,
+                       char out[CA_LABEL_MAX]) {
+    tok tk;
+    lex(t, len, i, &tk);
+    if (tk.b != skip_ws(t, len, i))
+        return false; /* an article: not a label */
+    switch (tk.type) {
+    case K_NUM:
+        if (kind == CA_POINT) {
+            size_t l = strlen(tk.lo);
+            if (l + 1 >= CA_LABEL_MAX)
+                return false;
+            memcpy(out, tk.lo, l);
+            out[l] = '.';
+            out[l + 1] = '\0';
+        } else
+            memcpy(out, tk.lo, CA_LABEL_MAX);
+        return true;
+    case K_PAREN:
+    case K_LETTER:
+    case K_ROMAN:
+        memcpy(out, tk.lo, CA_LABEL_MAX);
+        return true;
+    default:
+        return false;
+    }
+}
+
+static const char *last_label(const cik_addr *a, uint8_t *kind) {
+    if (a->n == 0)
+        return NULL;
+    *kind = a->e[a->n - 1].kind;
+    return a->e[a->n - 1].label;
+}
+
+/* the carrier's own text after its label ("f) " in "f) 84. § …") */
+static size_t after_own_label(const unsigned char *t, size_t len, size_t b, size_t e) {
+    size_t i = skip_ws(t, len, b);
+    tok tk;
+    lex(t, len, i, &tk);
+    if ((tk.type == K_LETTER || tk.type == K_PAREN) && tk.b == i)
+        return tk.e;
+    if (tk.type == K_NUM && tk.b == i) {
+        tok n2;
+        lex(t, len, tk.e, &n2);
+        if (n2.type == K_N_SECTION)
+            return n2.e;
+        return tk.e;
+    }
+    return i < e ? i : e;
+}
+
+static uint8_t check_address(const vf_context *c, const am_edit *e) {
+    if (e->target_count == 0 || e->target_count > AM_TARGETS_MAX)
+        return VF_UNREAD;
+    bool unread = false;
+    for (uint32_t k = 0; k < e->target_count; k++) {
+        const am_target *tg = &e->targets[k];
+        cik_addr from, to;
+        if (!cik_addr_parse(tg->from, strlen(tg->from), &from))
+            return VF_CONTRADICTED; /* not a canonical address */
+        bool range = tg->to[0] != '\0';
+        if (range && !cik_addr_parse(tg->to, strlen(tg->to), &to))
+            return VF_CONTRADICTED;
+        size_t eb = (size_t)tg->ev.begin, ee = (size_t)tg->ev.end;
+        if (ee <= eb || ee > c->len) {
+            unread = true;
+            continue;
+        }
+        switch (tg->ev_kind) {
+        case AC_EV_INSTRUMENT:
+            if (from.n != 0)
+                return VF_CONTRADICTED; /* a whole-instrument target names no unit */
+            continue;
+        case AC_EV_LABEL: {
+            uint8_t kind;
+            const char *want = last_label(&from, &kind);
+            char got[CA_LABEL_MAX];
+            if (!want || !label_here(c->t, c->len, eb, kind, got)) {
+                unread = true;
+                continue;
+            }
+            if (cik_label_cmp(kind, got, want) != 0)
+                return VF_CONTRADICTED; /* "3.7." given as "3." */
+            continue;
+        }
+        case AC_EV_CITED:
+        case AC_EV_CONTEXT: {
+            vf_chain ch;
+            if (!cik_vf_chain(c->t, c->len, eb, ee, &ch) || ch.overflow) {
+                unread = true;
+                continue;
+            }
+            if (!chain_names(&ch, &from) || (range && !chain_names(&ch, &to)))
+                return VF_CONTRADICTED;
+            continue;
+        }
+        case AC_EV_PARENT: {
+            /* the parent's chain, refined by the item's own designators */
+            vf_chain pc, ic;
+            size_t np = cik_vf_chain(c->t, c->len, eb, ee, &pc);
+            size_t ib = after_own_label(c->t, c->len, (size_t)e->carrier_span.begin,
+                                        (size_t)e->carrier_span.end);
+            size_t ni = 0;
+            tok first;
+            lex(c->t, c->len, ib, &first);
+            if (first.type != K_END && first.type != K_SEP && first.type < K_N_SECTION)
+                ni = chain_at(c->t, c->len, first.b, &ic);
+            if (pc.overflow || (ni && ic.overflow)) {
+                unread = true;
+                continue;
+            }
+            /* a pending instruction's provision ("Étv. mód. 62. § (2) bekezdésével
+             * megállapított Étv. a) 62. § (6) …"): the target is the parent's unit; the
+             * item names what the instruction acts on (kept apart, instruction_acts_on) */
+            if (e->instruction_acts_on[0])
+                ni = 0;
+            if (!ni) {
+                if (!np) {
+                    unread = true;
+                    continue;
+                }
+                if (!chain_names(&pc, &from) || (range && !chain_names(&pc, &to)))
+                    return VF_CONTRADICTED;
+                continue;
+            }
+            /* the item's paths, under the parent's (one parent path at most) */
+            if (np > 1) {
+                unread = true;
+                continue;
+            }
+            bool ok_from = false, ok_to = !range;
+            for (size_t q = 0; q < ic.n; q++) {
+                vf_path p = ic.p[q];
+                if (np) {
+                    vf_path m = pc.p[0];
+                    unsigned minl = p.n ? p.s[0].level : 0;
+                    vf_path j;
+                    memset(&j, 0, sizeof j);
+                    for (unsigned s = 0; s < m.n && j.n < VF_STEPS_MAX; s++)
+                        if (m.s[s].level < minl)
+                            j.s[j.n++] = m.s[s];
+                    for (unsigned s = 0; s < p.n && j.n < VF_STEPS_MAX; s++)
+                        j.s[j.n++] = p.s[s];
+                    j.title = m.title || p.title;
+                    p = j;
+                }
+                levels lf, lt;
+                if (to_levels(&from, &lf) && path_names(&p, &lf))
+                    ok_from = true;
+                if (range && to_levels(&to, &lt) && path_names(&p, &lt))
+                    ok_to = true;
+            }
+            if (!ok_from || !ok_to)
+                return VF_CONTRADICTED;
+            continue;
+        }
+        default:
+            unread = true;
+            continue;
+        }
+    }
+    return unread ? VF_UNREAD : VF_CONFIRMED;
+}
+
+/* ---- the carrier's address, rebuilt (item S) ------------------------------------------------- */
+
+static int line_cmp_pos(const vf_line *l, size_t pos) {
+    return l->at < pos ? -1 : l->at > pos ? 1 : 0;
+}
+
+/* the last line opening at or before pos */
+static size_t line_before(const vf_context *c, size_t pos) {
+    size_t lo = 0, hi = c->nlines;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (line_cmp_pos(&c->lines[mid], pos) <= 0)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo ? lo - 1 : SIZE_MAX;
+}
+
+static uint8_t check_carrier(const vf_context *c, const char *key, const am_edit *e) {
+    cik_addr a;
+    if (!cik_addr_parse(e->carrier, strlen(e->carrier), &a) ||
+        strncmp(a.instrument, key, CA_KEY_MAX) != 0)
+        return VF_CONTRADICTED;
+    size_t u = ca_first_unit(&a);
+    if (a.n == 0)
+        return VF_CONFIRMED; /* the instrument itself (a court's decision): the key matched */
+    if (u == a.n)
+        return VF_UNREAD;
+    size_t b = skip_ws(c->t, c->len, (size_t)e->carrier_span.begin);
+    size_t li = line_before(c, b);
+    if (li == SIZE_MAX || c->lines[li].at != b)
+        return VF_CONTRADICTED; /* the carrier does not open with a unit's label */
+    /* the carrier's own label, then each ancestor, nearest first */
+    size_t j = a.n;
+    size_t pos = li;
+    bool own = true;
+    while (j-- > u) {
+        const ca_elem *want = &a.e[j];
+        /* the nearest line at or before pos of the wanted kind (points by letters or numbers) */
+        size_t k = pos;
+        bool found = false;
+        for (;;) {
+            const vf_line *l = &c->lines[k];
+            bool same_kind = l->kind == want->kind;
+            if (same_kind) {
+                if (cik_label_cmp(want->kind, l->label, want->label) == 0) {
+                    found = true;
+                    break;
+                }
+                /* a different label of the same kind: for the carrier's own label, or for an
+                 * ancestor that is not a point (points of several levels interleave), it is
+                 * not this unit */
+                if (own || want->kind != CA_POINT)
+                    break;
+            }
+            /* an annex lies outside every section: a section is never found past one */
+            if (!own && l->kind == CA_ANNEX && want->kind == CA_SECTION)
+                break;
+            /* passing a section (or annex) boundary ends every search below it */
+            if (!own && (l->kind == CA_SECTION || l->kind == CA_ANNEX) &&
+                want->kind != CA_SECTION && want->kind != CA_ANNEX)
+                break;
+            if (k == 0)
+                break;
+            k--;
+        }
+        if (!found)
+            return VF_CONTRADICTED;
+        own = false;
+        pos = k;
+    }
+    /* no paragraph between the section and a point the address puts directly under it */
+    bool has_para = false;
+    for (size_t q = u; q < a.n; q++)
+        has_para |= a.e[q].kind == CA_PARAGRAPH;
+    if (!has_para && a.e[u].kind == CA_SECTION && a.n > u + 1)
+        for (size_t k = pos + 1; k <= li; k++)
+            if (c->lines[k].kind == CA_PARAGRAPH && c->lines[k].at < b)
+                return VF_CONTRADICTED;
+    return VF_CONFIRMED;
+}
+
+/* ---- per-instrument context ---------------------------------------------------------------- */
+
+/* Does a unit's own text open at i (after its label)? A heading line ends
+ * there; a provision opens with a capital, a paragraph, a number, a quotation
+ * or brackets. A reference broken over a line ("… a 37/A. §\n(3)
+ * bekezdésének …") continues in lower case. */
+static bool opens_text(const unsigned char *t, size_t len, size_t i) {
+    while (i < len && (t[i] == ' ' || t[i] == '\t'))
+        i++;
+    if (i >= len || t[i] == '\n' || t[i] == '\r')
+        return true;
+    unsigned char c = t[i];
+    if (c == '(') { /* "(1) A …": a paragraph label, then its own text */
+        size_t k = i + 1;
+        while (k < len && digit(t[k]))
+            k++;
+        while (k < len && lower(t[k]) && k - i < 6)
+            k++;
+        if (k == i + 1 || k >= len || t[k] != ')' || k + 1 >= len || !ws(t[k + 1]))
+            return false;
+        i = k + 1;
+        while (i < len && (t[i] == ' ' || t[i] == '\t'))
+            i++;
+        if (i >= len || t[i] == '\n' || t[i] == '\r')
+            return true;
+        c = t[i];
+        if (upper(c) || at(t, len, i, QOPEN))
+            return true;
+        return (c == 0xC3 && i + 1 < len && t[i + 1] >= 0x80 && t[i + 1] <= 0x9F) ||
+               (c == 0xC5 && i + 1 < len && (t[i + 1] == 0x90 || t[i + 1] == 0xB0));
+    }
+    if (upper(c) || digit(c) || c == '[')
+        return true;
+    if (at(t, len, i, QOPEN))
+        return true;
+    if (c == 0xC3 && i + 1 < len && t[i + 1] >= 0x80 && t[i + 1] <= 0x9F)
+        return true; /* Á É Í Ó Ö Ú Ü */
+    if (c == 0xC5 && i + 1 < len && (t[i + 1] == 0x90 || t[i + 1] == 0xB0))
+        return true; /* Ő Ű */
+    return false;
+}
+
+/* After a label at e: a designator word or a list connective continues a
+ * reference broken over a line ("f) pontjában,", "9.1. és 10.1. pontjában"),
+ * which opens no unit. */
+static bool continues_reference(const unsigned char *t, size_t len, size_t e) {
+    size_t w = e;
+    while (w < len && (t[w] == ' ' || t[w] == '\t'))
+        w++;
+    if (w < len && (t[w] == ',' || t[w] == ';'))
+        return true;
+    if (dash(t, len, e)) /* "1–4.": attached; "14. – az …" is an item's text */
+        return true;
+    static const char *const words[] = {"pont",
+                                        "alpont",
+                                        "bekezd\xC3\xA9s",
+                                        SECT,
+                                        "mell\xC3\xA9klet",
+                                        "sz\xC3\xA1m\xC3\xBA",
+                                        "alc\xC3\xADm",
+                                        "\xC3\xA9s ",
+                                        "valamint",
+                                        "illetve",
+                                        "tov\xC3\xA1\x62\x62\xC3\xA1"};
+    for (size_t k = 0; k < sizeof words / sizeof words[0]; k++)
+        if (at(t, len, w, words[k]))
+            return true;
+    return false;
+}
+
+/* An annex's heading: "1. melléklet a 12/2020. (I. 5.) FM rendelethez", its
+ * line ending in "-hoz", "-hez" or "-höz". */
+static bool annex_heading(const unsigned char *t, size_t len, size_t from) {
+    size_t e = from;
+    while (e < len && t[e] != '\n')
+        e++;
+    while (e > from && ws(t[e - 1]))
+        e--;
+    return (e >= from + 3 &&
+            (memcmp(t + e - 3, "hoz", 3) == 0 || memcmp(t + e - 3, "hez", 3) == 0)) ||
+           (e >= from + 4 && memcmp(t + e - 4, "h\xC3\xB6z", 4) == 0);
+}
+
+/* the label opening a line at i, outside quotations */
+static bool line_label(const unsigned char *t, size_t len, size_t i, vf_line *l) {
+    memset(l, 0, sizeof *l);
+    l->at = i;
+    tok tk;
+    lex(t, len, i, &tk);
+    if (tk.b != i || tk.hi[0])
+        return false;
+    tok n2;
+    switch (tk.type) {
+    case K_NUM: {
+        size_t w = skip_ws(t, len, tk.e), se = at(t, len, w, SECT);
+        if (se && (se >= len || ws(t[se])) && opens_text(t, len, se)) {
+            l->kind = CA_SECTION;
+            memcpy(l->label, tk.lo, CA_LABEL_MAX);
+            return true;
+        }
+        lex(t, len, tk.e, &n2);
+        if (n2.type == K_N_ANNEX && annex_heading(t, len, n2.e)) {
+            l->kind = CA_ANNEX;
+            memcpy(l->label, tk.lo, CA_LABEL_MAX);
+            return true;
+        }
+        if (tk.e < len && ws(t[tk.e]) && !continues_reference(t, len, tk.e)) {
+            /* "3." opening a numbered point */
+            size_t n = strlen(tk.lo);
+            if (n + 1 >= CA_LABEL_MAX || strchr(tk.lo, '/') || strchr(tk.lo, ':'))
+                return false;
+            l->kind = CA_POINT;
+            memcpy(l->label, tk.lo, n);
+            l->label[n] = '.';
+            return true;
+        }
+        return false;
+    }
+    case K_PAREN:
+        if (tk.e < len && ws(t[tk.e]) && opens_text(t, len, tk.e)) {
+            l->kind = CA_PARAGRAPH;
+            memcpy(l->label, tk.lo, CA_LABEL_MAX);
+            return true;
+        }
+        return false;
+    case K_LETTER:
+        if (tk.e < len && ws(t[tk.e]) && !continues_reference(t, len, tk.e)) {
+            l->kind = CA_POINT;
+            memcpy(l->label, tk.lo, CA_LABEL_MAX);
+            return true;
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+
+/* The label after l in a list: "f)" → "g)", "fa)" → "fb)", "20." → "21."; false when none. */
+static bool next_label(const char *l, char out[CA_LABEL_MAX]) {
+    size_t n = strlen(l);
+    if (n < 2 || n + 2 > CA_LABEL_MAX)
+        return false;
+    memcpy(out, l, n + 1);
+    if (l[n - 1] == ')') {
+        if (!lower((unsigned char)l[n - 2]) || l[n - 2] == 'z')
+            return false;
+        out[n - 2]++;
+        return true;
+    }
+    if (l[n - 1] != '.' || strchr(l, '.') != l + n - 1)
+        return false;
+    unsigned v = 0;
+    for (size_t i = 0; i + 1 < n; i++) {
+        if (!digit((unsigned char)l[i]) || v > 100000u)
+            return false;
+        v = v * 10 + (unsigned)(l[i] - '0');
+    }
+    int w = snprintf(out, CA_LABEL_MAX, "%u.", v + 1);
+    return w > 0 && (size_t)w < CA_LABEL_MAX;
+}
+
+/* Does the line before position i end an instruction's item ("… szöveg,",
+ * "… szövegrész;")? */
+static bool ends_item(const unsigned char *t, size_t i) {
+    size_t k = i;
+    while (k > 0 && ws(t[k - 1]))
+        k--;
+    if (k == 0 || !(t[k - 1] == ',' || t[k - 1] == ';' || t[k - 1] == '.'))
+        return false;
+    k--;
+    static const char *const ends[] = {"sz\xC3\xB6veg", "sz\xC3\xB6vegr\xC3\xA9sz",
+                                       "sz\xC3\xB6vegek", "sz\xC3\xB6vegr\xC3\xA9szek",
+                                       "sz\xC3\xB6veggel"};
+    if (k >= 3 && (memcmp(t + k - 3, QCLOSE, 3) == 0))
+        return true; /* "… helyébe „az Nkt. 3. mellékletében”," */
+    for (size_t e = 0; e < sizeof ends / sizeof ends[0]; e++) {
+        size_t n = strlen(ends[e]);
+        if (k >= n && memcmp(t + k - n, ends[e], n) == 0 && (k == n || !wordc(t[k - n - 1])))
+            return true;
+    }
+    return false;
+}
+
+/* The paragraph after "(12)": "(13)"; false for "(6a)" and the like. */
+static bool next_paragraph(const char *l, char out[CA_LABEL_MAX]) {
+    size_t n = strlen(l);
+    if (n < 3 || l[0] != '(' || l[n - 1] != ')')
+        return false;
+    unsigned v = 0;
+    for (size_t i = 1; i + 1 < n; i++) {
+        if (!digit((unsigned char)l[i]) || v > 100000u)
+            return false;
+        v = v * 10 + (unsigned)(l[i] - '0');
+    }
+    int w = snprintf(out, CA_LABEL_MAX, "(%u)", v + 1);
+    return w > 0 && (size_t)w < CA_LABEL_MAX;
+}
+
+/* Does the line before position i end with a closing quotation mark ("…”",
+ * "…”.", "…”;")? */
+static bool ends_quote(const unsigned char *t, size_t i) {
+    size_t k = i;
+    while (k > 0 && ws(t[k - 1]))
+        k--;
+    if (k > 0 && (t[k - 1] == '.' || t[k - 1] == ';' || t[k - 1] == ','))
+        k--;
+    return k >= 3 && memcmp(t + k - 3, QCLOSE, 3) == 0;
+}
+
+/* a plain section number ("12"), or 0 for "12/A", "6:519" */
+static unsigned section_number(const char *l) {
+    unsigned v = 0;
+    for (size_t i = 0; l[i]; i++) {
+        if (!digit((unsigned char)l[i]) || v > 100000u)
+            return 0;
+        v = v * 10 + (unsigned)(l[i] - '0');
+    }
+    return v;
+}
+
+cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len, vf_context *out) {
+    memset(out, 0, sizeof *out);
+    out->t = t;
+    out->len = len;
+    size_t cap = 0;
+    unsigned depth = 0, last_section = 0;
+    char last_point[CA_LABEL_MAX] = "", last_para[CA_LABEL_MAX] = "";
+    for (size_t i = 0; i < len;) {
+        size_t f;
+        if ((f = at(t, len, i, QOPEN))) {
+            depth++;
+            i = f;
+            continue;
+        }
+        if ((f = at(t, len, i, QCLOSE))) {
+            if (depth)
+                depth--;
+            i = f;
+            continue;
+        }
+        if (t[i] == '"' && depth) { /* a typewriter mark closing „ (a typesetting slip) */
+            depth--;
+            i++;
+            continue;
+        }
+        if (i == 0 || t[i - 1] == '\n') {
+            size_t s = i;
+            while (s < len && (t[s] == ' ' || t[s] == '\t'))
+                s++;
+            vf_line l;
+            vf_line two[2];
+            size_t nl = 0;
+            /* A runaway quotation (its closing mark missing in the gazette):
+             * a line opening the instrument's own next section, by number,
+             * closes it. Counted: a resync is a fact the record can report. */
+            if (depth > 0 && line_label(t, len, s, &l) && l.kind == CA_SECTION &&
+                section_number(l.label) == last_section + 1 && last_section) {
+                depth = 0;
+                out->resyncs++;
+            }
+            /* ... or a line opening the instrument's own list's next item, after a line
+             * that ends an instruction ("… szöveg,") */
+            char want[CA_LABEL_MAX];
+            if (depth > 0 && last_point[0] && line_label(t, len, s, &l) && l.kind == CA_POINT &&
+                next_label(last_point, want) && strcmp(l.label, want) == 0 && ends_item(t, i)) {
+                depth = 0;
+                out->resyncs++;
+            }
+            /* ... or the own section's next paragraph, after a line that closes a quotation */
+            if (depth > 0 && last_para[0] && line_label(t, len, s, &l) && l.kind == CA_PARAGRAPH &&
+                next_paragraph(last_para, want) && strcmp(l.label, want) == 0 && ends_quote(t, i)) {
+                depth = 0;
+                out->resyncs++;
+            }
+            if (depth == 0 && line_label(t, len, s, &l)) {
+                if (l.kind == CA_SECTION && section_number(l.label))
+                    last_section = section_number(l.label);
+                if (l.kind == CA_SECTION)
+                    last_para[0] = '\0';
+                if (l.kind == CA_PARAGRAPH)
+                    memcpy(last_para, l.label, CA_LABEL_MAX);
+                if (l.kind == CA_POINT)
+                    memcpy(last_point, l.label, CA_LABEL_MAX);
+                else
+                    last_point[0] = '\0';
+                two[nl++] = l;
+                /* "63. § (1) A …": the first paragraph on the section's own line */
+                if (l.kind == CA_SECTION) {
+                    size_t p = s;
+                    while (p < len && p < s + 24 && !at(t, len, p, SECT))
+                        p++;
+                    p = at(t, len, p, SECT) ? p + 2 : len;
+                    while (p < len && (t[p] == ' ' || t[p] == '\t'))
+                        p++;
+                    vf_line l2;
+                    if (p < len && t[p] == '(' && line_label(t, len, p, &l2) &&
+                        l2.kind == CA_PARAGRAPH)
+                        two[nl++] = l2;
+                }
+            }
+            for (size_t q = 0; q < nl; q++) {
+                l = two[q];
+                if (l.kind == CA_PARAGRAPH)
+                    memcpy(last_para, l.label, CA_LABEL_MAX);
+                if (out->nlines == cap) {
+                    size_t nc = cap ? cap * 2 : 256, bytes;
+                    if (cik_mul_overflow(nc, sizeof *out->lines, &bytes))
+                        goto oom;
+                    vf_line *p = cik_realloc(a, out->lines, bytes);
+                    if (!p)
+                        goto oom;
+                    out->lines = p;
+                    cap = nc;
+                }
+                out->lines[out->nlines++] = l;
+            }
+        }
+        i++;
+    }
+    out->qdepth_end = depth;
+    return CIK_OK;
+oom:
+    cik_vf_free(a, out);
+    return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "verify: out of memory");
+}
+
+void cik_vf_free(const cik_alloc *a, vf_context *c) {
+    if (c->lines)
+        cik_free(a, c->lines);
+    memset(c, 0, sizeof *c);
+}
+
+/* ---- checks ------------------------------------------------------------------------------------
+ */
+
+void cik_vf_edit(const vf_context *c, const char *key, const am_edit *e, vf_result *out) {
+    memset(out, 0, sizeof *out);
+    out->status[0] = check_address(c, e);
+    out->status[1] = check_carrier(c, key, e);
+}
+
+uint32_t cik_vf_confirmed(const vf_result *r) {
+    uint32_t bits = 0;
+    for (unsigned k = 0; k < VF_CHECKS; k++)
+        if (r->status[k] == VF_CONFIRMED)
+            bits |= 1u << k;
+    return bits;
+}

@@ -8,6 +8,7 @@
  */
 #include "amend.h"
 #include "../quote/quote.h"
+#include "../verify/verify.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -2309,14 +2310,34 @@ static void accept_input(am_text x, const char *key, const char *promulgated, co
     in->commences.clause.end = e->commences.clause.end;
 }
 
-static void accept_all(am_text x, const char *key, const char *promulgated, am_edits *out) {
+static void accept_all(am_text x, const char *key, const char *promulgated, const vf_context *vc,
+                       am_edits *out) {
     for (size_t i = 0; i < out->n; i++) {
         ac_input in;
         accept_input(x, key, promulgated, &out->e[i], &in);
+        /* A2c: the independent verifier re-reads the evidence; the kernel
+         * requires its confirmations */
+        vf_result vr;
+        cik_vf_edit(vc, key, &out->e[i], &vr);
+        for (unsigned k = 0; k < VF_CHECKS && k < sizeof out->e[i].verify; k++)
+            out->e[i].verify[k] = vr.status[k];
+        in.confirmed = cik_vf_confirmed(&vr);
         ac_verdict v = cik_accept(&in);
         out->e[i].support = (am_support)v.cls;
         out->e[i].refusal = v.refusal;
     }
+}
+
+/* The verifier's context for the text, then acceptance of every edit. */
+static cik_status verify_and_accept(const cik_alloc *a, am_text x, const char *key,
+                                    const char *promulgated, am_edits *out) {
+    vf_context vc;
+    cik_status st = cik_vf_prepare(a, x.t, x.n, &vc);
+    if (st != CIK_OK)
+        return st;
+    accept_all(x, key, promulgated, &vc, out);
+    cik_vf_free(a, &vc);
+    return CIK_OK;
 }
 
 cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t len,
@@ -2336,7 +2357,7 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         st = court_annulments(a, x, &qs, key, promulgated, citations, out);
         if (st == CIK_OK) {
             finish(&qs, units, out);
-            accept_all(x, key, promulgated, out);
+            st = verify_and_accept(a, x, key, promulgated, out);
         }
         cik_free(a, qs.q);
         if (st)
@@ -2791,7 +2812,7 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
     }
     if (st == CIK_OK) {
         finish(&qs, units, out);
-        accept_all(x, key, promulgated, out);
+        st = verify_and_accept(a, x, key, promulgated, out);
     }
     cik_free(a, qs.q);
     if (st)

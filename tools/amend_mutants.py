@@ -18,8 +18,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ["src/core/foundation.c", "src/scan/abbrev.c", "src/scan/scan.c", "src/check/check.c",
-       "src/segment/segment.c", "src/quote/quote.c", "src/accept/accept.c", "src/amend/amend.c"]
+       "src/segment/segment.c", "src/quote/quote.c", "src/accept/accept.c", "src/addr/addr.c",
+       "src/verify/verify.c", "src/verify/commence.c", "src/amend/amend.c"]
 
+# (Not a mutant since A2c: "point in an act", the AC_UNIT_NONE of a unit
+# without its section in unit_of. The independent verifier (src/verify) now
+# refuses such an address too, as outside the canonical grammar; removing
+# either alone changes no output: two safeguards. test_verify covers the
+# verifier's.)
 # (Not a mutant: the title scope's own unsupported marker in accept_input. A
 # title scope is only read where the older title marker AM_INC_TITLE is set on
 # the same words, so removing either alone changes no output: two safeguards.)
@@ -46,7 +52,6 @@ MUTANTS = [
     ("own instrument by any mention", "        if (match_at(x.t, to, w, \"hatálybalépés\") || match_at(x.t, to, w, \"kihirdetés\"))\n            continue;", ""),
     ("renumbering split", "        if (j <= first)\n            continue;", ""),
     ("title object only for repeals", "        if (op != AM_INSERT && op != AM_ANNUL && strcmp(act, key) != 0) {", "        if ((op == AM_REPEAL || op == AM_CANCEL_COMMENCEMENT) && ts.n == 0 && strcmp(act, key) != 0) {"),
-    ("point in an act", "        if (memchr(addr, ' ', (size_t)(sp - addr)) == NULL)\n            return AC_UNIT_NONE;", ""),
     ("title place as object", "                if (te && te <= c.body_end && !title_place(x, te)) {", "                if (te && te <= c.body_end) {"),
     ("point in a titled division", "            if (ts.n && unit_of(ts.t[0].from, lab0) == AC_UNIT_POINT)", "            if (0)"),
     ("split at a sub-point", "            (kind != L_LETTER || strlen(lab) == strlen(maxlab)))\n            return j;", "            1)\n            return j;"),

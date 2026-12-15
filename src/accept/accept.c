@@ -275,6 +275,17 @@ uint32_t cik_accept_markers(const ac_input *in) {
     return r;
 }
 
+/* ---- the verifier's confirmations (A2c) ----------------------------------------------- */
+
+uint32_t cik_accept_verified(const ac_input *in) {
+    uint32_t r = 0, missing = AC_VC_REQUIRED & ~in->confirmed;
+    if (missing & AC_VC_ADDRESS)
+        r |= AC_VF_ADDRESS;
+    if (missing & AC_VC_CARRIER)
+        r |= AC_VF_CARRIER;
+    return r;
+}
+
 /* ---- the verdict ------------------------------------------------------------------------ */
 
 uint8_t cik_accept_class(uint32_t refusal) {
@@ -294,7 +305,7 @@ uint8_t cik_accept_class(uint32_t refusal) {
 
 ac_verdict cik_accept(const ac_input *in) {
     uint32_t r = cik_accept_markers(in) | cik_accept_targets(in) | cik_accept_texts(in) |
-                 cik_accept_time(in);
+                 cik_accept_time(in) | cik_accept_verified(in);
     ac_verdict v = {cik_accept_class(r), r};
     return v;
 }
@@ -349,6 +360,10 @@ const char *cik_accept_reason_name(uint32_t bit) {
         return "unrecognized";
     case AC_AMBIGUOUS:
         return "ambiguous";
+    case AC_VF_ADDRESS:
+        return "verify_address";
+    case AC_VF_CARRIER:
+        return "verify_carrier";
     case AC_BAD_INPUT:
         return "bad_input";
     default:

@@ -23,6 +23,7 @@
       "labelTable",
       "timeTable",
       "markerTable",
+      "verifiedTable",
       "classTable",
       "coverage",
       "class_supported_iff",
@@ -31,7 +32,8 @@
       "no_inheritance",
       "local_kinds",
       "targets_required",
-      "time_accepted"
+      "time_accepted",
+      "verified_required"
     ],
     "axiom_free": [
       "localTable",
@@ -42,12 +44,14 @@
       "labelTable",
       "timeTable",
       "markerTable",
+      "verifiedTable",
       "classTable",
       "coverage",
       "no_inheritance",
       "local_kinds",
       "targets_required",
-      "time_accepted"
+      "time_accepted",
+      "verified_required"
     ],
     "c_mutants": [
       {
@@ -63,6 +67,13 @@
         "from": "            return a[i] < b[i];",
         "to": "            return false;",
         "theorem": "timeTable"
+      },
+      {
+        "name": "carrier-confirmation-ignored",
+        "file": "src/accept/accept.c",
+        "from": "        r |= AC_VF_CARRIER;",
+        "to": "        ;",
+        "theorem": "verifiedTable"
       },
       {
         "name": "time-class-with-target-bit",

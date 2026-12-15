@@ -8,6 +8,9 @@ The acceptance validator (src/accept/accept.c; docs/design/a2b-acceptance.md).
   clauses by formal/accept/driver.c over finite grids of cases (every
   operation, unit, evidence kind and time kind, past their ranges too). On
   every row the C equals the model.
+* A2c: the independent verifier's confirmations (`verified`,
+  `verifiedTable`): a required check left unconfirmed refuses with a target
+  bit (`verified_required`).
 * General theorems: a refusal set is accepted exactly when it is empty
   (`class_supported_iff`); adding any refusal bit never gives acceptance
   (`refusal_monotone`); evidence outside the carrier, the parent's opening
@@ -56,12 +59,15 @@ def bTimeKind := 131072
 def bTimeEvidence := 262144
 def bTimeBefore := 524288
 def bHour := 1048576
+def bVfAddress := 2097152
+def bVfCarrier := 4194304
 def bUnaddressable := 16777216
 def bUnrecognized := 33554432
 def bAmbiguous := 67108864
 def bBad := 1073741824
 
-def targetBits := [bNoTarget, bSelf, bEvidence, bOutside, bMixed, bWhole, bTitle, bTooMany, bAddress, bScope]
+def targetBits := [bNoTarget, bSelf, bEvidence, bOutside, bMixed, bWhole, bTitle, bTooMany, bAddress, bScope,
+  bVfAddress, bVfCarrier]
 def textBits := [bNoOld, bNoNew, bNotAllowed, bTextOutside, bInContext, bLabel]
 def timeBits := [bTimeUnresolved, bTimeKind, bTimeEvidence, bTimeBefore, bHour]
 
@@ -165,6 +171,12 @@ def markers (op m : Nat) : Nat :=
     bit (has m 8 || has m 16) bTimeUnresolved +
     bit (has m 32) bAddress
 
+/-! The verifier's confirmations (A2c): 1 address (C5), 2 carrier (item S);
+every required check unconfirmed refuses with its own target bit -/
+
+def verified (c : Nat) : Nat :=
+  bit (!has c 1) bVfAddress + bit (!has c 2) bVfCarrier
+
 /-! The class: 1 supported, 2 unsupported target, 3 unresolved temporal,
 4 ambiguous, 5 unrecognised, 6 refused -/
 
@@ -209,13 +221,17 @@ theorem timeTable :
 theorem markerTable : markerRows.all (fun r => markers r[0]! r[1]! == r[2]!) = true := by
   decide
 
+theorem verifiedTable : verifiedRows.all (fun r => verified r[0]! == r[1]!) = true := by
+  decide
+
 theorem classTable : classRows.all (fun r => cls r[0]! == r[1]!) = true := by
   decide
 
 /-- The grids cover what they claim. -/
 theorem coverage :
     localRows.length = 224 ∧ countRows.length = 20 ∧ textRows.length = 416 ∧ labelRows.length = 2600 ∧
-      timeRows.length = 2184 ∧ markerRows.length = 832 ∧ classRows.length = 4096 ∧
+      timeRows.length = 2184 ∧ markerRows.length = 832 ∧ classRows.length = 8192 ∧
+      verifiedRows.length = 16 ∧
       targetRows.length = 1898 ∧ scopeRows.length = 2340 := by
   decide
 
@@ -276,5 +292,14 @@ theorem time_accepted :
            ((kind.val == 1 || kind.val == 2) && op.val != opPre && d && c && (op.val == opAnnul || !bf)) ||
            (kind.val == 5 && op.val == opAnnul && d))) = true := by
   decide
+
+/-- A2c: no verifier bit exactly when both required checks are confirmed
+(other bits of the confirmation set are irrelevant). -/
+theorem verified_required :
+    ∀ c : Fin 16, verified c.val = 0 ↔ (has c.val 1 && has c.val 2) = true := by
+  decide
+
+/-- Non-vacuity of `verified_required`: both sides are reached. -/
+example : verified 3 = 0 ∧ verified 1 ≠ 0 ∧ verified 2 ≠ 0 ∧ verified 0 ≠ 0 := by decide
 
 end CikAccept

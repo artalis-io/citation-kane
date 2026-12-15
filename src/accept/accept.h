@@ -136,7 +136,19 @@ typedef struct {
     char new_label[AC_LABEL_MAX]; /* the label opening the new text, or "" */
     uint8_t new_label_unit;       /* its ac_unit */
     ac_time commences;
+    /* A2c: the independent verifier's confirmed checks (src/verify, AC_VC_*):
+     * a check the kernel requires and the verifier did not confirm refuses */
+    uint32_t confirmed;
 } ac_input;
+
+/* The verifier's checks (numbered as VF_* in src/verify/verify.h). */
+enum {
+    AC_VC_ADDRESS = 1u << 0, /* C5: the target's designators, read from its evidence */
+    AC_VC_CARRIER = 1u << 1  /* item S: the carrier's address, rebuilt from the text */
+};
+
+/* The checks every acceptance requires (A2c, grown step by step). */
+#define AC_VC_REQUIRED (AC_VC_ADDRESS | AC_VC_CARRIER)
 
 /* Refusal reasons: a bit per invariant. */
 enum {
@@ -161,6 +173,8 @@ enum {
     AC_TIME_EVIDENCE = 1u << 18,
     AC_TIME_BEFORE = 1u << 19,
     AC_TIME_HOUR = 1u << 20,
+    AC_VF_ADDRESS = 1u << 21, /* A2c: the target's address is not confirmed by its evidence */
+    AC_VF_CARRIER = 1u << 22, /* A2c: the carrier's address is not confirmed by the text */
     AC_UNADDRESSABLE = 1u << 24,
     AC_UNRECOGNIZED = 1u << 25,
     AC_AMBIGUOUS = 1u << 26,
@@ -169,7 +183,8 @@ enum {
 
 #define AC_TARGET_BITS                                                                             \
     (AC_NO_TARGET | AC_TARGET_SELF | AC_TARGET_EVIDENCE | AC_TARGET_OUTSIDE | AC_TARGET_MIXED |    \
-     AC_WHOLE_OPERATION | AC_TITLE_TARGET | AC_TOO_MANY_TARGETS | AC_ADDRESS_FAILED | AC_SCOPE)
+     AC_WHOLE_OPERATION | AC_TITLE_TARGET | AC_TOO_MANY_TARGETS | AC_ADDRESS_FAILED | AC_SCOPE |   \
+     AC_VF_ADDRESS | AC_VF_CARRIER)
 #define AC_TEXT_BITS                                                                               \
     (AC_NO_OLD_TEXT | AC_NO_NEW_TEXT | AC_TEXT_NOT_ALLOWED | AC_TEXT_OUTSIDE |                     \
      AC_TEXT_IN_CONTEXT | AC_LABEL_MISMATCH)
@@ -197,6 +212,8 @@ uint32_t cik_accept_targets(const ac_input *in);
 uint32_t cik_accept_texts(const ac_input *in);
 uint32_t cik_accept_time(const ac_input *in);
 uint32_t cik_accept_markers(const ac_input *in);
+/* A2c: a refusal bit for every required check the verifier did not confirm. */
+uint32_t cik_accept_verified(const ac_input *in);
 /* The support class of a refusal set. */
 uint8_t cik_accept_class(uint32_t refusal);
 /* All of them. in may not be NULL. */

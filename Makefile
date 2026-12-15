@@ -26,10 +26,10 @@ CPPFLAGS += -Iinclude $(HARDEN_CPPFLAGS)
 
 # The single source inventory of the library.
 LIB_SRC = src/core/foundation.c src/scan/abbrev.c src/scan/scan.c src/check/check.c \
-          src/segment/segment.c src/quote/quote.c src/accept/accept.c src/amend/amend.c
+          src/segment/segment.c src/quote/quote.c src/accept/accept.c src/addr/addr.c src/verify/verify.c src/verify/commence.c src/amend/amend.c
 LIB_OBJ = $(LIB_SRC:%.c=$(BUILD)/%.o)
 LIB_HDR = include/cik.h src/core/internal.h src/scan/abbrev.h src/scan/abbrev_builtin.h \
-          src/segment/segment.h src/quote/quote.h src/accept/accept.h
+          src/segment/segment.h src/quote/quote.h src/accept/accept.h src/addr/addr.h src/verify/verify.h
 STATIC  = $(BUILD)/libcik.a
 
 # Shared library: ABI major 1 (CIK_API_VERSION); exports exactly config/cik.exports.
@@ -63,7 +63,7 @@ EXE = $(if $(filter windows,$(CIK_OS)),.exe)
 PROGRAM = $(CC) $(CPPFLAGS) $(WARN) $(PROGRAM_CFLAGS) $(HARDEN_CFLAGS) $(CFLAGS)
 LINK = $(PROGRAM_LDFLAGS) $(LDFLAGS)
 TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads$(EXE) \
-        $(BUILD)/test_segment$(EXE) $(BUILD)/segment-dump$(EXE) $(BUILD)/amend-dump$(EXE) $(BUILD)/quote-dump$(EXE) $(BUILD)/test_quote$(EXE) $(BUILD)/test_accept$(EXE) $(BUILD)/test_amend$(EXE)
+        $(BUILD)/test_segment$(EXE) $(BUILD)/segment-dump$(EXE) $(BUILD)/amend-dump$(EXE) $(BUILD)/verify-dump$(EXE) $(BUILD)/quote-dump$(EXE) $(BUILD)/test_quote$(EXE) $(BUILD)/test_accept$(EXE) $(BUILD)/test_amend$(EXE) $(BUILD)/test_addr$(EXE) $(BUILD)/test_verify$(EXE)
 
 .PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check install \
         uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check \
@@ -115,10 +115,19 @@ $(BUILD)/test_segment$(EXE): test/test_segment.c $(STATIC)
 $(BUILD)/segment-dump$(EXE): test/segment_dump.c $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
+$(BUILD)/verify-dump$(EXE): test/verify_dump.c $(STATIC)
+	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
+
 $(BUILD)/amend-dump$(EXE): test/amend_dump.c $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
 $(BUILD)/test_quote$(EXE): test/test_quote.c $(STATIC)
+	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
+
+$(BUILD)/test_verify$(EXE): test/test_verify.c $(STATIC)
+	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
+
+$(BUILD)/test_addr$(EXE): test/test_addr.c $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
 $(BUILD)/test_accept$(EXE): test/test_accept.c $(STATIC)
@@ -169,6 +178,9 @@ check: all gold-check abbrev-check
 	$(BUILD)/test_segment
 	$(BUILD)/test_quote
 	$(BUILD)/test_accept
+	$(BUILD)/test_addr
+	$(BUILD)/test_verify
+	$(PYTHON) -I tools/verify_mutants.py
 	$(PYTHON) -I tools/accept_mutants.py
 	$(BUILD)/test_amend
 	$(PYTHON) -I tools/amend_mutants.py

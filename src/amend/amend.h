@@ -153,6 +153,9 @@ typedef struct {
     bool helyett;          /* "a „X” szövegrész helyett a „Y” szöveggel lép hatályba" */
     uint32_t refusal;      /* the failing invariants (AC_*): 0 exactly when supported */
     uint8_t self_ref;      /* am_self_ref: a target in the amending instrument itself */
+    /* A2c: the independent verifier's reading of the evidence (src/verify):
+     * per check, 0 unread, 1 confirmed, 2 contradicted */
+    uint8_t verify[8];
 } am_edit;
 
 /* A target in the amending instrument itself (A2b, decision of 2026-12-15):
