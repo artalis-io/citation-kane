@@ -97,3 +97,19 @@ upper bound.** At that rate, the 888 agreed records could hide about 30 more
 errors, but the 95% interval on the rate, 0.6–17%, is too wide to use. A
 larger blind recheck of agreed estimate records follows, registered before it
 is run.
+
+## Registered: the agreement recheck (before it is run)
+
+- **Sample.** 150 estimate records the auditor agreed with in every field,
+  drawn from 870 (the 888 less the 18 already rechecked). Seed 20261218; plan
+  SHA-256 `16331b11ca75d5f1709c040e4696abe19d2e5595c31f062abcc0c359c18ccee0`.
+- **Review.** Fresh reviewers see only the record and the source. The
+  instructions now say that a record may be one per-target record of several.
+- **Disputes.** A record they judge wrong is adjudicated against the source.
+- **Use.** The adjudicated miss rate, with the 1 of 18 earlier estimate cases
+  added, corrects the estimate:
+
+      corrected = (correct among the disagreements adjudicated)
+                + 888 × (1 − miss rate)
+
+  The interval combines both binomial parts.
