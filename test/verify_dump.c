@@ -134,6 +134,10 @@ int main(int argc, char **argv) {
     if (cik_vf_prepare(&a, t, (size_t)n, &vc) != CIK_OK)
         return 1;
     printf("lines %zu resyncs %zu depth_end %zu\n", vc.nlines, vc.resyncs, vc.qdepth_end);
+    for (size_t i = 0; i < vc.nrecover; i++)
+        printf("recover %zu %zu\n", vc.recover[i][0], vc.recover[i][1]);
+    for (size_t i = 0; i < vc.norphan; i++)
+        printf("orphan %zu\n", vc.orphan[i]);
     for (size_t i = 0; i < vc.nlines; i++)
         printf("%zu\t%s\t%s\n", vc.lines[i].at, kinds[vc.lines[i].kind], vc.lines[i].label);
     cik_vf_free(&a, &vc);

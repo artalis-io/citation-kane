@@ -3,7 +3,7 @@
  "cases": [
   {
    "instrument": "R/2013/VM/45",
-   "carrier": "R/2013/VM/45 § 21 (6) e)",
+   "carrier": "R/2013/VM/45 § 1 (3) e)",
    "operation": "REPLACE_TEXT",
    "targets": [
     "R/1997/FM/78 § 23 (1)"
@@ -14,7 +14,9 @@
    },
    "audit": "step-1 corpus audit, seed 2, sample 0",
    "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
-   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then",
+   "proposed_carrier": "R/2013/VM/45 § 21 (6) e)",
+   "step4_correction": "the recorded carrier is the parser's misaddress (a quoted unit, or a label printed \"(8 )\"); the source places the instruction at the corrected carrier. Accepted after carrier correction (AM_CORR_CARRIER)."
   },
   {
    "instrument": "TV/2015/191",
@@ -170,21 +172,6 @@
    "expected": "accepted once assurance item Q is complete (step 4); refused until then"
   },
   {
-   "instrument": "TV/2016/121",
-   "carrier": "TV/2016/121 § 73 (4) b)",
-   "operation": "REPLACE_TEXT",
-   "targets": [
-    "TV/2011/199 § 258 (8)"
-   ],
-   "commences": {
-    "date": "2016-11-26",
-    "kind": "relative"
-   },
-   "audit": "step-1 corpus audit, seed 2, sample 55",
-   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
-   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
-  },
-  {
    "instrument": "TV/2024/26",
    "carrier": "TV/2024/26 § 43 (2)",
    "operation": "INSERT",
@@ -203,23 +190,8 @@
    "expected": "accepted once assurance item Q is complete (step 4); refused until then"
   },
   {
-   "instrument": "TV/2011/179",
-   "carrier": "TV/2011/179 § 223 h)",
-   "operation": "REPLACE_TEXT",
-   "targets": [
-    "TV/2010/126 § 83 (1) l)"
-   ],
-   "commences": {
-    "date": "2011-12-20",
-    "kind": "relative"
-   },
-   "audit": "step-1 corpus audit, seed 2, sample 61",
-   "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
-   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
-  },
-  {
    "instrument": "R/2011/NGM/44",
-   "carrier": "R/2011/NGM/44 § 8 (7) b)",
+   "carrier": "R/2011/NGM/44 § 8 (10) b)",
    "operation": "REPLACE_TEXT",
    "targets": [
     "R/2010/SZMM/16 § 8 (2)"
@@ -230,11 +202,13 @@
    },
    "audit": "step-1 corpus audit, seed 2, sample 62",
    "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
-   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then",
+   "proposed_carrier": "R/2011/NGM/44 § 8 (7) b)",
+   "step4_correction": "the recorded carrier is the parser's misaddress (a quoted unit, or a label printed \"(8 )\"); the source places the instruction at the corrected carrier. Accepted after carrier correction (AM_CORR_CARRIER)."
   },
   {
    "instrument": "R/2013/VM/45",
-   "carrier": "R/2013/VM/45 § 21 (6) f)",
+   "carrier": "R/2013/VM/45 § 1 (3) f)",
    "operation": "REPLACE_TEXT",
    "targets": [
     "R/1997/FM/78 § 31"
@@ -245,7 +219,10 @@
    },
    "audit": "step-1 corpus audit, seed 2, sample 76",
    "finding": "correct record refused by item S: the verifier's quotation tracking loses its place after an unbalanced mark in the gazette text",
-   "expected": "accepted once assurance item Q is complete (step 4); refused until then"
+   "expected": "accepted once assurance item Q is complete (step 4); refused until then",
+   "proposed_carrier": "R/2013/VM/45 § 21 (6) f)",
+   "step4_correction": "the recorded carrier is the parser's misaddress (a quoted unit, or a label printed \"(8 )\"); the source places the instruction at the corrected carrier. Accepted after carrier correction (AM_CORR_CARRIER)."
   }
- ]
+ ],
+ "step4": "2026-12-15: 14 cases. Three named misaddressed carriers and are corrected here (proposed_carrier keeps the recorded one); TV/2016/121 § 73 (4) b) moved to a2c-audit-negatives.json (its date is wrong); TV/2011/179 § 223 h) moved, corrected, to a2c2b-positive.json (blocked by the instrument-wide refusal of an unreadable commencement sentence)."
 }

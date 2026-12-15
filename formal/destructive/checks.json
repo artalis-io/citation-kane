@@ -1,0 +1,31 @@
+{
+  "lean": {
+    "driver": "driver.c",
+    "defs": "DestructiveDefs.lean",
+    "data": "DestructiveData.lean",
+    "main": "Destructive.lean",
+    "namespace": "CikDestructive",
+    "theorems": [
+      "table", "coverage", "repeal_exact", "contained", "text_paired", "insert_verb",
+      "reenact_verb", "no_quoted_target", "annul_court", "stray_unread",
+      "witness_payload_repeal", "witness_payload_text", "witness_quoted_target",
+      "witness_other_pair", "witness_reenact_as_insert", "witness_reenact", "witness_annul",
+      "witness_court_annul", "witness_stray"
+    ],
+    "axiom_free": [
+      "table", "coverage", "witness_payload_repeal", "witness_payload_text",
+      "witness_quoted_target", "witness_other_pair", "witness_reenact_as_insert",
+      "witness_reenact", "witness_annul", "witness_court_annul", "witness_stray"
+    ],
+    "c_mutants": [
+      {"name": "payload-repealed", "file": "src/verify/opdecide.c",
+       "from": "    if (f->op == AM_REPEAL && f->payload_in_item)", "to": "    if (0)", "theorem": "table"},
+      {"name": "pairing-ignored", "file": "src/verify/opdecide.c",
+       "from": "        (f->pairing == VP_OTHER_OLD || f->pairing == VP_OTHER_NEW))", "to": "        0)", "theorem": "table"},
+      {"name": "quoted-target", "file": "src/verify/opdecide.c",
+       "from": "    if (f->target_quoted)", "to": "    if (0)", "theorem": "table"},
+      {"name": "annul-anyone", "file": "src/verify/opdecide.c",
+       "from": "    if (f->op == AM_ANNUL && !f->court)", "to": "    if (0)", "theorem": "table"}
+    ]
+  }
+}

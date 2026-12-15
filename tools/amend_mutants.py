@@ -19,8 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ["src/core/foundation.c", "src/scan/abbrev.c", "src/scan/scan.c", "src/check/check.c",
        "src/segment/segment.c", "src/quote/quote.c", "src/accept/accept.c", "src/addr/addr.c",
-       "src/verify/verify.c", "src/verify/commence.c", "src/verify/scope.c", "src/verify/bind.c", "src/verify/clauses.c",
-       "src/verify/civil.c", "src/amend/amend.c"]
+       "src/verify/verify.c", "src/verify/commence.c", "src/verify/scope.c", "src/verify/opdecide.c", "src/verify/bind.c", "src/verify/clauses.c",
+       "src/verify/civil.c", "src/amend/amend.c", "src/core/sha256.c", "src/qualify/qualify.c"]
 
 # (Not a mutant since A2c: "point in an act", the AC_UNIT_NONE of a unit
 # without its section in unit_of. The independent verifier (src/verify) now
@@ -65,6 +65,8 @@ MUTANTS = [
     ("internal refused", "    if (e->self_ref == AM_SELF_INTERNAL)\n        in->markers |= AC_MARK_UNADDRESSABLE;", ""),
     ("no sunset event", "                st = push_event(a, out, &v);\n                continue;", "                continue;"),
     ("no ancestor act", "            subject(x, citations, &qs, p->start, first, key, false, act);\n            if (!act[0])\n                bound_name(x, &qs, &syms, p->start, first, act, &name_inc);", ""),
+    ("a refused sibling ignored", "            if (e->support != AM_SUPPORTED)\n                incomplete = true;", "            ;"),
+    ("an undesignated unit ignored", "                    if (!named)\n                        incomplete = true;", "                    ;"),
     ("no bracket declaration", "        size_t k = k1 < k2 ? k1 : k2;", "        size_t k = k1;"),
     ("parent scope over siblings", "            t->scope = scope_in(x, qs, t->ev.end, open_end, &t->scope_ev);\n            if (t->scope == AC_SCOPE_UNIT && body_start < limit)\n                t->scope = scope_in(x, qs, body_start, limit, &t->scope_ev);\n            continue;", "            (void)body_start;"),
     ("no item division", "                item_division(x, &qs, c.body_start, c.body_end, e.within, sizeof e.within))", "                0)"),

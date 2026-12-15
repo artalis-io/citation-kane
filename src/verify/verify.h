@@ -200,6 +200,13 @@ typedef struct {
     size_t nlines;
     size_t qdepth_end; /* the quotation depth at the end of the text (0 when balanced) */
     size_t resyncs;    /* runaway quotations closed at the instrument's next own section */
+    /* item Q, structural recovery: every runaway quotation the verifier closed without its
+     * closing mark, as [the quotation's opening mark, the recovery point], in order; and the
+     * closing marks found at depth 0 (orphans). The source bytes are never changed. */
+    size_t (*recover)[2];
+    size_t nrecover;
+    size_t *orphan;
+    size_t norphan;
     vf_chain *scratch; /* three chains of working space (a chain is large: kept off the stack) */
     bool *exact;       /* VF_PATHS_MAX flags: each path's exactness (formal/scope) */
     vf_name *names;    /* the short names declared outside quotations, in order */
@@ -213,6 +220,36 @@ bool cik_vf_quoted(const vf_context *c, size_t i);
 
 cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len, vf_context *out);
 void cik_vf_free(const cik_alloc *a, vf_context *c);
+
+/* The carrier's address as the verifier reads it from its own unit lines (a carrier
+ * correction's candidate); false when it cannot be built. */
+bool cik_vf_carrier_of(const vf_context *c, const char *key, size_t begin, char *out, size_t cap);
+
+/* Marks each record whose amendment group is incomplete (a sibling refused, or a unit the
+ * instruction designates targeted by no record): no group applies in part (step 4). Defined
+ * in src/amend/amend.c, run by cik_amend_build after acceptance; declared here, beside the
+ * context it reads, for its tests. */
+void cik_amend_complete_groups(const unsigned char *t, size_t n, const vf_context *vc,
+                               am_edits *out);
+
+/* ---- the operation's decision (step 4; the model is formal/destructive) -------------------- */
+
+/* What the verifier reads about an edit's instruction, for the operation check. */
+typedef enum { VP_NONE = 0, VP_OWN, VP_OTHER_OLD, VP_OTHER_NEW } vf_pairing;
+
+typedef struct {
+    uint8_t op;           /* am_operation */
+    bool court;           /* the instrument is a court decision */
+    bool orphan;          /* a closing mark at depth 0 in the carrier */
+    bool target_quoted;   /* a cited target inside a quotation */
+    bool payload_in_item; /* a quotation in the target's own item (a quoted word) */
+    uint8_t pairing;      /* vf_pairing: text operations only */
+    bool verb_insert;     /* "egészül ki" / "kiegészül" outside quotations */
+    bool verb_replace;    /* "helyébe" / "helyett" outside quotations */
+} vf_op_facts;
+
+/* VF_CONFIRMED, VF_UNREAD (a stray mark) or VF_CONTRADICTED. Pure. */
+uint8_t cik_vf_op_decide(const vf_op_facts *f);
 
 /* Collects the short names (called by cik_vf_prepare). */
 cik_status cik_vf_names_collect(const cik_alloc *a, vf_context *c);
@@ -231,7 +268,8 @@ enum {
     VF_CARRIER = 1u << 1,
     VF_TIME = 1u << 2,
     VF_INSTRUMENT = 1u << 3,
-    VF_CHECKS = 4u
+    VF_OPERATION = 1u << 4,
+    VF_CHECKS = 5u
 };
 
 typedef struct {

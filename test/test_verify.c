@@ -273,7 +273,25 @@ static void test_s(void) {
                       "(2) Az R. 8. " S "-a hatályát veszti.\n"
                       "6. " S " (1) Az R. 9. " S "-a hatályát veszti.\n";
     CHECK(s_check(run, "(1) Az R. 9.", K " 6 (1)") == VF_CONFIRMED);
-    CHECK(s_check(run, "(2) Az R. 8.", K " 5 (2)") == VF_CONTRADICTED); /* hidden: not confirmed */
+    /* item Q: the own next paragraph, itself an own instruction, closes the runaway
+     * quotation (a recorded recovery); the operation whose quotation never closed is unread */
+    CHECK(s_check(run, "(2) Az R. 8.", K " 5 (2)") == VF_CONFIRMED);
+    const char *run1 =
+        "5. " S " (1) Az R. 7. " S "-a helyébe a következő rendelkezés lép: „7. " S " A quoted "
+        "section, its close missing.\n"
+        "(2) Az R. 8. " S "-a hatályát veszti.\n"
+        "6. " S " (1) Az R. 9. " S "-a hatályát veszti.\n";
+    CHECK(s_check(run1, "5. " S " (1) Az R. 7.", K " 5 (1)") == VF_UNREAD);
+    CHECK(s_check(run1, "(2) Az R. 8.", K " 5 (2)") == VF_CONFIRMED);
+    /* a doubtful recovery: a closing mark at depth 0 follows it before the next own
+     * section (the quotation went on): the region is unread */
+    const char *dbt = "5. " S " (1) Az R. 7. " S "-a helyébe a következő rendelkezés lép:\n"
+                      "„7. " S " (1) A quoted section.\n"
+                      "(2) Az R. 8. " S "-a hatályát veszti.\n"
+                      "(3) Quoted on.”\n"
+                      "6. " S " (1) Az R. 9. " S "-a hatályát veszti.\n";
+    CHECK(s_check(dbt, "(2) Az R. 8.", K " 5 (2)") == VF_UNREAD);
+    CHECK(s_check(dbt, "(1) Az R. 9.", K " 6 (1)") == VF_CONFIRMED);
     /* ... or at the own list's next item, after a line ending an instruction */
     const char *run2 = "7. " S " Az R.\na) 5. " S "-á"
                        "ban az „"
@@ -836,6 +854,14 @@ static void test_c2(void) {
     CHECK(gov(est, "3. a", "17. § (2)", k) == VF_UNREAD);
     CHECK(gov(est, "c) 48.", "48. § (4)", k) == VF_UNREAD);
     CHECK(gov(est, "a) 159.", "18. § (3a)", k) == VF_UNREAD);
+    /* a short name re-declared inside quoted inserted text shadows nothing: the operative
+     * declaration stands (step 4; MNB 18/2018, HM 9/2017 …) */
+    const char *shadow = "1. § A … szóló 2010. évi I. törvény (a továbbiakban: R.) 2. §-a a "
+                         "következő 3. §-sal egészül "
+                         "ki:\n„3. § E rendelet szerinti a … szóló 2026. évi IX. törvény (a "
+                         "továbbiakban: R.) …”\n2. § Az "
+                         "R. 5. §-a hatályát veszti.\n";
+    CHECK(gov(shadow, "2. § Az R.", "R. 5.", k) == VF_CONFIRMED && !strcmp(k, "TV/2010/1"));
     /* a list parent's opening words name it */
     const char *lst = "208. § (3) Hatályát veszti az egyes eljárásokról szóló 1952. évi III. "
                       "törvény\na) 10. § (4) "
@@ -908,13 +934,186 @@ static void test_c2(void) {
     /* the kernel's address confirmation requires the instrument's */
     vf_result vr;
     memset(&vr, 0, sizeof vr);
-    vr.status[0] = vr.status[1] = vr.status[2] = VF_CONFIRMED;
+    vr.status[0] = vr.status[1] = vr.status[2] = vr.status[4] = VF_CONFIRMED;
     CHECK(cik_vf_confirmed(&vr) == (VF_CARRIER | VF_TIME));
     vr.status[3] = VF_CONFIRMED;
     CHECK(cik_vf_confirmed(&vr) == (VF_ADDRESS | VF_CARRIER | VF_TIME));
+    /* and the carrier's requires the operation's (step 4) */
+    vr.status[4] = VF_UNREAD;
+    CHECK(cik_vf_confirmed(&vr) == (VF_ADDRESS | VF_TIME));
+}
+
+/* ---- step 4: the operation (item Q's semantic layer) and quotation recovery --------------- */
+
+/* the operation status of an edit whose one target is cited at `ev`, in a carrier starting at
+ * `carrier` and running to its line's end (or to `carrier_end`) */
+static uint8_t op_check(const char *text, const char *key, const char *carrier,
+                        const char *carrier_end, const char *ev, am_operation op, const char *old,
+                        const char *neu) {
+    size_t n = strlen(text);
+    vf_context c;
+    CHECK(cik_vf_prepare(&A, (const unsigned char *)text, n, &c) == CIK_OK);
+    am_edit e;
+    memset(&e, 0, sizeof e);
+    e.operation = op;
+    const char *cb = strstr(text, carrier);
+    CHECK(cb != NULL);
+    e.carrier_span.begin = (uint64_t)(cb - text);
+    const char *ce = carrier_end ? strstr(cb, carrier_end) : strchr(cb, '\n');
+    e.carrier_span.end = ce ? (uint64_t)(ce - text) : n;
+    snprintf(e.carrier, sizeof e.carrier, "%s \xC2\xA7 1", key);
+    e.target_count = 1;
+    e.targets[0].ev_kind = AC_EV_CITED;
+    const char *p = strstr(cb, ev);
+    CHECK(p != NULL);
+    e.targets[0].ev.begin = (uint64_t)(p - text);
+    e.targets[0].ev.end = e.targets[0].ev.begin + strlen(ev);
+    snprintf(e.targets[0].from, sizeof e.targets[0].from, "TV/2012/1 \xC2\xA7 1");
+    if (old) {
+        const char *o = strstr(cb, old);
+        CHECK(o != NULL);
+        e.old_text.count = 1;
+        e.old_text.spans[0].begin = (uint64_t)(o - text);
+        e.old_text.spans[0].end = e.old_text.spans[0].begin + strlen(old);
+    }
+    if (neu) {
+        const char *w = strstr(cb, neu);
+        CHECK(w != NULL);
+        e.new_text.count = 1;
+        e.new_text.spans[0].begin = (uint64_t)(w - text);
+        e.new_text.spans[0].end = e.new_text.spans[0].begin + strlen(neu);
+    }
+    vf_result r;
+    cik_vf_edit(&c, NULL, key, &e, &r);
+    cik_vf_free(&A, &c);
+    return r.status[4];
+}
+
+static void test_step4(void) {
+    const char *K4 = "R/2026/IM/4";
+    /* a quoted deletion payload is no unit repeal (cor-290, the space missing: "a„honvéd”") */
+    const char *del = "1. § Hatályát veszti az Mt.\nd) 21/A. § (1) bekezdés b) pontjában "
+                      "a„honvéd”;\ne) 22. § (2) "
+                      "bekezdése.\n";
+    CHECK(op_check(del, K4, "d) 21/A.", NULL, "21/A. § (1) bekezdés b)", AM_REPEAL, NULL, NULL) ==
+          VF_CONTRADICTED);
+    CHECK(op_check(del, K4, "d) 21/A.", NULL, "21/A. § (1) bekezdés b)", AM_REPEAL_TEXT, "honvéd",
+                   NULL) == VF_CONFIRMED);
+    CHECK(op_check(del, K4, "e) 22.", NULL, "22. § (2)", AM_REPEAL, NULL, NULL) == VF_CONFIRMED);
+    /* a quotation naming a subtitle is no payload: "100. §-a és az azt megelőző „60. …” alcím címe"
+     */
+    const char *nm =
+        "1. § Hatályát veszti az Mt.\nc) 100. §-a és az azt megelőző „60. Agrártudományi centrum” "
+        "alcím címe,\nd) 101. §-a.\n";
+    CHECK(op_check(nm, K4, "c) 100.", NULL, "100. §-a", AM_REPEAL, NULL, NULL) == VF_CONFIRMED);
+    /* pairing: one designation, two pairs; another designation's pair is not its (cor-287) */
+    const char *pr =
+        "23. 114/D. § (1) bekezdés a) pontjában a „119 000” szövegrész helyébe a „128 520” szöveg, "
+        "a „B” szövegrész helyébe a „C” szöveg, e) pontjában a „60 000” szövegrész helyébe a „67 "
+        "200” "
+        "szöveg lép.";
+    CHECK(op_check(pr, K4, "23. 114", "lép.", "114/D. § (1) bekezdés a)", AM_REPLACE_TEXT,
+                   "119 000", "128 520") == VF_CONFIRMED);
+    CHECK(op_check(pr, K4, "23. 114", "lép.", "114/D. § (1) bekezdés a)", AM_REPLACE_TEXT, "B",
+                   "C") == VF_CONFIRMED);
+    CHECK(op_check(pr, K4, "23. 114", "lép.", "114/D. § (1) bekezdés a)", AM_REPLACE_TEXT, "60 000",
+                   "67 200") == VF_CONTRADICTED);
+    CHECK(op_check(pr, K4, "23. 114", "lép.", "114/D. § (1) bekezdés a)", AM_REPLACE_TEXT,
+                   "119 000", "C") == VF_CONTRADICTED);
+    /* the verb decides: a re-enactment is no insertion (bind-130) */
+    const char *re =
+        "1. § Az R. 2. § (1) bekezdése helyébe a következő rendelkezés lép:\n„(1) a) x, b) y.”\n";
+    CHECK(op_check(re, K4, "1. §", "”", "2. § (1)", AM_INSERT, NULL, NULL) == VF_CONTRADICTED);
+    CHECK(op_check(re, K4, "1. §", "”", "2. § (1)", AM_REENACT, NULL, NULL) == VF_CONFIRMED);
+    const char *ins = "1. § Az R. 2. §-a a következő (3) bekezdéssel egészül ki:\n„(3) Új.”\n";
+    CHECK(op_check(ins, K4, "1. §", "”", "2. §-a", AM_REENACT, NULL, NULL) == VF_CONTRADICTED);
+    CHECK(op_check(ins, K4, "1. §", "”", "2. §-a", AM_INSERT, NULL, NULL) == VF_CONFIRMED);
+    /* an embedded (historical) amendment inside new wording is no current instruction */
+    const char *emb =
+        "1. § Az R. 2. §-a helyébe a következő rendelkezés lép:\n„2. § A Ptk. 5. §-a hatályát "
+        "veszti.”\n";
+    CHECK(op_check(emb, K4, "1. §", "”", "5. §-a", AM_REPEAL, NULL, NULL) == VF_CONTRADICTED);
+    /* nested quotations: the inner pair is part of the outer text; pairing uses the outer */
+    const char *nest =
+        "1. § Az R. 3. §-ában az „a „Megjegyzés” rovat” szövegrész helyébe a „Rovat” szöveg lép.";
+    CHECK(op_check(nest, K4, "1. §", NULL, "3. §-ában", AM_REPLACE_TEXT, "a „Megjegyzés” rovat",
+                   "Rovat") == VF_CONFIRMED);
+    /* a stray closing mark: the boundary is not established (cor-265) */
+    const char *stray =
+        "1. § Az R. 250/A. § (3) bekezdés a) pontjában a „3–5. és 18–19. pontjában” szövegrész "
+        "helyébe a „3–5., 18–19. és 24.” pontjában” szöveg lép.";
+    CHECK(op_check(stray, K4, "1. §", NULL, "250/A. § (3)", AM_REPLACE_TEXT,
+                   "3–5. és 18–19. pontjában", "3–5., 18–19. és 24.") == VF_UNREAD);
+    /* only a court annuls (R/2025/IM/12: "megsemmisíti" the documents) */
+    const char *ann = "18. megsemmisíti a Ve. 267/A. §-a szerinti jegyzéket.\n";
+    CHECK(op_check(ann, K4, "18.", NULL, "267/A.", AM_ANNUL, NULL, NULL) == VF_CONTRADICTED);
+    CHECK(op_check(ann, "H/2026/AB/1", "18.", NULL, "267/A.", AM_ANNUL, NULL, NULL) ==
+          VF_CONFIRMED);
+
+    /* quotation recovery: an inline quotation never swallows the own next paragraph
+     * (R/2012/KORM/23); the operation whose quotation never closed is unread */
+    const char *inl =
+        "58. § (1) Az R40. 2. §-ában az „x” szövegrész helyébe a „Nemzeti Hivatal szöveg lép.\n"
+        "(2) Az R40. 3. §-a hatályát veszti.\n59. § Ez a rendelet a kihirdetését követő napon lép "
+        "hatályba.\n";
+    CHECK(s_check(inl, "(2) Az R40.", K " 58 (2)") == VF_CONFIRMED);
+    CHECK(s_check(inl, "58. " S " (1)", K " 58 (1)") == VF_UNREAD);
+    /* ... a missing opening mark: the quotation runs from the instruction line's ":" to the
+     * orphan close (TV/2020/160) */
+    const char *mis =
+        "14. § (1) Az Ehat. Tv. a következő 15/B. §-sal egészül ki:\n15/B. § (1) Új szabály.\n"
+        "(2) Másik szabály.”\n(2) Az Ehat. Tv. 12. §-a hatályát veszti.\n";
+    CHECK(s_check(mis, "(2) Az Ehat.", K " 14 (2)") == VF_CONFIRMED);
+    CHECK(s_check(mis, "14. " S " (1)", K " 14 (1)") == VF_UNREAD);
+    /* ... a block quotation closed too early on an inner mark (no own instruction in the gap) */
+    const char *early =
+        "14. § (1) Az Ehat. Tv. 15/B. §-a helyébe a következő rendelkezés lép:\n„15/B. § (1) A "
+        "„x” és y” szabály.\n(2) Másik.\n(3) Harmadik.”\n(2) Az Ehat. Tv. 12. §-a hatályát "
+        "veszti.\n";
+    CHECK(s_check(early, "(2) Az Ehat.", K " 14 (2)") == VF_CONFIRMED);
+
+    /* each recovery rule on a control only it can recover: block quotations (no inline rule)
+     * and lines that are no own instructions (no instruction-line rule) */
+    const char *sec_only =
+        "5. " S " (1) Az R. 7. " S "-a helyébe a következő rendelkezés lép:\n„7. " S " Quoted, "
+        "close missing.\n6. " S " Ez a rendelet a kihirdetését követő napon lép hatályba.\n";
+    CHECK(s_check(sec_only, "6. " S " Ez", K " 6") == VF_CONFIRMED);
+    const char *item_only = "7. " S " Az R.\na) 5. " S "-ában az\n„x szöveg,\nb) 6. " S "-a\n";
+    CHECK(s_check(item_only, "b) 6.", K " 7 b)") == VF_CONFIRMED);
+    const char *qitem_only = "7. " S " Az R.\na) 5. " S "-ában az\n„y „z”,\nb) 6. " S "-a\n";
+    CHECK(s_check(qitem_only, "b) 6.", K " 7 b)") == VF_CONFIRMED);
+    const char *para_only =
+        "8. " S " (1) Az R. 3. " S "-a helyébe a következő rendelkezés lép:\n„3. " S " A „x "
+        "szöveg.”\n(2) Ez a rendelet a kihirdetését követő napon lép hatályba.\n";
+    CHECK(s_check(para_only, "(2) Ez", K " 8 (2)") == VF_CONFIRMED);
+    const char *tw_only = "9. " S " Az R.\na) 5. " S "-ában\n„x\",\nb) 6. " S "-a\n";
+    CHECK(s_check(tw_only, "b) 6.", K " 9 b)") == VF_CONFIRMED);
+    const char *inl_only =
+        "58. " S " (1) Az R40. 2. " S "-ában az „x” szövegrész helyébe a „Nemzeti Hivatal szöveg "
+        "lép.\n(2) Az R40. 3. " S "-ában az „a” szövegrész helyébe a „b” szöveg lép.\n";
+    CHECK(s_check(inl_only, "(2) Az R40.", K " 58 (2)") == VF_CONFIRMED);
+    /* a premature close extended: the quoted (3) is no own paragraph */
+    CHECK(s_check(early, "(3) Harmadik", K " 14 (3)") == VF_CONTRADICTED);
+
+    /* the carrier's address from the verifier's own lines (a carrier correction's candidate):
+     * a quoted § 21 (6) before the own (3) */
+    const char *car =
+        "1. § (1) Az R1. 21. §-a helyébe a következő rendelkezés lép:\n„21. § (1) Egy.\n(6) Hat.”\n"
+        "(3) Az R1.\na) 9. §-ában az „x” szövegrész helyébe az „y”,\ne) 23. §-ában a „z” "
+        "szövegrész "
+        "helyébe a „w”\nszöveg lép.\n";
+    {
+        vf_context cc;
+        CHECK(cik_vf_prepare(&A, (const unsigned char *)car, strlen(car), &cc) == CIK_OK);
+        char out[128];
+        CHECK(cik_vf_carrier_of(&cc, K4, (size_t)(strstr(car, "e) 23.") - car), out, sizeof out) &&
+              !strcmp(out, "R/2026/IM/4 \xC2\xA7 1 (3) e)"));
+        cik_vf_free(&A, &cc);
+    }
 }
 
 int main(void) {
+    test_step4();
     test_c2();
     test_chain();
     test_c1();

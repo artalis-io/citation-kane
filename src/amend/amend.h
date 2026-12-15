@@ -162,9 +162,14 @@ typedef struct {
     am_time proposed_commences;
     char proposed_instrument[40]; /* AM_CORR_INSTRUMENT: the proposal's first target's act */
     char verify_instrument[40];   /* the verifier's governing instrument of the first target */
+    char proposed_carrier[AM_ADDRESS_MAX]; /* AM_CORR_CARRIER: the proposal's carrier */
+    /* the record's amendment group (source_operation) is incomplete: a sibling was refused,
+     * or a unit the instruction designates is the target of no record (step 4: no group
+     * applies in part) */
+    bool group_incomplete;
 } am_edit;
 
-enum { AM_CORR_TIME = 1u << 0, AM_CORR_INSTRUMENT = 1u << 1 };
+enum { AM_CORR_TIME = 1u << 0, AM_CORR_INSTRUMENT = 1u << 1, AM_CORR_CARRIER = 1u << 2 };
 
 /* A target in the amending instrument itself (A2b, decision of 2026-12-15):
  * an identified provision of the same instrument is recognised and, for now,

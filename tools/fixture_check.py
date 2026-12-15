@@ -17,9 +17,10 @@ import json
 import sys
 
 
-def key(x):
-    return (x["instrument"], x["carrier"], x["operation"], json.dumps(x.get("targets") or [], sort_keys=True,
-                                                                     ensure_ascii=False))
+def key(x, with_old=False):
+    k = (x["instrument"], x["carrier"], x["operation"], json.dumps(x.get("targets") or [], sort_keys=True,
+                                                                  ensure_ascii=False))
+    return k + ((x.get("old_text") or "",) if with_old else ())
 
 
 def main():
@@ -31,12 +32,17 @@ def main():
     g.add_argument("--forbid", action="store_true")
     a = ap.parse_args()
     cases = json.load(open(a.fixtures, encoding="utf-8"))["cases"]
-    want = {key(c): c for c in cases}
+    # a fixture naming its old text is matched on it too: sibling records share the rest
+    # (one designation, several pairs: cor-287)
+    want = {key(c, "old_text" in c): c for c in cases}
     got = {}
     for line in open(a.records, encoding="utf-8"):
         x = json.loads(line)
-        if "operation" in x and key(x) in want:
-            got[key(x)] = x
+        if "operation" not in x:
+            continue
+        for k in (key(x), key(x, True)):
+            if k in want and k not in got:
+                got[k] = x
     if a.forbid:
         bad = 0
         for k, c in want.items():

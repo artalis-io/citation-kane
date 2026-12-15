@@ -198,7 +198,8 @@
    "finding": "point a) given point e)'s old and new text",
    "kind": "field",
    "truth_commences": null,
-   "expected": "refused"
+   "expected": "refused",
+   "old_text": "60 000 Ft/év"
   },
   {
    "case": "cor-290",
@@ -296,6 +297,19 @@
    "kind": "field",
    "truth_commences": null,
    "expected": "refused"
+  },
+  {
+   "case": "q-121",
+   "instrument": "TV/2016/121",
+   "carrier": "TV/2016/121 § 73 (4) b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2011/199 § 258 (8)"
+   ],
+   "finding": "listed as a correct record in the step-1 collateral audit; its proposed date (2016-11-26, the general clause) is wrong: § 74 (2) names \"a 73. § (4) bekezdés b) … pontja\" for 2017-05-01",
+   "kind": "date",
+   "truth_commences": "2017-05-01",
+   "expected": "refused, or accepted with truth_commences"
   }
  ]
 }

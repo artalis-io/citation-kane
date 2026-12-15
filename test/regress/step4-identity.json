@@ -1,0 +1,29 @@
+{
+ "source": "A2c step 4 (2026-12-15): identity and qualification fixtures, permanent",
+ "chained": [
+  {
+   "case": "sn-033",
+   "instrument": "R/2017/HM/9",
+   "carrier_prefix": "R/2017/HM/9 § 18",
+   "immediate_target": "R/2014/HM/10 § 57",
+   "ultimate": "R/2009/HM/19 § 218 (3)",
+   "finding": "a second-order amendment: R1. § 57's provision establishing R. § 218 (3) takes effect with a new text. Both levels are kept (targets, instruction_acts_on); the record is never qualified_for_application while the chain's semantics is unsupported."
+  }
+ ],
+ "one_to_many": [
+  {
+   "case": "sn-122/sn-144",
+   "instrument": "R/2023/GFM/64",
+   "carrier": "R/2023/GFM/64 § 4 b)",
+   "targets": [
+    [
+     "R/2002/SZCSM-EUM/4 § 3 (1)"
+    ],
+    [
+     "R/2002/SZCSM-EUM/4 § 3 (2)"
+    ]
+   ],
+   "finding": "one source span, one instruction, two records: the same source occurrence and amendment group, distinct members and record digests; neither inherits the other's qualification."
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+{
+ "source": "A2c step 4: positive fixtures whose acceptance waits for A2c.2b (the narrower refusal of unreadable commencement sentences)",
+ "cases": [
+  {
+   "instrument": "TV/2011/179",
+   "carrier": "TV/2011/179 § 224 (1) h)",
+   "proposed_carrier": "TV/2011/179 § 223 h)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2010/185 § 83 (1) l)"
+   ],
+   "proposed_instrument": "TV/2010/126",
+   "finding": "the step-1 collateral record named § 223 h) of TV/2010/126; the source prints \"224.§ (1) A médiaszolgáltatásokról … 2010. évi CLXXXV. törvény\" (no space before §): § 224 (1) h) of the Mttv. Corrected carrier and instrument; refused because the instrument has an unreadable commencement sentence (kept policy).",
+   "expected": "accepted after A2c.2b"
+  }
+ ]
+}

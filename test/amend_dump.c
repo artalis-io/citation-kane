@@ -4,7 +4,15 @@
  * (docs/gold-amendments.md), every text taken from its spans; then one
  * {"gap": {…}} line per quotation that may hide an instruction.
  *
- *   amend-dump KEY DATE FILE
+ *   amend-dump KEY DATE FILE [WITNESSES INDEX_DIGEST]
+ *
+ * Every record carries its identities (the source text's digest, its group and its
+ * member, the record digest) and its qualification (src/qualify): structural at most,
+ * unless an identity witness from WITNESSES, issued for this exact record against the
+ * index whose SHA-256 is INDEX_DIGEST, lifts it. A witness line:
+ *   W TEXT SPAN_BEGIN SPAN_END GROUP MEMBER INSTRUMENT OWN DATE_AGREES INDEX N
+ *     [KEY STATUS]×N RECORD
+ * (digests in hex; OWN and STATUS q_id_status numbers).
  *
  * Uses the library's internal headers; not installed.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
@@ -14,6 +22,7 @@
 #include <string.h>
 
 #include "../src/amend/amend.h"
+#include "../src/qualify/qualify.h"
 #include "../src/quote/quote.h"
 
 static const char *const ops[] = {"",
@@ -102,10 +111,86 @@ static void when(const char *name, const am_time *w) {
                time_kinds[w->kind]);
 }
 
+static int unhex(const char *h, uint8_t out[32]) {
+    if (strlen(h) != 64)
+        return 0;
+    for (unsigned i = 0; i < 32; i++) {
+        unsigned v;
+        if (sscanf(h + 2 * i, "%2x", &v) != 1)
+            return 0;
+        out[i] = (uint8_t)v;
+    }
+    return 1;
+}
+
+/* the witnesses of one instrument's records */
+static q_witness *load_witnesses(const char *path, size_t *n) {
+    FILE *g = fopen(path, "r");
+    *n = 0;
+    if (!g)
+        return NULL;
+    size_t cap = 64;
+    q_witness *w = calloc(cap, sizeof *w);
+    char line[4096];
+    while (w && fgets(line, sizeof line, g)) {
+        if (line[0] != 'W')
+            continue;
+        if (*n == cap) {
+            q_witness *u = realloc(w, 2 * cap * sizeof *w);
+            if (!u)
+                break;
+            w = u;
+            cap *= 2;
+        }
+        q_witness *x = &w[*n];
+        memset(x, 0, sizeof *x);
+        char th[80], ih[80], rh[80];
+        unsigned long long sb, se;
+        unsigned grp, mem, own, date, nt;
+        int used = 0;
+        if (sscanf(line, "W %79s %llu %llu %u %u %39s %u %u %79s %u%n", th, &sb, &se, &grp, &mem,
+                   x->instrument, &own, &date, ih, &nt, &used) != 10 ||
+            nt > Q_TARGETS_MAX)
+            continue;
+        const char *q = line + used;
+        int ok = 1;
+        for (unsigned k = 0; k < nt && ok; k++) {
+            unsigned st;
+            int u2 = 0;
+            ok = sscanf(q, " %39s %u%n", x->targets[k].key, &st, &u2) == 2;
+            x->targets[k].status = (uint8_t)st;
+            q += u2;
+        }
+        if (!ok || sscanf(q, " %79s", rh) != 1 || !unhex(th, x->text) || !unhex(ih, x->index) ||
+            !unhex(rh, x->record))
+            continue;
+        x->span_begin = sb;
+        x->span_end = se;
+        x->group = grp;
+        x->member = mem;
+        x->own = (uint8_t)own;
+        x->own_date_agrees = date != 0;
+        x->ntargets = nt;
+        (*n)++;
+    }
+    fclose(g);
+    return w;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 4) {
-        fprintf(stderr, "usage: amend-dump KEY DATE FILE\n");
+    if (argc != 4 && argc != 6) {
+        fprintf(stderr, "usage: amend-dump KEY DATE FILE [WITNESSES INDEX_DIGEST]\n");
         return 2;
+    }
+    size_t nw = 0;
+    q_witness *wit = NULL;
+    uint8_t index_digest[32];
+    if (argc == 6) {
+        wit = load_witnesses(argv[4], &nw);
+        if (!unhex(argv[5], index_digest)) {
+            fprintf(stderr, "amend-dump: INDEX_DIGEST is not a SHA-256 in hex\n");
+            return 2;
+        }
     }
     FILE *f = fopen(argv[3], "rb");
     if (!f) {
@@ -146,9 +231,30 @@ int main(int argc, char **argv) {
         fprintf(stderr, "amend-dump: %s\n", cik_last_error());
         return 1;
     }
+    uint8_t text_digest[32];
+    cik_q_text_digest(t, n, text_digest);
     for (size_t i = 0; i < ed.n; i++) {
         const am_edit *e = &ed.e[i];
-        printf("{\"carrier\":");
+        q_ids ids;
+        cik_q_ids(t, n, &ed, i, argv[1], text_digest, &ids);
+        const q_witness *w = NULL;
+        for (size_t k = 0; k < nw && !w; k++)
+            if (!memcmp(wit[k].text, ids.text, 32) && wit[k].span_begin == ids.span_begin &&
+                wit[k].span_end == ids.span_end && wit[k].group == ids.group &&
+                wit[k].member == ids.member)
+                w = &wit[k];
+        q_verdict qv = cik_q_qualify(e, argv[1], &ids, w, argc == 6 ? index_digest : NULL);
+        char th[65], rh[65];
+        cik_sha256_hex(ids.text, th);
+        cik_sha256_hex(ids.record, rh);
+        printf("{\"ids\":{\"text\":\"%s\",\"span\":[%llu,%llu],\"group\":%u,\"member\":%u,"
+               "\"record\":\"%s\"}",
+               th, (unsigned long long)ids.span_begin, (unsigned long long)ids.span_end, ids.group,
+               ids.member, rh);
+        printf(",\"qualification\":{\"level\":\"%s\",\"reasons\":%u}", cik_q_level_string(qv.level),
+               qv.reasons);
+        printf(",\"group_incomplete\":%s", e->group_incomplete ? "true" : "false");
+        printf(",\"carrier\":");
         json_str(e->carrier, strlen(e->carrier));
         printf(",\"operation\":\"%s\",\"source_operation\":%u,\"incomplete\":%u", ops[e->operation],
                e->source_operation, e->incomplete);
@@ -196,7 +302,8 @@ int main(int argc, char **argv) {
             }
         putchar(']');
         /* A2c: the verifier's reading, per check */
-        static const char *const vchecks[] = {"address", "carrier", "time", "instrument"};
+        static const char *const vchecks[] = {"address", "carrier", "time", "instrument",
+                                              "operation"};
         static const char *const vstat[] = {"unread", "confirmed", "contradicted"};
         printf(",\"verify\":{");
         for (unsigned k = 0; k < sizeof vchecks / sizeof vchecks[0]; k++)
@@ -208,6 +315,10 @@ int main(int argc, char **argv) {
                                                                     : "accepted_as_proposed");
         if (e->verify_instrument[0])
             printf(",\"verify_instrument\":\"%s\"", e->verify_instrument);
+        if (e->corrected & AM_CORR_CARRIER) {
+            printf(",\"proposed_carrier\":");
+            json_str(e->proposed_carrier, strlen(e->proposed_carrier));
+        }
         if (e->corrected & AM_CORR_INSTRUMENT)
             printf(",\"proposed_instrument\":\"%s\"", e->proposed_instrument);
         if (e->corrected & AM_CORR_TIME)
@@ -272,5 +383,6 @@ int main(int argc, char **argv) {
     cik_context_free(ctx);
     cik_seg_free(&a, &s);
     free(t);
+    free(wit);
     return 0;
 }

@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "../src/amend/amend.h"
+#include "../src/verify/verify.h"
 
 static int failures;
 
@@ -807,6 +808,56 @@ static void test_a2b_targets(void) {
                    (unsigned)e->corrected, e->proposed_instrument);
     }
     done(&p);
+    /* operation-specific completeness (step 4): one instruction's group */
+    parse(&p,
+          "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény 2. § a), b) és c) pontjában az "
+          "„x” "
+          "szövegrész helyébe az „y” szöveg lép." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.e.n == 3, "group: %zu records", p.e.n);
+    for (size_t q = 0; q < p.e.n; q++)
+        EXPECT(!p.e.e[q].group_incomplete && p.e.e[q].source_operation == p.e.e[0].source_operation,
+               "group %zu: incomplete %d", q, p.e.e[q].group_incomplete);
+    done(&p);
+    parse(&p,
+          "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény 2. § a) pontjában és 1. "
+          "mellékletének "
+          "táblázatában az „x” szövegrész helyébe az „y” szöveg lép." CLOSING,
+          "TV/2099/1", "2020-01-10", NULL);
+    {
+        bool refused_sibling = false;
+        for (size_t q = 0; q < p.e.n; q++)
+            refused_sibling |= p.e.e[q].support != AM_SUPPORTED;
+        for (size_t q = 0; q < p.e.n && refused_sibling; q++)
+            EXPECT(p.e.e[q].group_incomplete, "a refused sibling: record %zu not marked", q);
+    }
+    done(&p);
+    /* a designated unit targeted by no record: the group is incomplete (one of three points) */
+    {
+        const char *tx =
+            "1. § Az Mt. 2. § a), b) és c) pontjában az „x” szövegrész helyébe az „y” szöveg lép.";
+        vf_context vc;
+        cik_alloc al;
+        cik_alloc_init(&al, NULL);
+        EXPECT(cik_vf_prepare(&al, (const unsigned char *)tx, strlen(tx), &vc) == CIK_OK,
+               "prepare");
+        am_edit one[1];
+        memset(one, 0, sizeof one);
+        one[0].support = AM_SUPPORTED;
+        one[0].source_operation = 1;
+        one[0].target_count = 1;
+        snprintf(one[0].targets[0].from, sizeof one[0].targets[0].from, "TV/2012/1 § 2 a)");
+        one[0].targets[0].ev_kind = AC_EV_CITED;
+        one[0].targets[0].ev.begin = (uint64_t)(strstr(tx, "2. §") - tx);
+        one[0].targets[0].ev.end = (uint64_t)(strstr(tx, " pontjában") - tx);
+        am_edits g;
+        memset(&g, 0, sizeof g);
+        g.e = one;
+        g.n = 1;
+        cik_amend_complete_groups((const unsigned char *)tx, strlen(tx), &vc, &g);
+        EXPECT(one[0].group_incomplete, "one of three points: the group is not incomplete");
+        cik_vf_free(&al, &vc);
+    }
     /* the same without the preamble: "Mt." declared nowhere, its instrument unread (C2) */
     mt_preamble = false;
     parse(&p, "1. § Hatályát veszti az Mt. 5. §-a." CLOSING, "TV/2099/1", "2020-01-10", NULL);

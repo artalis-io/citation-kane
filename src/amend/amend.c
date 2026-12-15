@@ -2325,6 +2325,34 @@ static void accept_all(am_text x, const char *key, const char *promulgated, cons
         memcpy(e->verify_instrument, vr.inst[0], sizeof e->verify_instrument);
         in.confirmed = cik_vf_confirmed(&vr);
         ac_verdict v = cik_accept(&in);
+        /* correction of the carrier's address (step 4): the verifier's own unit lines place the
+         * carrier elsewhere ("(3) Az R1.⏎… e)" read as § 21 (6) e) after a quoted (6)); the
+         * candidate with the verifier's carrier goes through every check and the whole kernel
+         * again. The address only: the instruction's words are the same. */
+        if (v.cls != AC_SUPPORTED && vr.status[1] == VF_CONTRADICTED) {
+            char own[AM_ADDRESS_MAX];
+            if (cik_vf_carrier_of(vc, key, (size_t)e->carrier_span.begin, own, sizeof own) &&
+                strcmp(own, e->carrier) != 0) {
+                am_edit c2 = *e;
+                memcpy(c2.proposed_carrier, e->carrier, sizeof c2.proposed_carrier);
+                memcpy(c2.carrier, own, sizeof c2.carrier);
+                ac_input in2;
+                accept_input(x, key, promulgated, &c2, &in2);
+                vf_result vr2;
+                cik_vf_edit(vc, cl, key, &c2, &vr2);
+                in2.confirmed = cik_vf_confirmed(&vr2);
+                ac_verdict v2 = cik_accept(&in2);
+                if (vr2.status[1] == VF_CONFIRMED) {
+                    c2.corrected |= AM_CORR_CARRIER;
+                    for (unsigned k = 0; k < VF_CHECKS && k < sizeof c2.verify; k++)
+                        c2.verify[k] = vr2.status[k];
+                    memcpy(c2.verify_instrument, vr2.inst[0], sizeof c2.verify_instrument);
+                    *e = c2;
+                    vr = vr2;
+                    v = v2; /* instrument and time corrections may follow */
+                }
+            }
+        }
         /* correction of the governing instrument (C2): the verifier read another
          * instrument for every target; the rebound candidate goes through every check and
          * the whole kernel again (never into the instrument itself) */
@@ -2403,6 +2431,70 @@ static void accept_all(am_text x, const char *key, const char *promulgated, cons
     }
 }
 
+/* Operation-specific completeness (step 4): a group (the edits of one instruction) is
+ * complete when every one of its edits was accepted and every unit the instruction designates
+ * (the verifier's chain at each cited evidence) is the target of one of them. A record of an
+ * incomplete group is never applied alone ("replacing only the first point of a declared
+ * three-point replacement"). */
+void cik_amend_complete_groups(const unsigned char *t, size_t n, const vf_context *vc,
+                               am_edits *out) {
+    am_text x = {t, n};
+    for (size_t i = 0; i < out->n; i++) {
+        uint32_t g = out->e[i].source_operation;
+        bool done = false;
+        for (size_t k = 0; k < i; k++)
+            done |= out->e[k].source_operation == g;
+        if (done)
+            continue;
+        bool incomplete = false;
+        for (size_t k = i; k < out->n && !incomplete; k++) {
+            const am_edit *e = &out->e[k];
+            if (e->source_operation != g)
+                continue;
+            if (e->support != AM_SUPPORTED)
+                incomplete = true;
+            for (uint32_t ti = 0; ti < e->target_count && !incomplete; ti++) {
+                const am_target *tg = &e->targets[ti];
+                if (tg->ev_kind != AC_EV_CITED || tg->ev.end <= tg->ev.begin || tg->ev.end > x.n)
+                    continue;
+                vf_chain *ch = &vc->scratch[0];
+                if (!cik_vf_chain(x.t, x.n, (size_t)tg->ev.begin, (size_t)tg->ev.end, ch) ||
+                    ch->overflow)
+                    continue;
+                /* every unit path of the chain is some sibling's target */
+                for (size_t q = 0; q < ch->n && !incomplete; q++) {
+                    if (ch->p[q].title)
+                        continue;
+                    bool named = false;
+                    for (size_t m = i; m < out->n && !named; m++) {
+                        const am_edit *f = &out->e[m];
+                        if (f->source_operation != g)
+                            continue;
+                        for (uint32_t u = 0; u < f->target_count && !named; u++) {
+                            cik_addr a;
+                            vf_levels lv;
+                            if (cik_addr_parse(f->targets[u].from, strlen(f->targets[u].from),
+                                               &a) &&
+                                cik_vf_levels(&a, &lv) && cik_vf_names(&ch->p[q], &lv))
+                                named = true;
+                            /* a range target names the paths inside it */
+                            if (!named && f->targets[u].to[0] &&
+                                cik_addr_parse(f->targets[u].to, strlen(f->targets[u].to), &a) &&
+                                cik_vf_levels(&a, &lv) && cik_vf_names(&ch->p[q], &lv))
+                                named = true;
+                        }
+                    }
+                    if (!named)
+                        incomplete = true;
+                }
+            }
+        }
+        for (size_t k = i; k < out->n; k++)
+            if (out->e[k].source_operation == g)
+                out->e[k].group_incomplete = incomplete;
+    }
+}
+
 /* The verifier's context for the text, then acceptance of every edit. */
 static cik_status verify_and_accept(const cik_alloc *a, am_text x, const char *key,
                                     const char *promulgated, am_edits *out) {
@@ -2417,6 +2509,7 @@ static cik_status verify_and_accept(const cik_alloc *a, am_text x, const char *k
         return st;
     }
     accept_all(x, key, promulgated, &vc, &cl, out);
+    cik_amend_complete_groups(x.t, x.n, &vc, out);
     cik_vf_clauses_free(a, &cl);
     cik_vf_free(a, &vc);
     return CIK_OK;

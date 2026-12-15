@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run an amend-dump build over every instrument of the local corpus.
 
-Usage: corpus_run.py --dump AMEND_DUMP --out DIR [--data DIR] [--jobs N] [--identity IDENT.json]
+Usage: corpus_run.py --dump AMEND_DUMP --out DIR [--data DIR] [--jobs N] [--witnesses DIR] [--identity IDENT.json]
        corpus_run.py --diff OLD_DIR NEW_DIR [--json] [--sample N --seed S]
 
 Run: writes DIR/records.jsonl (each dump line with "instrument" added, in
@@ -15,7 +15,10 @@ refusals), newly accepted, changed field values, and records present in
 one run only; by instrument and by refusal reason. --identity applies the
 identity gate of assurance item I (tools/index_check.py --json): every record
 of an instrument whose key is ambiguous, and every record binding a target to
-such a key, is refused (identity_own_key, identity_target_key). --sample draws a
+such a key, is refused (identity_own_key, identity_target_key). --witnesses
+gives each text the identity witnesses tools/identity_witness.py issued for it:
+the library qualifies every record (structurally_verified, identity_verified,
+qualified_for_application), and counts are kept per level. --sample draws a
 seeded, reproducible sample of the newly refused records for audit.
 Python standard library only.
 """
@@ -31,8 +34,11 @@ import sys
 from pathlib import Path
 
 
-def run_one(dump, key, date, path, file):
-    r = subprocess.run([dump, key, date, str(path)], capture_output=True)
+def run_one(dump, key, date, path, file, wit=None):
+    args = [dump, key, date, str(path)]
+    if wit:  # the identity witnesses issued for this text, and the index they were issued against
+        args += [str(wit[0] / (file.replace("/", "__") + ".wit")), wit[1]]
+    r = subprocess.run(args, capture_output=True)
     # invalid UTF-8 is kept visible (U+FFFD), not fatal: an older build emitted it
     return file, r.returncode, r.stdout.decode("utf-8", errors="replace")
 
@@ -46,7 +52,11 @@ def do_run(a):
     with cf.ThreadPoolExecutor(a.jobs) as ex:
         # results by text file: an instrument key is not unique in the index (13 keys name
         # two texts, 2026-12-15; assurance item I)
-        futs = [ex.submit(run_one, a.dump, r["key"], r["date"], d / "mk/instruments" / r["file"], r["file"])
+        wit = None
+        if a.witnesses:
+            wd = Path(a.witnesses)
+            wit = (wd, (wd / "index.sha256").read_text().strip())
+        futs = [ex.submit(run_one, a.dump, r["key"], r["date"], d / "mk/instruments" / r["file"], r["file"], wit)
                 for r in idx]
         for f in cf.as_completed(futs):
             k, rc, so = f.result()
@@ -85,6 +95,8 @@ def do_run(a):
                     counts["accepted" if x.get("support") == "supported" else "not_accepted"] += 1
                     if x.get("acceptance"):
                         counts["acceptance:" + x["acceptance"]] += 1
+                    if x.get("qualification"):
+                        counts["qualification:" + x["qualification"]["level"]] += 1
                 f.write(json.dumps(x, ensure_ascii=False) + "\n")
     sha = hashlib.sha256(open(a.dump, "rb").read()).hexdigest()
     json.dump({"dump_sha256": sha, "instruments": len(idx), "failures": fails, "counts": dict(counts),
@@ -167,7 +179,9 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--data", default=os.environ.get("CIK_DATA", os.path.expanduser("~/artalis.io/data/citation-kane")))
     ap.add_argument("--jobs", type=int, default=6)
-    ap.add_argument("--identity", help="tools/index_check.py --json output: the identity gate (item I)")
+    ap.add_argument("--identity", help="tools/index_check.py --json output: the step-3 pipeline gate (item I); "
+                    "superseded by the library's qualification with --witnesses")
+    ap.add_argument("--witnesses", help="tools/identity_witness.py output: each record qualified by the library")
     ap.add_argument("--diff", nargs=2)
     ap.add_argument("--sample", type=int, default=0)
     ap.add_argument("--seed", type=int, default=20261215)

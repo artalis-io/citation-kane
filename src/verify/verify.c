@@ -1012,7 +1012,32 @@ static size_t line_before(const vf_context *c, size_t pos) {
     return lo ? lo - 1 : SIZE_MAX;
 }
 
+/* Item Q: is the carrier's quotation boundary established? Not when the carrier holds the
+ * opening mark of a quotation the verifier had to close by recovery (its own quotation's
+ * end is not in the text), nor when it overlaps a doubtful recovery: one followed, before the
+ * next own section, by a closing mark at depth 0 (the quotation went on past the recovery
+ * point: the recovery may have cut it). */
+static bool quote_uncertain(const vf_context *c, size_t b, size_t e) {
+    for (size_t r = 0; r < c->nrecover; r++) {
+        size_t o = c->recover[r][0], p = c->recover[r][1];
+        if (o >= b && o < e)
+            return true;      /* the operation whose quotation never closed */
+        size_t next = c->len; /* the next own section after the recovery */
+        for (size_t k = 0; k < c->nlines; k++)
+            if (c->lines[k].at > p && c->lines[k].kind == CA_SECTION) {
+                next = c->lines[k].at;
+                break;
+            }
+        for (size_t q = 0; q < c->norphan; q++)
+            if (c->orphan[q] > p && c->orphan[q] < next && b < c->orphan[q] && e > o)
+                return true; /* a doubtful recovery, and the carrier lies in its region */
+    }
+    return false;
+}
+
 static uint8_t check_carrier(const vf_context *c, const char *key, const am_edit *e) {
+    if (quote_uncertain(c, (size_t)e->carrier_span.begin, (size_t)e->carrier_span.end))
+        return VF_UNREAD;
     cik_addr a;
     if (!cik_addr_parse(e->carrier, strlen(e->carrier), &a) ||
         strncmp(a.instrument, key, CA_KEY_MAX) != 0)
@@ -1369,6 +1394,58 @@ bool cik_vf_quoted(const vf_context *c, size_t i) {
     return lo < c->nq && c->qspan[2 * lo] <= i;
 }
 
+static int push_recovery(const cik_alloc *a, vf_context *c, size_t *cap, size_t open, size_t at_) {
+    if (c->nrecover == *cap) {
+        size_t nc = *cap ? *cap * 2 : 8, bytes;
+        if (cik_mul_overflow(nc, sizeof *c->recover, &bytes))
+            return 1;
+        size_t (*p)[2] = cik_realloc(a, c->recover, bytes);
+        if (!p)
+            return 1;
+        c->recover = p;
+        *cap = nc;
+    }
+    c->recover[c->nrecover][0] = open;
+    c->recover[c->nrecover][1] = at_;
+    c->nrecover++;
+    return 0;
+}
+
+static int push_orphan(const cik_alloc *a, vf_context *c, size_t *cap, size_t at_) {
+    if (c->norphan == *cap) {
+        size_t nc = *cap ? *cap * 2 : 8, bytes;
+        if (cik_mul_overflow(nc, sizeof *c->orphan, &bytes))
+            return 1;
+        size_t *p = cik_realloc(a, c->orphan, bytes);
+        if (!p)
+            return 1;
+        c->orphan = p;
+        *cap = nc;
+    }
+    c->orphan[c->norphan++] = at_;
+    return 0;
+}
+
+/* Is the line at s an own instruction ("Az R3. 1. §-a a következő (2a) bekezdéssel egészül
+ * ki:", "… helyébe a következő rendelkezés lép:", "Hatályát veszti …")? Read to its end,
+ * outside any quotation it opens. */
+static bool instruction_line(const unsigned char *t, size_t len, size_t s) {
+    size_t e = s;
+    while (e < len && t[e] != '\n')
+        e++;
+    static const char *const verbs[] = {"a k\xC3\xB6vetkez\xC5\x91", "hely\xC3\xA9\x62\x65",
+                                        "hat\xC3\xA1ly\xC3\xA1t veszti",
+                                        "eg\xC3\xA9sz\xC3\xBCl ki"};
+    for (size_t i = s; i < e; i++) {
+        if (at(t, e, i, QOPEN))
+            return false; /* a quotation on the line before any verb: not a bare instruction */
+        for (size_t k = 0; k < sizeof verbs / sizeof verbs[0]; k++)
+            if (at(t, e, i, verbs[k]))
+                return true;
+    }
+    return false;
+}
+
 cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len, vf_context *out) {
     memset(out, 0, sizeof *out);
     out->t = t;
@@ -1379,18 +1456,27 @@ cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len
         cik_vf_free(a, out);
         return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "verify: out of memory");
     }
-    size_t cap = 0, qcap = 0, qopen = 0;
+    size_t cap = 0, qcap = 0, qopen = 0, rcap = 0, ocap = 0;
+    bool inline_open = false;
     unsigned depth = 0, last_section = 0;
     char last_point[CA_LABEL_MAX] = "", last_para[CA_LABEL_MAX] = "";
     for (size_t i = 0; i < len;) {
         size_t f;
         if ((f = at(t, len, i, QOPEN))) {
-            if (depth++ == 0)
+            if (depth++ == 0) {
                 qopen = i;
+                /* a block quotation opens a line (new wording); an inline one is a text operand */
+                size_t k = i;
+                while (k > 0 && (t[k - 1] == ' ' || t[k - 1] == '\t'))
+                    k--;
+                inline_open = !(k == 0 || t[k - 1] == '\n');
+            }
             i = f;
             continue;
         }
         if ((f = at(t, len, i, QCLOSE))) {
+            if (!depth && push_orphan(a, out, &ocap, i))
+                goto oom;
             if (depth && --depth == 0 && push_span(a, out, &qcap, qopen, f))
                 goto oom;
             i = f;
@@ -1416,7 +1502,7 @@ cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len
                 section_number(l.label) == last_section + 1 && last_section) {
                 depth = 0;
                 out->resyncs++;
-                if (push_span(a, out, &qcap, qopen, i))
+                if (push_span(a, out, &qcap, qopen, i) || push_recovery(a, out, &rcap, qopen, i))
                     goto oom;
             }
             /* ... or a line opening the instrument's own list's next item, after a line
@@ -1426,7 +1512,7 @@ cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len
                 next_label(last_point, want) && strcmp(l.label, want) == 0 && ends_item(t, i)) {
                 depth = 0;
                 out->resyncs++;
-                if (push_span(a, out, &qcap, qopen, i))
+                if (push_span(a, out, &qcap, qopen, i) || push_recovery(a, out, &rcap, qopen, i))
                     goto oom;
             }
             /* ... or the own section's next paragraph, after a line that closes a quotation */
@@ -1434,7 +1520,37 @@ cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len
                 next_paragraph(last_para, want) && strcmp(l.label, want) == 0 && ends_quote(t, i)) {
                 depth = 0;
                 out->resyncs++;
-                if (push_span(a, out, &qcap, qopen, i))
+                if (push_span(a, out, &qcap, qopen, i) || push_recovery(a, out, &rcap, qopen, i))
+                    goto oom;
+            }
+            /* ... or, for an inline quotation (a text operand, never a provision's wording;
+             * its outermost mark opened mid-line, whatever unbalanced marks it holds), the own
+             * section's next paragraph or list item at all ("„Nemzeti … (a
+             * továbbiakban: NÉBIH) szöveg lép.⏎(2) Az R40. …", R/2012/KORM/23) */
+            if (depth > 0 && inline_open && line_label(t, len, s, &l) &&
+                ((l.kind == CA_PARAGRAPH && last_para[0] && next_paragraph(last_para, want) &&
+                  strcmp(l.label, want) == 0) ||
+                 (l.kind == CA_POINT && last_point[0] && next_label(last_point, want) &&
+                  strcmp(l.label, want) == 0) ||
+                 (l.kind == CA_SECTION && last_section &&
+                  section_number(l.label) == last_section + 1))) {
+                depth = 0;
+                out->resyncs++;
+                if (push_span(a, out, &qcap, qopen, i) || push_recovery(a, out, &rcap, qopen, i))
+                    goto oom;
+            }
+            /* ... or the own section's next paragraph or section on a line that is itself an
+             * own instruction, after a quotation whose closing mark is missing ("e) tárgya a Kbt.
+             * 9. § (8) bekezdése szerinti szolgáltatás.⏎(3) Az R3. 1. §-a a következő (2a)
+             * bekezdéssel egészül ki:", R/2020/KORM/649) */
+            if (depth > 0 && line_label(t, len, s, &l) && instruction_line(t, len, s) &&
+                ((l.kind == CA_PARAGRAPH && last_para[0] && next_paragraph(last_para, want) &&
+                  strcmp(l.label, want) == 0) ||
+                 (l.kind == CA_SECTION && last_section &&
+                  section_number(l.label) == last_section + 1))) {
+                depth = 0;
+                out->resyncs++;
+                if (push_span(a, out, &qcap, qopen, i) || push_recovery(a, out, &rcap, qopen, i))
                     goto oom;
             }
             if (depth == 0 && line_label(t, len, s, &l)) {
@@ -1483,8 +1599,102 @@ cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len
         i++;
     }
     out->qdepth_end = depth;
-    if (depth && push_span(a, out, &qcap, qopen, len))
+    if (depth && (push_span(a, out, &qcap, qopen, len) || push_recovery(a, out, &rcap, qopen, len)))
         goto oom;
+    /* An orphan closing mark at a line's end, before an own unit's line ("… állapítja meg.”⏎(2)
+     * Az Ehat. Tv. …", TV/2020/160): the quotation it closes lost its start. Either a block
+     * quotation (one opening a line) closed too early on an inner mark, with no own instruction
+     * line since: it is extended to the mark; or the opening mark is missing: the quotation
+     * runs from the end of the last own instruction line ending with ":" ("… egészül ki:"),
+     * when no mark opens and no other instruction line stands between. The lines inside stop
+     * being own lines; the recovery is recorded (its operation's boundary is uncertain). The
+     * mark stays an orphan when neither holds. */
+    for (size_t q = 0; q < out->norphan; q++) {
+        size_t o = out->orphan[q], z = o + 3;
+        while (z < len &&
+               (t[z] == ' ' || t[z] == '\t' || t[z] == '.' || t[z] == ',' || t[z] == ';'))
+            z++;
+        if (z >= len || t[z] != '\n')
+            continue;
+        vf_line nl0;
+        size_t ns = z + 1;
+        while (ns < len && (t[ns] == ' ' || t[ns] == '\t'))
+            ns++;
+        if (!line_label(t, len, ns, &nl0))
+            continue;
+        size_t k = SIZE_MAX; /* the last quotation ending before the mark */
+        for (size_t j = 0; j < out->nq && out->qspan[2 * j + 1] <= o; j++)
+            k = j;
+        size_t start = SIZE_MAX, rec_open = SIZE_MAX,
+               ke = k == SIZE_MAX ? 0 : out->qspan[2 * k + 1];
+        bool instr_between = false;
+        size_t last_instr = SIZE_MAX, n_instr = 0, last_ls = SIZE_MAX;
+        for (size_t j = 0; j < out->nlines; j++) {
+            size_t la = out->lines[j].at, ls = la; /* counted once per text line ("14. § (1) …") */
+            while (ls > 0 && t[ls - 1] != '\n')
+                ls--;
+            if (la >= ke && la < o && ls != last_ls && instruction_line(t, len, la)) {
+                instr_between = true;
+                last_instr = la;
+                last_ls = ls;
+                n_instr++;
+            }
+        }
+        if (k != SIZE_MAX && !instr_between) {
+            size_t kb = out->qspan[2 * k], w = kb;
+            while (w > 0 && (t[w - 1] == ' ' || t[w - 1] == '\t'))
+                w--;
+            if (w == 0 || t[w - 1] == '\n')
+                start = kb; /* a block quotation closed too early */
+        } else if (n_instr == 1) {
+            size_t le = last_instr; /* that instruction line's end, which must be ":" */
+            while (le < len && t[le] != '\n')
+                le++;
+            size_t lt = le;
+            while (lt > last_instr && (t[lt - 1] == ' ' || t[lt - 1] == '\t' || t[lt - 1] == '\r'))
+                lt--;
+            if (lt > last_instr && t[lt - 1] == ':' &&
+                (k == SIZE_MAX || out->qspan[2 * k + 1] <= le)) {
+                start = le + 1;    /* the opening mark missing */
+                rec_open = lt - 1; /* recorded at the instruction's ":", its operation's words */
+            }
+        }
+        if (start == SIZE_MAX)
+            continue;
+        /* room for one more span; then the spans inside [start, mark) are replaced by one, or,
+         * if none, it is inserted in order */
+        if (push_span(a, out, &qcap, 0, 0))
+            goto oom;
+        out->nq--;
+        size_t j0 = 0, j1;
+        while (j0 < out->nq && out->qspan[2 * j0] < start)
+            j0++;
+        j1 = j0;
+        while (j1 < out->nq && out->qspan[2 * j1] < z && out->qspan[2 * j1 + 1] <= z)
+            j1++;
+        if (j1 > j0) {
+            memmove(out->qspan + 2 * (j0 + 1), out->qspan + 2 * j1,
+                    (out->nq - j1) * 2 * sizeof *out->qspan);
+            out->nq -= j1 - j0 - 1;
+        } else {
+            memmove(out->qspan + 2 * (j0 + 1), out->qspan + 2 * j0,
+                    (out->nq - j0) * 2 * sizeof *out->qspan);
+            out->nq++;
+        }
+        out->qspan[2 * j0] = start;
+        out->qspan[2 * j0 + 1] = z;
+        size_t nl = 0;
+        for (size_t j = 0; j < out->nlines; j++)
+            if (!(out->lines[j].at >= start && out->lines[j].at < o))
+                out->lines[nl++] = out->lines[j];
+        out->nlines = nl;
+        if (push_recovery(a, out, &rcap, rec_open != SIZE_MAX ? rec_open : start, o))
+            goto oom;
+        out->resyncs++;
+        memmove(out->orphan + q, out->orphan + q + 1, (out->norphan - q - 1) * sizeof *out->orphan);
+        out->norphan--;
+        q--;
+    }
     {
         cik_status ns = cik_vf_names_collect(a, out);
         if (ns != CIK_OK) {
@@ -1509,6 +1719,10 @@ void cik_vf_free(const cik_alloc *a, vf_context *c) {
         cik_free(a, c->exact);
     if (c->names)
         cik_free(a, c->names);
+    if (c->recover)
+        cik_free(a, c->recover);
+    if (c->orphan)
+        cik_free(a, c->orphan);
     memset(c, 0, sizeof *c);
 }
 
@@ -1665,6 +1879,179 @@ static uint8_t check_time(const vf_context *c, const vf_clauses *cl, const am_ed
                                                                            : VF_CONTRADICTED;
 }
 
+/* ---- the carrier's address, read by the verifier (a correction's candidate) ----------------- */
+
+/* The carrier's address from the verifier's own unit lines: the line opening at the carrier's
+ * first byte, and its section, paragraph and (for a subpoint) parent point, nearest first,
+ * within its section. Sections, paragraphs and points only (an annex or a container: false).
+ * A subpoint is a point whose label is longer than its parent's ("ab)" under "a)"). */
+bool cik_vf_carrier_of(const vf_context *c, const char *key, size_t begin, char *out, size_t cap) {
+    size_t b = skip_ws(c->t, c->len, begin), li = line_before(c, b);
+    if (li == SIZE_MAX || c->lines[li].at != b)
+        return false;
+    const vf_line *own = &c->lines[li];
+    const vf_line *sec = NULL, *par = NULL, *pt = NULL;
+    for (size_t k = li + 1; k-- > 0;) {
+        const vf_line *l = &c->lines[k];
+        if (l->kind == CA_ANNEX)
+            return false;
+        if (l->kind == CA_SECTION) {
+            sec = l;
+            break;
+        }
+        if (k == li)
+            continue;
+        if (l->kind == CA_PARAGRAPH && !par && own->kind == CA_POINT)
+            par = l;
+        if (l->kind == CA_POINT && !pt && !par && own->kind == CA_POINT &&
+            strlen(l->label) < strlen(own->label))
+            pt = l;
+    }
+    if (!sec || (own->kind != CA_SECTION && own->kind != CA_PARAGRAPH && own->kind != CA_POINT))
+        return false;
+    int n;
+    if (own->kind == CA_SECTION)
+        n = snprintf(out, cap, "%s \xC2\xA7 %s", key, sec->label);
+    else if (own->kind == CA_PARAGRAPH)
+        n = snprintf(out, cap, "%s \xC2\xA7 %s %s", key, sec->label, own->label);
+    else
+        n = snprintf(out, cap, "%s \xC2\xA7 %s%s%s%s%s %s", key, sec->label, par ? " " : "",
+                     par ? par->label : "", pt ? " " : "", pt ? pt->label : "", own->label);
+    return n > 0 && (size_t)n < cap;
+}
+
+/* ---- the operation (step 4, item Q's semantic layer) ---------------------------------------- */
+
+/* The verifier's own quotation spans ([b, e) of the outermost marks) starting at or after p,
+ * before lim: the first one's index, or nq. */
+static size_t quote_after(const vf_context *c, size_t p, size_t lim) {
+    for (size_t k = 0; k < c->nq; k++)
+        if (c->qspan[2 * k] >= p && c->qspan[2 * k] < lim)
+            return k;
+    return c->nq;
+}
+
+/* the words between p and q, outside quotations, hold s */
+static bool says(const vf_context *c, size_t p, size_t q, const char *s) {
+    for (size_t i = p; i < q && i < c->len; i++)
+        if (!cik_vf_quoted(c, i) && at(c->t, q, i, s))
+            return true;
+    return false;
+}
+
+/* Does the record's operation agree with the verifier's reading of the instruction?
+ *   a unit repeal with a quotation in its item ("b) pontjában a „honvéd”"): a text deletion,
+ *     never the unit's repeal (destructive scope)
+ *   a text operation's old text: the first quotation after its own target's designation; a
+ *     replacement's new text: the first quotation after "helyébe" / "helyett" (pairing)
+ *   an insertion needs "egészül ki" / "kiegészül", a re-enactment "helyébe … lép", outside
+ *     quotations (the verb decides)
+ *   a cited target lies outside quotations (an embedded or historical amendment is no
+ *     current instruction)
+ *   a closing mark at depth 0 in the carrier: the quotation boundary is not established
+ *   an annulment by an instrument that is no court decision
+ * Operations no rule covers are not contradicted (VF_CONFIRMED means no inconsistency read). */
+static uint8_t check_operation(const vf_context *c, const char *key, const am_edit *e) {
+    size_t cb = (size_t)e->carrier_span.begin, ce = (size_t)e->carrier_span.end;
+    if (ce > c->len || ce <= cb)
+        return VF_UNREAD;
+    vf_op_facts f;
+    memset(&f, 0, sizeof f);
+    f.op = (uint8_t)e->operation;
+    /* only a court annuls ("megsemmisíti a … jegyzéket": an official destroys documents,
+     * R/2025/IM/12) */
+    f.court = strstr(key, "/AB/") != NULL;
+    for (size_t q = 0; q < c->norphan; q++)
+        if (c->orphan[q] >= cb && c->orphan[q] < ce)
+            f.orphan = true;
+    for (uint32_t k = 0; k < e->target_count && k < AM_TARGETS_MAX; k++) {
+        const am_target *tg = &e->targets[k];
+        size_t eb = (size_t)tg->ev.begin, ee = (size_t)tg->ev.end;
+        if ((tg->ev_kind == AC_EV_CITED || tg->ev_kind == AC_EV_CONTEXT) && ee > eb &&
+            cik_vf_quoted(c, eb))
+            f.target_quoted = true;
+        if (tg->ev_kind != AC_EV_CITED && tg->ev_kind != AC_EV_CONTEXT &&
+            tg->ev_kind != AC_EV_PARENT)
+            continue;
+        size_t from = ee > cb && ee <= ce ? ee : cb;
+        size_t first = quote_after(c, from, ce);
+        if (e->operation == AM_REPEAL) {
+            /* the item's end: a separator outside quotations, or a line opening an item */
+            size_t end = from;
+            while (end < ce && !(c->t[end] == ';' || (c->t[end] == ',' && !cik_vf_quoted(c, end)) ||
+                                 c->t[end] == '\n'))
+                end++;
+            /* a quotation naming a unit ("az azt megelőző „60. …” alcím címe", "„A változat”
+             * rész") is no payload; a quoted word to delete is */
+            if (first < c->nq && c->qspan[2 * first] < end) {
+                size_t after = skip_ws(c->t, c->len, c->qspan[2 * first + 1]);
+                bool name = at(c->t, c->len, after, "alc\xC3\xADm") ||
+                            at(c->t, c->len, after, "c\xC3\xADm") ||
+                            at(c->t, c->len, after, "r\xC3\xA9sz") ||
+                            at(c->t, c->len, after, "fejezet");
+                if (!name)
+                    f.payload_in_item = true;
+            }
+        }
+        if ((e->operation == AM_REPLACE_TEXT || e->operation == AM_REPEAL_TEXT) &&
+            e->old_text.count) {
+            /* the designation's pairs: the first quotation after it, and each further pair
+             * that follows the previous one with no new designation between ("… az „A”
+             * szövegrész helyébe a „B” szöveg, a „C” szövegrész helyébe a „D” szöveg"); the
+             * record's old text is one of them, its new text that pair's */
+            size_t ob = (size_t)e->old_text.spans[0].begin, q = first;
+            uint8_t pr = VP_OTHER_OLD;
+            while (q < c->nq) {
+                size_t qb = c->qspan[2 * q], qe = c->qspan[2 * q + 1];
+                if (ob >= qb && ob < qe) {
+                    pr = VP_OWN;
+                    if (e->operation == AM_REPLACE_TEXT && e->new_text.count) {
+                        size_t nb = (size_t)e->new_text.spans[0].begin,
+                               second = quote_after(c, qe, ce);
+                        if (second >= c->nq || nb < c->qspan[2 * second] ||
+                            nb >= c->qspan[2 * second + 1] ||
+                            !(says(c, qe, c->qspan[2 * second], "hely\xC3\xA9\x62\x65") ||
+                              says(c, qe, c->qspan[2 * second], "helyett")))
+                            pr = VP_OTHER_NEW;
+                    }
+                    break;
+                }
+                size_t nxt = quote_after(c, qe, ce);
+                if (e->operation == AM_REPLACE_TEXT && nxt < c->nq &&
+                    (says(c, qe, c->qspan[2 * nxt], "hely\xC3\xA9\x62\x65") ||
+                     says(c, qe, c->qspan[2 * nxt], "helyett")))
+                    nxt = quote_after(c, c->qspan[2 * nxt + 1], ce);
+                if (nxt >= c->nq)
+                    break;
+                /* a new designation between: the pair belongs to it, not to this target */
+                size_t gb = c->qspan[2 * (nxt == 0 ? 0 : nxt - 1) + 1], ge = c->qspan[2 * nxt];
+                if (says(c, gb, ge, SECT) || says(c, gb, ge, "bekezd") ||
+                    says(c, gb, ge, "pontj") || says(c, gb, ge, "pontb") ||
+                    says(c, gb, ge, "mell\xC3\xA9klet") || says(c, gb, ge, ")"))
+                    break;
+                q = nxt;
+            }
+            if (pr != VP_OWN || f.pairing == VP_NONE)
+                f.pairing = pr;
+        }
+    }
+    if (e->operation == AM_INSERT || e->operation == AM_REENACT) {
+        size_t q0 = quote_after(c, cb, ce), lim = q0 < c->nq ? c->qspan[2 * q0] : ce;
+        f.verb_insert = says(c, cb, lim, "eg\xC3\xA9sz\xC3\xBCl ki") ||
+                        says(c, cb, lim, "kieg\xC3\xA9sz\xC3\xBCl") ||
+                        says(c, cb, lim, "eg\xC3\xA9sz\xC3\xBClnek ki");
+        f.verb_replace = says(c, cb, lim, "hely\xC3\xA9\x62\x65") || says(c, cb, lim, "helyett");
+        /* the list parent's words may hold the verb ("A Kttv. … a következő … egészül ki:") */
+        if (!f.verb_insert && !f.verb_replace && e->opening_words.end > e->opening_words.begin) {
+            size_t ob = (size_t)e->opening_words.begin, oe = (size_t)e->opening_words.end;
+            f.verb_insert = says(c, ob, oe, "eg\xC3\xA9sz\xC3\xBCl ki") ||
+                            says(c, ob, oe, "kieg\xC3\xA9sz\xC3\xBCl");
+            f.verb_replace = says(c, ob, oe, "hely\xC3\xA9\x62\x65");
+        }
+    }
+    return cik_vf_op_decide(&f);
+}
+
 void cik_vf_edit(const vf_context *c, const vf_clauses *cl, const char *key, const am_edit *e,
                  vf_result *out) {
     memset(out, 0, sizeof *out);
@@ -1672,6 +2059,7 @@ void cik_vf_edit(const vf_context *c, const vf_clauses *cl, const char *key, con
     out->status[1] = check_carrier(c, key, e);
     out->status[2] = check_time(c, cl, e, &out->time);
     out->status[3] = check_instrument(c, key, e, out->inst);
+    out->status[4] = check_operation(c, key, e);
 }
 
 uint32_t cik_vf_confirmed(const vf_result *r) {
@@ -1683,5 +2071,8 @@ uint32_t cik_vf_confirmed(const vf_result *r) {
             bits |= 1u << k;
     if (r->status[3] != VF_CONFIRMED)
         bits &= ~(uint32_t)VF_ADDRESS;
+    /* the carrier's reading is confirmed only with its operation's (step 4) */
+    if (r->status[4] != VF_CONFIRMED)
+        bits &= ~(uint32_t)VF_CARRIER;
     return bits;
 }
