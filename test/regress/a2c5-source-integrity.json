@@ -1,0 +1,3535 @@
+{
+ "description": "A2c.5 permanent regression material: instrument boundaries the baseline splitter (tools/mk_instruments.py at decbefe) missed, the census's false positives, and the records of the affected instruments. Identifiers and expectations only; no source text.",
+ "baseline": "decbefe; data manifest eval/a2c5/baseline-manifest.json",
+ "embedded_headings": [
+  {
+   "n": 1,
+   "issue": "2009-183",
+   "host_file": "2009-183/07.txt",
+   "host_key": "R/2009/KHEM/76",
+   "line": 1625,
+   "byte": 104360,
+   "embedded_key": "R/2009/KHEM-IRM-KVVM/77",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "issuer heading over several lines"
+  },
+  {
+   "n": 2,
+   "issue": "2009-183",
+   "host_file": "2009-183/07.txt",
+   "host_key": "R/2009/KHEM/76",
+   "line": 2790,
+   "byte": 181183,
+   "embedded_key": "R/2009/KHEM-KVVM-PM/78",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "issuer heading over several lines"
+  },
+  {
+   "n": 3,
+   "issue": "2009-184",
+   "host_file": "2009-184/01.txt",
+   "host_key": "TV/2009/140",
+   "line": 10,
+   "byte": 669,
+   "embedded_key": "TV/2009/141",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "act heading: the splitter's title test rejects the following lines (a title ending in ' *', a footnote digit, or no '-ról/-ről')"
+  },
+  {
+   "n": 4,
+   "issue": "2011-130",
+   "host_file": "2011-130/18.txt",
+   "host_key": "H/2011/KORM/1371",
+   "line": 268,
+   "byte": 4071,
+   "embedded_key": "H/2011/KORM/1372",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'/'határozat' (no -e/-a)"
+  },
+  {
+   "n": 5,
+   "issue": "2011-165",
+   "host_file": "2011-165/22.txt",
+   "host_key": "R/2011/NFM/91",
+   "line": 592,
+   "byte": 64401,
+   "embedded_key": "R/2011/NFM/92",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'/'határozat' (no -e/-a)"
+  },
+  {
+   "n": 6,
+   "issue": "2011-166",
+   "host_file": "2011-166/03.txt",
+   "host_key": "TV/2011/208",
+   "line": 1050,
+   "byte": 99265,
+   "embedded_key": "TV/2011/209",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "act heading: the splitter's title test rejects the following lines (a title ending in ' *', a footnote digit, or no '-ról/-ről')"
+  },
+  {
+   "n": 7,
+   "issue": "2012-026",
+   "host_file": "2012-026/01.txt",
+   "host_key": "TV/2012/9",
+   "line": 77,
+   "byte": 6754,
+   "embedded_key": "TV/2012/10",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "act heading with a leading article"
+  },
+  {
+   "n": 8,
+   "issue": "2012-036",
+   "host_file": "2012-036/03.txt",
+   "host_key": "TV/2012/17",
+   "line": 223,
+   "byte": 23723,
+   "embedded_key": "TV/2012/18",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "act heading with a leading article"
+  },
+  {
+   "n": 9,
+   "issue": "2012-042",
+   "host_file": "2012-042/04.txt",
+   "host_key": "R/2012/BM/19",
+   "line": 96,
+   "byte": 7835,
+   "embedded_key": "R/2012/NEFMI/22",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'/'határozat' (no -e/-a)"
+  },
+  {
+   "n": 10,
+   "issue": "2012-113",
+   "host_file": "2012-113/04.txt",
+   "host_key": "R/2012/EMMI/18",
+   "line": 216,
+   "byte": 16733,
+   "embedded_key": "R/2012/EMMI/19",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'/'határozat' (no -e/-a)"
+  },
+  {
+   "n": 11,
+   "issue": "2012-117",
+   "host_file": "2012-117/16.txt",
+   "host_key": "H/2012/KORM/1334",
+   "line": 93,
+   "byte": 1488,
+   "embedded_key": "H/2012/KORM/1335",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'/'határozat' (no -e/-a)"
+  },
+  {
+   "n": 12,
+   "issue": "2012-161",
+   "host_file": "2012-161/06.txt",
+   "host_key": "R/2012/KORM/339",
+   "line": 82,
+   "byte": 9008,
+   "embedded_key": "R/2012/KIM/50",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'/'határozat' (no -e/-a)"
+  },
+  {
+   "n": 13,
+   "issue": "2013-149",
+   "host_file": "2013-149/02.txt",
+   "host_key": "R/2013/NGM/36",
+   "line": 4422,
+   "byte": 168817,
+   "embedded_key": null,
+   "expected": "no boundary (false positive: a table cell)",
+   "splitter_miss": null
+  },
+  {
+   "n": 14,
+   "issue": "2013-190",
+   "host_file": "2013-190/08.txt",
+   "host_key": "H/2013/KORM/1840",
+   "line": 92,
+   "byte": 2273,
+   "embedded_key": "H/2013/KORM/1841",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "number printed without its final dot"
+  },
+  {
+   "n": 15,
+   "issue": "2015-061",
+   "host_file": "2015-061/02.txt",
+   "host_key": "R/2015/NFM/21",
+   "line": 2511,
+   "byte": 175194,
+   "embedded_key": "H/2015/AB/10",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'/'határozat' (no -e/-a)"
+  },
+  {
+   "n": 16,
+   "issue": "2015-078",
+   "host_file": "2015-078/01.txt",
+   "host_key": "TV/2015/68",
+   "line": 1693,
+   "byte": 156644,
+   "embedded_key": "TV/2015/69",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "act heading: the splitter's title test rejects the following lines (a title ending in ' *', a footnote digit, or no '-ról/-ről')"
+  },
+  {
+   "n": 17,
+   "issue": "2015-102",
+   "host_file": "2015-102/08.txt",
+   "host_key": "TV/2015/128",
+   "line": 114,
+   "byte": 9712,
+   "embedded_key": "TV/2015/129",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "act heading: the splitter's title test rejects the following lines (a title ending in ' *', a footnote digit, or no '-ról/-ről')"
+  },
+  {
+   "n": 18,
+   "issue": "2016-027",
+   "host_file": "2016-027/02.txt",
+   "host_key": "R/2016/MNB/5",
+   "line": 1635,
+   "byte": 36749,
+   "embedded_key": "R/2016/MNB/6",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "number printed without its final dot"
+  },
+  {
+   "n": 19,
+   "issue": "2016-087",
+   "host_file": "2016-087/05.txt",
+   "host_key": "R/2016/FM/40",
+   "line": 134,
+   "byte": 10536,
+   "embedded_key": "R/2016/HM/8",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "date printed with a space before ')'"
+  },
+  {
+   "n": 20,
+   "issue": "2016-221",
+   "host_file": "2016-221/06.txt",
+   "host_key": "R/2016/NFM/77",
+   "line": 17,
+   "byte": 1162,
+   "embedded_key": "R/2016/NFM/78",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "number printed without its final dot"
+  },
+  {
+   "n": 21,
+   "issue": "2017-156",
+   "host_file": "2017-156/01.txt",
+   "host_key": "TV/2017/105",
+   "line": 81,
+   "byte": 6508,
+   "embedded_key": "TV/2017/106",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "act heading: the splitter's title test rejects the following lines (a title ending in ' *', a footnote digit, or no '-ról/-ről')"
+  },
+  {
+   "n": 22,
+   "issue": "2017-176",
+   "host_file": "2017-176/06.txt",
+   "host_key": "R/2017/NGM/36",
+   "line": 191,
+   "byte": 7488,
+   "embedded_key": "R/2017/PTNM/1",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "issuer heading over several lines"
+  },
+  {
+   "n": 23,
+   "issue": "2017-178",
+   "host_file": "2017-178/19.txt",
+   "host_key": "H/2017/KORM/1775",
+   "line": 336,
+   "byte": 13174,
+   "embedded_key": "H/2017/KORM/1776",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'/'határozat' (no -e/-a)"
+  },
+  {
+   "n": 24,
+   "issue": "2018-018",
+   "host_file": "2018-018/04.txt",
+   "host_key": "R/2018/IM/5",
+   "line": 149,
+   "byte": 12165,
+   "embedded_key": "R/2018/PTNM/1",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "issuer heading over several lines"
+  },
+  {
+   "n": 25,
+   "issue": "2018-099",
+   "host_file": "2018-099/03.txt",
+   "host_key": "R/2018/MEKH/5",
+   "line": 32,
+   "byte": 2886,
+   "embedded_key": "R/2018/AM/8",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "date printed with a space before ')'"
+  },
+  {
+   "n": 26,
+   "issue": "2018-176",
+   "host_file": "2018-176/04.txt",
+   "host_key": "H/2018/AB/20",
+   "line": 410,
+   "byte": 42212,
+   "embedded_key": "H/2018/AB/21",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'/'határozat' (no -e/-a)"
+  },
+  {
+   "n": 27,
+   "issue": "2018-200",
+   "host_file": "2018-200/04.txt",
+   "host_key": "R/2018/MEKH/13",
+   "line": 72,
+   "byte": 4314,
+   "embedded_key": "R/2018/MVM/14",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'/'határozat' (no -e/-a)"
+  },
+  {
+   "n": 28,
+   "issue": "2018-204",
+   "host_file": "2018-204/20.txt",
+   "host_key": "R/2018/EMMI/42",
+   "line": 40,
+   "byte": 2956,
+   "embedded_key": "R/2018/EMMI/43",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "date printed without its final dot"
+  },
+  {
+   "n": 29,
+   "issue": "2019-034",
+   "host_file": "2019-034/06.txt",
+   "host_key": "R/2019/KORM/37",
+   "line": 29,
+   "byte": 2181,
+   "embedded_key": "R/2019/PTNM/1",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "issuer heading over several lines"
+  },
+  {
+   "n": 30,
+   "issue": "2019-064",
+   "host_file": "2019-064/07.txt",
+   "host_key": "R/2019/ME/1",
+   "line": 33,
+   "byte": 2602,
+   "embedded_key": "R/2019/BM/13",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "number printed without its final dot"
+  },
+  {
+   "n": 31,
+   "issue": "2019-201",
+   "host_file": "2019-201/25.txt",
+   "host_key": "R/2019/PM/18",
+   "line": 38,
+   "byte": 3039,
+   "embedded_key": "H/2019/OGY/50",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'/'határozat' (no -e/-a)"
+  },
+  {
+   "n": 32,
+   "issue": "2020-025",
+   "host_file": "2020-025/07.txt",
+   "host_key": "H/2020/KORM/1052",
+   "line": 8,
+   "byte": 498,
+   "embedded_key": "H/2020/KORM/1053",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "date printed without its final dot"
+  },
+  {
+   "n": 33,
+   "issue": "2020-060",
+   "host_file": "2020-060/11.txt",
+   "host_key": "R/2020/ITM/9",
+   "line": 84,
+   "byte": 4080,
+   "embedded_key": "H/2020/OGY/9",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "date printed without its final dot"
+  },
+  {
+   "n": 34,
+   "issue": "2020-228",
+   "host_file": "2020-228/05.txt",
+   "host_key": "R/2020/MNB/39",
+   "line": 79,
+   "byte": 6560,
+   "embedded_key": "R/2020/MVM/17",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "number printed without its final dot"
+  },
+  {
+   "n": 35,
+   "issue": "2020-288",
+   "host_file": "2020-288/10.txt",
+   "host_key": "R/2020/KORM/655",
+   "line": 162,
+   "byte": 11197,
+   "embedded_key": "R/2020/PTNM/2",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "issuer heading over several lines"
+  },
+  {
+   "n": 36,
+   "issue": "2021-061",
+   "host_file": "2021-061/08.txt",
+   "host_key": "R/2021/KORM/174",
+   "line": 298,
+   "byte": 16705,
+   "embedded_key": "R/2021/PTNM/1",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "issuer heading over several lines"
+  },
+  {
+   "n": 37,
+   "issue": "2021-196",
+   "host_file": "2021-196/01.txt",
+   "host_key": "TV/2021/105",
+   "line": 214,
+   "byte": 16208,
+   "embedded_key": "TV/2021/106",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "act heading: the splitter's title test rejects the following lines (a title ending in ' *', a footnote digit, or no '-ról/-ről')"
+  },
+  {
+   "n": 38,
+   "issue": "2021-232",
+   "host_file": "2021-232/24.txt",
+   "host_key": "R/2021/KKM/44",
+   "line": 277,
+   "byte": 23754,
+   "embedded_key": "H/2021/AB/32",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'/'határozat' (no -e/-a)"
+  },
+  {
+   "n": 39,
+   "issue": "2021-246",
+   "host_file": "2021-246/03.txt",
+   "host_key": "R/2021/NVTNM/30",
+   "line": 48,
+   "byte": 2330,
+   "embedded_key": "R/2021/PTNM/2",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "issuer heading over several lines"
+  },
+  {
+   "n": 40,
+   "issue": "2022-070",
+   "host_file": "2022-070/02.txt",
+   "host_key": "R/2022/NVTNM/9",
+   "line": 33,
+   "byte": 1917,
+   "embedded_key": "R/2022/PTNM/1",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "issuer heading over several lines"
+  },
+  {
+   "n": 41,
+   "issue": "2022-212",
+   "host_file": "2022-212/36.txt",
+   "host_key": "R/2022/KKM/20",
+   "line": 35,
+   "byte": 2867,
+   "embedded_key": "R/2022/KKM/21",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "number printed without its final dot"
+  },
+  {
+   "n": 42,
+   "issue": "2022-219",
+   "host_file": "2022-219/39.txt",
+   "host_key": "R/2022/PM/27",
+   "line": 83,
+   "byte": 7884,
+   "embedded_key": null,
+   "expected": "no boundary (false positive: an amendment instruction)",
+   "splitter_miss": null
+  },
+  {
+   "n": 43,
+   "issue": "2023-070",
+   "host_file": "2023-070/03.txt",
+   "host_key": "TV/2023/13",
+   "line": 20,
+   "byte": 1462,
+   "embedded_key": "TV/2023/14",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "act heading: the splitter's title test rejects the following lines (a title ending in ' *', a footnote digit, or no '-ról/-ről')"
+  },
+  {
+   "n": 44,
+   "issue": "2023-171",
+   "host_file": "2023-171/03.txt",
+   "host_key": "R/2023/KORM/518",
+   "line": 1889,
+   "byte": 184625,
+   "embedded_key": "R/2023/KORM/519",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'/'határozat' (no -e/-a)"
+  }
+ ],
+ "other_boundaries": [
+  {
+   "issue": "2011-165",
+   "host_file": "2011-165/17.txt",
+   "host_key": "R/2011/KIM/41",
+   "embedded_key": "R/2011/NGM/55",
+   "expected": "a boundary: a distinct instrument",
+   "splitter_miss": "heading ends 'rendelet'; follows an unclosed annex quotation (missed by the census)"
+  },
+  {
+   "issue": "2012-024",
+   "host_file": null,
+   "host_key": null,
+   "embedded_key": "TV/2012/7",
+   "expected": "a boundary: a distinct instrument; first in its issue",
+   "splitter_miss": "act heading with a leading article; text before the first recognised heading is discarded"
+  }
+ ],
+ "wrong_commencement": [
+  {
+   "instrument": "TV/2012/17",
+   "carrier": "TV/2012/17 § 5",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2011/194 § 13 (1) a)"
+   ],
+   "baseline_commences": "2012-10-01",
+   "baseline_record": "54b71fa524805ab504551e8b19d86cc6fd75bc55e0ee4d2979c8bb91a64833c3",
+   "expected_commences": "2012-03-31",
+   "source": "TV/2012/17 § 8: the day after promulgation (2012-03-30); 2012-10-01 is TV/2012/18 § 45 (2)"
+  },
+  {
+   "instrument": "TV/2012/17",
+   "carrier": "TV/2012/17 § 5",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2011/194 § 13 (1) c)"
+   ],
+   "baseline_commences": "2012-10-01",
+   "baseline_record": "a997761bad3a99c50b5c370ae0743d679298f5046ffcdb9aaba125ff59525f3b",
+   "expected_commences": "2012-03-31",
+   "source": "TV/2012/17 § 8: the day after promulgation (2012-03-30); 2012-10-01 is TV/2012/18 § 45 (2)"
+  },
+  {
+   "instrument": "TV/2012/17",
+   "carrier": "TV/2012/17 § 5",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2011/194 § 13 (1) h)"
+   ],
+   "baseline_commences": "2012-10-01",
+   "baseline_record": "cbb6c366b24f0faec9a55fe7fbf63b8e0016ca08accfbd31252fd091f3fc2bb2",
+   "expected_commences": "2012-03-31",
+   "source": "TV/2012/17 § 8: the day after promulgation (2012-03-30); 2012-10-01 is TV/2012/18 § 45 (2)"
+  },
+  {
+   "instrument": "TV/2012/17",
+   "carrier": "TV/2012/17 § 5",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2011/194 § 17"
+   ],
+   "baseline_commences": "2012-10-01",
+   "baseline_record": "a0f69474451540e70e27fd0fd613a1726ec39d9c2c1a08a6670db5f1f8bf2f30",
+   "expected_commences": "2012-03-31",
+   "source": "TV/2012/17 § 8: the day after promulgation (2012-03-30); 2012-10-01 is TV/2012/18 § 45 (2)"
+  },
+  {
+   "instrument": "TV/2012/17",
+   "carrier": "TV/2012/17 § 5",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2011/194 § 34 b)"
+   ],
+   "baseline_commences": "2012-10-01",
+   "baseline_record": "b1056c1caa27aeb53893cc2e78c356748da7a93c1d5b2fa669a2ad9fe4da6f49",
+   "expected_commences": "2012-03-31",
+   "source": "TV/2012/17 § 8: the day after promulgation (2012-03-30); 2012-10-01 is TV/2012/18 § 45 (2)"
+  }
+ ],
+ "positive_controls": {
+  "note": "application-qualified records of instruments hosting an embedded instrument, checked correct against their own closing provisions; their transformation and date must not change when the boundary is established",
+  "records": [
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 1",
+    "operation": "REENACT",
+    "targets": [
+     "R/1996/IM/6 § 7 b)",
+     "R/1996/IM/6 § 7 c)",
+     "R/1996/IM/6 § 6"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "9666d17c7efebe387763f86ed0e9b95b93378ad8d49a16eadb7f964979376496",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 2",
+    "operation": "INSERT",
+    "targets": [
+     "R/1996/IM/6 § 19/C"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "a785da90f9c2107ecd9b8b73063408428c7b1032870f42015fa700fce51e7fda",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 3",
+    "operation": "INSERT",
+    "targets": [
+     "R/1996/IM/6 § 39 (1) f)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "bf37171169f3a45646abe328831852ff44877d14b0508b116d079a2ad0b32616",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 4",
+    "operation": "REENACT",
+    "targets": [
+     "R/1996/IM/6 § 91 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "aaaeb3793151ab2f11a0ee8edc298c08cd581236f95ff312beffd83b3163b14a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 5",
+    "operation": "REENACT",
+    "targets": [
+     "R/1996/IM/6 § 101"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "bd4a3ef3062e2aa1accf9e98eaee0ee29eb732116bf8ff90008fca3dfa6ac2c7",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 6",
+    "operation": "REENACT",
+    "targets": [
+     "R/1996/IM/6 § 104 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "4769388eb3cbd2642589373f9fd19c091a16bbb69ba0c1896ebb723d38d16161",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 7",
+    "operation": "INSERT",
+    "targets": [
+     "R/1996/IM/6 § 104 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e8016201c3415edffa60c2e9c3594291459796328c345edc4905179b170397a7",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 8",
+    "operation": "REENACT",
+    "targets": [
+     "R/1996/IM/6 § 194"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "b2fd36b2f7215273788ba286d90445902a44d7e9840174e163b902b68b34cf66",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 6 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "f53030bdb929e74011c85c972de438a78c940bd883b70d092711cbc8217427c9",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 6 (6)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "f5c8329596e557256cffbee1b2192b5f2c2c57d1f4e34142f4f539fdd163aa08",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 134 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "bc5b92ff202ac9a5bea6381b346584aa2cfe713eecb094ff8b40706157d49d5a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 10 f)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "583b73cae46bd0b996af7c0be46a7a7b86ba186fc49bb1c1db5f0f5db0ed71ce",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 16/A"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "c2d6c8ebc3f0db6688467fc63b81234d726e73cd51d3dcb8e0c124a4b2126553",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 104 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "0ada824c24d8b9b0c2a8f1a974da2bf92f9ec71726fc4fd5c81a3c706e76686c",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 d)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 164 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "ee46f6dc00a97a4cba85cde0d28ccab07045de647e495a7e4b55769673af00bd",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 e)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 167 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "21507104ca764768e9f5dbc69ac8713478071b8eae2010206a3ed6c8d798115d",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 f)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 168 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "9025fb6d3b11a804f26c0e226016e09d086a288a4a951991693fa6e1bfd36383",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 g)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 168 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "3935d829f75ddfc219f1f47347aecdfdde03da32528a8125688ad4ce0874edd7",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 h)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 178 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "6adb4f853eacfbb0e859337a3cef528ccdaeceb07c316526bc5e9a9fbc095625",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 h)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 178 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "ac0a17c37f16af48d8a33408e5dfc1d44504cc6a7911661aa63cfa28da7e23fa",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 i)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 182 (1) b)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "0b761585b55b4decb37a50e267d8349b0f4a7784b88d1dfb4fbe669c4afd4293",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 j)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 182 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "d4da29fe8d8035bb5a9c2aca8947b2858374f5da0704b28569b86907c2152042",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 k)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 228 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "11897d8661350fe9e2ccef4ee00d10a24fda6ebe0fcfc6c37819b516c0894cc2",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 l)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 261 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "fbdbafa07fb21d363a61e51f851b54e8f9b3fed7e3bea5fd63c1930ba92ab819",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 l)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 § 262"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "7b05ed670d4bf0c2f533cfd61243b2e61082685ec7471867f5f96eb7f7ae6fa4",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 9 m)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1996/IM/6 melleklet:1 3."
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "496f0c51377d639462aad193124edac312fae628da6973adf66ed8b0f28ba142",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 10",
+    "operation": "REENACT",
+    "targets": [
+     "R/1996/IM/13 § 1 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "2c6c7d74f01832d7ae912f250ac0b62b7c815f545b16aee10060f57abd59583c",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 11",
+    "operation": "REENACT",
+    "targets": [
+     "R/1996/IM/13 § 2 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "c1e3944d049915e8f3dfbc240ccd9b4527731f19ee9d2257996159910841a796",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 12",
+    "operation": "REENACT",
+    "targets": [
+     "R/1996/IM/13 § 14"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "388e0f209eb8847c2dd1039b1e90d9657dae1c316979f62c33eadd10ba5aaf02",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 13",
+    "operation": "REENACT",
+    "targets": [
+     "R/1998/IM/5 § 9 (1)",
+     "R/1998/IM/5 § 9 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "0f9831fdb9d6318f9c1b79b15586548c445be4f7ab6e34b28ce450b0f074d96f",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 14",
+    "operation": "REENACT",
+    "targets": [
+     "R/1998/IM/5 § 14 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "f70f43fe6b9c49609b55b077fb3bedeac2db03cdb0c98abec8f1751f665c334f",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 15",
+    "operation": "REENACT",
+    "targets": [
+     "R/1998/IM/5 § 15"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "1c5e71f533c0c921a2f8b1d918317ef32376907e7cbd8b4f88f0e8580de17f32",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 16",
+    "operation": "REENACT",
+    "targets": [
+     "R/1998/IM/5 § 22 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "df9829146df44e72030dd120cbd41e43cfbc0a82ab10398e8e4c41ad4055d84b",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 17",
+    "operation": "REENACT",
+    "targets": [
+     "R/1998/IM/5 § 36"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "65242843005b4c9bb50431e02f5851d0ce641d9795fc42589744a7ba57b636b3",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 18 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1998/IM/5 § 19 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "ff28886b7431d3ee094ce603bb87e95d0ad216b2fca35cb9846b9f34e5471eda",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 18 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1998/IM/5 § 19 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "66854591408b622d3151114978f7ca6a0930845d4f98e101115e786d571bee61",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 18 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1998/IM/5 § 40"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "1ff05c3ce94816908781818b7e2a83f24e9035fd935cff6abe3b6408b3be3cb0",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 18 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1998/IM/5 § 41 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "d3385e51d8b7b0a12d6466688f501d6be5e170de854aa33e86079d158a227840",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 19",
+    "operation": "REPEAL_TEXT",
+    "targets": [
+     "R/1998/IM/5 § 32"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "3b60a3fcb5a7af2984b53bca2dec4bc2787c4bd11f2f0b5c54793f3d237299e1",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 19",
+    "operation": "REPEAL_TEXT",
+    "targets": [
+     "R/1998/IM/5 § 44"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "24abdb775be3829d7a30f30a08cd32e56d8e5c9053a9a6c94e599fc4b1fe633a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 20",
+    "operation": "REENACT",
+    "targets": [
+     "R/1999/IM/2 § 1"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "5339694e07cab89aa58b7395c5ff4326c8afde9064a082508050fe012f34a0e4",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 21",
+    "operation": "REENACT",
+    "targets": [
+     "R/1999/IM/2 § 6 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "44b96632ce393d83539fd71dba0caf0d575c8ada7fae530b8b351b7b1226c844",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 22",
+    "operation": "REENACT",
+    "targets": [
+     "R/1999/IM/2 § 8"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "be87572d6991c8dad6aba314e174d63c27914fde2160db733ecd560a14872e0d",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 23",
+    "operation": "REENACT",
+    "targets": [
+     "R/1999/IM/2 § 12 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "378350a935c4267998722cfb419200a2c19d65c7aae6a4b4777e8df7fe8e6c75",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 26",
+    "operation": "REENACT",
+    "targets": [
+     "R/2002/IM/9 § 14"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "14a10ef664f83e72098638d5a1bb0c3dd3c9fee65230f93480845d7e09a85b15",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 27",
+    "operation": "INSERT",
+    "targets": [
+     "R/2002/IM/9 § 93/A (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "14f447f469e4c37e234996ec1bfe66f4fcfdf0146f1661740304a2e3422b64fd",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 4 (6)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "d02b5f7f8ae1d52c8649657f6c4ccd9cb8aba426d74a01a9602f4cdd607557a5",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 4 (10)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "923feec4584c1775900096f5e76f8377c0dd203bb98362e79f4be219afe2df0d",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 15 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "4f29ab1b14968e56bf2c8eef172d44e1463a51b7cc2033bc79bb8c9e07ee0ee6",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 22 (5)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "dc0225134285f1125a09a78e2b3b962da90667755adfd7f41a54c143a7c45e81",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 59 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "1df8f8c1cdfbd6976595f71e7abae05d19bf452bf20b4df167d1e8b4cdfe049b",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 59 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "ac0df508002d15c2634127e8bfef9a228f1a2584132ed55e8b3b6e652f9c4ef5",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 59 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "bf8ec909e4969bf7cc562f304e8cef85693ac255b9c85ff97db0ff62c519e80c",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 76"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "63a375b27d5e437223bd3688ad5a698ce33f4ac8b758eced4053685244778504",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 122 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "5f2e3620f371121907a7c47b8696284a24eb9a15f911396e8a32ff1a5f3e756a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 82 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "32070a4f7614d34ee57811731e36f1a8d7fb3a0f25297224aac2fc580095f3de",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 83 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "c62bc30beeab2c5c0390a38b986b901adb57af3f927397844f6ea2fae4d6e30b",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 85 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "a06ce7573de1b51b2c18819ee080bbcac1e831c6f112dd07a7498ebc08d9bcbd",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 4 (9)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "0632a21b1349c1829a2fdec332700e285b61ed8b9675c55efd9e896c231744e3",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 73 (6)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "6f21740cd608067b03825aeebd877eb81b29d7bb963e30f33b50e3e3ad2c3c41",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 79 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e80ed31eab6f0a0b67fef57adaa4aa1806fe3770776a4169a2d8d2ce75da7de7",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 83 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e80e3ad2f524183be340b7817d140903e97d9cbca7cb5c4a51a9be4d1136fa2a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 85 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "b1f82a355a9397795bb46919746a9487e6b6a3caf94960a5dbb7bc19bcd226e8",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 92 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "a925287e3e7fa695d1b4fa69ff4f4855e1ee46d48a27668d4dac6b838f675ecb",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 d)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 83 (5)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "34b3c19a0fee90653e4c1b02b82f0bbd07815b06291fbe9266ed8e3c013ebdd9",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 d)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 92 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "a94ab4e9abcf0adf478ccf47546557b074357b55b415506c773aa7302afad761",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 e)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 5 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "3bd73faf7473da130c0220c490af7d9a3478e39493db0272e5b14bd3f2da3c7c",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 e)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 5 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "419f56e7647d96935b14fe42888b95b1915dea7868147359a1dd473e7701d3a2",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 e)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 5 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "13c995ff05f97207e69ec7c66b7c90ac391c7e3549a757fba93d50af8555af4f",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 e)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 6 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "09c20f9154a7b635716871302a3ff223f8cbf4b4b617697a212812de405ad6a4",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 e)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 7 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "2d3c68d7f8aeedffc29e42ae9312249e4851c56bc95ff27d86006c47439bcd99",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 e)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 77 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e344bd2b51665efe63b59693a428e46fc29d31f1ebe43090722fd2ced4df46d1",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 f)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 5 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "2d02bb8266af4505f441d59e080b5c502184506f7bb102a4d44b2d273da2d060",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 f)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 5 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "d5817c2fc2082e517ff2fe631a7651357fb9deacee51e1d064e4f634b7fe5a5b",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 f)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 58"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "af378cb203db1122afca19f3ef8540cf3eb6b086cf3947a111dade7c29913555",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 h)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 16"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "00486c16eab58098e96dad1d62b8eefcf63cf3e8014a4b015164a28450f0d217",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 i)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 55 (6)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "8f77625bed605f60592d27838f3797adc316b353d3983085cb69d14eb8e1659a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 i)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 57 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "f45cdaa98b3d066d5cddb16d91e469b032408d35b06b6830ab0930ca11ea1828",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 i)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 58 (6)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "3191b1134e2c541451f37df37987511ce9e48bba216b57acfe82e8ff217c4f05",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 j)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 58 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e46aa76920761eee3d895a2d47999adb6ef48501f6345c418e0e75ca110146c7",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 l)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 145 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "aec455133e16eac3e33eee960c18420eb0d2abdc682f40960367b8ee43092622",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 28 m)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/IM/9 § 128 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e54e9bcbc2998662c308933e9cb0b4e247408bcb7bf802cb698f11785b52964c",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 7 (6)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "a0535ecb2d199a5fad5fd0c5c8279615e0774b9578525f584e49db31fcc4e98d",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 10 (1) b)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "f151f6cb622ab8e9ea8c3e88545b66c3c0c4bd2aed86b2ba869e3690514afad5",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 10 (1) d)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "7db8b5af60a7f16ca0eb686f79d66cfb858f63a4f31629c09740ead07ff9dd41",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 10 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "fc403628f7623a4cba0bd316d43b9416758c773b7ef8a4d7753a5c32bab9a439",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 43 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "384918da3ef6f9d261073f29693832b5ba6b215f3b113211f38372c59398b725",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 44/G (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e8b7215d70ecaa06050498ab9beacc04f7868c963e742240debfe51a62c4bd7f",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 81 (6)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e53d0e14b2a12d548c9f10eb212afa0a6c2fe8d6ee4ee8f83f35626b55415088",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 36 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "17b9818b5bb3fd3b681d36ba2f360c1aad454c2bc13ca8bc4fbae79feade82f9",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 36 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "393ad460e1f07f3297acd226ed4b4a514b4fbf8cd8670c031bf4b96bf4e40154",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 d)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 44/B (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e20007218aa2abd0c627717818afc8735aaa31593cc5d42bbfca1b33c317012c",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 d)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 44/B (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "5910a4a932a910960fd0074bee8706d8db75948b66bde531bd70cf0288e2f22e",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 e)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 45 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "a7bd1666ca3e5db48113a082a82e0fed71cd976156051a45c91c018bf2dfe9d6",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 e)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 45 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "abef78fd10ecd2e8431c6b0afac4a3efe46f376496b03412f5b75983ffdd943a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 f)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 60 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "5fc5be08522d9e0c99f821e8b7163e60bd3b3cf96bee94cdce1bc493048f7f76",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 f)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 60 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "41bb463dbbbd3d86e705bf3f2079246b661a8bb297c57aeda2fb0216053e5b94",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 f)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 60 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "7a3a057a3e8c30b297a5ff5ecfde5ba85d5f130fd7c95917a8e9c3ba7a7a4247",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 g)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 60 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "21e79035b4fcc20e950246a0bdcba9a0d4a74d778ee0634cca187e95a89d45ef",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 g)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 60 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "c3ab3f8abd5ff003d08d94480896d5a0cb94bb8a9a6967cdf7797a986de7513a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 h)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 60 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "08a989019e01e86fc5ccd66c0fa57d193ad40e117d3e478679b4bd0c8df23827",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 h)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 60 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "c622959f653dc29b3a8d68edf34c999641183a69bfb28dc3220ed92ee081442d",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 h)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 60 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "5939659698d2e7674cf8ea407e4dc446d229c51219a8ea53eed5e3cc715b4fd0",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 i)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 85 (6)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "d75273ffe7736faad675c3c5d4c0f94712543e203b7c5dc7d8eed3e4a7f92e2b",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 i)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 § 85 (6)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "ea3d33e62372c377d523dd764627a3e2a5f7b8e43fe46ef5e6141af9b1d6639e",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 k)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 melleklet:2"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "0b292cdcbfb48baf649df9a4bf62efb34e17983ab7e361a12804b445fcb9f57e",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 k)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 melleklet:2"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "182c8bc3b4488ef9a36fc52523cfbb0bc7957c407823d18afd20f6de7cb4b76e",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 l)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 melleklet:4 33."
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "7e77704a4696e3efdbe9d42e42a0bedb953a1f29d75469b663714057dda9911a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 m)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 melleklet:4 34."
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "8a8c1ff96f18b4e14a1a7af204f98e8adff71d90f2042576c7e22e6151cff9d1",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 30 m)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/BM/6 melleklet:4 34."
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "77e19e285fe58d4143763bc26b94a5df0bcf30aeaa073934686b5d254a26c8f8",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 31",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/IRM/9 melleklet:4"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "b679cbe6bf76a34f5d6d290a05579385eab004e6e8a9426085fd8d7935c39683",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 32",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2009/IRM/66 melleklet:1"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "5d0cf946061dae09decaf935ea8858edf0188b76593702f8d6cd3482cf56e28a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/KIM/41",
+    "carrier": "R/2011/KIM/41 § 32",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2009/IRM/66 melleklet:2"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "585954a0285cdc960d86a770a1fd51aa48d46d968fab199e3e9d0cf4a95d50f9",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 1",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1984/KM/20 § 1 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "ae06193ce385abde5978fe16f74788097534253ea937200faebe20d44a9c1c14",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 3",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1994/KHVM/19 § 1"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "a6c6c74889e7af792ba2c0cf8338ce4bc38599b80337fe8e9e89e6147b644df6",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 4",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1997/KHVM/13 § 2"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "84e2bab2a24efcb96855d2ba04e3fc137c8e87450b99526b93fa238b92b05de7",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 5 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1997/KHVM/14 § 3 (5)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "d22479c8308aace0729aef96a7d78519d7670bbbce92171d2b2b1ea685efeff7",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 5 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1997/KHVM/14 § 4 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "0bf063bd2e7928d2e2f4f5ab94c0e09e4411be5c74a44e2e16ac5a629e4dadea",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 6 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/1999/KHVM/49 § 2 (5) a)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "95294f606d849310028a39019b8f4d65e235686996ea978d1733cdc6137aa415",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 7",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2000/KOVIM/2 § 2 e)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "001a8bce4ea9aa71536d6b0a9c389a177d52cb19c628178b1c7b1543d2d62387",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 10 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2000/KOVIM/28 § 9 (2) a)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "09bfd39d39439071665a7d4740da1ff2dcd6598c03f8bd820f3968810d572527",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 10 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2000/KOVIM/28 § 9 (2) b)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "86106028d3beddc7b40ab2d16b0940daefdf539956de2c70d539b648c8d506f4",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 10 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     {
+      "from": "R/2000/KOVIM/28 melleklet:2",
+      "to": "R/2000/KOVIM/28 melleklet:4"
+     }
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "216c6efe8359b802e9a9784f0edaf16ab5208ae2ce938d5152739e4f2dc94735",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 11",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM/3 § 1 (2) a)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "0109e4e8ed8a003eed65fcf8332e976154a2c19ec51aa709fea7abe21d7b3996",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 12",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM/4 § 1 (2) a)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "3ea86431aa95e04bbd36d19cb6af9f07ba6c4cf0c4df2b8e09fbb569f409041d",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 13",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM/5 § 4 (1) a)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "32dfa93353b63906cbc111bdef399bdf3addfda15f3a5e960d8d6b7ff2cc4e68",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 14",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM/10 § 1 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "62c88ba79eb1fcd9ceb309cf714203e8b661819b10a310a0ab02253e6bf128a3",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 15",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM/11 § 1 (2) a)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "2498ba1a9aa3d479fb583f9bcf71841f86d2983f3f00eb936e7ee8fd1298a8de",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 17 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM/15 § 1 (1) a)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "7af722a6ca75544144a1a97000bf1730dd4cd42e3f6998f530f6a8e8b6ac2bb9",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 17 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM/15 § 2 w)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "c511f7d85e607b58af836e1e27844d24702d9d407ca4a1885be9e5b825ccd998",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 17 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM/15 § 2 w)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "cce2120fb8e9bdd913ba6ed105c08ad50bea5d942eb9efe30aff4e5e378713cf",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 18 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM-PM/19 § 2 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "ad579ecb406d84936255c9f9fd962fa39c61dd9332699d8434473986a61ee5a1",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 18 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM-PM/19 § 3 (2) b)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "d6a756d0057bb1f1f3fdc0beb987829e4a9bdfc14244a55219466284ca30fe2d",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 19 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM/63 § 50 a)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "9eb9dc69d36a8bdc99416cedd6ccba61996e9ae0b4f17a9b23a71de0dfdbb84b",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 19 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM/63 § 53 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "6bc5b99c4d258f5cc3f00ccbda51dc8ff539afecec40054bdd0eeb56cfdb0200",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 19 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM/63 § 1 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "754135e6f7ae78d9c41486cf11db71c67e7a804117d7a74496937caf07c6eaf1",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 19 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KOVIM/63 § 51 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e8007e40fa4be69a6fae65252197c01e17a4c524ba09875ae7d585881e728fdd",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 20",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/MEHVM/3 § 2 (1) m)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "c56c2991b80e96d65802de8cd40a29a454c7b96b089aa0df3f92d63cbd4ca139",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 21 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/KOVIM/7 § 1"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "2090f06c39389894870929cf59495902605237dcd2e5995b4c2e243c54c7374e",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 21 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/KOVIM/7 § 6 (2) b)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "aeb377d14dc16a2254079942623bf842e51aab2a601d22355c8ea183783c29a1",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 21 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/KOVIM/7 § 20 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "7b6e8d0a6cbadcc16f7d37e86d9778e4b5e983a50b7710459914c0804de007b1",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 21 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/KOVIM/7 § 21 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "1d19513ebfc3ec02951c848af08df57e01ed45955eb9edd1939a13b265acaf0e",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 21 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/KOVIM/7 melleklet:2"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "25ee7a354e7cb927d327dcc602652d9ce3500799a5259d0281cae032938184b3",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 22",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/KOVIM/10 § 9 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "fda41449c728f40f67dc8ac18a063806ecd30b653e4649f204c44b2d839c80ba",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 23",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/KOVIM/11 § 2 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "82aed67391d10d42339c2257bf66fc2730de534d8d40da757cfe52561365a7ae",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 24",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/KOVIM/12 melleklet:2"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "635bb8aff85addd33c9b6ef45431b9c763ed7520c6705a5880f5d18c2b6570f3",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 25",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/KOVIM/17 § 1 (1) a)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e61d4c1a4bf74b9f44fd9dd161a4011b386cd5c9643bc5e11bf9eb9734c0faab",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 26",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/KOVIM/20 § 1 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "d993a2a4b310edd858d6667f14dbfcd1f94caaae21dc48cb1fa17accdcc1c652",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 29",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/GKM-ESZCSM/21 melleklet:4"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "b3e8142b8b0afacc1ccea7253b7e7df085cae2520cb505a0706a8caede5287cf",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 29",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/GKM-ESZCSM/21 melleklet:5"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "b3a90e2e561050fbd52bd327765b35adebd9c92e1e92d9167cc3fa009a2ee58a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 30",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/MEHVM/14 § 2 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "8b2c8fa26be9529f2e1ca2ba6c69a064eec23225aabe068d647e6d65f99bf240",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 31 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/GKM/26 melleklet:1"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "7e0eb1f321cf2b83e4ed9820384156dfb75d9c42959b2bd4b2abe76899f3767a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 31 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2002/GKM/26 melleklet:2"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "4971b6e6029100bec9ef97215a1ede4b813f3bc7da057c6bdb9f23c3ff759444",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 32",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/GKM-KVVM-PM/17 § 3/A (5) a)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "09b360a85900dbf598371aa37cc4224eb05d355e3e3f8dd94082a9672538a4bb",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 33",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/GKM/26 § 1"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "147f350778bb34defe1d3d9dc4ec951070877b7d83bc206a3e32571a8df43baa",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 33",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/GKM/26 melleklet:10 1."
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "70457e13497250afb3d4f77b42bbd138cfa053a3202a63406d3e68988c756065",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 34",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/GKM/41 § 1 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "dac512d6566cbe22d92ac630612b4cdc90611ad877071ac60fa72912720eea4d",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 35 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/IHM/13 § 8 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "472f3b3e72f94600b6f11463f164a0a11289c6a2a4de5fee4b155e0459bd5312",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 35 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/IHM/13 § 9 e)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "ecb27ddd463fd68856ec5e4c92d792dce36522793c6e2c6e88edb01c5397b107",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 35 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2003/IHM/13 melleklet:2"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "b3bb31f2ec4e358e24fb1c54656e22984fe2170740b2f3de05676a56a61bd63b",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 36",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2004/GKM/1 § 1 c)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "4442021d9986d49863750fd8469c79d423a02d217462b2943aaf7ea74ca2a1f2",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 36",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2004/GKM/1 § 2 c)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "c64d19823d67b3fab3100de187a06680bcdeb6b8060e512e802655888f4e2287",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 37",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2004/GKM/20 § 2 b)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "a194e12caf8828655cd6ecb9c8f5a0ab0e7485aa336b24ccfa4559269b62e049",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 37",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2004/GKM/20 § 7 e)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "6067326351cf5e1dfcc3b3005887bcd841b26490f089c56c53992c799aac2bdf",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 38",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2004/IHM/5 § 4 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "094b6fa1948cb956da3bec7ca32e2e559755166e2b358c60b4f955106a6d83c4",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 39",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2004/IHM/12 § 1 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "c72f6f82392b92d659decfb137e2acfb2330572c895c34d08f84d5b367a633a8",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 41",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2004/IHM/13 § 1"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "9d748f2c3e71059ccd9754599281bb0c82c0331fd092d2645b354e38f0612e8b",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 42",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2004/GKM/83 § 1 (2) a)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "4f7b863a370dd586c89e60a7c15935baa945dc1c20dd39b575c71d92f5e29f07",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 43",
+    "operation": "REENACT",
+    "targets": [
+     "R/2004/IHM/27 § 2 12."
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "860d5cc2ba756f50585d82b3abe59c90094cefec6325114b20fca419689a2349",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 44 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2005/GKM/56 § 1 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "7f56029681800ab1e78ae3c2f390e510aff7e78ea4ab399aea42d929d05ccfee",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 44 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2005/GKM/56 § 2 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "d540579fa4150ecad22de0d21261eea585465b247707846d801cecc09e61f6ec",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 45",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2005/IHM/9 melleklet:2"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "56470ceeb1d43fa5cf5baf48a6765c1422c06014278b684e5ab65c9acc26d0d2",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 47",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2005/GKM/120 § 1 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "260101f14d24859c68e0c6f5478ebe23a8e672fa8b1b88f6c692b7ba98140090",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 48",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2005/GKM/121 § 1 b)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "398468a3677d215e2385475496f19854a70999a71f08b9a1a0061e8e097b0d9b",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 48",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2005/GKM/121 § 3 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "4bf2c323b62bd895e2e8c24f63e063f5ba9bbe127259bd352b0df8024c69c010",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 49",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2005/GKM/124 § 2 k)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "93ad1acbdefe0aa8da95eb368efe7a3cfc039e2778de8cb3f95c03605c2aa9ad",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 49",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2005/GKM/124 § 2 l)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e4514c94c1a2e68c99a967ba6ffe892c0377e9c2700fb5ccc85b9038c8955782",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 49",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2005/GKM/124 § 9 (1) c)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "7e193be653c2e0f94594dbcc5d8364363f013e81863c870bb0039bec6ab726b8",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 49",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2005/GKM/124 § 11 (2) d)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e0954c547038921d4ab02ea9b25f0977d5c515808d03759aaaf6481df4e24e6a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 50",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2006/GKM/45 § 10"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "1b4904f78a922ff437759decb36d861945f04f86988ce39901a5414aef33d689",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 50",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2006/GKM/45 § 17 (5) e)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "4944d01db597fa772f0284f4ecc682d8320d33e20ba1c56db7ed40fc63ce86ce",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 51",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2006/MEHVM-SZMM/5 § 7 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "d112efcbea63b3295737449bb3651a11de48807d233749bed07086271083b7cb",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 53",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2006/GKM/83 § 1 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e81b8f2ec0f74c3b2fd96feb4c3cc3c5d1099ea452feff4f4e3a4953ff7aad4f",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 54",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/GKM/8 § 10 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "11736ca25d33f50374b99d1f70b2f5a04a5260b83cd5d09aca515b5d02503bc6",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 55 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/GKM-HM-KVVM/26 § 1 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "3e9499dc07729ab1f1a82646907f8dc16958b4c78460cd9584320381d332fe93",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 55 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/GKM-HM-KVVM/26 § 23"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "394eaa0f5f4451097228185c582ad5f7ffc05377317a596bd0082f629a3f9588",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 55 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/GKM-HM-KVVM/26 § 24 10."
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "ad3e121aa576de635cb0e10248eca89e3e1db3fc930d2af2ff4c9a75ef048523",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 56 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/IRM/7 § 9 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "7e796e3c7e212f17309c1aff98fb06a2732585326974f4ec3e745b832ef56401",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 56 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/IRM/7 melleklet:1"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "2b3bc238ded61ce452a32c016d1882f098ef0fe9c2d0489d158e27d6d9d3e629",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 56 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/IRM/7 § 10 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "f3fcbae317f7f7979a6bb901c726c9570022ccd132c282f001ef275f409c79a5",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 56 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/IRM/7 § 28 (1) c)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "3b1ba3e790be4f94ccc135a9c57bfbc8fa68678a3aa9fa266a9db885785a6292",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 56 d)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/IRM/7 § 28 (1) c)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "9e0a2288ad4c90a2f8f04479c72379a755c1a0c39f1294d57bcd93917772c61a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 56 e)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/IRM/7 § 34 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "b5f7bb9cc913850774dd8b9bc5d34491aea6fa739ae236acc8586420be6aa78f",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 56 f)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/IRM/7 melleklet:1"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "0f07426ff2df9743c5de5e338078b685fed737ad1daebad217132031df403cee",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 56 g)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/IRM/7 melleklet:1"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "051a9ef62e05001ce37f67d8779b6048effa89964081fedc12ada43ac33b2f92",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 57 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2007/GKM/47 § 1 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "5039a0c935f2a3bcacd54b025afbc34946fb9948dee2852a15311ef8a91b216b",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 58",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2008/GKM/6 § 4 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "eabf18c2c21e7b00120e1c0b8c5ff5e7a0c3f4da0a3481e2a405d98d34b8bd65",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 59",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2008/GKM/14 § 17 (6)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e05dc0b2f367706738a0f05fbd78324b5912cd34fc1648183b54de208aec943f",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 60 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2008/GKM/17 § 44 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "0258efa38fc3da2ff3f2a45a5c67a1e6b69ccd26d5f7f7a88a4b1346dc5d5821",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 60 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2008/GKM/17 § 51"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "9fb1bd557575793fcdaffdea4f363cce43f8b84a8df9eaabac7369ae64ba5140",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 60 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2008/GKM/17 § 50 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "61c439fdaff3bfeb6a34861a5ccaf59d7f32f6fddeb402878cb371b1e29332f3",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 60 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2008/GKM/17 melleklet:2"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "520eab3934d820d416fd573ab10ace1f3c855f2f358cc53c612c89683d3c4d4e",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 61",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2008/KHEM/6 § 5 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "36bfc281120ec7062b1c1171166547abd010ca39d31fb8c6cb56b8ae655a0ba4",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 63",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2008/KHEM-HM-IRM/35 § 1 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "daa8832544badbfa5f92e32e1adbc67a26fde64cb16e9f8c3bbfcd9fe241ed0e",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 63",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2008/KHEM-HM-IRM/35 § 1 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e992fe5f2fb84bf316e523100533f55b34378b248b2eca9ce8fc2bf9b48cc9f7",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 64",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2009/KHEM/9 § 10 (15)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "0688419968aa2bf9fc365b0be5bfe719bc714fe06952d026148eccd252387403",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 65",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2009/KHEM/12 § 1 (4)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "4a8a2116dbbdd0b6f1f0b80209dbaa5f7bb807f9a1cf68a35e8635a16daf44f0",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 66 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2009/KHEM/23 § 2 3."
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "b806a9e4c02b721e031bd341f4e22e9d6083f8b8a66f9686b5deae1daf842281",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 67 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2009/KHEM/32 § 27 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "610ddfcdc1a25004a4c849266264a3d7e5ec0024861bf35fedd8411f1d311ed4",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 67 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2009/KHEM/32 § 27 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "107c0da9b008a5bea02a6f3c856b968a8335b1d5708b061b09081583cf0b2b7a",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 67 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2009/KHEM/32 § 27 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "f6d3422ccbecd40eb74810172045e5fb60969b218e064f4fa558fce814e088f8",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 68",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2009/KHEM/44 § 1"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "30087ac91952821bede573dee7eb15021f88601f71a4016a672b4ccac485e7a2",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 69",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2010/KHEM/12 § 1 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "a5a4744608d9a63b57cf3e2dbb7a64bbdc946ef1dfdbc0971651196ff703b3a4",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 70",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2010/KHEM/13 § 1 (2) a)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e3146a8cb20a38c03fa9c36f0bd2d24e58b92e487c9a8b3a6c1c8d13f5bb79d8",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 71",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2010/NFM/13 § 1 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "524a13a0bbfbae476d75c147a8349bb862775eb647b70d92bf9b4f570ea1535c",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 71",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2010/NFM/13 § 7 (1) d)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "d0dd5801d777b4c21d388b55cffc5d18348a629f1ece189283c994bb49f3109e",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 72",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2010/NFM/30 § 1 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "d6035f0ec9dec7dbb6fc8e5d86b899546c3f55816f6f0e07ba1cc92656ba2ad5",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 73",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2010/NFM/31 § 34 (4) b)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "f781a8dbbdd69db42cfb682fc6e2dcf2e29315979013031f3c5c7d721d91fca5",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 74",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2011/NFM/9 § 19 (1)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "e79aee2f43cd0a7f6542b472d9c1944e58a15f7e972e687034ba8b72b607bf5f",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 74",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2011/NFM/9 § 20 (2)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "bd65a9d81e25ab6e75f28ed4e54cf3516256ed90b86e45c6635929843677c4b2",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 75",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2011/NFM/45 § 1 (3)"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "69c4a6c9921f803f19460f6bd9f063c7aab61301a4f796e3e74fd0386e0dfe6e",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 76 a)",
+    "operation": "REPEAL",
+    "targets": [
+     "R/1994/KHVM/29"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "bc7ff21baf79eb9c94a322b2dbb1c1810c5e65a7a1baaa4f6e850f908ccfa24d",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 76 b)",
+    "operation": "REPEAL",
+    "targets": [
+     "R/1997/KHVM/6"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "0fb31ecb77777dfc82979b155029e28c1de9f8f6228f1395e83b8c4343394ac7",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2011/NFM/91",
+    "carrier": "R/2011/NFM/91 § 76 d)",
+    "operation": "REPEAL",
+    "targets": [
+     "R/2004/IHM/35"
+    ],
+    "baseline_commences": "2012-01-01",
+    "baseline_record": "8b7b3ba57067e5da49168a3b19f56d6ec6d1c1cf2c366e18c2dd76f4f0d54e59",
+    "expected_commences": "2012-01-01"
+   },
+   {
+    "instrument": "R/2012/EMMI/18",
+    "carrier": "R/2012/EMMI/18 § 11",
+    "operation": "INSERT",
+    "targets": [
+     "R/1998/NM/18 § 5 (8) e)"
+    ],
+    "baseline_commences": "2012-08-30",
+    "baseline_record": "c2a1e3836ad8e3582b675b7353d4bf1c0cd4e245d3f41a65f5798015fc5ae8b2",
+    "expected_commences": "2012-08-30"
+   },
+   {
+    "instrument": "R/2012/EMMI/18",
+    "carrier": "R/2012/EMMI/18 § 13",
+    "operation": "REPEAL",
+    "targets": [
+     "R/1998/NM/18 § 5 (6)"
+    ],
+    "baseline_commences": "2012-08-30",
+    "baseline_record": "b7264ee087b3a36ce39d3620d5490f5a975d88b38679f9026bd9eb3b35822b47",
+    "expected_commences": "2012-08-30"
+   },
+   {
+    "instrument": "R/2016/MNB/5",
+    "carrier": "R/2016/MNB/5 § 2 (1)",
+    "operation": "INSERT",
+    "targets": [
+     "R/2015/MNB/52 § 12"
+    ],
+    "baseline_commences": "2016-03-02",
+    "baseline_record": "912b256e38046f5f07726c11f6bf3c0ba0a0549695024fce9438c4a8df38c0fe",
+    "expected_commences": "2016-03-02"
+   },
+   {
+    "instrument": "R/2017/NGM/36",
+    "carrier": "R/2017/NGM/36 § 2",
+    "operation": "REENACT",
+    "targets": [
+     "R/2017/NGM/20 § 5 (3) b)"
+    ],
+    "baseline_commences": "2017-11-01",
+    "baseline_record": "35cf1c5e015e9c1f3d20346a5c98714f35f9fb05bd323c19e02a7f12a93476fd",
+    "expected_commences": "2017-11-01"
+   },
+   {
+    "instrument": "R/2017/NGM/36",
+    "carrier": "R/2017/NGM/36 § 3",
+    "operation": "REENACT",
+    "targets": [
+     "R/2017/NGM/20 § 5 (8) b)"
+    ],
+    "baseline_commences": "2017-11-01",
+    "baseline_record": "1fd88534595f25bad80a35a300b29441a121c4bdcd11128621356bbf9232dbdf",
+    "expected_commences": "2017-11-01"
+   },
+   {
+    "instrument": "R/2017/NGM/36",
+    "carrier": "R/2017/NGM/36 § 4",
+    "operation": "REENACT",
+    "targets": [
+     "R/2017/NGM/20 § 11 (6)"
+    ],
+    "baseline_commences": "2017-11-01",
+    "baseline_record": "f559c363d5374240bba833c0426dd8c164994722cd28c5dfc596df0c877f953b",
+    "expected_commences": "2017-11-01"
+   },
+   {
+    "instrument": "R/2017/NGM/36",
+    "carrier": "R/2017/NGM/36 § 5",
+    "operation": "INSERT",
+    "targets": [
+     "R/2017/NGM/20 § 13 (1a)"
+    ],
+    "baseline_commences": "2017-11-01",
+    "baseline_record": "8026edaa46afb03dabaf963c9fc656d3d00cb3f1af475b2853fbd3040fe0f408",
+    "expected_commences": "2017-11-01"
+   },
+   {
+    "instrument": "R/2017/NGM/36",
+    "carrier": "R/2017/NGM/36 § 6",
+    "operation": "INSERT",
+    "targets": [
+     "R/2017/NGM/20 § 20"
+    ],
+    "baseline_commences": "2017-11-01",
+    "baseline_record": "d3e8b06597c6bec24792420c8e6ccff0e0e97b03923f3d600f42d7044c5b31fb",
+    "expected_commences": "2017-11-01"
+   },
+   {
+    "instrument": "R/2017/NGM/36",
+    "carrier": "R/2017/NGM/36 § 7 1.",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2017/NGM/20 § 7 (2) a)"
+    ],
+    "baseline_commences": "2017-11-01",
+    "baseline_record": "3de0d4ceae5a590137bd856a8d47bfe48430df7eade1ff0875a6fc18460440b2",
+    "expected_commences": "2017-11-01"
+   },
+   {
+    "instrument": "R/2017/NGM/36",
+    "carrier": "R/2017/NGM/36 § 7 2.",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2017/NGM/20 § 8 (2)"
+    ],
+    "baseline_commences": "2017-11-01",
+    "baseline_record": "039c1546183c65eef5af21c8c91f78d4f0973cd20332f4f3e12a1963ab9c4073",
+    "expected_commences": "2017-11-01"
+   },
+   {
+    "instrument": "R/2017/NGM/36",
+    "carrier": "R/2017/NGM/36 § 7 3.",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2017/NGM/20 § 9 (1)"
+    ],
+    "baseline_commences": "2017-11-01",
+    "baseline_record": "d868c64e0bb56866a37c114f603aa0a5f34c1092030ad653b9580a9fa05cf4a8",
+    "expected_commences": "2017-11-01"
+   },
+   {
+    "instrument": "R/2017/NGM/36",
+    "carrier": "R/2017/NGM/36 § 7 4.",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2017/NGM/20 § 13 (1)"
+    ],
+    "baseline_commences": "2017-11-01",
+    "baseline_record": "e5f32a91a1a4be835abaaf9bc00dc646025b9da24c1d32b2f66433a5d8ff564a",
+    "expected_commences": "2017-11-01"
+   },
+   {
+    "instrument": "R/2017/NGM/36",
+    "carrier": "R/2017/NGM/36 § 8",
+    "operation": "REPEAL",
+    "targets": [
+     "R/2017/NGM/20 § 6"
+    ],
+    "baseline_commences": "2017-11-01",
+    "baseline_record": "1d8c8d18fd6845189544e03a3f72a9160ce7fdd1e2d4e2047ccfc748dffd5ee0",
+    "expected_commences": "2017-11-01"
+   },
+   {
+    "instrument": "R/2019/KORM/37",
+    "carrier": "R/2019/KORM/37 § 1",
+    "operation": "INSERT",
+    "targets": [
+     "R/2017/KORM/344 § 3"
+    ],
+    "baseline_commences": "2019-03-06",
+    "baseline_record": "67f0f688b485fd55d8582e3592876dfa5ce8ac07022b314046d0e5b95e8d92ff",
+    "expected_commences": "2019-03-06"
+   },
+   {
+    "instrument": "R/2019/KORM/37",
+    "carrier": "R/2019/KORM/37 § 2",
+    "operation": "INSERT",
+    "targets": [
+     "R/2017/KORM/344 § 7"
+    ],
+    "baseline_commences": "2019-03-06",
+    "baseline_record": "41ce31267fd10a565535597cc41285b9833d2fbf53232413be0b64cfaafa2793",
+    "expected_commences": "2019-03-06"
+   },
+   {
+    "instrument": "R/2019/PM/18",
+    "carrier": "R/2019/PM/18 § 1",
+    "operation": "REENACT",
+    "targets": [
+     "R/1996/PM/5 § 2/A"
+    ],
+    "baseline_commences": "2019-12-13",
+    "baseline_record": "bd7b5cca13740b6855422f58173a40e05c869bbcddad8b7946036ee061a874ba",
+    "expected_commences": "2019-12-13"
+   },
+   {
+    "instrument": "R/2019/PM/18",
+    "carrier": "R/2019/PM/18 § 2",
+    "operation": "REENACT",
+    "targets": [
+     "R/1998/PM/12 § 3/A"
+    ],
+    "baseline_commences": "2019-12-13",
+    "baseline_record": "1e044edf73b86c300d1155b00d3605cd3b6e73e5d0ff64f822bf173aa51d4d65",
+    "expected_commences": "2019-12-13"
+   },
+   {
+    "instrument": "R/2019/PM/18",
+    "carrier": "R/2019/PM/18 § 3 (1)",
+    "operation": "REENACT",
+    "targets": [
+     {
+      "from": "R/2019/PM/10 § 30 (2)",
+      "to": "R/2019/PM/10 § 30 (3)"
+     }
+    ],
+    "baseline_commences": "2019-12-13",
+    "baseline_record": "9ef7d76dd0e2f2b6b7af2d9ab1ed1135691c54006cbd1325829789ea447461e3",
+    "expected_commences": "2019-12-13"
+   },
+   {
+    "instrument": "R/2019/PM/18",
+    "carrier": "R/2019/PM/18 § 3 (2)",
+    "operation": "REPEAL",
+    "targets": [
+     "R/2019/PM/10 § 30 (4)"
+    ],
+    "baseline_commences": "2019-12-13",
+    "baseline_record": "274b8b590dd9c75009683dca3a4b4639075ff0e5f911c42b9ed76c56d2f7f749",
+    "expected_commences": "2019-12-13"
+   },
+   {
+    "instrument": "R/2021/KORM/174",
+    "carrier": "R/2021/KORM/174 § 1",
+    "operation": "INSERT",
+    "targets": [
+     "R/2015/KORM/75 § 7"
+    ],
+    "baseline_commences": "2021-04-10",
+    "baseline_record": "1f2e5c706e3108044159c0081b4d845d23d30e8f992d8515013d5ffa91701b32",
+    "expected_commences": "2021-04-10"
+   },
+   {
+    "instrument": "R/2021/KORM/174",
+    "carrier": "R/2021/KORM/174 § 2 l)",
+    "operation": "REPEAL_TEXT",
+    "targets": [
+     "R/2015/KORM/75 melleklet:2"
+    ],
+    "baseline_commences": "2021-04-10",
+    "baseline_record": "fe48e0efae66f81c1583bfbca43aef97371e05435845495bc5f2c2eddf6d1e55",
+    "expected_commences": "2021-04-10"
+   },
+   {
+    "instrument": "R/2021/KORM/174",
+    "carrier": "R/2021/KORM/174 § 3",
+    "operation": "INSERT",
+    "targets": [
+     "R/2018/KORM/141 § 6/N"
+    ],
+    "baseline_commences": "2021-04-10",
+    "baseline_record": "bc8d71d273dd702a13894fe3a284abe51346d743ce8b8c35ec4126093e57b475",
+    "expected_commences": "2021-04-10"
+   },
+   {
+    "instrument": "R/2021/KORM/174",
+    "carrier": "R/2021/KORM/174 § 4",
+    "operation": "INSERT",
+    "targets": [
+     "R/2018/KORM/141 § 57"
+    ],
+    "baseline_commences": "2021-04-10",
+    "baseline_record": "3e3df584606b1022029aa346fd038cabf2bb0c41a9f356162d290b0dda2903d6",
+    "expected_commences": "2021-04-10"
+   },
+   {
+    "instrument": "R/2021/KORM/174",
+    "carrier": "R/2021/KORM/174 § 6 (1) a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2018/KORM/141 § 3 (4)"
+    ],
+    "baseline_commences": "2021-04-10",
+    "baseline_record": "f3654da3cce11b15c32738a329872e3535363c02c026f3bb228234fa96abef88",
+    "expected_commences": "2021-04-10"
+   },
+   {
+    "instrument": "R/2021/KORM/174",
+    "carrier": "R/2021/KORM/174 § 6 (1) b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2018/KORM/141 § 4 (1)"
+    ],
+    "baseline_commences": "2021-04-10",
+    "baseline_record": "fb840f9ac529f53f37e0ef1ffc946aec7d12ae8ae59701e48034fd221044f834",
+    "expected_commences": "2021-04-10"
+   },
+   {
+    "instrument": "R/2021/KORM/174",
+    "carrier": "R/2021/KORM/174 § 6 (1) b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2018/KORM/141 § 4 (2)"
+    ],
+    "baseline_commences": "2021-04-10",
+    "baseline_record": "fe612f8f404cb26f6e064cfbfdc860c1ada89bf31146159f9fffd996e12409b7",
+    "expected_commences": "2021-04-10"
+   },
+   {
+    "instrument": "R/2021/KORM/174",
+    "carrier": "R/2021/KORM/174 § 7",
+    "operation": "INSERT",
+    "targets": [
+     {
+      "from": "R/2020/KORM/359 § 3/A",
+      "to": "R/2020/KORM/359 § 3/B"
+     }
+    ],
+    "baseline_commences": "2021-04-10",
+    "baseline_record": "98dd626633cccc028fd360a5bcb0734f4072a006be41027178d7943578062206",
+    "expected_commences": "2021-04-10"
+   },
+   {
+    "instrument": "R/2021/KORM/174",
+    "carrier": "R/2021/KORM/174 § 8",
+    "operation": "INSERT",
+    "targets": [
+     "R/2020/KORM/359 § 6"
+    ],
+    "baseline_commences": "2021-04-10",
+    "baseline_record": "25ff96609156a5f30699721acabd71e860aba4416e096a064e3a07c77e4d33b7",
+    "expected_commences": "2021-04-10"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 1",
+    "operation": "REENACT",
+    "targets": [
+     "R/2001/KUM/23 § 2"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "83c19ebffb230e7e58e6a31e9ee497d6a779ae88f7a6b34885bf1d0645cfa549",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 3 c)"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "a5e81dee68c5345b072d983b4e342df317eb972763c768468f8a10d9adc5a07f",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 4 c)"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "82495d2cb73f1b2404654c5d8b98d000de6477db3f90f8e5fd0f2e111b89900f",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 7"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "85e70a32ab1aad580fd92801665079ce27530714d9630a493fa90c4e5b3ccd0a",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 5"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "5f15992e2eeb75f046083ffd0fa8dd314f567b3691a366100ad3f1e90b83c7b8",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 10 (3)"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "06ce57c98d81d3b9ac446aaea258e73859465d40a2469702565bed78fddddd79",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 11 (2)"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "f5d4b0efd8cb9499c1068c67c1c76a158d383b4a40cedd60b9967a50bcc6b265",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 12"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "f00c37c5815f663a18647db912ad9fbb1c223143c12ff91e983fe650fc7368a3",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 13"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "5da7bb9d53f53bec1d7a44a2e3ea13bb077e9f75beb0c8960a7917b9c4fc1a8d",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 17"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "1e6162f2168a72097c384d2a3025866b7f1efe7a275c6cadcf34184f8d7f4fe4",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 b)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 18"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "047c0585f4b5edd7a1cba4fa4b7d0cf13deaec5688547058de65175bd3635060",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 6"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "8919c2552dad3dfbbc916b2baeec8bb336da7a3c4d388b6036acf2aab850b6fc",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 8"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "cf269d9c126c25bd9ee12a911d61e6830687044c56a6efc2f4061450812cd538",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 d)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 11 (2)"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "445bfab3106fbc9f9c961eb8844f4e08ec7ba34508a3b9d3432d5c3e17d10e8e",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 e)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 13"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "3079f2f2f72ecf3e4bf753ca5300a74bf93583573d34176271cc8b72c754247a",
+    "expected_commences": "2022-12-23"
+   },
+   {
+    "instrument": "R/2022/KKM/20",
+    "carrier": "R/2022/KKM/20 § 2 f)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2001/KUM/23 § 16"
+    ],
+    "baseline_commences": "2022-12-23",
+    "baseline_record": "ca2d288b99694947df7dd2c28badc4d4a211a998f9205c6bc01aa577f752edaa",
+    "expected_commences": "2022-12-23"
+   }
+  ]
+ }
+}

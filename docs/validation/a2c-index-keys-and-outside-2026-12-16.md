@@ -142,3 +142,17 @@ for review together with the audit's other findings:
 - the index's splitting faults;
 - the commencement-boundary guard;
 - any number-and-date resolution rule for class D.
+
+## Correction, 2026-12-16
+
+**"Plus NGM/55's 129"** is the count of non-refused records in R/2011/KIM/41's file.
+113 of them are application-qualified and 16 are identity-verified. The checked
+application-qualified records before an embedded heading are therefore:
+- 160 in the genuine host files;
+- 113 in KIM/41's file;
+- 273 in all: 5 wrong (TV/2012/17), 268 correct.
+
+The census's 170 includes 10 from R/2022/PM/27, whose "embedded heading" is a false
+positive.
+
+See [the A2c.5 design](../design/a2c5-source-integrity.md).
