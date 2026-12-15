@@ -1,7 +1,8 @@
 # A2c.5 source integrity and corpus assurance: design and impact assessment
 
-Status: **design, 2026-12-16. Nothing in it is implemented.** It is for review
-before A2c.5 starts. A2c.2b, merge, freeze and the fresh reserve are on hold.
+Status: **approved 2026-12-16, with the amendments in § 9.** Implementation starts
+once the outstanding CI is green. A2c.2b, merge, freeze and the fresh reserve are on
+hold.
 
 Evidence:
 - [the 19 keys and embedded instruments](../validation/a2c-index-keys-and-outside-2026-12-16.md);
@@ -400,3 +401,124 @@ Missing-issue acquisition and correction notices can run alongside 2–4. The
 historical catalogue is its own track.
 
 Still on hold: A2c.2b, merge, freeze, fresh reserve.
+
+## 9. Amendments on approval (2026-12-16)
+
+### Components
+
+| Component | Responsibility |
+| --- | --- |
+| Python splitter (`tools/mk_instruments.py`) | Untrusted candidate segmentation. Also corpus management, differential testing and fixture generation. No second Python verifier is kept. |
+| C boundary verifier (`src/ingest`, `cik_ing_*`) | Production verification: an issue-level API, independent of amendment extraction. Hull can verify an issue and produce a receipt without a Python runtime. |
+| Lean | Reference semantics of partition, ownership and acceptance, and the properties of § 5 and below |
+
+### Two levels of conservation
+
+**1. Source-extraction conservation (PDF → text): interface now, assurance later.**
+
+An extraction receipt per issue records:
+- **The original:** its digest (already in `mk/manifest.json`), its URL, the time
+  retrieved, and its page count read from the PDF.
+- **The extractor:** its name, version and mode.
+- **The extracted outputs:**
+  - `source_text`: the untouched `pdftotext -raw` output, with its digest;
+  - `repaired_text`: with its digest and its repair map (`text-repair/`, already
+    kept).
+- **Per page:**
+  - the byte range the page contributed to `source_text`;
+  - its character count;
+  - its control-character share;
+  - whether it is garbled;
+  - whether any text was extracted;
+  - its form-feed index.
+- **Declared omissions and anomalies:**
+  - pages with no text;
+  - garbled pages;
+  - furniture removed by cleaning, with its offsets;
+  - images without text;
+  - attachments not extracted.
+
+The receipt's check: the extracted page count equals the PDF's, and every page has
+an entry. Any page missing text is an explicit omission, never silent.
+
+**Trust assumptions while PDF-level verification is deferred:**
+- **T1.** Text that `pdftotext` extracts from a page is that page's text in content
+  order.
+- **T2.** Text it does not extract (images, vector glyphs, tables drawn as graphics)
+  is flagged only by the declared heuristics: empty pages, the control-character
+  share, garbled pages.
+- **T3.** The download is the publisher's original, because its digest matches the
+  manifest. Verification of the publisher's signature waits for the source research
+  (catalogue track).
+
+All three are assumptions, not checks, and a receipt cites them by name.
+
+**2. Segmentation conservation (text → partition).** Every byte of the issue's
+`repaired_text` belongs to exactly one partition region (§ 4A). Cleaning is a
+recorded transformation, never a deletion. The partition cites the extraction
+receipt's digest, so a perfect partition of an incomplete extraction shows its
+omissions.
+
+### The witness (version 2)
+
+A version-2 witness binds at least:
+- the original issue digest (PDF);
+- the extracted issue digest (`repaired_text`);
+- the segmentation version and the partition digest;
+- the instrument occurrence: its key, region index and span;
+- the amendment record digest;
+- per target and for the own key, the identity evidence type and its evidence
+  digest;
+- the qualification-policy version.
+
+**Old witnesses fail closed.** A version-1 witness, or a witness under another
+policy version, qualifies nothing under the new policy. The baseline reader (the
+version-1 parser and policy) is kept behind an explicit baseline mode, so the
+baseline's qualification can be reproduced. That mode is never the default.
+
+The ABI change is versioned: the library's ABI version and the witness format version
+are stated, and checked by `make abi-check`.
+
+### Two further invariants (§ 5)
+
+| Property | Statement over the model |
+| --- | --- |
+| Segmentation refinement stability | Refining a partition, by turning an unresolved region into established regions, leaves unchanged the decisions of records owned by established instruments whose intervals and relevant evidence are unchanged. Witnesses whose bound digests change are still re-issued. |
+| Qualification dependency closure | `qualified_for_application`(r) holds only if every dependency of r meets its assurance requirement: the source owner is established; every target and the own key are identity-qualifying; the commencement evidence is owned (or witnessed as cross-instrument); the group is complete; and every operation-specific prerequisite holds. |
+
+### The missing-instrument union, exact
+
+`eval/a2c5/missing-instrument-union.json` (data directory) has 90 entries: the
+union of the 42 true census headings, NGM/55, TV/2012/7, the 85 contents misses
+(including H/2017/KORM/1776, which the contents check missed), and the 4 absent
+issues.
+
+| Status | Count | Meaning |
+| --- | ---: | --- |
+| **Confirmed omission:** text inside another instrument's file | 62 | the body heading is found in the issue and in a neighbour's file |
+| **Confirmed omission:** text in no file | 11 | all dropped prefixes: the text lies before the issue's first indexed instrument |
+| **Confirmed omission:** unsupported kind | 7 | local-government decrees published in the gazette; neither the splitter nor the key scheme has the kind |
+| **Indexed under a defective key** | 6 | 3 keyless court rulings (KJE, PJE); TV/2011/200, keyless and printed "CXCX."; H/2012/KE/37 and R/2011/NFM/94, whose own headings misprint the year |
+| **Residual uncertainty** | 4 issues | 2019-100, 2022-001, 2026-120, 2026-142 were never acquired; their contents are unknown |
+
+**Further heading variants** found in this reconciliation, which § 4A's grammar must
+cover:
+- a missing space ("A Kormány1655/2015.");
+- a president's resolution without "KE" (2012);
+- PTNM headings continued on the next line.
+
+**Residual uncertainty beyond the 4 issues:** an instrument that both the census and
+the contents check miss is not counted. The C verifier's contents reconciliation
+replaces both measures, and its unresolved regions bound that remainder.
+
+### Extraction accuracy remains the larger problem
+
+[The complete audit results](../validation/a2c-qualification-audit-complete-2026-12-16.md):
+- **The representative error rate** is 4.7%, critical 4.5% (3.4–6.0%), against a
+  2% threshold.
+- **Source integrity** accounts for none of the 47 representative errors.
+- **Four extraction mechanisms** account for 39 of them: scope broadening, the
+  line-break hyphen, subtitle headings, misplaced insertions.
+
+A2c.5 does not change that measure. Those mechanisms need their own phase, with a
+fresh sample.
