@@ -8,7 +8,7 @@ Usage: verify_mutants.py [--cc cc]
 The library is compiled from a temporary copy of src/ and include/ with the
 mutant applied; the unmutated copy must pass first. Not mutants, being
 second safeguards whose removal changes no verdict: the title flag in
-path_names (a title-named unit has no label, so the label comparison refuses
+cik_vf_names, src/verify/scope.c (a title-named unit has no label, so the label comparison refuses
 it as well), and the "named unit without the target's level" test there (the
 label comparison against an absent level refuses it), and the refusal of
 an overflowing designator list in chain_sels (the designator guard refuses
@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ["src/core/foundation.c", "src/scan/abbrev.c", "src/scan/scan.c", "src/check/check.c",
        "src/segment/segment.c", "src/quote/quote.c", "src/accept/accept.c", "src/addr/addr.c",
-       "src/verify/verify.c", "src/verify/commence.c", "src/verify/clauses.c",
+       "src/verify/verify.c", "src/verify/commence.c", "src/verify/scope.c", "src/verify/clauses.c",
        "src/verify/civil.c", "src/amend/amend.c"]
 F = "src/verify/verify.c"
 CL = "src/verify/clauses.c"
@@ -62,18 +62,22 @@ MUTANTS = [
     ("C1: an adjectival date read as a time", "            if (w - e2 - 1 < 2 || match(t, len, e2 + 1, \"i \") || (w - e2 == 2 && t[e2 + 1] == 'i'))\n                return 0;", "            ;", CL),
     ("C1: the whole list made partial", "            cl.nsel--;", "            cl.nsel = 0;", CL),
     ("C1: the list after a partial phrase dropped", "            if (nchains > 1 || nsec > 1) {", "            if (0) {", CL),
-    ("C1: a change before commencement dated by the amending act", "        takes_effect_form(c, (size_t)e->carrier_span.begin))", "        0)"),
+    ("C1: a change before commencement dated by the amending act", "        takes_effect_form(c, (size_t)e->carrier_span.begin, (size_t)e->carrier_span.end))", "        0)"),
+    ("C1: a mixed list's helyébe item made pre-commencement", "    if (!own_form)\n        return false;", "    (void)own_form;"),
     ("C1: a carrier running into the own clause", "    if (carrier_runs_into_own_clause(c, e))\n        return VF_UNREAD;", "    ;"),
-    ("C5: a designation the chain stopped short of", "            if (ch.n && to_levels(range ? &to : &from, &lv) && same_top(&ch, &lv) &&", "            if (0 &&"),
+    ("C5: a designation the chain stopped short of", "    if (last > 0 && designation_continues(c->t, c->len, end))", "    if (0)"),
+    ("C5: a named part does not make its unit inexact", "        exact[k] = !(k + 1 < ch->n && ch->p[k + 1].title);", "        exact[k] = true;"),
+    ("C5: an inexact path confirms", "            if (exact[k])\n                return VF_CONFIRMED;", "            return VF_CONFIRMED;", "src/verify/scope.c"),
+    ("C5: a deeper path names its ancestor", "            return false; /* the path designates deeper than the target: broadening */", "            continue;", "src/verify/scope.c"),
     ("C1: the level guard on unanchored selectors", "            if (sl->type != VS_UNITS || sl->n == 0 || sl->s[0].level != 0)", "            if (sl->type != VS_UNITS || sl->n == 0)"),
     ("C1: leap years", "    return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;", "    return y % 4 == 0;", "src/verify/civil.c"),
     ("no refinement (siblings merge)", "        if (!g->sep_before && g->level > p->level && p->n) {", "        if (0) {"),
     ("label evidence unchecked", "            if (cik_label_cmp(kind, got, want) != 0)\n                return VF_CONTRADICTED;", "            ;"),
-    ("a range names anything", "    if (s->hi[0] == '\\0')\n        return cik_label_cmp(kind, s->lo, label) == 0;", "    if (s->hi[0] == '\\0')\n        return true;"),
-    ("a target below the named unit", "            if (l < minl)\n                continue;\n            return false;", "            continue;"),
-    ("labels unchecked", "        if (at_l[l] && !step_has(at_l[l], lv->kind[l], lv->label[l]))\n            return false;", "        ;"),
+    ("a range names anything", "    if (s->hi[0] == '\\0')\n        return cik_label_cmp(kind, s->lo, label) == 0;", "    if (s->hi[0] == '\\0')\n        return true;", "src/verify/scope.c"),
+    ("a target below the named unit", "            if (l < minl)\n                continue;\n            return false;", "            continue;", "src/verify/scope.c"),
+    ("labels unchecked", "        if (at_l[l] && !cik_vf_step_has(at_l[l], lv->kind[l], lv->label[l]))\n            return false;", "        ;", "src/verify/scope.c"),
     ("non-canonical target read", "        if (!cik_addr_parse(tg->from, strlen(tg->from), &from))\n            return VF_CONTRADICTED; /* not a canonical address */", "        cik_addr_parse(tg->from, strlen(tg->from), &from);"),
-    ("parent alone for an item", "                if (to_levels(&from, &lf) && path_names(&p, &lf))", "                if (to_levels(&from, &lf))"),
+    ("parent alone for an item", "            uint8_t st = scope_of(ic.p, ic.n, ex, &from, &to, range);", "            uint8_t st = scope_of(pc.p, np, ex, &from, &to, range);"),
     ("unread as confirmed", "    return unread ? VF_UNREAD : VF_CONFIRMED;", "    return VF_CONFIRMED;"),
     ("carrier's own label unchecked", "    if (li == SIZE_MAX || c->lines[li].at != b)", "    if (li == SIZE_MAX)"),
     ("quotations ignored", "            if (depth++ == 0)\n                qopen = i;", "            if (0)\n                qopen = i;"),

@@ -26,7 +26,7 @@ CPPFLAGS += -Iinclude $(HARDEN_CPPFLAGS)
 
 # The single source inventory of the library.
 LIB_SRC = src/core/foundation.c src/scan/abbrev.c src/scan/scan.c src/check/check.c \
-          src/segment/segment.c src/quote/quote.c src/accept/accept.c src/addr/addr.c src/verify/verify.c src/verify/commence.c src/verify/clauses.c src/verify/civil.c src/amend/amend.c
+          src/segment/segment.c src/quote/quote.c src/accept/accept.c src/addr/addr.c src/verify/verify.c src/verify/commence.c src/verify/scope.c src/verify/clauses.c src/verify/civil.c src/amend/amend.c
 LIB_OBJ = $(LIB_SRC:%.c=$(BUILD)/%.o)
 LIB_HDR = include/cik.h src/core/internal.h src/scan/abbrev.h src/scan/abbrev_builtin.h \
           src/segment/segment.h src/quote/quote.h src/accept/accept.h src/addr/addr.h src/verify/verify.h

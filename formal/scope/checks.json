@@ -1,0 +1,68 @@
+{
+  "lean": {
+    "driver": "driver.c",
+    "defs": "ScopeDefs.lean",
+    "data": "ScopeData.lean",
+    "main": "Scope.lean",
+    "namespace": "CikScope",
+    "run": {"main": "ScopeRun.lean", "cases": 100000},
+    "theorems": [
+      "exactTable",
+      "inexactTable",
+      "pairTable",
+      "titleTable",
+      "coverage",
+      "sound",
+      "inexact_never_confirms",
+      "no_broadening",
+      "no_narrowing",
+      "confirmed_exact",
+      "witness_exact",
+      "witness_range",
+      "witness_mixed",
+      "counter_inexact_parent",
+      "counter_parent",
+      "counter_child",
+      "counter_sibling",
+      "counter_title"
+    ],
+    "axiom_free": [
+      "exactTable",
+      "inexactTable",
+      "pairTable",
+      "titleTable",
+      "coverage",
+      "witness_exact",
+      "witness_range",
+      "witness_mixed",
+      "counter_inexact_parent",
+      "counter_parent",
+      "counter_child",
+      "counter_sibling",
+      "counter_title"
+    ],
+    "c_mutants": [
+      {
+        "name": "inexact-confirms",
+        "file": "src/verify/scope.c",
+        "from": "            if (exact[k])",
+        "to": "            if (1)",
+        "theorem": "inexactTable"
+      },
+      {
+        "name": "parent-named",
+        "file": "src/verify/scope.c",
+        "from": "            return false; /* the path designates deeper than the target: broadening */",
+        "to": "            continue;",
+        "theorem": "exactTable"
+      },
+      {
+        "name": "range-ignored",
+        "file": "src/verify/scope.c",
+        "from": "    return (a == -1 || a == 0) && (b == -1 || b == 0);",
+        "to": "    return a == 0;",
+        "theorem": "exactTable"
+      }
+    ]
+  }
+}

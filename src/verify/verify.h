@@ -62,6 +62,23 @@ typedef struct {
  * paths (0: no chain). */
 size_t cik_vf_chain(const unsigned char *t, size_t len, size_t from, size_t limit, vf_chain *out);
 
+/* ---- scope: a designation names a target exactly (the model is formal/scope) -------------- */
+
+/* A target address by level: 0 section, annex or container; 1 paragraph; 2, 3 points. */
+typedef struct {
+    bool has[4];
+    uint8_t kind[4];
+    const char *label[4];
+} vf_levels;
+
+bool cik_vf_levels(const cik_addr *a, vf_levels *lv);
+bool cik_vf_step_has(const vf_step *s, uint8_t kind, const char *label);
+bool cik_vf_names(const vf_path *p, const vf_levels *lv);
+/* VF_CONFIRMED: an exact path names the target; VF_UNREAD: only an inexact one does
+ * (the source designates something finer the grammar does not hold); VF_CONTRADICTED:
+ * no path names it. exact[k] is path k's exactness. */
+uint8_t cik_vf_scope(const vf_path *p, size_t n, const bool *exact, const vf_levels *lv);
+
 /* ---- commencement resolution (C1; the model is formal/commence/Commence.lean) --------------- */
 
 /* A selector: the whole instrument, a unit path (its steps may be ranges), or
@@ -159,6 +176,7 @@ typedef struct {
     size_t qdepth_end; /* the quotation depth at the end of the text (0 when balanced) */
     size_t resyncs;    /* runaway quotations closed at the instrument's next own section */
     vf_chain *scratch; /* three chains of working space (a chain is large: kept off the stack) */
+    bool *exact;       /* VF_PATHS_MAX flags: each path's exactness (formal/scope) */
     size_t *qspan;     /* the verifier's own quotations, as [begin, end) pairs, in order */
     size_t nq;         /* pairs in qspan */
 } vf_context;

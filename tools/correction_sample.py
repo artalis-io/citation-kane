@@ -16,7 +16,8 @@ gave the proposal's (if any):
   unresolved       the proposal had no date (A2b refused it: the newly accepted)
   other            the proposal's date matches no clause read
 Within a stratum, at most one record per instrument while instruments last;
-seeded. Writes DIR/sample.json (the records, mechanism, candidate dates kept out
+seeded. --exclude leaves out the instruments of earlier samples (an
+independent re-audit); --strata restricts the draw to named mechanisms. Writes DIR/sample.json (the records, mechanism, candidate dates kept out
 of the auditors' packets) and DIR/packets.json (blind: instrument, file,
 promulgation date, carrier address and its opening words). Python standard
 library only.
@@ -73,7 +74,15 @@ def main():
     ap.add_argument("--data", default=os.path.expanduser("~/artalis.io/data/citation-kane"))
     ap.add_argument("--per-stratum", type=int, default=60)
     ap.add_argument("--seed", type=int, default=20261215)
+    ap.add_argument("--exclude", action="append", default=[],
+                    help="an earlier sample.json whose instruments are left out (repeatable)")
+    ap.add_argument("--strata", default="", help="comma-separated mechanisms to sample (default all)")
+    ap.add_argument("--prefix", default="cor", help="case id prefix")
     a = ap.parse_args()
+    excluded = set()
+    for e in a.exclude:
+        excluded |= {s["record"]["instrument"] for s in json.load(open(e, encoding="utf-8"))["sample"]}
+    want = set(filter(None, a.strata.split(",")))
     d = Path(a.data)
     idx = {}
     for line in open(d / "mk/instruments/index.jsonl", encoding="utf-8"):
@@ -82,7 +91,7 @@ def main():
     pop = collections.defaultdict(list)
     for line in open(Path(a.run) / "records.jsonl", encoding="utf-8"):
         x = json.loads(line)
-        if x.get("acceptance") == "accepted_after_correction":
+        if x.get("acceptance") == "accepted_after_correction" and x["instrument"] not in excluded:
             pop[x["file"]].append(x)
     cache = {}
     strata = collections.defaultdict(list)
@@ -94,6 +103,8 @@ def main():
     rnd = random.Random(a.seed)
     sample = []
     for m in sorted(strata):
+        if want and m not in want:
+            continue
         recs = strata[m]
         rnd.shuffle(recs)
         seen, take = set(), []
@@ -112,7 +123,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     rnd.shuffle(sample)
     for i, s in enumerate(sample):
-        s["case"] = f"cor-{i + 1:03d}"
+        s["case"] = f"{a.prefix}-{i + 1:03d}"
     json.dump({"population": {m: len(v) for m, v in strata.items()},
                "instruments": {m: len({x['file'] for x in v}) for m, v in strata.items()},
                "sample": sample}, open(out / "sample.json", "w"), ensure_ascii=False, indent=1)

@@ -96,6 +96,11 @@ static void test_c5(void) {
     const char *anx = "az 1. számú melléklet „A változat” rész F. pont III/1. sorában az „x” "
                       "szövegrész helyébe az „y” szöveg";
     CHECK(c5(anx, "1. számú melléklet", AC_EV_CITED, T " melleklet:1", NULL, NULL) == VF_UNREAD);
+    /* a named part mid-chain ("1. melléklet „A változat” részében, a 2. mellékletben"):
+     * annex 1 is designated only in part, unread; annex 2 is exact */
+    const char *np2 = "az 1. melléklet „A változat” részében, a 2. mellékletben az „x” szövegrész "
+                      "helyébe az „y” szöveg";
+    CHECK(c5(np2, "1. melléklet", AC_EV_CITED, T " melleklet:1", NULL, NULL) == VF_UNREAD);
     /* … but not a list going on after the item ends */
     const char *li = "a) 92. " S " (1) bekezdés b) pontja,\nb) 2. melléklet 38. pontja";
     CHECK(c5(li, "92. " S " (1) bekezdés b) pontja", AC_EV_CITED, T " " S " 92 (1) b)", NULL,
@@ -682,6 +687,20 @@ static void test_c1(void) {
         vf_result pr;
         cik_vf_edit(&pcx, &pcl, "TV/2026/1", &e, &pr);
         CHECK(pr.status[2] == VF_UNREAD);
+        cik_vf_clauses_free(&A, &pcl);
+        cik_vf_free(&A, &pcx);
+        /* a "helyébe" item of a mixed list is an ordinary replacement (TV/2017/45) */
+        const char *mx =
+            "1. § A Szabs. tv.\n1. 5. §-ában az „a” szövegrész helyébe a „b”,\n2. 6. §-ában a „z” "
+            "szövegrész helyett a „w”\nszöveggel lép hatályba.\n2. § Ez a törvény a kihirdetését "
+            "követő napon lép hatályba.\n";
+        n = strlen(mx);
+        CHECK(cik_vf_prepare(&A, (const unsigned char *)mx, n, &pcx) == CIK_OK);
+        CHECK(cik_vf_clauses(&A, &pcx, "2026-03-17", &pcl) == CIK_OK);
+        e.carrier_span.begin = (uint64_t)(strstr(mx, "1. 5.") - mx);
+        e.carrier_span.end = (uint64_t)(strstr(mx, "2. 6.") - mx);
+        cik_vf_edit(&pcx, &pcl, "TV/2026/1", &e, &pr);
+        CHECK(pr.status[2] == VF_CONFIRMED);
         cik_vf_clauses_free(&A, &pcl);
         cik_vf_free(&A, &pcx);
     }

@@ -1,0 +1,6 @@
+{
+  "scope": "cik_vf_levels, cik_vf_step_has, cik_vf_names, cik_vf_scope (src/verify/scope.c): the no-broadening invariant (A2c), against ScopeDefs.lean.",
+  "files": {
+    "src/verify/scope.c": "ac4ee2fc62c848213c210e73d50ece0e90fe476171a0b21217e0823a2c202c6e"
+  }
+}

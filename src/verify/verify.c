@@ -632,97 +632,7 @@ size_t cik_vf_chain(const unsigned char *t, size_t len, size_t from, size_t limi
     return 0;
 }
 
-/* ---- matching a target address against a chain ------------------------------------------- */
-
-typedef struct {
-    bool has[4];
-    uint8_t kind[4];
-    const char *label[4];
-} levels;
-
-static bool to_levels(const cik_addr *a, levels *lv) {
-    memset(lv, 0, sizeof *lv);
-    size_t u = cik_addr_first_unit(a);
-    if (u == a->n) { /* a container alone: its last container at level 0 */
-        if (a->n == 0)
-            return false;
-        lv->has[0] = true;
-        lv->kind[0] = a->e[a->n - 1].kind;
-        lv->label[0] = a->e[a->n - 1].label;
-        return true;
-    }
-    unsigned points = 0;
-    for (size_t j = u; j < a->n; j++) {
-        uint8_t k = a->e[j].kind;
-        unsigned l = k == CA_PARAGRAPH ? 1 : k == CA_POINT ? 2 + points++ : 0;
-        if (l > 3)
-            return false;
-        if (k == CA_POINT && j == u) /* a resolution's point: level 2 under nothing */
-            l = 2;
-        lv->has[l] = true;
-        lv->kind[l] = k;
-        lv->label[l] = a->e[j].label;
-    }
-    return true;
-}
-
-static bool step_has(const vf_step *s, uint8_t kind, const char *label) {
-    if (s->kind != kind)
-        return false;
-    if (s->hi[0] == '\0')
-        return cik_label_cmp(kind, s->lo, label) == 0;
-    int a = cik_label_cmp(kind, s->lo, label), b = cik_label_cmp(kind, label, s->hi);
-    return (a == -1 || a == 0) && (b == -1 || b == 0);
-}
-
-/* Does path p name exactly the unit at lv (one unit, or a unit inside a
- * named range)? Levels the path lacks above its first are the context's. */
-static bool path_names(const vf_path *p, const levels *lv) {
-    if (p->title || p->n == 0)
-        return false;
-    unsigned minl = p->s[0].level;
-    const vf_step *at_l[4] = {0};
-    for (unsigned k = 0; k < p->n; k++)
-        if (p->s[k].level < 4)
-            at_l[p->s[k].level] = &p->s[k];
-    for (unsigned l = 0; l < 4; l++) {
-        if (at_l[l] && !lv->has[l])
-            return false;
-        if (!at_l[l] && lv->has[l]) {
-            if (l < minl)
-                continue;
-            return false;
-        }
-        if (at_l[l] && !step_has(at_l[l], lv->kind[l], lv->label[l]))
-            return false;
-    }
-    return true;
-}
-
-/* Does the chain's last top unit (section, annex), the one it stopped in, hold lv's? */
-static bool same_top(const vf_chain *c, const levels *lv) {
-    if (!lv->has[0])
-        return false;
-    for (size_t q = c->n; q-- > 0;) {
-        const vf_path *p = &c->p[q];
-        if (p->title) /* a title or a quoted name ("„A változat” rész"): not a top unit */
-            continue;
-        for (unsigned k = 0; k < p->n; k++)
-            if (p->s[k].level == 0)
-                return step_has(&p->s[k], lv->kind[0], lv->label[0]);
-    }
-    return false;
-}
-
-static bool chain_names(const vf_chain *c, const cik_addr *a) {
-    levels lv;
-    if (!to_levels(a, &lv))
-        return false;
-    for (size_t k = 0; k < c->n; k++)
-        if (path_names(&c->p[k], &lv))
-            return true;
-    return false;
-}
+/* ---- matching a target address against a chain (scope.c, formal/scope) ------------------- */
 
 /* The label of a new unit at i ("3.7.", "48/M. §", "(6a)", "b)", "IV/A. FEJEZET"), as the
  * canonical label of a unit of kind `kind`. */
@@ -830,6 +740,33 @@ static bool designation_continues(const unsigned char *t, size_t len, size_t fro
     return false;
 }
 
+/* Which paths of a chain are exact. The last unit path is inexact when the designation
+ * goes on past the chain's end (designation_continues); a unit path followed by a title
+ * path (a named part, "„A változat” rész") is inexact. */
+static void exactness(const vf_context *c, const vf_chain *ch, size_t end, bool *exact) {
+    for (size_t k = 0; k < ch->n; k++)
+        exact[k] = !(k + 1 < ch->n && ch->p[k + 1].title);
+    size_t last = ch->n;
+    while (last > 0 && ch->p[last - 1].title)
+        last--;
+    if (last > 0 && designation_continues(c->t, c->len, end))
+        exact[last - 1] = false;
+}
+
+/* The target (or both ends of a range) against the paths: contradicted if either is
+ * named by no path, unread if either only by an inexact one. */
+static uint8_t scope_of(const vf_path *p, size_t n, const bool *exact, const cik_addr *from,
+                        const cik_addr *to, bool range) {
+    vf_levels lf, lt;
+    if (!cik_vf_levels(from, &lf) || (range && !cik_vf_levels(to, &lt)))
+        return VF_CONTRADICTED;
+    uint8_t a = cik_vf_scope(p, n, exact, &lf),
+            b = range ? cik_vf_scope(p, n, exact, &lt) : VF_CONFIRMED;
+    if (a == VF_CONTRADICTED || b == VF_CONTRADICTED)
+        return VF_CONTRADICTED;
+    return a == VF_UNREAD || b == VF_UNREAD ? VF_UNREAD : VF_CONFIRMED;
+}
+
 static uint8_t check_address(const vf_context *c, const am_edit *e) {
     if (e->target_count == 0 || e->target_count > AM_TARGETS_MAX)
         return VF_UNREAD;
@@ -872,10 +809,6 @@ static uint8_t check_address(const vf_context *c, const am_edit *e) {
                 unread = true;
                 continue;
             }
-            if (!chain_names(&ch, &from) || (range && !chain_names(&ch, &to)))
-                return VF_CONTRADICTED;
-            levels lv;
-            /* only where the chain stopped: its last path, in the target's own top unit */
             /* a chain that went on into the next list item's label ("pontja,\nb)") ends at
              * the item's separator */
             size_t cend = ch.end;
@@ -884,11 +817,13 @@ static uint8_t check_address(const vf_context *c, const am_edit *e) {
                     cend = i;
                     break;
                 }
-            if (ch.n && to_levels(range ? &to : &from, &lv) && same_top(&ch, &lv) &&
-                designation_continues(c->t, c->len, cend)) {
+            bool *ex = c->exact;
+            exactness(c, &ch, cend, ex);
+            uint8_t st = scope_of(ch.p, ch.n, ex, &from, &to, range);
+            if (st == VF_CONTRADICTED)
+                return VF_CONTRADICTED;
+            if (st == VF_UNREAD)
                 unread = true;
-                continue;
-            }
 #undef ch
             continue;
         }
@@ -919,14 +854,13 @@ static uint8_t check_address(const vf_context *c, const am_edit *e) {
                     unread = true;
                     continue;
                 }
-                if (!chain_names(&pc, &from) || (range && !chain_names(&pc, &to)))
+                bool *ex = c->exact;
+                exactness(c, &pc, pc.end, ex);
+                uint8_t st = scope_of(pc.p, pc.n, ex, &from, &to, range);
+                if (st == VF_CONTRADICTED)
                     return VF_CONTRADICTED;
-                levels lp;
-                if (to_levels(range ? &to : &from, &lp) && same_top(&pc, &lp) &&
-                    designation_continues(c->t, c->len, pc.end)) {
+                if (st == VF_UNREAD)
                     unread = true;
-                    continue;
-                }
                 continue;
             }
             /* the item's paths, under the parent's (one parent path at most) */
@@ -934,35 +868,26 @@ static uint8_t check_address(const vf_context *c, const am_edit *e) {
                 unread = true;
                 continue;
             }
-            bool ok_from = false, ok_to = !range;
-            for (size_t q = 0; q < ic.n; q++) {
-                vf_path p = ic.p[q];
-                if (np) {
-                    vf_path m = pc.p[0];
-                    unsigned minl = p.n ? p.s[0].level : 0;
-                    vf_path j;
-                    memset(&j, 0, sizeof j);
-                    for (unsigned s = 0; s < m.n && j.n < VF_STEPS_MAX; s++)
-                        if (m.s[s].level < minl)
-                            j.s[j.n++] = m.s[s];
-                    for (unsigned s = 0; s < p.n && j.n < VF_STEPS_MAX; s++)
-                        j.s[j.n++] = p.s[s];
-                    j.title = m.title || p.title;
-                    p = j;
-                }
-                levels lf, lt;
-                if (to_levels(&from, &lf) && path_names(&p, &lf))
-                    ok_from = true;
-                if (range && to_levels(&to, &lt) && path_names(&p, &lt))
-                    ok_to = true;
+            bool *ex = c->exact;
+            exactness(c, &ic, ic.end, ex); /* before the paths are joined: titles are the item's */
+            for (size_t q = 0; q < ic.n && np; q++) {
+                vf_path p = ic.p[q], m = pc.p[0];
+                unsigned minl = p.n ? p.s[0].level : 0;
+                vf_path j;
+                memset(&j, 0, sizeof j);
+                for (unsigned s = 0; s < m.n && j.n < VF_STEPS_MAX; s++)
+                    if (m.s[s].level < minl)
+                        j.s[j.n++] = m.s[s];
+                for (unsigned s = 0; s < p.n && j.n < VF_STEPS_MAX; s++)
+                    j.s[j.n++] = p.s[s];
+                j.title = m.title || p.title;
+                ic.p[q] = j;
             }
-            if (!ok_from || !ok_to)
+            uint8_t st = scope_of(ic.p, ic.n, ex, &from, &to, range);
+            if (st == VF_CONTRADICTED)
                 return VF_CONTRADICTED;
-            /* the item's chain stopped short of what it designates */
-            if (ic.n && designation_continues(c->t, c->len, ic.end)) {
+            if (st == VF_UNREAD)
                 unread = true;
-                continue;
-            }
 #undef pc
 #undef ic
             continue;
@@ -1356,8 +1281,11 @@ cik_status cik_vf_prepare(const cik_alloc *a, const unsigned char *t, size_t len
     out->t = t;
     out->len = len;
     out->scratch = cik_calloc(a, 3, sizeof *out->scratch);
-    if (!out->scratch)
+    out->exact = cik_calloc(a, VF_PATHS_MAX, sizeof *out->exact);
+    if (!out->scratch || !out->exact) {
+        cik_vf_free(a, out);
         return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "verify: out of memory");
+    }
     size_t cap = 0, qcap = 0, qopen = 0;
     unsigned depth = 0, last_section = 0;
     char last_point[CA_LABEL_MAX] = "", last_para[CA_LABEL_MAX] = "";
@@ -1477,6 +1405,8 @@ void cik_vf_free(const cik_alloc *a, vf_context *c) {
         cik_free(a, c->qspan);
     if (c->scratch)
         cik_free(a, c->scratch);
+    if (c->exact)
+        cik_free(a, c->exact);
     memset(c, 0, sizeof *c);
 }
 
@@ -1502,12 +1432,22 @@ static bool proposed_time(const am_edit *e, vf_time *t) {
  * commences and takes effect with it: its time is the target's commencement, which no
  * clause of this instrument gives, whatever operation the proposer read (cor-196: a
  * list of 26 points sharing the verb of the last). */
-static bool takes_effect_form(const vf_context *c, size_t at) {
+static bool takes_effect_form(const vf_context *c, size_t cb, size_t ce) {
+    /* the carrier's own words must be of that form ("… szövegrész helyett …", "…
+     * kiegészülve …", or the verb itself): a "helyébe" item of a mixed list is an ordinary
+     * replacement (TV/2017/45 § 51 (1) b)) */
+    bool own_form = false;
+    for (size_t i = cb; i < ce && i < c->len && !own_form; i++)
+        own_form = !cik_vf_quoted(c, i) &&
+                   (at(c->t, ce, i, "helyett") || at(c->t, ce, i, "kieg\xC3\xA9sz\xC3\xBClve") ||
+                    at(c->t, ce, i, "l\xC3\xA9p hat\xC3\xA1lyba"));
+    if (!own_form)
+        return false;
     size_t sb = 0, se = c->len;
     for (size_t k = 0; k < c->nlines; k++) {
         if (c->lines[k].kind != CA_SECTION || cik_vf_quoted(c, c->lines[k].at))
             continue;
-        if (c->lines[k].at <= at)
+        if (c->lines[k].at <= cb)
             sb = c->lines[k].at;
         else {
             se = c->lines[k].at;
@@ -1571,7 +1511,7 @@ static uint8_t check_time(const vf_context *c, const vf_clauses *cl, const am_ed
     if (carrier_runs_into_own_clause(c, e))
         return VF_UNREAD;
     if (e->operation != AM_CANCEL_COMMENCEMENT && e->operation != AM_CHANGE_COMMENCEMENT &&
-        takes_effect_form(c, (size_t)e->carrier_span.begin))
+        takes_effect_form(c, (size_t)e->carrier_span.begin, (size_t)e->carrier_span.end))
         return VF_UNREAD;
     vf_loc x;
     if (!cik_vf_loc(c, e->carrier, (size_t)e->carrier_span.begin, &x))
