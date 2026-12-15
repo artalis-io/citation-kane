@@ -47,21 +47,45 @@ means it would block acceptance. Both remove the error.
 
 ## Summary
 
-| Check | Errors prevented | Of which corrected | Of which refused |
-| --- | ---: | ---: | ---: |
-| C1 (with C6) | 25 | 20–22 | 3–5 |
-| C2 | 11 | 11 | 0 |
-| C3 / C5 | 7 | 0–1 | 6–7 |
-| C4 | 2 | 0–1 | 1–2 |
-| C3 (roles within a quotation) | 1 | 0 | 1 |
-| none | 1 (major) | | |
+Superseded by the reconciliation below (review of 2026-12-15): the first
+summary's rows were not disjoint, and the review report's "9 remaining
+prevented" should have read 10.
 
-- **The 45 critical errors are all prevented** by C1–C6.
-- **1 major error remains** (a footnote in new wording), and 1 is prevented
-  only by refusal.
-- **C1 alone removes 25 of 47, and every wrong date.**
-- **The ranges depend on how far each check's grammar reaches.** For each
-  row the design states which.
+## Reconciliation (review of 2026-12-15)
+
+Each of the 47 has exactly one **primary class**; other checks that also
+bear on it are listed as overlaps. The executable form is
+`test/regress/a2b-heldout-47.json`, checked by `tools/a2c_regress.py`
+against the frozen measure (`a2b_measure.py`, schema 3).
+
+| Primary class | Check | Cases | Critical | Major | Overlaps |
+| --- | --- | ---: | ---: | ---: | --- |
+| commencement | C1 | 25 | 25 | 0 | C6 on res-0176-a; record grouping on res-0225-a, -f and the spurious -p6 |
+| governing instrument | C2 | 11 | 11 | 0 | none |
+| quotation (deletion read as repeal) | C3 | 4 | 4 | 0 | C5 on res-0131-a, -b, -c |
+| address completeness | C5 | 3 | 3 | 0 | none |
+| operation | C4 | 2 | 2 | 0 | C1 on res-0220-a (its time follows its operation) |
+| quotation split by role | C3 | 1 | 0 | 1 | none |
+| extraction (footnote in new wording) | E (assurance plan, § 7a of the design) | 1 | 0 | 1 | none |
+| **total** | | **47** | **45** | **2** | |
+
+- **25 + 11 + 4 + 3 + 2 + 1 + 1 = 47.**
+- **Predicted to be prevented by C1–C6:** 46. That is all 45 critical cases
+  and one major, res-0263-b, by refusal.
+- **res-0199-a** (major) is not reached by C1–C6. The extraction-anomaly
+  check of the assurance plan (item E: a page footnote marker inside a
+  quotation) is predicted to refuse it.
+- **res-0225-a, -f and the spurious -p6:** item f)'s range "84. § (3)–(5)"
+  came as three records, and the runner paired gold -a with one of them.
+  With the right date, every atom of those records is in the gold, so the
+  frozen measure counts a grouping difference. C1 alone removes all three.
+  Gold -a (an annex point) stays refused.
+
+**Predicted against demonstrated.** The matrix predicts. A prevention
+counts as demonstrated only when `tools/a2c_regress.py` finds the case no
+longer accepted incorrectly in a run of the A2c pipeline.
+- Baseline, the frozen A2b output: 0 of 47 prevented.
+- Each implementation step's receipt reports the count it demonstrates.
 
 ## Collateral refusals: what must be measured
 

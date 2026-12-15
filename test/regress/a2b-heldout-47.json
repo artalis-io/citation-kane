@@ -1,0 +1,483 @@
+{
+ "source": "A2b held-out reserve, frozen result 2026-12-15 (a2b_measure schema 3)",
+ "cases": [
+  {
+   "case": "res-0041-b",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 6 a) dated every point of § 6"
+  },
+  {
+   "case": "res-0041-c",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 6 a) dated every point of § 6"
+  },
+  {
+   "case": "res-0041-d",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 6 a) dated every point of § 6"
+  },
+  {
+   "case": "res-0041-e",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 6 a) dated every point of § 6"
+  },
+  {
+   "case": "res-0041-f",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 6 a) dated every point of § 6"
+  },
+  {
+   "case": "res-0041-g",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 6 a) dated every point of § 6"
+  },
+  {
+   "case": "res-0096-h",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "§ 168 (2) a) has its own clause; the section-level match took another"
+  },
+  {
+   "case": "res-0096-i",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "§ 168 (2) a) has its own clause; the section-level match took another"
+  },
+  {
+   "case": "res-0303-a",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 92 c) dated every point of § 92"
+  },
+  {
+   "case": "res-0303-d",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 92 c) dated every point of § 92"
+  },
+  {
+   "case": "res-0303-e",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 92 c) dated every point of § 92"
+  },
+  {
+   "case": "res-0303-f",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 92 c) dated every point of § 92"
+  },
+  {
+   "case": "res-0303-g",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 92 c) dated every point of § 92"
+  },
+  {
+   "case": "res-0303-h",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 92 c) dated every point of § 92"
+  },
+  {
+   "case": "res-0303-b",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "refused",
+   "note": "event-dated (publication of a government decision)"
+  },
+  {
+   "case": "res-0225-c",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 63 b) dated every point of § 63"
+  },
+  {
+   "case": "res-0225-d",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 63 b) dated every point of § 63"
+  },
+  {
+   "case": "res-0225-e",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected",
+   "note": "a clause naming § 63 b) dated every point of § 63"
+  },
+  {
+   "case": "res-0225-a",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1",
+    "R-grouping"
+   ],
+   "predicted": "corrected",
+   "note": "date as above; the target difference is the runner's pairing of a range emitted as three records: with the right date the atoms match, so the frozen measure counts a grouping difference"
+  },
+  {
+   "case": "res-0225-f",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1",
+    "R-grouping"
+   ],
+   "predicted": "corrected",
+   "note": "date as above; the target difference is the runner's pairing of a range emitted as three records: with the right date the atoms match, so the frozen measure counts a grouping difference"
+  },
+  {
+   "case": "spurious:TV/2024/81 § 63 f)|REPEAL|TV/2005/183 § 84 (3)",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1",
+    "R-grouping"
+   ],
+   "predicted": "corrected",
+   "note": "the third record of item f)'s range: with the right date its atom is in the gold, a grouping difference under the frozen measure"
+  },
+  {
+   "case": "res-0141-a",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected-or-refused",
+   "note": "'A rendelet 1–12. §-a' is the instrument itself"
+  },
+  {
+   "case": "res-0160-a",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "corrected-or-refused",
+   "note": "units listed after the verb"
+  },
+  {
+   "case": "res-0176-a",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C6",
+    "C1"
+   ],
+   "predicted": "refused",
+   "note": "the date was read inside a quotation; '11 . §' not segmented"
+  },
+  {
+   "case": "res-0283",
+   "severity": "critical",
+   "class": "commencement",
+   "checks": [
+    "C1"
+   ],
+   "predicted": "refused",
+   "note": "an event ('jogerőre emelkedését követő napon, de legkorábban …')"
+  },
+  {
+   "case": "res-0249-b",
+   "severity": "critical",
+   "class": "governing",
+   "checks": [
+    "C2"
+   ],
+   "predicted": "corrected",
+   "note": "a law named in the decree's title was taken for the decree"
+  },
+  {
+   "case": "res-0249-c",
+   "severity": "critical",
+   "class": "governing",
+   "checks": [
+    "C2"
+   ],
+   "predicted": "corrected",
+   "note": "a law named in the decree's title was taken for the decree"
+  },
+  {
+   "case": "res-0249-d",
+   "severity": "critical",
+   "class": "governing",
+   "checks": [
+    "C2"
+   ],
+   "predicted": "corrected",
+   "note": "a law named in the decree's title was taken for the decree"
+  },
+  {
+   "case": "res-0249-e",
+   "severity": "critical",
+   "class": "governing",
+   "checks": [
+    "C2"
+   ],
+   "predicted": "corrected",
+   "note": "a law named in the decree's title was taken for the decree"
+  },
+  {
+   "case": "res-0249-f",
+   "severity": "critical",
+   "class": "governing",
+   "checks": [
+    "C2"
+   ],
+   "predicted": "corrected",
+   "note": "a law named in the decree's title was taken for the decree"
+  },
+  {
+   "case": "res-0249-g",
+   "severity": "critical",
+   "class": "governing",
+   "checks": [
+    "C2"
+   ],
+   "predicted": "corrected",
+   "note": "a law named in the decree's title was taken for the decree"
+  },
+  {
+   "case": "res-0249-h",
+   "severity": "critical",
+   "class": "governing",
+   "checks": [
+    "C2"
+   ],
+   "predicted": "corrected",
+   "note": "a law named in the decree's title was taken for the decree"
+  },
+  {
+   "case": "res-0249-i",
+   "severity": "critical",
+   "class": "governing",
+   "checks": [
+    "C2"
+   ],
+   "predicted": "corrected",
+   "note": "a law named in the decree's title was taken for the decree"
+  },
+  {
+   "case": "res-0249-k",
+   "severity": "critical",
+   "class": "governing",
+   "checks": [
+    "C2"
+   ],
+   "predicted": "corrected",
+   "note": "a law named in the decree's title was taken for the decree"
+  },
+  {
+   "case": "res-0249-l",
+   "severity": "critical",
+   "class": "governing",
+   "checks": [
+    "C2"
+   ],
+   "predicted": "corrected",
+   "note": "a law named in the decree's title was taken for the decree"
+  },
+  {
+   "case": "res-0272",
+   "severity": "critical",
+   "class": "governing",
+   "checks": [
+    "C2"
+   ],
+   "predicted": "corrected",
+   "note": "the same, 'egyes rendelkezéseinek végrehajtásáról szóló'"
+  },
+  {
+   "case": "res-0070-h",
+   "severity": "critical",
+   "class": "quotation",
+   "checks": [
+    "C3"
+   ],
+   "predicted": "corrected-or-refused",
+   "note": "'az „X” szöveg' deletion read as the repeal of the paragraph; corrected as REPEAL_TEXT (decision 2026-12-15)"
+  },
+  {
+   "case": "res-0131-a",
+   "severity": "critical",
+   "class": "quotation",
+   "checks": [
+    "C3",
+    "C5"
+   ],
+   "predicted": "refused",
+   "note": "a deletion read as a repeal, in an annex subtitle named by its title"
+  },
+  {
+   "case": "res-0131-b",
+   "severity": "critical",
+   "class": "quotation",
+   "checks": [
+    "C3",
+    "C5"
+   ],
+   "predicted": "refused",
+   "note": "a deletion read as a repeal, in an annex subtitle named by its title"
+  },
+  {
+   "case": "res-0131-c",
+   "severity": "critical",
+   "class": "quotation",
+   "checks": [
+    "C3",
+    "C5"
+   ],
+   "predicted": "refused",
+   "note": "a deletion read as a repeal, in an annex subtitle named by its title"
+  },
+  {
+   "case": "res-0131-d",
+   "severity": "critical",
+   "class": "address",
+   "checks": [
+    "C5"
+   ],
+   "predicted": "refused",
+   "note": "designators beyond the address (annex subtitle named by its title)"
+  },
+  {
+   "case": "res-0016-e",
+   "severity": "critical",
+   "class": "address",
+   "checks": [
+    "C5"
+   ],
+   "predicted": "refused",
+   "note": "'11. § (5) bekezdésében' given as § 11"
+  },
+  {
+   "case": "res-0257",
+   "severity": "critical",
+   "class": "address",
+   "checks": [
+    "C5"
+   ],
+   "predicted": "refused",
+   "note": "annex point '3.7.' given as '3.'"
+  },
+  {
+   "case": "spurious:R/2025/IM/12 § 21 (1) 18.|ANNUL|TV/2013/36 § 267/A",
+   "severity": "critical",
+   "class": "operation",
+   "checks": [
+    "C4"
+   ],
+   "predicted": "refused",
+   "note": "'megsemmisíti' (ballots destroyed) taken for a court's annulment"
+  },
+  {
+   "case": "res-0220-a",
+   "severity": "critical",
+   "class": "operation",
+   "checks": [
+    "C4",
+    "C1"
+   ],
+   "predicted": "corrected-or-refused",
+   "note": "'szövegrész helyett … szöveggel' with 'lép hatályba' in the parent's closing words: a pre-commencement change, not REPLACE_TEXT; its time is the target's commencement"
+  },
+  {
+   "case": "res-0263-b",
+   "severity": "major",
+   "class": "quotation",
+   "checks": [
+    "C3-split"
+   ],
+   "predicted": "refused",
+   "note": "one quotation holds a subtitle and a section; the new text began at the heading"
+  },
+  {
+   "case": "res-0199-a",
+   "severity": "major",
+   "class": "extraction",
+   "checks": [
+    "E-footnote"
+   ],
+   "predicted": "refused",
+   "note": "a page footnote printed inside the new wording: the extraction-anomaly check of the assurance plan (item E), not C1-C6"
+  }
+ ]
+}

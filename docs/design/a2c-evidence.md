@@ -1,4 +1,4 @@
-# A2c: evidence-carrying amendment records (design for review)
+# A2c: evidence-carrying amendment records (design, approved with amendments)
 
 Review of 2026-12-15: A2b failed qualification. Its validator accepts
 evidence that is internally consistent but read wrongly from the text, and
@@ -250,8 +250,37 @@ three claims apart, as for CRust:
 | quotation conservation | every material quotation in scope has exactly one role, and the roles fit the operation | table over role assignments |
 | operation consistency | the accepted operation equals its witness's; conflicting witnesses refuse | lexicon table |
 | determinism | the decision is a function of the evidence (and the text) | by construction; CBMC: two runs agree |
-| monotonicity | adding a refusal reason never yields acceptance | kept from A2b |
+| kernel monotonicity | adding a refusal reason never yields acceptance | kept from A2b |
+| evidence non-monotonicity (deliberate) | acceptance is **not** monotone in the evidence: a newly read clause or exception can invalidate an accepted time. Stated precisely below | Lean theorems and witnesses |
 | non-vacuity | every acceptance path is reachable, with one witness per operation, selector kind and role | CBMC cover goals, and Lean examples |
+
+**Monotonicity, precisely** (review of 2026-12-15: general acceptance
+monotonicity would be unsound here). For a clause set `C`, a carrier `x`
+and `resolve C x ∈ {time t, refuse r}`:
+- **Frame.** If `c` neither covers `x` nor declares an exception covering
+  `x`, then `resolve (C ∪ {c}) x = resolve C x`. Unrelated clauses change
+  nothing.
+- **Invalidation.** If `resolve C x = time t` through clause `a`, and `c`
+  covers `x` at a specificity of at least `a`'s with a time other than
+  `t`, then `resolve (C ∪ {c}) x ≠ time t`. A conflicting clause is never
+  ignored.
+- **Exception invalidation.** If `resolve C x = time t` through a general
+  clause, and `c` adds an exception covering `x`, the result is not `time
+  t` unless the excepting clause establishes the same `t`.
+- **Witnesses of non-monotonicity.** Concrete `C`, `c`, `x` with `resolve C
+  x = time t` and `resolve (C ∪ {c}) x = refuse`, one for each of the two
+  invalidations. These show the theorems are not vacuous.
+- **Refusal monotonicity (kernel).** Kept from A2b: over refusal sets only.
+
+**Non-vacuity** is required for every material theorem: a Lean example
+satisfying its hypotheses, and its conclusion's alternative also reached.
+This follows the CRust lesson that a theorem with unsatisfiable hypotheses
+proves nothing.
+
+**Lean before C** (review of 2026-12-15). The commencement semantics is
+written in Lean first and made executable (`#eval`). The production C
+resolver follows it, and differential tests compare the two on generated
+clause sets.
 
 The commencement model is the first to be written: addresses as label
 paths, selectors, clauses, and the applicable-clause function. It is small
@@ -277,6 +306,23 @@ qualification receipt:
 The verifier implements its grammars from these documents, without the
 parser's code. Differential tests compare the two over the corpus, and
 every disagreement is triaged.
+
+## 7a. Assurance plan for the trusted dependencies (review of 2026-12-15)
+
+The aim is to shrink what is trusted. Each dependency gets an independent
+check that refuses on disagreement, and a receipt.
+
+| Item | Dependency | Priority | Assurance | Step |
+| --- | --- | --- | --- | --- |
+| **S** | segmenter addresses | critical | **Independent address reconstruction.** For every carrier the verifier uses, `src/verify` rebuilds the label path from the text alone. It reads the labels that open the enclosing units: "N. §", "(n)", "x)", "n.". It never reads `seg_units`' addresses. Disagreement refuses (`AC_ADDRESS_FAILED`). Corpus differential, triaged | 1 |
+| **Q** | quotation analysis | critical | **Independent delimiter and nesting checks.** For each quotation used as evidence, the verifier checks from the bytes that it opens with „ and closes with its own ”. The inner „ ” and » « must be balanced and properly nested in between. The quotation must not continue a previous one. Disagreement refuses. A Lean model of the balance check with table correspondence. Corpus differential against `src/quote` | 4 |
+| **D** | date arithmetic | high | **Lean reference semantics** of the civil calendar and of relative days and months. **Exhaustive bounded comparison** against the C: every date 1990–2100 against offsets 0–400 days and 0–24 months, and every ISO string the parser emits | 2 |
+| **I** | instrument index | high | **Identity and uniqueness invariants**, checked by a tool with a receipt: each key is unique, well formed and stable across rebuilds; each promulgation date matches its gazette issue's date; no two instruments share a key; every key the verifier binds is in the index | 3 |
+| **E** | extracted text | high | **Source mapping:** every record carries the SHA-256 of the text its spans index, so evidence is tied to one extraction. **Anomaly detection:** page-footnote markers, replacement characters, a broken hyphenation or "11 . §" spacing inside an evidence span refuse the record. res-0199-a is the known case | 4 |
+
+The shared assumptions of § 7 remain shared: one address grammar, one
+reading of "szóló" titles, one lexicon. They are written down once, in the
+design, and each side implements them separately.
 
 ## 8. Lean Hungarian Law and Lexifina (studied; outside production)
 
@@ -364,17 +410,36 @@ Each step ends with:
 
 None tunes against a fresh reserve.
 
-## 11. For review
+## 11. Review decisions (2026-12-15)
 
-- **Correct or refuse.** When C1 establishes the date uniquely, the record
-  is accepted with that date, not only refused. Likewise C2 binds the
-  governing instrument. Is acceptance after correction wanted, or refusal
-  only, for A2c?
-- **The "az „X” szöveg" deletion** as REPEAL_TEXT with role `deleted`
-  (corrected), or refused.
-- **Chapter insertions:** the gold convention for several new chapters (a
-  chapter range, against chapter plus sections).
-- **The reserve's size:** annotating 1,000 supported edits is about three
-  times the A2b effort. One section per instrument, as before?
-- **Lexifina use:** a local evaluation-only cache for target-existence
-  checks. Agreed, or not at all?
+| Question | Decision |
+| --- | --- |
+| correct or refuse | **Correct only through independently established evidence.** When the verifier establishes a different date or governing instrument uniquely, it emits a new candidate, and the whole acceptance kernel runs on it again |
+| "az „X” szöveg" | supported as a text deletion (REPEAL_TEXT, witness `szöveg`) when the operative expression, the target address and the quoted payload are all unambiguous. An unresolved quotation never turns a text deletion into a whole-unit repeal |
+| chapter insertions | one record keeps both representations: the declared chapter range, and the full hierarchy of inserted chapters and their provisions. The scorer judges the operation's scope and the payload's extraction apart. A missing chapter is a substantive error |
+| reserve | at least 1,000 supported edits, one section per instrument. Clustering is also recorded by gazette issue and by recurring legislative template. The stopping rule and the minimum number of independent instruments are pre-registered. A separately sampled negative population is kept |
+| Lexifina | deferred until a separate provenance and reuse review. Its published structural approach is studied; no external consolidated text enters the implementation or evaluation pipeline |
+
+**Three outcomes for every record:**
+- `accepted_as_proposed`;
+- `accepted_after_correction`: the original proposal is kept in the record
+  beside the correction and its evidence;
+- `refused`.
+
+Precision and coverage are reported apart for corrected records, to show
+whether correction adds a failure mode of its own.
+
+**Order of work** (amended): canonical addresses (with item S), then the
+commencement semantics in Lean, then the C resolver and selector grammar
+(with item D). Each phase ends with:
+- a signed commit;
+- regression results (`tools/a2c_regress.py` over the 47);
+- a collateral-refusal analysis;
+- a receipt.
+
+**Not before review:** no merge, no A2c tag, no fresh reserve until
+development qualification and the freeze proposal have been reviewed. The
+A2b freeze stays immutable.
+
+**Gates** as § 9, each with confidence intervals and effective sample
+sizes, under the frozen scorer and the predeclared method.

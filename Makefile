@@ -67,7 +67,7 @@ TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads
 
 .PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check install \
         uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check \
-        seg-gold-check amend-gold-check amend-regression finder-gate clean
+        seg-gold-check amend-gold-check amend-regression a2c-regress finder-gate clean
 
 all: $(STATIC) $(sort $(SHARED) $(SHARED_ABI)) $(BUILD)/cik-scan$(EXE) $(TESTS)
 
@@ -202,6 +202,16 @@ amend-regression: $(BUILD)/amend-dump$(EXE)
 	    --labels $(CIK_DATA)/eval/reserve-a2/labels-final-alt-old-text.jsonl --out $(BUILD)/amend-regression
 	$(PYTHON) -I tools/a2b_measure.py $(BUILD)/amend-regression/predictions.jsonl \
 	    --gold $(CIK_DATA)/eval/reserve-a2/labels-final-alt-old-text.jsonl --require-no-incorrect
+
+# A2c: the previously observed critical errors (test/regress/), against a run of
+# this build on the A2b reserve (development data); needs the local archive.
+a2c-regress: $(BUILD)/amend-dump$(EXE)
+	rm -rf $(BUILD)/a2c-regress
+	$(PYTHON) -I tools/reserve_b_eval.py --packets $(CIK_DATA)/eval/reserve-a2b-labels/packets.json \
+	    --labels $(CIK_DATA)/eval/reserve-a2b-labels/labels-final.jsonl --dump $(BUILD)/amend-dump$(EXE) \
+	    --out $(BUILD)/a2c-regress --max-rank 314 > /dev/null
+	$(PYTHON) -I tools/a2c_regress.py test/regress/a2b-heldout-47.json $(BUILD)/a2c-regress/predictions.jsonl \
+	    --gold $(CIK_DATA)/eval/reserve-a2b-labels/labels-final.jsonl
 
 amend-gold-check:
 	$(PYTHON) -I tools/amend_gold.py test/gold/amendments.jsonl
