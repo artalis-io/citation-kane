@@ -194,3 +194,121 @@ accepted.
   source independent of the scanner's.
 - **Correction coverage.** A correction needs every target's instrument read.
   Mixed-instrument records are refused.
+
+## Reconciliation after review (2026-12-15)
+
+The intermediate receipts are kept as written. The three figures the review
+raised:
+
+**300,748 against 301,683.**
+- 300,748 is the corpus on a053545 (step 2b,
+  `a2c-step2b-correction-audit-2026-12-15.md`).
+- 301,683 is the corpus on ca979bc (step 2c,
+  `a2c-step2c-scope-invariant-2026-12-15.md`), which this receipt takes as
+  its baseline.
+- The 935 between them are step 2c's changes: 1,008 newly accepted and 73
+  newly refused.
+  - Of the 1,008, 925 come from narrowing the pre-commencement guard to
+    carriers whose own words take that form, 58 are unresolved times, and
+    25 are addresses confirmed by an exact path beside an inexact one.
+  - The 73 are annex targets cut from a named part.
+- 1,008 − 73 = 935.
+
+**308 against 316 exact on the challenge set.** 308 is step 2b. Step 2c's
+per-path scope check and the narrowed pre-commencement guard recovered 8
+correct records, with incorrect acceptances unchanged at 29. Step 3 then
+gives 323.
+
+**764 newly refused, a net reduction of 544: the 220 newly accepted.**
+Record identities are stable (matched by position):
+
+| Step 2c | Step 3 | Records |
+| --- | --- | ---: |
+| accepted | accepted | 300,919 |
+| accepted | refused | 764 |
+| refused | accepted | 220 |
+| refused | refused | 75,995 |
+
+301,683 − 764 + 220 = 301,139.
+
+**The 220:**
+- **Why they were refused.** All were refused at step 2c as `target_self`:
+  the parser left a declared short name unresolved ("Az R. 5. § (3)", "a
+  pedagógiai-szakmai szolgáltatásokról szóló rendelet", "A miniszteri
+  rendelet") and bound the target to the amending instrument itself, which
+  A2b refuses.
+- **What changed.** The verifier read the declaration, rebound every target
+  (184 decree to decree, 36 act to act), and the rebound record passed every
+  check.
+- **Spread.** They come from 32 instruments.
+- **Audit coverage.** Four of them were in the blind binding audit (bind-078,
+  -136, -156, -158), and all four are right. A sample of ten other
+  instruments read against the text was also right.
+- **Not yet qualified.** They form their own stratum in the comprehensive
+  audit after step 4.
+
+## The 220 short-name resolutions, audited in full (2026-12-15)
+
+**Scope.** All 220 records were audited, from all 32 instruments: four blind
+auditors, the binding audit's instructions, and the carrier and unit as
+printed (`eval/a2c-audit/shortname220`). Each case is tagged by how it had
+been seen before:
+
+| Group | Records | Instrument right | Error, Wilson 95% |
+| --- | ---: | ---: | --- |
+| blind, never inspected | 116 | 116 | 0–3.2% |
+| in the 10 instruments read during the reconciliation (one record each read; every record of those instruments counted here) | 99 | 99 | 0–3.7% |
+| in the blind binding audit | 5 | 5 | |
+| **all** | **220** | **220** | **0–1.7%** |
+
+**What the auditors confirmed:**
+- every short name involved is declared in its own instrument;
+- several instruments re-declare the same name inside quoted inserted text
+  (pointing at the amending instrument itself), and the verifier rightly
+  ignores those.
+
+**One edge case, sn-033,** amends an amending provision ("R1. 57. §-ában az
+R. 218. § (3) …"). The record's instrument, R1, is the one the auditor
+named, but the ultimate target is R.'s provision. Such
+instruction-of-instruction records are step 4's operation question.
+
+**What this does not cover.** The audit is of the instrument field only.
+The other fields of these records belong to the comprehensive audit after
+step 4.
+
+### Reconciliation of the previously audited records, and the instrument-level view
+
+**Four binding cases, five records.**
+- The four binding-audit cases (bind-078, -136, -156, -158) cover five of
+  the 220 records.
+- Carrier R/2023/GFM/64 § 4 b) gives two records with the same span, for
+  targets § 3 (1) and § 3 (2). The binding audit judged only the § 3 (1)
+  record (sn-144).
+- The tag also caught its sibling sn-122 (§ 3 (2)), which was never judged.
+
+Corrected, the groups are: 4 records inspected in the binding audit, 117
+blind and 99 in instruments read during the reconciliation. Every record is
+right either way.
+
+**What the result is.** The 220 records are the whole transition population
+(a census), not a sample: their binding error in this population is exactly
+0. The intervals above bound the rate of a process like this one. They do not
+claim generalisation to unseen instruments, because the population is
+clustered:
+
+| Instruments | 32 |
+| --- | --- |
+| records per instrument | median 4; one instrument (R/2013/VM/101) holds 59, the next 18, 15, 13, 12 |
+| instruments with every record blind | 19 (90 records), 0 wrong |
+| instruments with blind and inspected records | 3 |
+| instruments with any wrong binding | 0 of 32 |
+
+At the instrument level, 0 of 32 instruments had a wrong binding (Wilson
+95%: 0–10.7%). Generalisation needs fresh instruments: the comprehensive
+audit after step 4 and the reserve.
+
+**Second-order amendments, sn-033.** sn-033 amends an amending provision.
+Its immediate target is R1. § 57; the provision ultimately affected is R.
+§ 218 (3). Step 4 represents both levels when each is independently
+established, never flattens the chain, and refuses its application while
+the intervening semantics are unsupported. It is a mandatory step-4 fixture.
