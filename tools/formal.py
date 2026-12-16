@@ -220,9 +220,19 @@ def run_lean(area, spec, a):
             print(f"formal {area}: driver does not build:\n{r.stderr[:2000]}")
             return False
         table = subprocess.run([str(exe)], capture_output=True, text=True)
-        if table.returncode or table.stdout != (d / spec["data"]).read_text(encoding="utf-8"):
+        want = (d / spec["data"]).read_text(encoding="utf-8")
+        if table.returncode or table.stdout != want:
             print(f"formal {area}: {spec['data']} differs from what the C exports "
                   f"(regenerate with formal/{area}/{spec['driver']} after review)")
+            if table.returncode:
+                print(f"formal {area}: the driver exited with {table.returncode}: {table.stderr[:1000]}")
+            got_l, want_l = table.stdout.splitlines(), want.splitlines()
+            for i, (g, w) in enumerate(zip(got_l, want_l)):
+                if g != w:
+                    print(f"formal {area}: first difference at line {i + 1}:\n  C:    {g[:400]}\n  file: {w[:400]}")
+                    break
+            else:
+                print(f"formal {area}: the C gives {len(got_l)} lines, the file {len(want_l)}")
             return False
     lean = lean_binary()
     ok = True
