@@ -405,9 +405,12 @@ static void part_row(const text *t, int with_text) {
 
 static void random_part(int with_text) {
     text t = {.n = 0};
-    if (rnd(3) == 0)
-        issue(&t, 1 + rnd(3), rnd(4), rnd(4));
-    else {
+    if (rnd(3) == 0) {
+        /* sequenced: argument evaluation order is unspecified (gcc on x86-64 goes right to
+         * left), and the table must not depend on the compiler */
+        unsigned ni = 1 + rnd(3), drop = rnd(4), nohead = rnd(4);
+        issue(&t, ni, drop, nohead);
+    } else {
         unsigned k = rnd(30);
         for (unsigned i = 0; i < k; i++)
             add_utf8(&t, PLINES[rnd(NPLINES)]);
