@@ -12,6 +12,18 @@ acceptance:
 The audit is supplementary to the representative audit. It measures the recovered
 population only.
 
+**Correction, 2026-12-17.** The group outcomes below judged only the sampled record's
+group (`ids.group`). One carrier's edits can fall into several groups, one per replacement
+pair for example. A carrier-wide recheck found the "missing" edits of 12 of the 17
+application-qualified cases recorded in sibling groups.
+- **Corrected figures:**
+  - carrier complete: 370/375, 98.9% (97.5–100);
+  - record and carrier: 360/375, 95.5% (93.4–97.8).
+- **The 5 remaining records** are in 4 carriers and 3 instruments, with 23 missing operations.
+  Two of them (rc-0025, rc-0262) are wrong records themselves.
+- **The original report is unchanged.** The correction, with its evidence, is in
+  [a2c6-audit-statistics-2026-12-17.md](a2c6-audit-statistics-2026-12-17.md).
+
 ## The re-run (67220f2)
 
 `tools/ingest_corpus.py`, `view_run.py`, `corpus_run.py` without witnesses,

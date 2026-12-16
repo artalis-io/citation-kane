@@ -11,8 +11,11 @@ witness version 2, the public `cik_ing_*` API under API version 2) is implemente
 models of § 5 and § 9: `formal/ingest`, `formal/qualify`; the view's map as `cik-view/2`) is
 implemented: see [its receipt](../validation/a2c5-stage4-lean-models-2026-12-16.md). Stage 5
 (the re-run and the audit of the recovered population) is done: see
-[its receipt](../validation/a2c5-stage5-rerun-recovered-audit-2026-12-16.md). A2c.2b, merge,
-freeze and the fresh reserve are on hold.
+[its receipt](../validation/a2c5-stage5-rerun-recovered-audit-2026-12-16.md), with
+[its group correction](../validation/a2c6-audit-statistics-2026-12-17.md). Stages 4 and 5 were
+accepted as engineering milestones on 2026-12-17; A2c is not qualified for reconstruction, and
+the next phase is [A2c.6](a2c6-transformation-integrity.md). A2c.2b, merge, freeze and the
+fresh reserve are on hold.
 
 Evidence:
 - [the 19 keys and embedded instruments](../validation/a2c-index-keys-and-outside-2026-12-16.md);

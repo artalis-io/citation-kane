@@ -194,8 +194,16 @@ def estimate(rows, strata_of, y, rnd):
     return {"estimate": round(est, 4), "bootstrap_95": [round(boots[49], 4), round(boots[1949], 4)]}
 
 
-def report(d, out):
+def report(d, out, recheck=None):
     man = json.load(open(d / "manifest.json", encoding="utf-8"))
+    # the carrier-wide recheck (A2c.6): adjudication saw only the sampled record's group, but
+    # one carrier's edits can fall in several groups; a recheck verdict replaces the group
+    # judgement by the carrier's
+    rechk = {}
+    for f in sorted(glob.glob(str(Path(recheck) / "verdict-*.json"))) if recheck else []:
+        for x in json.load(open(f, encoding="utf-8")):
+            if x.get("audit") == "stage5":
+                rechk[x["case"]] = bool(x["carrier_complete"])
     ans = load_answers(d, "answers-*.json")
     ver = load_answers(d, "adjudication/verdict-*.json")
     bver = load_answers(d, "adjudication/boundary-verdict-*.json")
@@ -222,7 +230,7 @@ def report(d, out):
                      # the instruction's records exactly the source's edits: the adjudicator's
                      # judgement where the group was put to them, else the auditor's edit count
                      # agreed with the group's records
-                     "group_ok": ((v or {}).get("group") or {}).get("complete_and_correct", True)})
+                     "group_ok": rechk.get(s["case"], ((v or {}).get("group") or {}).get("complete_and_correct", True))})
     rnd = random.Random(1)
     st = lambda r: r["stratum"]
 
@@ -278,11 +286,12 @@ def main():
     ap.add_argument("dir")
     ap.add_argument("--batch", type=int, default=25)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--recheck", default=None, help="carrier-wide recheck directory (report only)")
     a = ap.parse_args()
     if a.mode == "prepare":
         prepare(Path(a.dir), a.batch)
     else:
-        report(Path(a.dir), a.out)
+        report(Path(a.dir), a.out, a.recheck)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,1431 @@
+{
+ "description": "A2c.6 transformation integrity: permanent regression material from the stage-5 audit of the recovered population and the carrier-wide group recheck of the baseline representative sample (2026-12-17). Cases are named by key, carrier and issue; no source text beyond short quotations of public legislation.",
+ "critical_defects": [
+  {
+   "case": "rc-0040",
+   "audit": "stage5",
+   "issue": "2015-100",
+   "instrument": "TV/2015/119",
+   "carrier": "TV/2015/119 § 31 10.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2011/209 § 22 (1)"
+   ],
+   "level": "qualified_for_application",
+   "invariant": "P2 join justification",
+   "wrong_fields": [
+    "new_text"
+   ],
+   "expected": "10. 22. § (1) bekezdésében az „A víziközmű-szolgáltató” szövegrész helyébe az „A szerződött víziközmű-/szolgáltató” szöveg: the compound is split only by the line break; the record's „A szerződött víziközmű- szolgáltató” inserts a spurious space, so the wording applied is wrong.",
+   "class": "payload_line_join"
+  },
+  {
+   "case": "rc-0100",
+   "audit": "stage5",
+   "issue": "2018-194",
+   "instrument": "R/2018/AM/35",
+   "carrier": "R/2018/AM/35 § 18 (1)",
+   "operation": "REENACT",
+   "targets": [
+    "R/2014/VM/54 § 3 (1)"
+   ],
+   "level": "qualified_for_application",
+   "invariant": "P2 join justification",
+   "wrong_fields": [
+    "new_text"
+   ],
+   "expected": "Source prints '10032000-01220191-' / '51200002' across a line break; the account number is 10032000-01220191-51200002, but the record's new_text has a spurious space ('01220191- 51200002').",
+   "class": "payload_line_join"
+  },
+  {
+   "case": "rc-0159",
+   "audit": "stage5",
+   "issue": "2015-100",
+   "instrument": "TV/2015/119",
+   "carrier": "TV/2015/119 § 16 (3)",
+   "operation": "INSERT",
+   "targets": [
+    "TV/2011/209 § 40/B (3)"
+   ],
+   "level": "qualified_for_application",
+   "invariant": "P2 join justification",
+   "wrong_fields": [
+    "new_text"
+   ],
+   "expected": "16. § (3) prints 'amely víziközmű-' / 'szolgáltatási tevékenységet' across a line break; the law reads 'víziközmű-szolgáltatási', but the record's new_text has 'víziközmű- szolgáltatási' with a spurious space. Target, op and date (36. § (1): 16th day = 2015-07-24) are right.",
+   "class": "payload_line_join"
+  },
+  {
+   "case": "rc-0257",
+   "audit": "stage5",
+   "issue": "2023-070",
+   "instrument": "TV/2023/17",
+   "carrier": "TV/2023/17 § 4 (2)",
+   "operation": "INSERT",
+   "targets": [
+    "TV/2011/209 § 5/B (1a)"
+   ],
+   "level": "qualified_for_application",
+   "invariant": "P2 join justification",
+   "wrong_fields": [
+    "new_text"
+   ],
+   "expected": "4. § (2) inserts '(1a) ... megküldi a víziközmű-szolgáltató részére.' The source breaks the genuine compound 'víziközmű-' / 'szolgáltató' across lines; the pipeline text reads 'víziközmű- szolgáltató', so applied mechanically the law gets a spurious space. Target, operation and date (30th day after 2023-05-11 = 2023-06-10) are right.",
+   "class": "payload_line_join"
+  },
+  {
+   "case": "rc-0359",
+   "audit": "stage5",
+   "issue": "2016-221",
+   "instrument": "R/2016/NFM/78",
+   "carrier": "R/2016/NFM/78 § 1 (1)",
+   "operation": "REENACT",
+   "targets": [
+    "R/2012/NFM/80 § 2 (1)"
+   ],
+   "level": "qualified_for_application",
+   "invariant": "P2 join justification",
+   "wrong_fields": [
+    "new_text"
+   ],
+   "expected": "1. § (1): '... NFM igazgatás 10032000-00290713-' / '00000000 számú fizetési számlájára' is one account number broken across lines (cf. 3. § a) '10032000-00290713-00000000'); the record inserts a space, giving '10032000-00290713- 00000000'.",
+   "class": "payload_line_join"
+  },
+  {
+   "case": "rc-0460",
+   "audit": "stage5",
+   "issue": "2016-221",
+   "instrument": "R/2016/NFM/78",
+   "carrier": "R/2016/NFM/78 § 1 (3) c)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2012/NFM/80 § 5 (1)"
+   ],
+   "level": "qualified_for_application",
+   "invariant": "P2 join justification",
+   "wrong_fields": [
+    "new_text"
+   ],
+   "expected": "1. § (3) c): 'helyébe az„az NFM Magyar Államkincstárnál vezetett NFM igazgatás 10032000-00290713-' / '00000000 számú” szöveg' — the account number is broken only by the line end (cf. 2. § (1) same number). Pipeline new_text '10032000-00290713- 00000000' inserts a space into the account number, so the applied text is wrong; auditor reads it as one token.",
+   "class": "payload_line_join"
+  },
+  {
+   "case": "rc-0011",
+   "audit": "stage5",
+   "issue": "2024-114",
+   "instrument": "TV/2024/52",
+   "carrier": "TV/2024/52 § 1 (2)",
+   "operation": "INSERT",
+   "targets": [
+    "TV/2011/209 § 2"
+   ],
+   "level": "qualified_for_application",
+   "invariant": "S2 insertion granularity",
+   "wrong_fields": [
+    "target"
+   ],
+   "expected": "1. § (2) ... 2011. évi CCIX. törvény 2. §-a a következő 4a. ponttal egészül ki: „4a. elválasztott rendszerű csatornahálózat: ...”; the record names the whole 2. § instead of the new point 2. § 4a. (scope broadening). 24. § (2): 1–3. § 2025. január 1-jén.",
+   "class": "insertion_at_container"
+  },
+  {
+   "case": "rc-0465",
+   "audit": "stage5",
+   "issue": "2025-064",
+   "instrument": "TV/2025/36",
+   "carrier": "TV/2025/36 § 19 (2)",
+   "operation": "INSERT",
+   "targets": [
+    "TV/2011/209 § 2"
+   ],
+   "level": "qualified_for_application",
+   "invariant": "S2 insertion granularity",
+   "wrong_fields": [
+    "target"
+   ],
+   "expected": "19. § (2): 'A Vksztv. 2. §-a a következő 4b. ponttal egészül ki: „4b. elválasztott rendszerű csatornahálózat: ...”'. The inserted unit is § 2 point 4b.; the pipeline target 'TV/2011/209 § 2' names the whole section, not the new point (auditor: § 2 4b.). new_text difference (label) is notation; date 2025-07-01 (32. §) agreed.",
+   "class": "insertion_at_container"
+  },
+  {
+   "case": "rc-0472",
+   "audit": "stage5",
+   "issue": "2014-184",
+   "instrument": "TV/2014/99",
+   "carrier": "TV/2014/99 § 386 (1)",
+   "operation": "INSERT",
+   "targets": [
+    "TV/2011/209 § 63 (6)"
+   ],
+   "level": "qualified_for_application",
+   "invariant": "S2 insertion granularity",
+   "wrong_fields": [
+    "target"
+   ],
+   "expected": "386. § (1): '63. § (6) bekezdése a következő mondattal egészül ki: „A tanúsítvány ... utolsó napjáig érvényes.”' — a sentence appended to the existing paragraph; the record is a bare INSERT at § 63 (6) with no sentence/append scope (within null), which mechanically designates a new paragraph (6) rather than a sentence added to it. Date 2014-12-30 (442. § (1); subtitle 89 not in (2)) agreed.",
+   "class": "sentence_as_paragraph"
+  },
+  {
+   "case": "rc-0090",
+   "audit": "stage5",
+   "issue": "2023-171",
+   "instrument": "R/2023/KORM/518",
+   "carrier": "R/2023/KORM/518 § 66 (5) b)",
+   "operation": "CANCEL_COMMENCEMENT",
+   "targets": [
+    "R/2023/KORM/302 § 60 (9)"
+   ],
+   "level": "qualified_for_application",
+   "invariant": "S3 scope (no broadening)",
+   "wrong_fields": [
+    "target",
+    "old_text"
+   ],
+   "expected": "66. § (5): 'Nem lép hatályba az R2. ... b) 60. § (9) bekezdésében az „az a) pont esetén” szövegrész.' Only the quoted words are cancelled; the record names the whole 60. § (9) with no text (scope broadening). 56. §: 2024-01-01.",
+   "class": "phrase_scope_commencement"
+  },
+  {
+   "case": "rc-0025",
+   "audit": "stage5",
+   "issue": "2012-113",
+   "instrument": "R/2012/EMMI/19",
+   "carrier": "R/2012/EMMI/19 § 4",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2011/KIM/42"
+   ],
+   "level": "qualified_for_application",
+   "invariant": "S1 operation agreement; S3 scope",
+   "wrong_fields": [
+    "target",
+    "operation"
+   ],
+   "expected": "4. § Hatályát veszti az R. 1. 1. § (2) bekezdés b) pontjában a „– ha azzal rendelkezik – telephelyét,” szövegrész, 2. 2. § (3) bekezdés b) és c) pontja, 3. 2. § (4) bekezdése. The record repeals the entire R/2011/KIM/42.",
+   "class": "text_repeal_as_unit_repeal"
+  },
+  {
+   "case": "rc-0262",
+   "audit": "stage5",
+   "issue": "2016-071",
+   "instrument": "TV/2016/42",
+   "carrier": "TV/2016/42 § 4",
+   "operation": "INSERT",
+   "targets": [
+    {
+     "from": "TV/2011/209 § 5/F",
+     "to": "TV/2011/209 § 5/H"
+    }
+   ],
+   "level": "qualified_for_application",
+   "invariant": "P3 payload boundary (one unit per payload)",
+   "wrong_fields": [
+    "new_text"
+   ],
+   "expected": "4. §: 'A Vksztv. III. fejezete a következő 2/d. alcímmel egészül ki: „2/d. Az ellátásért felelős jogai és kötelezettségei 5/F. § ...'; the range record's new_text includes the subtitle heading (a separate unit) and also renders the line-broken compound as 'víziközmű- üzemeltetési' (source 'víziközmű-' / 'üzemeltetési'). Date 45th day after 2016-05-20 = 2016-07-04 is right.",
+   "class": "subtitle_in_new_text"
+  },
+  {
+   "case": "rc-0206",
+   "audit": "stage5",
+   "issue": "2009-184",
+   "instrument": "TV/2009/141",
+   "carrier": "TV/2009/141 § 70",
+   "operation": "INSERT",
+   "targets": [
+    "TV/1996/43 § 321/A"
+   ],
+   "level": "structurally_verified",
+   "invariant": "P3 payload boundary (one unit per payload)",
+   "wrong_fields": [
+    "new_text"
+   ],
+   "expected": "70. §: 'A Hszt. a következő alcímmel és 321/A. §-sal egészül ki: „Illetménykiegészítés / 321/A. § A vám- és pénzügyőrségnél ...”' — the heading is a separate subtitle unit, but the record's new_text for § 321/A begins 'Illetménykiegészítés 321/A. §'.",
+   "class": "subtitle_in_new_text"
+  },
+  {
+   "case": "rc-0252",
+   "audit": "stage5",
+   "issue": "2012-036",
+   "instrument": "TV/2012/18",
+   "carrier": "TV/2012/18 § 28",
+   "operation": "INSERT",
+   "targets": [
+    "TV/2008/46 § 63/A"
+   ],
+   "level": "structurally_verified",
+   "invariant": "P3 payload boundary (one unit per payload)",
+   "wrong_fields": [
+    "new_text"
+   ],
+   "expected": "28. §: 'Az Éltv. a következő 63/A. §-sal és az azt megelőző alcímmel egészül ki: „Mulasztási bírság 63/A. § (1) ...'; the pipeline's § 63/A new_text carries the subtitle heading 'Mulasztási bírság', which is a separate unit. Commences 15th day after 2012-03-30 (45. § (1)) = 2012-04-14.",
+   "class": "subtitle_in_new_text"
+  },
+  {
+   "case": "rc-0272",
+   "audit": "stage5",
+   "issue": "2023-175",
+   "instrument": "R/2023/IM/18",
+   "carrier": "R/2023/IM/18 § 2",
+   "operation": "INSERT",
+   "targets": [
+    "R/2002/IM/14 § 31/A"
+   ],
+   "level": "structurally_verified",
+   "invariant": "P3 payload boundary (one unit per payload)",
+   "wrong_fields": [
+    "new_text"
+   ],
+   "expected": "2. §: 'A Büsz. a 31. §-t követően a következő alcímmel egészül ki: „A Kúria ügyelosztási adatainak közzététele 31/A. § ...'; the § 31/A new_text carries the subtitle heading. Date 61st day after 2023-12-07 = 2024-02-06 is right.",
+   "class": "subtitle_in_new_text"
+  },
+  {
+   "case": "rc-0363",
+   "audit": "stage5",
+   "issue": "2009-184",
+   "instrument": "TV/2009/141",
+   "carrier": "TV/2009/141 § 44",
+   "operation": "INSERT",
+   "targets": [
+    "TV/1996/43 § 116/A"
+   ],
+   "level": "structurally_verified",
+   "invariant": "P3 payload boundary (one unit per payload)",
+   "wrong_fields": [
+    "new_text"
+   ],
+   "expected": "44. § 'A Hszt. a következő 116/A. §-sal és az azt megelőző alcímmel egészül ki: „Választható juttatások / 116/A. § (1) ...'; the record's new_text for § 116/A begins with the subtitle heading 'Választható juttatások'.",
+   "class": "subtitle_in_new_text"
+  }
+ ],
+ "incomplete_carriers": [
+  {
+   "case": "rc-0025",
+   "audit": "stage5",
+   "issue": "2012-113",
+   "instrument": "R/2012/EMMI/19",
+   "carrier": "R/2012/EMMI/19 § 4",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2011/KIM/42"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 4,
+   "expected": "The single record repeals the whole 42/2011. (XII. 31.) KIM rendelet; the instruction repeals only the phrase in 1. § (2) b), 2. § (3) b) and c), and 2. § (4). Four correct records (one REPEAL_TEXT, three REPEAL) are missing."
+  },
+  {
+   "case": "rc-0056",
+   "audit": "stage5",
+   "issue": "2018-194",
+   "instrument": "R/2018/AM/35",
+   "carrier": "R/2018/AM/35 § 33 a)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2017/FM/21 § 11 (1) j)"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 1,
+   "expected": "33. § a) also replaces „kedvezményezettek” in 4. § (1) bekezdés nyitó szövegrésze; no record for that target (records exist for 10. § (2), 11. § (1) j) and q), 11. § (3), 17. § (1))."
+  },
+  {
+   "case": "rc-0074",
+   "audit": "stage5",
+   "issue": "2009-184",
+   "instrument": "TV/2009/140",
+   "carrier": "TV/2009/140 § 1",
+   "operation": "INSERT",
+   "targets": [
+    "TV/1993/48 § 2 (2)"
+   ],
+   "level": "structurally_verified",
+   "missing_operations": 1,
+   "expected": "the same instruction redesignates the existing text of 2. § as (1); no record captures that renumbering, so applying the group leaves 2. § with an unnumbered paragraph followed by (2)"
+  },
+  {
+   "case": "rc-0135",
+   "audit": "stage5",
+   "issue": "2009-184",
+   "instrument": "TV/2009/141",
+   "carrier": "TV/2009/141 § 62",
+   "operation": "INSERT",
+   "targets": [
+    "TV/1996/43 § 306 (2)"
+   ],
+   "level": "structurally_verified",
+   "missing_operations": 1,
+   "expected": "missing edit: the existing undivided text of 306. § is redesignated as (1) by the same instruction; only the (2) insertion is recorded"
+  },
+  {
+   "case": "rc-0156",
+   "audit": "stage5",
+   "issue": "2018-194",
+   "instrument": "R/2018/AM/35",
+   "carrier": "R/2018/AM/35 § 26 a)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2016/FM/9 § 8 (2) b)"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 17,
+   "expected": "26. § a) replaces 'támogatási kérelem' with 'kifizetési kérelem' at 19 locations (1. § q), 4. § (1) g) opening words, g) gd), 4. § (3), 5. § (1),(2), 5. § (3) a),b), title of subtitle 6, 7. § (2), 7. § (3) c) ca),cb), 7. § (5) opening words and a), 7. § (7),(8), 8. § (2) opening words and b), 8. § (3)); only 8. § (2) b) and 8. § (3) have records, and group_incomplete is wrongly false while the rec"
+  },
+  {
+   "case": "rc-0206",
+   "audit": "stage5",
+   "issue": "2009-184",
+   "instrument": "TV/2009/141",
+   "carrier": "TV/2009/141 § 70",
+   "operation": "INSERT",
+   "targets": [
+    "TV/1996/43 § 321/A"
+   ],
+   "level": "structurally_verified",
+   "missing_operations": 1,
+   "expected": "the new subtitle 'Illetménykiegészítés' is folded into the § 321/A text instead of being inserted as its own subtitle unit"
+  },
+  {
+   "case": "rc-0252",
+   "audit": "stage5",
+   "issue": "2012-036",
+   "instrument": "TV/2012/18",
+   "carrier": "TV/2012/18 § 28",
+   "operation": "INSERT",
+   "targets": [
+    "TV/2008/46 § 63/A"
+   ],
+   "level": "structurally_verified",
+   "missing_operations": 1,
+   "expected": "The subtitle 'Mulasztási bírság' preceding § 63/A has no record of its own; it is merged into the § 63/A text."
+  },
+  {
+   "case": "rc-0262",
+   "audit": "stage5",
+   "issue": "2016-071",
+   "instrument": "TV/2016/42",
+   "carrier": "TV/2016/42 § 4",
+   "operation": "INSERT",
+   "targets": [
+    {
+     "from": "TV/2011/209 § 5/F",
+     "to": "TV/2011/209 § 5/H"
+    }
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 1,
+   "expected": "Subtitle 2/d. has no record of its own but is folded into the §§ 5/F–5/H text; that text also carries a spurious space in 'víziközmű- üzemeltetési'."
+  },
+  {
+   "case": "rc-0272",
+   "audit": "stage5",
+   "issue": "2023-175",
+   "instrument": "R/2023/IM/18",
+   "carrier": "R/2023/IM/18 § 2",
+   "operation": "INSERT",
+   "targets": [
+    "R/2002/IM/14 § 31/A"
+   ],
+   "level": "structurally_verified",
+   "missing_operations": 1,
+   "expected": "The subtitle 'A Kúria ügyelosztási adatainak közzététele' has no record of its own; it is merged into the § 31/A text."
+  },
+  {
+   "case": "rc-0335",
+   "audit": "stage5",
+   "issue": "2009-184",
+   "instrument": "TV/2009/141",
+   "carrier": "TV/2009/141 § 76 (7)",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "TV/1996/43 § 248/A (1)"
+   ],
+   "level": "structurally_verified",
+   "missing_operations": 16,
+   "expected": "Only 245/P (4) \"illetve vezetői kinevezést csak az kaphat\", 248/A (1) \"2007. május 31-ig\" and 324. § (1) \", illetőleg a felsőfokú\" are correctly carried in other groups; the 170. § a) and 324. § (1) phrases were smeared onto preceding whole-unit repeals, and 170 a), 245/P \"2008. január 1-jétől\", 324 (2), 341/A, 342 (3) have no record. All records are structurally_verified only."
+  },
+  {
+   "case": "rc-0363",
+   "audit": "stage5",
+   "issue": "2009-184",
+   "instrument": "TV/2009/141",
+   "carrier": "TV/2009/141 § 44",
+   "operation": "INSERT",
+   "targets": [
+    "TV/1996/43 § 116/A"
+   ],
+   "level": "structurally_verified",
+   "missing_operations": 1,
+   "expected": "subtitle „Választható juttatások” merged into the § 116/A text instead of a separate subtitle insertion"
+  },
+  {
+   "case": "rc-0441",
+   "audit": "stage5",
+   "issue": "2009-184",
+   "instrument": "TV/2009/141",
+   "carrier": "TV/2009/141 § 47",
+   "operation": "INSERT",
+   "targets": [
+    "TV/1996/43 § 123 (3)"
+   ],
+   "level": "structurally_verified",
+   "missing_operations": 1,
+   "expected": "The simultaneous renumbering of the existing § 123 (3) to (4) has no record; inserting (3) alone collides with the existing (3)."
+  },
+  {
+   "case": "qa-0031",
+   "audit": "baseline-representative",
+   "issue": "2011-151",
+   "instrument": "TV/2011/173",
+   "carrier": "TV/2011/173 § 28",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "TV/1997/11 § 22"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 3,
+   "mechanism": "G5 repeal list mixing whole-unit repeals with phrase repeals; the 76/P (5) phrase was spread to 7 (3), 22 and 26 (2)",
+   "expected": "28. § repeals 7. § (3), 22. § and 26. § (2) outright; group 52 records phrase repeals there instead (three spurious records). The 77. § (1) b) phrase repeal exists in group 53."
+  },
+  {
+   "case": "qa-0120",
+   "audit": "baseline-representative",
+   "issue": "2011-165",
+   "instrument": "R/2011/KIM/40",
+   "carrier": "R/2011/KIM/40 § 20 (1) u)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2002/IM/1 melleklet:1"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 13,
+   "mechanism": "G1 21 replacements in one point; extraction stops after the eighth pair (Fejér, groups 211-218)",
+   "expected": "Point u) (lines 489-504) makes 21 replacements; groups 212-218 carry Fővárosi through Fejér, but Győr-Moson-Sopron through Zala (13) have no record in any group."
+  },
+  {
+   "case": "qa-0220",
+   "audit": "baseline-representative",
+   "issue": "2012-098",
+   "instrument": "TV/2012/119",
+   "carrier": "TV/2012/119 § 47",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "TV/2003/128 § 9 (1)"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 1,
+   "mechanism": "G5 repeal list, items not recorded",
+   "expected": "\"47. § Hatályát veszti az Aptv. 9. § (1) bekezdésében az „előzetes vizsgálati és” szövegrész és 9. § (4) bekezdése.\" Only the phrase repeal is recorded."
+  },
+  {
+   "case": "qa-0380",
+   "audit": "baseline-representative",
+   "issue": "2013-096",
+   "instrument": "TV/2013/78",
+   "carrier": "TV/2013/78 § 24 (4)",
+   "operation": "INSERT",
+   "targets": [
+    {
+     "from": "TV/2003/100 § 159/B",
+     "to": "TV/2003/100 § 159/C"
+    }
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 1,
+   "mechanism": "G4 subtitle inserted or replaced with its section, not recorded as its own unit",
+   "expected": "„Az Eht. a 159/A. §-t követően a következő alcímmel, valamint 159/B. §-sal és159/C. §-sal egészül ki” – the subtitle is inserted as its own unit; the group's only target is § 159/B–159/C."
+  },
+  {
+   "case": "qa-0438",
+   "audit": "baseline-representative",
+   "issue": "2013-130",
+   "instrument": "R/2013/VM/70",
+   "carrier": "R/2013/VM/70 § 110 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2009/FVM/111 § 2"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 2,
+   "mechanism": "G2 one edit at a list of locations, not every location recorded",
+   "expected": "„b) 1. § (2) bekezdés nyitó szövegrészében, és f) pontjában, 2. §-ában, 3. §-ában és 5. §-ában az „MgSzH” szövegrészek helyébe a „NÉBIH” szöveg” – records cover only §§ 2, 3 and 5."
+  },
+  {
+   "case": "qa-0558",
+   "audit": "baseline-representative",
+   "issue": "2014-061",
+   "instrument": "R/2014/HM/9",
+   "carrier": "R/2014/HM/9 § 6",
+   "operation": "INSERT",
+   "targets": [
+    "R/2013/HM/18 alcim:23/A",
+    {
+     "from": "R/2013/HM/18 § 44/B",
+     "to": "R/2013/HM/18 § 44/D"
+    }
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 1,
+   "mechanism": "G4 subtitle inserted or replaced with its section, not recorded as its own unit",
+   "expected": "„Az R. IV. Fejezete a következő 23/A. és 23/B. alcímmel egészül ki” – the record targets alcim:23/A and 44/B–44/D but not alcim:23/B."
+  },
+  {
+   "case": "qa-0568",
+   "audit": "baseline-representative",
+   "issue": "2014-097",
+   "instrument": "R/2014/KORM/165",
+   "carrier": "R/2014/KORM/165 § 13",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2006/KORM/206 cikk:87 (1)"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 2,
+   "mechanism": "G6 other (say what): whole-instrument repeals misparsed; the treaty reference '87. cikkének (1) bekezdése' in the second decree's title became a target in 206/2006 and neither decree is repealed whole",
+   "expected": "„Hatályát veszti a fejlesztési adókedvezményről szóló 206/2006. (X. 16.) Korm. rendelet … valamint az Európai Közösséget létrehozó Szerződés 87. cikkének (1) bekezdése szerinti … 315/2006. (XII. 23.) Korm. rendelet.” – the only record targets 'R/2006/KORM/206 cikk:87 (1)'."
+  },
+  {
+   "case": "qa-0629",
+   "audit": "baseline-representative",
+   "issue": "2015-020",
+   "instrument": "R/2015/KORM/24",
+   "carrier": "R/2015/KORM/24 § 28 k)",
+   "operation": "REPEAL",
+   "targets": [
+    {
+     "from": "R/2006/KORM/63 § 31",
+     "to": "R/2006/KORM/63 § 33"
+    }
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 1,
+   "mechanism": "G4 subtitle inserted or replaced with its section, not recorded as its own unit",
+   "expected": "„k) 31–33. §-a, valamint a 31. §-t megelőző alcím címmegjelölése” – the range record covers §§ 31–33; the second record repeats § 31 (a duplicate) instead of targeting the subtitle title."
+  },
+  {
+   "case": "qa-0764",
+   "audit": "baseline-representative",
+   "issue": "2015-195",
+   "instrument": "TV/2015/211",
+   "carrier": "TV/2015/211 § 12 (4)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2013/134 § 3/E"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 3,
+   "mechanism": "G5 repeal list, items not recorded",
+   "expected": "\"Hatályát veszti ... 2013. évi CXXXIV. törvény 3/A. §–3/E. §-a és 4/A. §-a.\" — the group records 3/A and 3/E as two single targets, not a range, so 3/B–3/D are not repealed when applied mechanically."
+  },
+  {
+   "case": "qa-0839",
+   "audit": "baseline-representative",
+   "issue": "2016-089",
+   "instrument": "R/2016/FM/41",
+   "carrier": "R/2016/FM/41 § 3",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "R/2004/FVM/79 melleklet:15 4."
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 1,
+   "mechanism": "G1 several different edits in one instruction point, not all recorded",
+   "expected": "\"Hatályát veszti a Vhr. 15. számú melléklet 4. pontjában a „pontosan meghatározott” és az „és időtartama” szövegrész.\" — only \"és időtartama\" is recorded."
+  },
+  {
+   "case": "qa-1019",
+   "audit": "baseline-representative",
+   "issue": "2017-130",
+   "instrument": "R/2017/FM/42",
+   "carrier": "R/2017/FM/42 § 7 22.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/1997/FM/41 § 112 (1)"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 0,
+   "mechanism": "G6 other (an extra record targets the whole annex 1 (melleklet:1) besides the two located records, so the phrase would be replaced throughout the annex, beyond the two places the instruction names)",
+   "expected": "\"22. 1. számú melléklet 112. § (1) bekezdésében, 301. § (1) bekezdés a) pontjában a „járási főállatorvost” szövegrész helyébe a„járási hivatalt”\" names two locations only; both have records, plus a third record on melleklet:1 as a whole."
+  },
+  {
+   "case": "qa-1690",
+   "audit": "baseline-representative",
+   "issue": "2022-215",
+   "instrument": "R/2022/AM/126",
+   "carrier": "R/2022/AM/126 § 1 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2011/VM/43 § 14 (6)"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 11,
+   "mechanism": "G2 one edit at a list of locations, not every location recorded",
+   "expected": "1. § b): \"2. § 12. pontjában, 4. § (1) bekezdés nyitó szövegrészében, ... 12. § (3) bekezdés záró szövegrészében, valamint 14. § (5) és (6) bekezdésében a „megyei” szövegrész helyébe a „vármegyei” szöveg\" - 13 locations, only 14. § (5) and (6) recorded."
+  },
+  {
+   "case": "qa-1793",
+   "audit": "baseline-representative",
+   "issue": "2023-184",
+   "instrument": "R/2023/KORM/591",
+   "carrier": "R/2023/KORM/591 § 19 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2014/KORM/278 § 7 (2)"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 8,
+   "mechanism": "G2 one edit at a list of locations, not every location recorded",
+   "expected": "19. § b): \"2. § (3) bekezdés a)–d) pontjában, 2. § (4) bekezdésében, 3. §-ában, 4. § (1) bekezdés nyitó szövegrészében, 4. § (5) bekezdés nyitó szövegrészében, 5. § (1)–(3) bekezdésében, ...\" - records begin at 5. § (1); the 2. §, 3. § and 4. § locations are missing (8 locations, counting a)–d) per point)."
+  },
+  {
+   "case": "qa-1881",
+   "audit": "baseline-representative",
+   "issue": "2024-107",
+   "instrument": "TV/2024/40",
+   "carrier": "TV/2024/40 § 1",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2011/34 § 7 (6) a)"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 9,
+   "mechanism": "G2 one edit at a list of locations, not every location recorded",
+   "expected": "\"4. § (1) bekezdés nyitó szövegrészében, 4. § (6) bekezdésében, 5. § (1), (3), (4) és (6) bekezdésében, 6. § (3) bekezdés a) pontjában, 6. § (4) bekezdésében, 7. § (3) bekezdés nyitó szövegrészében, 7. § (5) ..., 7. § (6) a) ..., valamint 16. § (1) bekezdésében az „adatfeldolgozó” szövegrész helyébe\": records cover only 7(5), 7(6)a) and 16(1)."
+  },
+  {
+   "case": "qa-1948",
+   "audit": "baseline-representative",
+   "issue": "2025-064",
+   "instrument": "R/2025/KORM/122",
+   "carrier": "R/2025/KORM/122 § 5 (3)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2024/KORM/157 § 3/C (5)"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 8,
+   "mechanism": "G2 one edit at a list of locations, not every location recorded",
+   "expected": "5. § (3) \"Az R. 3/A. § (2), (3), (5), (6) és (7) bekezdésében, a 3/B. § (1) bekezdésének nyitó szövegrészében, a (2) bekezdésében és a (3) bekezdésében, a 3/C. § (1), (3) és (5) bekezdésében az „MFT” szövegrész helyébe az „MKT” szöveg lép\": records cover only 3/C."
+  },
+  {
+   "case": "qa-1974",
+   "audit": "baseline-representative",
+   "issue": "2025-084",
+   "instrument": "R/2025/KORM/202",
+   "carrier": "R/2025/KORM/202 § 16",
+   "operation": "INSERT",
+   "targets": [
+    "R/2021/KORM/256 alcim:48/B",
+    {
+     "from": "R/2021/KORM/256 § 181/F",
+     "to": "R/2021/KORM/256 § 181/G"
+    }
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 1,
+   "mechanism": "G4 subtitle inserted or replaced with its section, not recorded as its own unit",
+   "expected": "\"A 256/2021. (V. 18.) Korm. rendelet a következő 48/B. és 48/C. alcímmel egészül ki\": the record targets alcim:48/B and 181/F–181/G but not alcim:48/C, although its text is in new_text."
+  },
+  {
+   "case": "qa-2062",
+   "audit": "baseline-representative",
+   "issue": "2026-122",
+   "instrument": "R/2026/KORM/140",
+   "carrier": "R/2026/KORM/140 § 2 2.",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "R/2018/KORM/141 § 3 (4)"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 1,
+   "mechanism": "G1 several different edits in one instruction point, not all recorded",
+   "expected": "2. § 2. \"3. § (4) bekezdésében a „49.,” és a „90.,” szövegrész\": only \"90.,\" is recorded."
+  },
+  {
+   "case": "qa-2086",
+   "audit": "baseline-representative",
+   "issue": "2026-179",
+   "instrument": "R/2026/KORM/508",
+   "carrier": "R/2026/KORM/508 § 1",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2017/KORM/376 § 9 (5) a)"
+   ],
+   "level": "qualified_for_application",
+   "missing_operations": 2,
+   "mechanism": "G2 one edit at a list of locations, not every location recorded",
+   "expected": "\"6. § nyitó szövegrészében és a) pont ac) alpontjában, 9. § (5) bekezdés a) pontjában, 13. § (2) bekezdésében, valamint 18. § (5) bekezdésében a „vármegyei” szövegrész helyébe a „megyei” szöveg lép\": records cover only 9(5)a), 13(2), 18(5)."
+  }
+ ],
+ "complete_across_groups": [
+  {
+   "case": "rc-0016",
+   "audit": "stage5",
+   "issue": "2016-221",
+   "instrument": "R/2016/NFM/78",
+   "carrier": "R/2016/NFM/78 § 1 (3) f)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2012/NFM/80 § 6/A (1)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "the carrier's edits are all recorded, one group per replacement pair: complete across groups",
+   "source": "recheck"
+  },
+  {
+   "case": "rc-0175",
+   "audit": "stage5",
+   "issue": "2018-194",
+   "instrument": "R/2018/AM/35",
+   "carrier": "R/2018/AM/35 § 42 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2018/AM/31 § 9 (1)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "the carrier's edits are all recorded, one group per replacement pair: complete across groups",
+   "source": "recheck"
+  },
+  {
+   "case": "rc-0234",
+   "audit": "stage5",
+   "issue": "2017-216",
+   "instrument": "TV/2017/197",
+   "carrier": "TV/2017/197 § 320",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2011/209 § 61 (3) j)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "the carrier's edits are all recorded, one group per replacement pair: complete across groups",
+   "source": "recheck"
+  },
+  {
+   "case": "rc-0275",
+   "audit": "stage5",
+   "issue": "2013-057",
+   "instrument": "TV/2013/35",
+   "carrier": "TV/2013/35 § 24",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2012/18 § 46 (4)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "the carrier's edits are all recorded, one group per replacement pair: complete across groups",
+   "source": "recheck"
+  },
+  {
+   "case": "rc-0311",
+   "audit": "stage5",
+   "issue": "2018-194",
+   "instrument": "R/2018/AM/35",
+   "carrier": "R/2018/AM/35 § 42 a)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2018/AM/31 § 6 (1)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "the carrier's edits are all recorded, one group per replacement pair: complete across groups",
+   "source": "recheck"
+  },
+  {
+   "case": "rc-0331",
+   "audit": "stage5",
+   "issue": "2016-221",
+   "instrument": "R/2016/NFM/78",
+   "carrier": "R/2016/NFM/78 § 3 c)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2016/NFM/11 § 3 (4)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "the carrier's edits are all recorded, one group per replacement pair: complete across groups",
+   "source": "recheck"
+  },
+  {
+   "case": "rc-0428",
+   "audit": "stage5",
+   "issue": "2024-114",
+   "instrument": "TV/2024/52",
+   "carrier": "TV/2024/52 § 22 21.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2011/209 § 37/A (1)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "the carrier's edits are all recorded, one group per replacement pair: complete across groups",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0027",
+   "audit": "baseline-representative",
+   "issue": "2011-143",
+   "instrument": "TV/2011/161",
+   "carrier": "TV/2011/161 § 203 d)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/1998/19 § 20 (2) b)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0067",
+   "audit": "baseline-representative",
+   "issue": "2011-156",
+   "instrument": "R/2011/KORM/282",
+   "carrier": "R/2011/KORM/282 § 22",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2007/KORM/113 § 7 (6)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0173",
+   "audit": "baseline-representative",
+   "issue": "2012-048",
+   "instrument": "R/2012/NFM/18",
+   "carrier": "R/2012/NFM/18 § 17 (2)",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "R/2009/KHEM/23 § 11 (3) c)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0253",
+   "audit": "baseline-representative",
+   "issue": "2012-150",
+   "instrument": "R/2012/KORM/317",
+   "carrier": "R/2012/KORM/317 § 26 c)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2008/KORM/191 § 8 (2)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0282",
+   "audit": "baseline-representative",
+   "issue": "2012-171",
+   "instrument": "R/2012/KORM/366",
+   "carrier": "R/2012/KORM/366 § 30 (8)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2010/KORM/273 § 18 (7)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0440",
+   "audit": "baseline-representative",
+   "issue": "2013-133",
+   "instrument": "R/2013/NFM/49",
+   "carrier": "R/2013/NFM/49 § 62 (2) 16.",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "R/2010/KHEM/13 § 69 (5)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0550",
+   "audit": "baseline-representative",
+   "issue": "2014-039",
+   "instrument": "R/2014/KORM/80",
+   "carrier": "R/2014/KORM/80 § 12 (4) g)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2001/KORM/312 § 6/A"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0557",
+   "audit": "baseline-representative",
+   "issue": "2014-054",
+   "instrument": "R/2014/NFM/18",
+   "carrier": "R/2014/NFM/18 § 11 c)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2013/NFM/27 § 78/B (3)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0565",
+   "audit": "baseline-representative",
+   "issue": "2014-095",
+   "instrument": "TV/2014/35",
+   "carrier": "TV/2014/35 § 9 a)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/1992/33 § 85 (4)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0588",
+   "audit": "baseline-representative",
+   "issue": "2014-160",
+   "instrument": "TV/2014/73",
+   "carrier": "TV/2014/73 § 3 (22) b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/1994/53 § 230 (4)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0623",
+   "audit": "baseline-representative",
+   "issue": "2014-188",
+   "instrument": "R/2014/KORM/373",
+   "carrier": "R/2014/KORM/373 § 50 (1)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2010/KORM/328 § 17 (2a)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0646",
+   "audit": "baseline-representative",
+   "issue": "2015-045",
+   "instrument": "R/2015/NFM/15",
+   "carrier": "R/2015/NFM/15 § 30 c)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2013/NFM/16 § 7 (3)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0650",
+   "audit": "baseline-representative",
+   "issue": "2015-051",
+   "instrument": "R/2015/IM/8",
+   "carrier": "R/2015/IM/8 § 9 a)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2007/IRM/17 § 3 (1)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0732",
+   "audit": "baseline-representative",
+   "issue": "2015-181",
+   "instrument": "R/2015/KORM/350",
+   "carrier": "R/2015/KORM/350 § 4 c)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2012/KORM/170 § 6 (2)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-0808",
+   "audit": "baseline-representative",
+   "issue": "2016-044",
+   "instrument": "R/2016/KORM/66",
+   "carrier": "R/2016/KORM/66 § 1",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2003/KORM/218 § 2 d)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1038",
+   "audit": "baseline-representative",
+   "issue": "2017-172",
+   "instrument": "TV/2017/129",
+   "carrier": "TV/2017/129 § 79 29.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/1996/57 § 55/A (3)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1039",
+   "audit": "baseline-representative",
+   "issue": "2017-172",
+   "instrument": "TV/2017/129",
+   "carrier": "TV/2017/129 § 83 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2008/47 § 26 (1)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1070",
+   "audit": "baseline-representative",
+   "issue": "2017-216",
+   "instrument": "TV/2017/197",
+   "carrier": "TV/2017/197 § 67 1.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/1996/38 § 10"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1099",
+   "audit": "baseline-representative",
+   "issue": "2017-230",
+   "instrument": "R/2017/KORM/482",
+   "carrier": "R/2017/KORM/482 § 13 13.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2015/KORM/396 § 22 (3)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1244",
+   "audit": "baseline-representative",
+   "issue": "2019-095",
+   "instrument": "R/2019/KORM/133",
+   "carrier": "R/2019/KORM/133 § 2",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2013/KORM/393 § 16 (7) a)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1385",
+   "audit": "baseline-representative",
+   "issue": "2020-182",
+   "instrument": "R/2020/KORM/382",
+   "carrier": "R/2020/KORM/382 § 6 c)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2015/KORM/424 § 15 (5)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1406",
+   "audit": "baseline-representative",
+   "issue": "2020-274",
+   "instrument": "R/2020/NMHH/10",
+   "carrier": "R/2020/NMHH/10 § 11 2.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2012/NMHH/7 § 1 (1) a)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1425",
+   "audit": "baseline-representative",
+   "issue": "2020-286",
+   "instrument": "R/2020/EMMI/47",
+   "carrier": "R/2020/EMMI/47 § 2 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2000/EUM/4 § 11 (8)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1465",
+   "audit": "baseline-representative",
+   "issue": "2021-008",
+   "instrument": "R/2021/BM/2",
+   "carrier": "R/2021/BM/2 § 28 d)",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "R/2009/IRM-OM-PTNM/57 § 50 (2)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1632",
+   "audit": "baseline-representative",
+   "issue": "2022-106",
+   "instrument": "R/2022/KORM/238",
+   "carrier": "R/2022/KORM/238 § 114 a)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2012/KORM/283 § 4 (2)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1711",
+   "audit": "baseline-representative",
+   "issue": "2023-046",
+   "instrument": "R/2023/EM/2",
+   "carrier": "R/2023/EM/2 § 6 g)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2016/NFM/13 § 5 (6f)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1716",
+   "audit": "baseline-representative",
+   "issue": "2023-053",
+   "instrument": "R/2023/KORM/123",
+   "carrier": "R/2023/KORM/123 § 9 (1) 30.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2014/KORM/272 § 172 (5)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1742",
+   "audit": "baseline-representative",
+   "issue": "2023-097",
+   "instrument": "R/2023/BM/23",
+   "carrier": "R/2023/BM/23 § 10 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2000/EUM/4 § 12 (1)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1744",
+   "audit": "baseline-representative",
+   "issue": "2023-103",
+   "instrument": "R/2023/KORM/303",
+   "carrier": "R/2023/KORM/303 § 4 l)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2019/KORM/44 § 16 (2)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1764",
+   "audit": "baseline-representative",
+   "issue": "2023-123",
+   "instrument": "R/2023/KORM/406",
+   "carrier": "R/2023/KORM/406 § 43 3.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2019/KORM/44 § 6 (3)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1766",
+   "audit": "baseline-representative",
+   "issue": "2023-124",
+   "instrument": "R/2023/KORM/417",
+   "carrier": "R/2023/KORM/417 § 3 4.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2017/KORM/239 § 2 (5)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1804",
+   "audit": "baseline-representative",
+   "issue": "2023-189",
+   "instrument": "R/2023/KORM/632",
+   "carrier": "R/2023/KORM/632 § 29 j)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2014/KORM/210 § 12 (4)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1859",
+   "audit": "baseline-representative",
+   "issue": "2024-078",
+   "instrument": "R/2024/KORM/213",
+   "carrier": "R/2024/KORM/213 § 50 21.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2022/KORM/373 § 111 (5)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1865",
+   "audit": "baseline-representative",
+   "issue": "2024-080",
+   "instrument": "R/2024/AM/41",
+   "carrier": "R/2024/AM/41 § 12 a)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2012/VM/27 § 4 (2)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1870",
+   "audit": "baseline-representative",
+   "issue": "2024-084",
+   "instrument": "R/2024/KORM/257",
+   "carrier": "R/2024/KORM/257 § 40 29.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2011/KORM/219 § 29 (1)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1956",
+   "audit": "baseline-representative",
+   "issue": "2025-073",
+   "instrument": "TV/2025/58",
+   "carrier": "TV/2025/58 § 41 4.",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "TV/2001/64 § 20/A (4)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-1969",
+   "audit": "baseline-representative",
+   "issue": "2025-079",
+   "instrument": "R/2025/KORM/178",
+   "carrier": "R/2025/KORM/178 § 7 18.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2018/KORM/141 § 4/I (1) b)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  },
+  {
+   "case": "qa-2069",
+   "audit": "baseline-representative",
+   "issue": "2026-141",
+   "instrument": "R/2026/KORM/221",
+   "carrier": "R/2026/KORM/221 § 1",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/1996/KORM/160 § 5 (3)"
+   ],
+   "level": "qualified_for_application",
+   "expected": "complete across groups (recheck)",
+   "source": "recheck"
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "own_annex",
+   "issue": "2020-221",
+   "key": "R/2020/PTNM/1",
+   "expected": "the annex captioned \"1. melléklet az 1/2020. (X. 8.) PTNM rendelethez\" belongs to R/2020/PTNM/1; its annex replacement (§ 2) is then supported",
+   "fault": "stage 5: located as an other region owned by no instrument"
+  },
+  {
+   "kind": "part_heading",
+   "issue": "2023-052",
+   "key": "R/2023/IM/18",
+   "expected": "the part heading \"fővárosi és vármegyei kormányhivatal vezetőjének …\" ends the decree's region",
+   "fault": "stage 5: the 2023 heading form is not in the verifier's grammar; its two lines end the region"
+  },
+  {
+   "kind": "misplaced_footnote",
+   "issue": "2009-184",
+   "key": "TV/2009/140",
+   "expected": "known limitation: the adoption footnote printed inside TV/2009/141's first page cannot be placed by a line range",
+   "fault": "recorded, not fixed"
+  }
+ ],
+ "boundary_differential": {
+  "own_annex_captions_in_other_regions": [
+   "2013-073@57438",
+   "2015-103@326801",
+   "2017-194@36294",
+   "2017-194@41329",
+   "2020-221@3284",
+   "2024-061@465968",
+   "2025-002@228183"
+  ],
+  "varmegyei_heading_issues": [
+   "2023-030",
+   "2023-052",
+   "2024-080",
+   "2024-084",
+   "2024-098",
+   "2024-114",
+   "2025-074",
+   "2025-089"
+  ]
+ }
+}
