@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run an amend-dump build over every instrument of the local corpus.
 
-Usage: corpus_run.py --dump AMEND_DUMP --out DIR [--data DIR] [--jobs N] [--witnesses DIR] [--identity IDENT.json]
+Usage: corpus_run.py --dump AMEND_DUMP --out DIR [--data DIR] [--jobs N] [--witnesses DIR] [--identity IDENT.json] [--regions]
        corpus_run.py --diff OLD_DIR NEW_DIR [--json] [--sample N --seed S]
 
 Run: writes DIR/records.jsonl (each dump line with "instrument" added, in
@@ -34,8 +34,12 @@ import sys
 from pathlib import Path
 
 
-def run_one(dump, key, date, path, file, wit=None):
-    args = [dump, key, date, str(path)]
+def run_one(dump, key, date, path, file, wit=None, source=None, region=None):
+    # source: the row's source conditions (A2c.5 stage 2, view_run.py); absent in the
+    # splitter's index, where amend-dump qualifies as the baseline did. region: the kernel
+    # reads the region's view of the issue text at path (amend-dump --region)
+    args = ([dump] + (["--region", str(region)] if region is not None else [])
+            + (["--source", str(source)] if source is not None else []) + [key, date, str(path)])
     if wit:  # the identity witnesses issued for this text, and the index they were issued against
         args += [str(wit[0] / (file.replace("/", "__") + ".wit")), wit[1]]
     r = subprocess.run(args, capture_output=True)
@@ -47,7 +51,7 @@ def do_run(a):
     d, out = Path(a.data), Path(a.out)
     out.mkdir(parents=True, exist_ok=False)
     idx = [json.loads(l) for l in open(d / "mk/instruments/index.jsonl", encoding="utf-8")]
-    idx = [r for r in idx if r.get("key")]
+    idx = [r for r in idx if r.get("key") and r.get("file")]  # view_run.py lists unread keys
     res = {}
     with cf.ThreadPoolExecutor(a.jobs) as ex:
         # results by text file: an instrument key is not unique in the index (13 keys name
@@ -56,8 +60,14 @@ def do_run(a):
         if a.witnesses:
             wd = Path(a.witnesses)
             wit = (wd, (wd / "index.sha256").read_text().strip())
-        futs = [ex.submit(run_one, a.dump, r["key"], r["date"], d / "mk/instruments" / r["file"], r["file"], wit)
-                for r in idx]
+        if a.regions:  # the kernel reads each region's view from the issue's text itself
+            futs = [ex.submit(run_one, a.dump, r["key"], r["date"], r["issue_text"], r["file"], wit,
+                              r.get("source_receipt", 0), r["region"])
+                    for r in idx]
+        else:
+            futs = [ex.submit(run_one, a.dump, r["key"], r["date"], d / "mk/instruments" / r["file"], r["file"],
+                              wit, r.get("source"))
+                    for r in idx]
         for f in cf.as_completed(futs):
             k, rc, so = f.result()
             res[k] = (rc, so)
@@ -182,6 +192,8 @@ def main():
     ap.add_argument("--identity", help="tools/index_check.py --json output: the step-3 pipeline gate (item I); "
                     "superseded by the library's qualification with --witnesses")
     ap.add_argument("--witnesses", help="tools/identity_witness.py output: each record qualified by the library")
+    ap.add_argument("--regions", action="store_true",
+                    help="A2c.5 stage 2: amend-dump --region on each row's issue text (view_run.py's index)")
     ap.add_argument("--diff", nargs=2)
     ap.add_argument("--sample", type=int, default=0)
     ap.add_argument("--seed", type=int, default=20261215)

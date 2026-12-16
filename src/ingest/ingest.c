@@ -552,6 +552,16 @@ static bool is_editorial(const char *s, size_t n) {
            starts(s, n, "Felelős kiadó");
 }
 
+/* A line of the imprint box: its opening (is_editorial) or one of its fixed lines. */
+static bool is_imprint_line(const char *s, size_t n) {
+    return is_editorial(s, n) || starts(s, n, "a szerkesztésért felelős") ||
+           starts(s, n, "A szerkesztőség címe") || starts(s, n, "A Szerkesztőbizottság elnöke") ||
+           starts(s, n, "A Magyar Közlöny hiteles tartalma") ||
+           starts(s, n, "A Magyar Közlöny oldalhű") ||
+           starts(s, n, "A Határozatok Tára hivatalos") || starts(s, n, "honlapon érhető el") ||
+           ends(s, n, "szerkeszti.");
+}
+
 /* " NNN" at the end: the printed page, or 0. */
 static uint32_t page_end(const char *s, size_t n) {
     size_t k = 0;
@@ -589,13 +599,16 @@ static bool decree_at(const ing_t *g, size_t i, char *scratch, char *out, desig_
         }
         if (body_decree(scratch, sw, g->rules_off, out, dd)) {
             /* the heading starts on the latest line that still gives it: a caption or
-             * the end of the previous instrument is not part of an issuer */
-            if (k > 0) {
+             * the end of the previous instrument is not part of an issuer. Every later
+             * line is tried, not only the next: two closing lines of the previous
+             * instrument ("…kétszínű (bo-" / "színűek.”") were read as an issuer's first
+             * two lines when the second could not start a heading (R/2011/KIM/42) */
+            for (size_t m = 1; m <= k; m++) {
                 char o2[ING_KEY_MAX];
                 desig_t d2;
                 size_t l2;
                 char *tail = scratch + sw + 1; /* scratch beyond the joined text is free */
-                if (decree_at(g, i + 1, tail, o2, &d2, &l2) && !strcmp(o2, out))
+                if (decree_at(g, i + m, tail, o2, &d2, &l2) && !strcmp(o2, out))
                     return false;
             }
             *last = i + k;
@@ -822,6 +835,28 @@ static void put_size(cik_sha256 *s, size_t v) {
         v /= 10;
     } while (v);
     cik_sha256_update(s, b + sizeof b - n, n);
+}
+
+/* The imprint box's last line, from its opening at line i: its fixed lines, and a line that
+ * ends one of them wrapped (the previous line ends without a period; a short line ending in
+ * one). The box was taken as twelve lines or up to "Felelős kiadó", which the imprint has
+ * not printed since 2020: the last instrument's text after a box pdftotext emitted early
+ * was then read as imprint (2025-004, R/2025/KKM/3 § 9-10). */
+static size_t imprint_end(const ing_t *g, size_t i) {
+    size_t j = i;
+    for (size_t k = i + 1; k < g->nl && k <= i + 16; k++) {
+        if (g->L[k].furn || !g->L[k].nlen)
+            continue;
+        const char *s = NS(g, k), *p = NS(g, j);
+        size_t n = g->L[k].nlen, pn = g->L[j].nlen;
+        bool wrapped = pn && p[pn - 1] != '.' && n < 80 && s[n - 1] == '.';
+        if (!is_imprint_line(s, n) && !wrapped)
+            break;
+        j = k;
+        if (starts(s, n, "Felelős kiadó"))
+            break;
+    }
+    return j;
 }
 
 cik_status cik_ing_verify(const cik_context *context, const char *text, size_t length,
@@ -1142,10 +1177,7 @@ cik_status cik_ing_verify(const cik_context *context, const char *text, size_t l
                 for (size_t j = i + 1; j < g.nl && !heading_after; j++)
                     if (!g.L[j].furn && g.L[j].nlen && heading_like(&g, j, scratch))
                         heading_after = true;
-                size_t j = i;
-                while (j + 1 < g.nl && j < i + 12 &&
-                       !starts(NS(&g, j), g.L[j].nlen, "Felelős kiadó"))
-                    j++;
+                size_t j = imprint_end(&g, i);
                 bool trailing = false;
                 for (size_t t = j + 1; t < g.nl; t++)
                     if (!g.L[t].furn && g.L[t].nlen)
@@ -1164,12 +1196,8 @@ cik_status cik_ing_verify(const cik_context *context, const char *text, size_t l
                 memset(&H[nh], 0, sizeof H[nh]);
                 H[nh].kind = H_EDITORIAL;
                 H[nh].line = i;
-                size_t j = i;
-                while (j + 1 < g.nl && j < i + 12 &&
-                       !starts(NS(&g, j), g.L[j].nlen, "Felelős kiadó") &&
-                       !(g.L[j + 1].nlen && !g.L[j + 1].furn && heading_like(&g, j + 1, scratch)))
-                    j++;
-                H[nh].last = j;
+                H[nh].last = imprint_end(&g, i);
+                size_t j = H[nh].last;
                 nh++;
                 i = j + 1;
                 continue;

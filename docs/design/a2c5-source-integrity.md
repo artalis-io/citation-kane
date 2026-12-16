@@ -2,8 +2,11 @@
 
 Status: **approved 2026-12-16, with the amendments in § 9.** Stage 1 (the boundary
 verifier and the extraction receipts) is implemented: see
-[its receipt](../validation/a2c5-stage1-boundary-verifier-2026-12-16.md). A2c.2b,
-merge, freeze and the fresh reserve are on hold.
+[its receipt](../validation/a2c5-stage1-boundary-verifier-2026-12-16.md), with
+[its corrections](../validation/a2c5-source-conditions-2026-12-16.md). Stage 2 (views,
+ownership and `Q_PRE_SOURCE`) is implemented: see
+[its receipt](../validation/a2c5-stage2-ownership-2026-12-16.md). A2c.2b, merge, freeze and
+the fresh reserve are on hold.
 
 Evidence:
 - [the 19 keys and embedded instruments](../validation/a2c-index-keys-and-outside-2026-12-16.md);

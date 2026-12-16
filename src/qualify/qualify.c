@@ -119,7 +119,7 @@ static void inst_of(const char *addr, char out[Q_KEY_MAX]) {
 }
 
 q_verdict cik_q_qualify(const am_edit *e, const char *own, const q_ids *ids, const q_witness *w,
-                        const uint8_t expected_index[32]) {
+                        const uint8_t expected_index[32], uint32_t source) {
     q_verdict v = {Q_REFUSED, 0};
     if (e->support != AM_SUPPORTED)
         return v;
@@ -177,6 +177,8 @@ q_verdict cik_q_qualify(const am_edit *e, const char *own, const q_ids *ids, con
         e->commences.kind != AM_TIME_TARGET_COMMENCEMENT &&
         e->commences.kind != AM_TIME_STATUTORY_DEFAULT)
         r |= Q_PRE_TIME;
+    if (source)
+        r |= Q_PRE_SOURCE;
     v.reasons = r;
     if (!r)
         v.level = Q_APPLICATION;

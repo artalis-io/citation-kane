@@ -15,6 +15,9 @@ lives outside the repository, by default in `~/artalis.io/data/citation-kane`.
 | `ingest_corpus.py` | A2c.5: run the C boundary verifier (`build/ingest-dump`) over the archive and check its gates: conservation, the regression material, splitter mutants, metamorphic cases, extraction binding; the splitter's index as an untrusted comparison |
 | `cr_differential.py` | A2c.5: the carriage-return differential: every affected issue in four variants (as extracted, newline step only, spaces only, repaired) through the verifier, splitter, segmenter and amendment parser; every difference, compared in visible characters |
 | `garbled_exposure.py` | A2c.5: where each garbled page lies, and which application-qualified records depend on one, directly or through their instrument |
+| `view_run.py` | A2c.5 stage 2: the established partition regions as instrument views (`ingest-dump --views`, cleaning `cik-view/1`), with an index in the splitter's format and each region's source conditions |
+| `stage2_gate.py` | A2c.5 stage 2: records read from views against the baseline: the wrong commencements fixed, the positive controls unchanged, qualification populations by reason |
+| `isolation_corpus.py` | A2c.5 stage 2: record-level isolation on sampled adjacent pairs: exchanged, entry removed, heading removed |
 | `label_mk.py` | Build gold records from labelled Magyar Közlöny excerpts (by exact substring) |
 | `harvest_short_titles.py` | Collect `(a továbbiakban: …)` definitions of laws as abbreviation-table candidates |
 | `score.py` | Score `cik-scan` on gold sets: full level or instrument level (C1); `--gates` fails below the 0.1.0 gates (`make gates`) |

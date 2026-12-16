@@ -529,6 +529,196 @@ static void test_line_terminators(void) {
     free(b.s);
 }
 
+/* the map's invariants: segments tile the view in order, map into [start, end] monotonically,
+ * and a copy segment's bytes are the issue's */
+static void check_map(const cik_ing_view *v, const char *t, const char *what) {
+    size_t pos = 0, ipos = v->start;
+    for (size_t k = 0; k < v->nseg; k++) {
+        const cik_ing_seg *s = &v->seg[k];
+        EXPECT(s->vstart == pos, "%s: segment %zu starts at %zu, expected %zu", what, k, s->vstart,
+               pos);
+        EXPECT(s->istart >= ipos && s->istart + s->ilen <= v->end,
+               "%s: segment %zu maps to [%zu,%zu) outside [%zu,%zu] or backwards", what, k,
+               s->istart, s->istart + s->ilen, ipos, v->end);
+        if (s->copy)
+            EXPECT(s->vlen == s->ilen && !memcmp(v->text + s->vstart, t + s->istart, s->vlen),
+                   "%s: copy segment %zu differs from the issue", what, k);
+        pos += s->vlen;
+        ipos = s->istart + s->ilen;
+    }
+    EXPECT(pos == v->length, "%s: segments cover %zu of %zu bytes", what, pos, v->length);
+}
+
+/* Views: each established region's text, cleaned (page furniture, footnotes, folds, garbled
+ * pages), with a map back to the issue that stays inside the region. */
+static void test_views(void) {
+    buf b = {0};
+    build(&b, BASIC, 3, 2014);
+    /* a footnote at the foot of the second instrument's page, and a no-break space */
+    size_t at = offset_of(&b, "2. § Ez a rendelet a kihirdetését követő napon lép hatályba.\n\t\t "
+                              "Próba Péter s. k.,\n\t\t miniszterelnök\n\fM A G YA R K Ö Z L Ö N Y "
+                              "• 2014. évi 41. szám 4254");
+    EXPECT(at != (size_t)-1, "layout");
+    cik_ing_partition *p = verify(&b, 0);
+    if (!p || at == (size_t)-1) {
+        cik_ing_free(ctx, p);
+        free(b.s);
+        return;
+    }
+    for (size_t i = 0; i < 3; i++) {
+        const cik_ing_region *r = find_key(p, BASIC[i].key);
+        if (!r)
+            continue;
+        cik_ing_view *v = NULL;
+        EXPECT(cik_ing_view_make(ctx, b.s, b.n, r->start, r->end, 2014, 0, &v) == CIK_OK && v,
+               "view %s", BASIC[i].key);
+        if (!v)
+            continue;
+        check_map(v, b.s, BASIC[i].key);
+        EXPECT(!strncmp(v->text, BASIC[i].heading, strlen(BASIC[i].heading)),
+               "%s: the view starts with its heading", BASIC[i].key);
+        EXPECT(!strstr(v->text, "K Ö Z L Ö N Y"), "%s: the running header is removed",
+               BASIC[i].key);
+        EXPECT(strstr(v->text, "miniszterelnök\n") && v->text[v->length - 1] == '\n' &&
+                   v->text[v->length - 2] != '\n',
+               "%s: ends with its signature and one LF", BASIC[i].key);
+        EXPECT(v->garbled == 0, "%s: no garbled page", BASIC[i].key);
+        /* every view offset maps inside the region */
+        for (size_t o = 0; o <= v->length; o += 7) {
+            size_t s = cik_ing_view_to_issue(v, o, false), e = cik_ing_view_to_issue(v, o, true);
+            EXPECT(s >= r->start && s <= r->end && e >= r->start && e <= r->end,
+                   "%s: offset %zu maps to %zu/%zu outside the region", BASIC[i].key, o, s, e);
+        }
+        cik_ing_view_free(ctx, v);
+    }
+    cik_ing_free(ctx, p);
+
+    /* footnote, no-break space, a 2011 font substitute, a garbled page */
+    buf c = {0};
+    put(&c, "A Kormány 1/2011. (I. 5.) Korm. rendelete\n");
+    put(&c, "1. § A hatóság\xC2\xA0"
+            "eljár el\xC4\x98"
+            "tte.\n");
+    put(&c, "* A rendeletet a Kormány fogadta el.\n");
+    put(&c, "\f2 M A G YA R K Ö Z L Ö N Y • 2011. évi 1. szám\n");
+    put(&c, "\x01\x02\x03\x04\x05\x06\x07\x08 x\n");
+    put(&c, "\f3 M A G YA R K Ö Z L Ö N Y • 2011. évi 1. szám\n");
+    put(&c, "2. § Ez a rendelet a kihirdetését követő napon lép hatályba.\n");
+    cik_ing_view *v = NULL;
+    EXPECT(cik_ing_view_make(ctx, c.s, c.n, 0, c.n, 2011, 0, &v) == CIK_OK && v, "view");
+    if (v) {
+        check_map(v, c.s, "cleaning");
+        /* the empty line the footnote leaves at the page's foot stays, as in the splitter */
+        EXPECT(!strcmp(v->text, "A Kormány 1/2011. (I. 5.) Korm. rendelete\n"
+                                "1. § A hatóság eljár előtte.\n"
+                                "\n"
+                                "[[garbled page]]\n"
+                                "2. § Ez a rendelet a kihirdetését követő napon lép hatályba.\n"),
+               "cleaned view: [%s]", v->text);
+        EXPECT(v->garbled == 1, "one garbled page: %zu", v->garbled);
+        cik_ing_view_free(ctx, v);
+    }
+    /* a region that only touches a garbled page still counts it */
+    size_t g0 = offset_of(&c, "\x01");
+    EXPECT(cik_ing_view_make(ctx, c.s, c.n, g0, g0 + 3, 2011, 0, &v) == CIK_OK && v &&
+               v->garbled == 1,
+           "garbled page inside a region that starts mid-page");
+    cik_ing_view_free(ctx, v);
+    v = (cik_ing_view *)&v;
+    EXPECT(cik_ing_view_make(ctx, c.s, c.n, 5, 4, 2011, 0, &v) == CIK_ERROR_INVALID_ARGUMENT &&
+               v == NULL,
+           "start after end");
+    EXPECT(cik_ing_view_make(ctx, "a\xff", 2, 0, 2, 2011, 0, &v) == CIK_ERROR_INVALID_ARGUMENT,
+           "invalid UTF-8");
+    free(c.s);
+    free(b.s);
+}
+
+/* The imprint box (printed since 2020 without "Felelős kiadó") that pdftotext emitted before
+ * the last instrument's closing lines: the lines after it are the instrument's, never the
+ * imprint's (2025-004: R/2025/KKM/3 § 9-10 were read as imprint). */
+static void test_early_imprint(void) {
+    buf b = {0};
+    build(&b, BASIC, 3, 2014);
+    /* drop the issue's closing imprint, then put a new-style box before the last closing */
+    size_t end = offset_of(&b, "A Magyar Közlönyt a Próbaminisztérium");
+    EXPECT(end != (size_t)-1, "layout");
+    if (end == (size_t)-1) {
+        free(b.s);
+        return;
+    }
+    b.n = end;
+    b.s[b.n] = 0;
+    size_t last = 0;
+    for (const char *f = b.s; (f = strstr(f, "2. § Ez a rendelet")); f++)
+        last = (size_t)(f - b.s);
+    buf c = {0};
+    char *head = malloc(last + 1);
+    if (!head)
+        exit(1);
+    memcpy(head, b.s, last);
+    head[last] = 0;
+    put(&c, head);
+    put(&c,
+        "A Magyar Közlönyt az Igazságügyi Minisztérium szerkeszti.\n"
+        "A szerkesztésért felelős: dr. Próba Pál.\n"
+        "A szerkesztőség címe: 1051 Budapest, Próba utca 22.\n"
+        "A Magyar Közlöny hiteles tartalma elektronikus dokumentumként a https://www.example.hu\n"
+        "honlapon érhető el.\n");
+    put(&c, b.s + last);
+    free(head);
+    cik_ing_partition *p = verify(&c, 0);
+    if (p) {
+        check_tiles(p, c.n);
+        const cik_ing_region *r = find_key(p, BASIC[2].key);
+        EXPECT(r && r->cls == ING_INSTRUMENT && r->end == c.n,
+               "%s keeps its closing lines after the early imprint", BASIC[2].key);
+        for (size_t k = 0; k < p->count; k++)
+            EXPECT(p->regions[k].cls != ING_EDITORIAL, "no imprint region swallows text");
+        cik_ing_free(ctx, p);
+    }
+    free(c.s);
+    free(b.s);
+}
+
+/* The previous instrument's last two lines (an annex's quoted text, its first line starting
+ * "Az") are not an issuer's first lines: the heading starts on its own line (R/2011/KIM/42
+ * began two lines early when the second line could not start a heading itself). */
+static void test_issuer_start(void) {
+    buf b = {0};
+    build(&b, BASIC, 3, 2014);
+    size_t at = offset_of(&b, BASIC[1].heading);
+    EXPECT(at != (size_t)-1, "layout");
+    if (at == (size_t)-1) {
+        free(b.s);
+        return;
+    }
+    buf c = {0};
+    char *head = malloc(at + 1);
+    if (!head)
+        exit(1);
+    memcpy(head, b.s, at);
+    head[at] = 0;
+    put(&c, head);
+    put(&c, "Az alnyomati rajzolatrendszer minden típus esetén azonos, kétszínű (bo-\n"
+            "színűek.”\n");
+    size_t heading = c.n;
+    put(&c, b.s + at);
+    free(head);
+    cik_ing_partition *p = verify(&c, 0);
+    if (p) {
+        const cik_ing_region *r = find_key(p, BASIC[1].key);
+        EXPECT(r && r->cls == ING_INSTRUMENT && r->start == heading,
+               "%s starts at its heading (%zu), not %zu", BASIC[1].key, heading, r ? r->start : 0);
+        const cik_ing_region *prev = region_at(p, heading - 2);
+        EXPECT(prev && !strcmp(prev->key, BASIC[0].key), "the two lines stay with %s",
+               BASIC[0].key);
+        cik_ing_free(ctx, p);
+    }
+    free(c.s);
+    free(b.s);
+}
+
 static void test_invalid(void) {
     cik_ing_partition *p = (cik_ing_partition *)&p;
     EXPECT(cik_ing_verify(ctx, "a\xff", 2, 0, &p) == CIK_ERROR_INVALID_ARGUMENT && p == NULL,
@@ -558,6 +748,9 @@ int main(void) {
     test_metamorphic();
     test_conservation();
     test_line_terminators();
+    test_views();
+    test_early_imprint();
+    test_issuer_start();
     test_invalid();
     cik_context_free(ctx);
     if (failures) {

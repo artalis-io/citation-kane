@@ -113,6 +113,44 @@ typedef struct {
 cik_status cik_ing_verify(const cik_context *context, const char *text, size_t length,
                           uint32_t rules_off, cik_ing_partition **out);
 void cik_ing_free(const cik_context *context, cik_ing_partition *partition);
+
+/* ---- instrument views (stage 2) ---------------------------------------------------------- */
+
+/* The cleaning version: tools/mk_instruments.py's rules (see view.c). */
+#define CIK_ING_VIEW_VERSION "cik-view/1"
+
+/* View bytes [vstart, vstart + vlen) derive from issue bytes [istart, istart + ilen). A copy
+ * maps byte for byte (vlen == ilen); otherwise every view byte maps to the whole source
+ * range (a folded character, the LF standing for removed lines, a garbled-page marker). */
+typedef struct {
+    size_t vstart, vlen;
+    size_t istart, ilen;
+    bool copy;
+} cik_ing_seg;
+
+typedef struct {
+    char *text; /* NUL-terminated for convenience; `length` bytes */
+    size_t length;
+    cik_ing_seg *seg; /* ordered, tiling [0, length) */
+    size_t nseg;
+    size_t start, end; /* the region of the issue it views */
+    size_t garbled;    /* garbled pages overlapping the region */
+} cik_ing_view;
+
+enum {
+    ING_VIEW_WHOLE = 1u << 0 /* no stripping and no final LF: the cleaned text itself, as
+                                mk_instruments.clean_pages returns it (for the differential) */
+};
+
+/* The view of issue bytes [start, end) (a region of the partition). `year` selects the 2011
+ * font folds. Fails on invalid UTF-8 or arguments, or memory. */
+cik_status cik_ing_view_make(const cik_context *context, const char *text, size_t length,
+                             size_t start, size_t end, int year, uint32_t flags,
+                             cik_ing_view **out);
+void cik_ing_view_free(const cik_context *context, cik_ing_view *view);
+/* The issue offset of view offset `offset`: a start offset maps to the start of its
+ * segment's source, an end offset (end = true) to the end of the preceding byte's source. */
+size_t cik_ing_view_to_issue(const cik_ing_view *view, size_t offset, bool end);
 const char *cik_ing_class_name(uint32_t cls);
 
 #endif

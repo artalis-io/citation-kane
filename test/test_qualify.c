@@ -160,56 +160,66 @@ static void test_identities_and_witnesses(void) {
     q_witness wa = witness_for(&p, 0, &a, index), wb = witness_for(&p, 1, &b, index);
 
     /* no witness: structural only */
-    q_verdict v = cik_q_qualify(e0, "TV/2099/1", &a, NULL, index);
+    q_verdict v = cik_q_qualify(e0, "TV/2099/1", &a, NULL, index, 0);
     EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_NO_WITNESS), "no witness: %d", (int)v.level);
     /* the record's own witness: identity, and application (nothing open) */
-    v = cik_q_qualify(e0, "TV/2099/1", &a, &wa, index);
+    v = cik_q_qualify(e0, "TV/2099/1", &a, &wa, index, 0);
     EXPECT(v.level == Q_APPLICATION, "own witness: %d reasons %x", (int)v.level, v.reasons);
+    /* every source condition holds it at identity, with Q_PRE_SOURCE (A2c.5 stage 2); a
+     * refused or unwitnessed record is not lifted by a clean source */
+    for (uint32_t bit = Q_SRC_UNVERIFIED; bit <= Q_SRC_OWNER; bit <<= 1) {
+        v = cik_q_qualify(e0, "TV/2099/1", &a, &wa, index, bit);
+        EXPECT(v.level == Q_IDENTITY && v.reasons == Q_PRE_SOURCE, "source %x: %d %x", bit,
+               (int)v.level, v.reasons);
+    }
+    v = cik_q_qualify(e0, "TV/2099/1", &a, NULL, index, Q_SRC_GARBLED);
+    EXPECT(v.level == Q_STRUCTURAL && !(v.reasons & Q_PRE_SOURCE), "no witness, garbled: %d %x",
+           (int)v.level, v.reasons);
     /* a sibling's witness never qualifies its sibling */
-    v = cik_q_qualify(e0, "TV/2099/1", &a, &wb, index);
+    v = cik_q_qualify(e0, "TV/2099/1", &a, &wb, index, 0);
     EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_WITNESS_RECORD) &&
                (v.reasons & Q_WITNESS_PLACE),
            "sibling's witness: %d %x", (int)v.level, v.reasons);
-    v = cik_q_qualify(e1, "TV/2099/1", &b, &wb, index);
+    v = cik_q_qualify(e1, "TV/2099/1", &b, &wb, index, 0);
     EXPECT(v.level == Q_APPLICATION, "sibling's own witness: %d %x", (int)v.level, v.reasons);
     /* a stale witness: issued against another index */
-    v = cik_q_qualify(e0, "TV/2099/1", &a, &wa, other_index);
+    v = cik_q_qualify(e0, "TV/2099/1", &a, &wa, other_index, 0);
     EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_WITNESS_STALE), "stale: %x", v.reasons);
     /* each bound field, mismatched */
     q_witness w = wa;
     w.text[0] ^= 1;
-    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index);
+    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index, 0);
     EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_WITNESS_TEXT), "text: %x", v.reasons);
     w = wa;
     snprintf(w.instrument, sizeof w.instrument, "TV/2099/2");
-    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index);
+    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index, 0);
     EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_WITNESS_INSTRUMENT), "instrument: %x",
            v.reasons);
     w = wa;
     w.own = Q_ID_AMBIGUOUS;
-    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index);
+    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index, 0);
     EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_OWN_NOT_UNIQUE), "own ambiguous: %x",
            v.reasons);
     w = wa;
     w.own_date_agrees = false;
-    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index);
+    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index, 0);
     EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_OWN_DATE), "date: %x", v.reasons);
     w = wa;
     w.targets[0].status = Q_ID_AMBIGUOUS;
-    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index);
+    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index, 0);
     EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_TARGET_AMBIGUOUS), "target ambiguous: %x",
            v.reasons);
     w = wa;
     w.targets[0].status = Q_ID_OUTSIDE; /* an instrument before the index's coverage */
-    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index);
+    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index, 0);
     EXPECT(v.level == Q_APPLICATION, "target outside: %d %x", (int)v.level, v.reasons);
     w = wa;
     snprintf(w.targets[0].key, sizeof w.targets[0].key, "TV/2012/2");
-    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index);
+    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index, 0);
     EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_TARGETS_DIFFER), "target key: %x", v.reasons);
     w = wa;
     w.member = 1;
-    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index);
+    v = cik_q_qualify(e0, "TV/2099/1", &a, &w, index, 0);
     EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_WITNESS_PLACE), "member: %x", v.reasons);
     /* a record changed after the witness was issued (a new build's reading): its digest differs */
     am_edit changed = *e0;
@@ -219,7 +229,7 @@ static void test_identities_and_witnesses(void) {
     one.n = 1;
     q_ids c;
     cik_q_ids((const unsigned char *)p.text, strlen(p.text), &one, 0, "TV/2099/1", p.digest, &c);
-    v = cik_q_qualify(&changed, "TV/2099/1", &c, &wa, index);
+    v = cik_q_qualify(&changed, "TV/2099/1", &c, &wa, index, 0);
     EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_WITNESS_RECORD), "changed record: %x",
            v.reasons);
     /* two records alike in every field but their place in the group: distinct digests */
@@ -237,13 +247,13 @@ static void test_identities_and_witnesses(void) {
     snprintf(changed.targets[0].from, sizeof changed.targets[0].from, "TV/2012/1 § 4 (1)");
     one.e = &changed;
     cik_q_ids((const unsigned char *)p.text, strlen(p.text), &one, 0, "TV/2099/1", p.digest, &c);
-    v = cik_q_qualify(&changed, "TV/2099/1", &c, &wa, index);
+    v = cik_q_qualify(&changed, "TV/2099/1", &c, &wa, index, 0);
     EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_WITNESS_RECORD), "changed target: %x",
            v.reasons);
     /* a refused record is refused whatever the witness */
     changed = *e0;
     changed.support = AM_UNSUPPORTED_TARGET;
-    v = cik_q_qualify(&changed, "TV/2099/1", &a, &wa, index);
+    v = cik_q_qualify(&changed, "TV/2099/1", &a, &wa, index, 0);
     EXPECT(v.level == Q_REFUSED, "refused: %d", (int)v.level);
     /* identity is not application: a second-order record waits */
     changed = *e0;
@@ -253,7 +263,7 @@ static void test_identities_and_witnesses(void) {
     cik_q_ids((const unsigned char *)p.text, strlen(p.text), &one, 0, "TV/2099/1", p.digest, &c);
     w = wa;
     memcpy(w.record, c.record, 32);
-    v = cik_q_qualify(&changed, "TV/2099/1", &c, &w, index);
+    v = cik_q_qualify(&changed, "TV/2099/1", &c, &w, index, 0);
     EXPECT(v.level == Q_IDENTITY && (v.reasons & Q_PRE_SECOND_ORDER), "second order: %d %x",
            (int)v.level, v.reasons);
     changed = *e0;
@@ -261,7 +271,7 @@ static void test_identities_and_witnesses(void) {
     cik_q_ids((const unsigned char *)p.text, strlen(p.text), &one, 0, "TV/2099/1", p.digest, &c);
     w = wa;
     memcpy(w.record, c.record, 32);
-    v = cik_q_qualify(&changed, "TV/2099/1", &c, &w, index);
+    v = cik_q_qualify(&changed, "TV/2099/1", &c, &w, index, 0);
     EXPECT(v.level == Q_IDENTITY && (v.reasons & Q_PRE_TARGET_COMMENCEMENT),
            "target commencement: %d %x", (int)v.level, v.reasons);
     /* an incomplete group: identity holds, application waits */
@@ -271,11 +281,11 @@ static void test_identities_and_witnesses(void) {
     cik_q_ids((const unsigned char *)p.text, strlen(p.text), &one, 0, "TV/2099/1", p.digest, &c);
     w = wa;
     memcpy(w.record, c.record, 32);
-    v = cik_q_qualify(&changed, "TV/2099/1", &c, &w, index);
+    v = cik_q_qualify(&changed, "TV/2099/1", &c, &w, index, 0);
     EXPECT(v.level == Q_IDENTITY && (v.reasons & Q_PRE_GROUP), "incomplete group: %d %x",
            (int)v.level, v.reasons);
     /* the witness issued while the group was complete does not fit it now */
-    v = cik_q_qualify(&changed, "TV/2099/1", &c, &wa, index);
+    v = cik_q_qualify(&changed, "TV/2099/1", &c, &wa, index, 0);
     EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_WITNESS_RECORD), "group changed: %x",
            v.reasons);
     done(&p);

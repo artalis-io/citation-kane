@@ -2,7 +2,12 @@
  * Corpus driver for the issue boundary verifier (A2c.5): one JSON line per issue.
  *
  *   ingest-dump [--rules-off N] FILE...
+ *   ingest-dump --clean FILE         the cleaned issue text (cik-view/1), whole, on stdout
+ *   ingest-dump --views FILE DIR     each instrument region's view as DIR/<k>.txt (k from 1),
+ *                                    and one JSON line per view:
+ *     {"k":..,"region":..,"start":..,"end":..,"key":..,"garbled":..,"length":..,"segments":..}
  *
+ * The year (for the 2011 font folds) is the file name's first four digits.
  * {"file":..,"len":..,"date":..,"text_digest":..,"digest":..,"entries":..,"keyed":..,
  *  "established":..,"missing":..,"regions":[[start,end,"class","key",evidence,why,page],..],
  *  "entries_list":[[start,end,page,status,"key"],..]}  (status: 1 matched, 2 located, 3 missing)
@@ -54,9 +59,87 @@ static void json_string(const char *s) {
     putchar('"');
 }
 
+static int year_of(const char *path) {
+    const char *b = strrchr(path, '/');
+    b = b ? b + 1 : path;
+    return atoi(b);
+}
+
+static int views(cik_context *ctx, const char *path, const char *dir, bool whole) {
+    size_t n = 0;
+    char *t = slurp(path, &n);
+    if (!t) {
+        fprintf(stderr, "ingest-dump: cannot read %s\n", path);
+        return 1;
+    }
+    int rc = 0;
+    if (whole) {
+        cik_ing_view *v = NULL;
+        if (cik_ing_view_make(ctx, t, n, 0, n, year_of(path), ING_VIEW_WHOLE, &v)) {
+            fprintf(stderr, "ingest-dump: %s: %s\n", path, cik_last_error());
+            free(t);
+            return 1;
+        }
+        fwrite(v->text, 1, v->length, stdout);
+        cik_ing_view_free(ctx, v);
+        free(t);
+        return 0;
+    }
+    cik_ing_partition *p = NULL;
+    if (cik_ing_verify(ctx, t, n, 0, &p)) {
+        fprintf(stderr, "ingest-dump: %s: %s\n", path, cik_last_error());
+        free(t);
+        return 1;
+    }
+    size_t k = 0;
+    for (size_t r = 0; r < p->count; r++) {
+        const cik_ing_region *g = &p->regions[r];
+        if (g->cls != ING_INSTRUMENT)
+            continue;
+        cik_ing_view *v = NULL;
+        if (cik_ing_view_make(ctx, t, n, g->start, g->end, year_of(path), 0, &v)) {
+            fprintf(stderr, "ingest-dump: %s: %s\n", path, cik_last_error());
+            rc = 1;
+            break;
+        }
+        char out[4096];
+        snprintf(out, sizeof out, "%s/%02zu.txt", dir, ++k);
+        FILE *f = fopen(out, "wb");
+        if (!f || fwrite(v->text, 1, v->length, f) != v->length) {
+            fprintf(stderr, "ingest-dump: cannot write %s\n", out);
+            if (f)
+                fclose(f);
+            cik_ing_view_free(ctx, v);
+            rc = 1;
+            break;
+        }
+        fclose(f);
+        printf("{\"k\":%zu,\"region\":%zu,\"start\":%zu,\"end\":%zu,\"key\":", k, r, g->start,
+               g->end);
+        json_string(g->key);
+        printf(",\"garbled\":%zu,\"length\":%zu,\"segments\":%zu}\n", v->garbled, v->length,
+               v->nseg);
+        cik_ing_view_free(ctx, v);
+    }
+    cik_ing_free(ctx, p);
+    free(t);
+    return rc;
+}
+
 int main(int argc, char **argv) {
     unsigned long rules_off = 0;
     int k = 1;
+    if ((argc == 3 && !strcmp(argv[1], "--clean")) || (argc == 4 && !strcmp(argv[1], "--views"))) {
+        cik_options o = CIK_OPTIONS_INIT;
+        cik_context *ctx = NULL;
+        if (cik_context_create(&o, &ctx)) {
+            fprintf(stderr, "ingest-dump: %s\n", cik_last_error());
+            return 1;
+        }
+        int rc = views(ctx, argv[2], argc == 4 ? argv[3] : NULL, argc == 3);
+        cik_context_free(ctx);
+        return rc;
+    }
     if (k + 1 < argc && !strcmp(argv[k], "--rules-off")) {
         rules_off = strtoul(argv[k + 1], NULL, 0);
         k += 2;

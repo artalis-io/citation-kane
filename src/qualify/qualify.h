@@ -85,7 +85,21 @@ enum {
     Q_PRE_SECOND_ORDER = 1u << 17,        /* amends an amending provision */
     Q_PRE_DIVISION = 1u << 18,            /* a division the grammar cannot hold */
     Q_PRE_TIME = 1u << 19,                /* no calendar time */
-    Q_PRE_GROUP = 1u << 20                /* its group is incomplete: never applied in part */
+    Q_PRE_GROUP = 1u << 20,               /* its group is incomplete: never applied in part */
+    Q_PRE_SOURCE = 1u << 21               /* its source is not established (Q_SRC_*) */
+};
+
+/* Source conditions (A2c.5 stage 2): what is known of the text a record was read from. Any
+ * of them holds the record below application, whatever its identity: the boundary, the
+ * extraction or the page it depends on is not established. */
+enum {
+    Q_SRC_UNVERIFIED = 1u << 0, /* not read from a view of an established partition region
+                                   (the splitter's files: the baseline) */
+    Q_SRC_UNRESOLVED = 1u << 1, /* the instrument's region adjoins an unresolved region */
+    Q_SRC_GARBLED = 1u << 2,    /* a garbled page overlaps the instrument's region */
+    Q_SRC_NO_RECEIPT = 1u << 3, /* the issue has no extraction receipt */
+    Q_SRC_RECEIPT = 1u << 4,    /* the receipt does not replay, or binds another text */
+    Q_SRC_OWNER = 1u << 5       /* evidence maps outside the owner's interval */
 };
 
 typedef struct {
@@ -94,9 +108,10 @@ typedef struct {
 } q_verdict;
 
 /* expected_index: the digest of the index the consumer trusts; a witness against
- * another is stale. w may be NULL (no witness: at most structural). */
+ * another is stale. w may be NULL (no witness: at most structural). source: Q_SRC_*; any
+ * bit is Q_PRE_SOURCE. */
 q_verdict cik_q_qualify(const am_edit *e, const char *own, const q_ids *ids, const q_witness *w,
-                        const uint8_t expected_index[32]);
+                        const uint8_t expected_index[32], uint32_t source);
 const char *cik_q_level_string(q_level l);
 
 #endif

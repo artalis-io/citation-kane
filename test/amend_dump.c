@@ -4,7 +4,24 @@
  * (docs/gold-amendments.md), every text taken from its spans; then one
  * {"gap": {…}} line per quotation that may hide an instruction.
  *
- *   amend-dump KEY DATE FILE [WITNESSES INDEX_DIGEST]
+ *   amend-dump [--source N] KEY DATE FILE [WITNESSES INDEX_DIGEST]
+ *
+ *   amend-dump --region R [--source N] KEY DATE ISSUE [WITNESSES INDEX_DIGEST]
+ *
+ * --source N: the text's source conditions (src/qualify, Q_SRC_*; 0 for a view of an
+ * established region with nothing open). Any bit holds every record below application
+ * (Q_PRE_SOURCE). Without it (and without --region) the record is qualified as the baseline
+ * was, and its line says "source":"baseline"; stage 3 makes the conditions mandatory.
+ *
+ * --region R (A2c.5 stage 2): FILE is the issue's text (mk/text-raw). The boundary verifier
+ * partitions it; region R must be an established instrument region with key KEY; the
+ * kernel reads that region's view (src/ingest/view.c), never a file. The source conditions
+ * of the region are derived here, from the partition (Q_SRC_UNRESOLVED: an unresolved
+ * neighbour; Q_SRC_GARBLED: a garbled page) and added to --source (the receipt's, which
+ * only the caller knows). Every evidence span of every record (carrier, opening words,
+ * each target's evidence and scope words, the texts, the commencement and execution
+ * clauses) is mapped back to the issue: one outside the region marks the record
+ * Q_SRC_OWNER. Each line adds "issue_span", the carrier's bytes in the issue.
  *
  * Every record carries its identities (the source text's digest, its group and its
  * member, the record digest) and its qualification (src/qualify): structural at most,
@@ -22,6 +39,7 @@
 #include <string.h>
 
 #include "../src/amend/amend.h"
+#include "../src/ingest/ingest.h"
 #include "../src/qualify/qualify.h"
 #include "../src/quote/quote.h"
 
@@ -177,9 +195,58 @@ static q_witness *load_witnesses(const char *path, size_t *n) {
     return w;
 }
 
+/* every evidence span of e, mapped back to the issue, lies in the owner's region [rs, re) */
+static bool span_owned(const cik_ing_view *v, am_span sp, size_t rs, size_t re) {
+    if (sp.end <= sp.begin)
+        return true; /* {0, 0}: no evidence */
+    size_t b = cik_ing_view_to_issue(v, (size_t)sp.begin, false);
+    size_t e = cik_ing_view_to_issue(v, (size_t)sp.end, true);
+    return b >= rs && e <= re && b <= e;
+}
+
+static bool text_owned(const cik_ing_view *v, const am_text_ref *r, size_t rs, size_t re) {
+    for (uint32_t k = 0; k < r->count && k < AM_SPANS_MAX; k++)
+        if (!span_owned(v, r->spans[k], rs, re))
+            return false;
+    for (uint32_t k = 0; k < r->excluded_count && k < AM_SPANS_MAX; k++)
+        if (!span_owned(v, r->excluded[k], rs, re))
+            return false;
+    return true;
+}
+
+static bool owned(const cik_ing_view *v, const am_edit *e, size_t rs, size_t re) {
+    if (!span_owned(v, e->carrier_span, rs, re) || !span_owned(v, e->opening_words, rs, re) ||
+        !span_owned(v, e->commences.clause, rs, re) || !span_owned(v, e->executes.clause, rs, re))
+        return false;
+    for (uint32_t k = 0; k < e->target_count && k < AM_TARGETS_MAX; k++)
+        if (!span_owned(v, e->targets[k].ev, rs, re) ||
+            !span_owned(v, e->targets[k].scope_ev, rs, re))
+            return false;
+    return text_owned(v, &e->old_text, rs, re) && text_owned(v, &e->new_text, rs, re) &&
+           text_owned(v, &e->opening, rs, re) && text_owned(v, &e->closing, rs, re) &&
+           text_owned(v, &e->stated_result, rs, re);
+}
+
 int main(int argc, char **argv) {
+    long source = -1; /* -1: baseline mode */
+    long region = -1; /* -1: FILE is the instrument's text */
+    while (argc > 2 && (!strcmp(argv[1], "--source") || !strcmp(argv[1], "--region"))) {
+        char *end = NULL;
+        long v = strtol(argv[2], &end, 0);
+        if (!end || *end || v < 0 || v > 0xFFFFFF) {
+            fprintf(stderr, "amend-dump: %s takes a number\n", argv[1]);
+            return 2;
+        }
+        if (!strcmp(argv[1], "--source"))
+            source = v;
+        else
+            region = v;
+        argv += 2;
+        argc -= 2;
+    }
     if (argc != 4 && argc != 6) {
-        fprintf(stderr, "usage: amend-dump KEY DATE FILE [WITNESSES INDEX_DIGEST]\n");
+        fprintf(stderr, "usage: amend-dump [--region R] [--source N] KEY DATE FILE "
+                        "[WITNESSES INDEX_DIGEST]\n");
         return 2;
     }
     size_t nw = 0;
@@ -215,6 +282,47 @@ int main(int argc, char **argv) {
     fclose(f);
     if (!t)
         return 1;
+    /* --region: the region's view, and its source conditions from the partition */
+    cik_ing_view *view = NULL;
+    cik_context *vctx = NULL;
+    size_t r_start = 0, r_end = 0;
+    if (region >= 0) {
+        cik_options vo = CIK_OPTIONS_INIT;
+        cik_ing_partition *part = NULL;
+        if (cik_context_create(&vo, &vctx) || cik_ing_verify(vctx, (const char *)t, n, 0, &part)) {
+            fprintf(stderr, "amend-dump: %s\n", cik_last_error());
+            return 1;
+        }
+        if ((size_t)region >= part->count || part->regions[region].cls != ING_INSTRUMENT ||
+            strcmp(part->regions[region].key, argv[1])) {
+            fprintf(stderr, "amend-dump: region %ld of %s is not the established instrument %s\n",
+                    region, argv[3], argv[1]);
+            return 1;
+        }
+        const cik_ing_region *g = &part->regions[region];
+        r_start = g->start;
+        r_end = g->end;
+        uint32_t src = source < 0 ? 0 : (uint32_t)source;
+        if ((region > 0 && part->regions[region - 1].cls == ING_UNRESOLVED) ||
+            ((size_t)region + 1 < part->count && part->regions[region + 1].cls == ING_UNRESOLVED))
+            src |= Q_SRC_UNRESOLVED;
+        const char *base = strrchr(argv[3], '/');
+        int year = atoi(base ? base + 1 : argv[3]);
+        if (cik_ing_view_make(vctx, (const char *)t, n, r_start, r_end, year, 0, &view)) {
+            fprintf(stderr, "amend-dump: %s\n", cik_last_error());
+            return 1;
+        }
+        if (view->garbled)
+            src |= Q_SRC_GARBLED;
+        source = (long)src;
+        free(t);
+        n = view->length;
+        t = malloc(n + 1);
+        if (!t)
+            return 1;
+        memcpy(t, view->text, n + 1);
+        cik_ing_free(vctx, part);
+    }
     cik_alloc a;
     cik_alloc_init(&a, NULL);
     seg_units s;
@@ -243,7 +351,15 @@ int main(int argc, char **argv) {
                 wit[k].span_end == ids.span_end && wit[k].group == ids.group &&
                 wit[k].member == ids.member)
                 w = &wit[k];
-        q_verdict qv = cik_q_qualify(e, argv[1], &ids, w, argc == 6 ? index_digest : NULL);
+        uint32_t rsrc = source < 0 ? 0 : (uint32_t)source;
+        size_t is0 = 0, is1 = 0;
+        if (view) {
+            if (!owned(view, e, r_start, r_end))
+                rsrc |= Q_SRC_OWNER;
+            is0 = cik_ing_view_to_issue(view, (size_t)e->carrier_span.begin, false);
+            is1 = cik_ing_view_to_issue(view, (size_t)e->carrier_span.end, true);
+        }
+        q_verdict qv = cik_q_qualify(e, argv[1], &ids, w, argc == 6 ? index_digest : NULL, rsrc);
         char th[65], rh[65];
         cik_sha256_hex(ids.text, th);
         cik_sha256_hex(ids.record, rh);
@@ -253,6 +369,12 @@ int main(int argc, char **argv) {
                ids.member, rh);
         printf(",\"qualification\":{\"level\":\"%s\",\"reasons\":%u}", cik_q_level_string(qv.level),
                qv.reasons);
+        if (source < 0)
+            printf(",\"source\":\"baseline\"");
+        else
+            printf(",\"source\":%u", rsrc);
+        if (view)
+            printf(",\"issue_span\":[%zu,%zu]", is0, is1);
         printf(",\"group_incomplete\":%s", e->group_incomplete ? "true" : "false");
         printf(",\"carrier\":");
         json_str(e->carrier, strlen(e->carrier));
@@ -384,5 +506,7 @@ int main(int argc, char **argv) {
     cik_seg_free(&a, &s);
     free(t);
     free(wit);
+    cik_ing_view_free(vctx, view);
+    cik_context_free(vctx);
     return 0;
 }

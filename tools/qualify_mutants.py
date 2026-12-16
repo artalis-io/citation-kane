@@ -41,6 +41,8 @@ MUTANTS = [
     ("second-order applicable", "        r |= Q_PRE_SECOND_ORDER;", "        ;", Q),
     ("target commencement applicable", "        r |= Q_PRE_TARGET_COMMENCEMENT;", "        ;", Q),
     ("an incomplete group applicable", "        r |= Q_PRE_GROUP;", "        ;", Q),
+    ("an open source applicable (A2c.5 stage 2)", "        r |= Q_PRE_SOURCE;", "        ;", Q),
+    ("source conditions ignored", "    if (source)\n", "    if (0)\n", Q),
     ("record digest blind to the group's completeness", "    put_u64(&s, e->group_incomplete);", "    ;", Q),
     ("siblings share a member", "            out->member++;", "            ;", Q),
     ("record digest blind to the verifier", "    put(&s, e->verify, sizeof e->verify);", "    ;", Q),
