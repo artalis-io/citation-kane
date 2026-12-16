@@ -124,6 +124,6 @@
   "CIK_UNRESOLVED_NO_CONTENTS": 64,
   "CIK_WITNESS_VERSION": 2,
   "CIK_SEGMENTATION_VERSION": "cik-ing/1",
-  "CIK_VIEW_VERSION": "cik-view/1",
+  "CIK_VIEW_VERSION": "cik-view/2",
   "CIK_QUALIFICATION_POLICY": "cik-qualify/2"
 }

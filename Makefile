@@ -145,14 +145,14 @@ $(BUILD)/test_amend$(EXE): test/test_amend.c $(STATIC)
 $(BUILD)/test_qualify$(EXE): test/test_qualify.c $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
-$(BUILD)/test_ingest$(EXE): test/test_ingest.c $(STATIC)
+$(BUILD)/test_ingest$(EXE): test/test_ingest.c test/view_check.h $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
 $(BUILD)/test_isolation$(EXE): test/test_isolation.c $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
 # A2c.5 corpus driver (internal header; not installed).
-$(BUILD)/ingest-dump$(EXE): test/ingest_dump.c $(STATIC)
+$(BUILD)/ingest-dump$(EXE): test/ingest_dump.c test/view_check.h $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
 $(BUILD)/test_threads$(EXE): test/test_threads.c cli/file_source.c cli/file_source.h $(STATIC)

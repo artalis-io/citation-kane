@@ -1,0 +1,7 @@
+{
+  "scope": "cik_q_qualify2 (src/qualify/qualify.c): qualification policy 2 (A2c.5 stage 3), against QualifyDefs.lean (stage 4).",
+  "files": {
+    "src/qualify/qualify.c": "b816ab09cd7220fee59f9df63e3024e0acee9889767c5a62d7da903eb9013938",
+    "src/qualify/qualify.h": "f7d390f59fe58243528555874fba7c789a48fc6141e0d0fef30eb24f63b05752"
+  }
+}

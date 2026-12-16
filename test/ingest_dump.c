@@ -6,6 +6,11 @@
  *   ingest-dump --views FILE DIR     each instrument region's view as DIR/<k>.txt (k from 1),
  *                                    and one JSON line per view:
  *     {"k":..,"region":..,"start":..,"end":..,"key":..,"garbled":..,"length":..,"segments":..}
+ *   ingest-dump --check-maps FILE... the view of every region of each issue, and the whole
+ *                                    cleaned text, against the map's invariants
+ *                                    (test/view_check.h); one JSON line per issue with the
+ *                                    segments by kind, the removed intervals by reason and
+ *                                    their bytes, and the problems; exits 1 on any
  *
  * The year (for the 2011 font folds) is the file name's first four digits.
  * {"file":..,"len":..,"date":..,"text_digest":..,"digest":..,"entries":..,"keyed":..,
@@ -20,6 +25,7 @@
 #include <string.h>
 
 #include "../src/ingest/ingest.h"
+#include "view_check.h"
 
 static char *slurp(const char *path, size_t *len) {
     FILE *f = fopen(path, "rb");
@@ -126,9 +132,78 @@ static int views(cik_context *ctx, const char *path, const char *dir, bool whole
     return rc;
 }
 
+/* every region's view, and the whole text's, against the map's invariants */
+static int check_maps(cik_context *ctx, const char *path) {
+    size_t n = 0;
+    char *t = slurp(path, &n);
+    if (!t) {
+        fprintf(stderr, "ingest-dump: cannot read %s\n", path);
+        return 1;
+    }
+    cik_ing_partition *p = NULL;
+    if (cik_ing_partition_build(ctx, t, n, 0, &p)) {
+        fprintf(stderr, "ingest-dump: %s: %s\n", path, cik_last_error());
+        free(t);
+        return 1;
+    }
+    size_t kinds[6] = {0}, reasons[7] = {0}, rbytes[7] = {0}, problems = 0, views = 0;
+    char why[512] = "";
+    for (size_t r = 0; r <= p->count; r++) {
+        size_t s = r < p->count ? p->regions[r].start : 0, e = r < p->count ? p->regions[r].end : n;
+        cik_ing_view *v = NULL;
+        if (cik_ing_view_make(ctx, t, n, s, e, year_of(path), r < p->count ? 0 : ING_VIEW_WHOLE,
+                              &v)) {
+            snprintf(why, sizeof why, "region %zu: %s", r, cik_last_error());
+            problems++;
+            continue;
+        }
+        views++;
+        char w[256];
+        if (!cik_test_view_check(v, t, w, sizeof w)) {
+            if (!problems)
+                snprintf(why, sizeof why, "region %zu: %s", r, w);
+            problems++;
+        }
+        for (size_t q = 0; q < v->nseg; q++)
+            kinds[v->seg[q].kind < 6 ? v->seg[q].kind : 0]++;
+        for (size_t q = 0; q < v->nrm; q++) {
+            uint32_t m = v->rm[q].reason < 7 ? v->rm[q].reason : 0;
+            reasons[m]++;
+            rbytes[m] += v->rm[q].ilen;
+        }
+        cik_ing_view_free(v);
+    }
+    printf("{\"file\":");
+    json_string(path);
+    printf(
+        ",\"views\":%zu,\"segments\":[%zu,%zu,%zu,%zu,%zu],\"removed\":[%zu,%zu,%zu,%zu,%zu,%zu],"
+        "\"removed_bytes\":[%zu,%zu,%zu,%zu,%zu,%zu],\"problems\":%zu,\"first\":",
+        views, kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], reasons[1], reasons[2], reasons[3],
+        reasons[4], reasons[5], reasons[6], rbytes[1], rbytes[2], rbytes[3], rbytes[4], rbytes[5],
+        rbytes[6], problems);
+    json_string(why);
+    printf("}\n");
+    cik_ing_free(p);
+    free(t);
+    return problems != 0;
+}
+
 int main(int argc, char **argv) {
     unsigned long rules_off = 0;
     int k = 1;
+    if (argc >= 3 && !strcmp(argv[1], "--check-maps")) {
+        cik_options o = CIK_OPTIONS_INIT;
+        cik_context *ctx = NULL;
+        if (cik_context_create(&o, &ctx)) {
+            fprintf(stderr, "ingest-dump: %s\n", cik_last_error());
+            return 1;
+        }
+        int rc = 0;
+        for (int i = 2; i < argc; i++)
+            rc |= check_maps(ctx, argv[i]);
+        cik_context_free(ctx);
+        return rc;
+    }
     if ((argc == 3 && !strcmp(argv[1], "--clean")) || (argc == 4 && !strcmp(argv[1], "--views"))) {
         cik_options o = CIK_OPTIONS_INIT;
         cik_context *ctx = NULL;

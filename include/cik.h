@@ -319,10 +319,15 @@ CIK_API const char *cik_reason_string(cik_unchecked_reason reason);
  *
  * cik_ing_view_create gives the text an amendment parser reads for one region:
  * its lines cleaned of page furniture (CIK_VIEW_VERSION), with a map from every
- * view byte back to the issue's text. */
+ * view byte back to the issue's text. Every byte of the region is accounted
+ * for exactly once: copied, normalised (a font substitute folded, a line
+ * terminator as LF, a garbled page as one marker line) or removed with its
+ * reason (running header, page number, footnote, leading or trailing empty
+ * line). cik-view/2 maps a line feed to its own terminator; cik-view/1 mapped
+ * it to every byte up to the next kept line. The view's text is the same. */
 
 #define CIK_SEGMENTATION_VERSION "cik-ing/1"
-#define CIK_VIEW_VERSION "cik-view/1"
+#define CIK_VIEW_VERSION "cik-view/2"
 /* The identity witness format and the qualification policy that reads it
  * (internal in this release; stated so that consumers can pin them). */
 #define CIK_WITNESS_VERSION 2u
@@ -393,7 +398,8 @@ CIK_API const char *cik_ing_date(const cik_ing_partition *partition);
 CIK_API const char *cik_ing_class_string(cik_region_class region_class);
 
 /* The view of region i of `partition`, which must partition exactly this text
- * (its digest is checked: another text fails with CIK_ERROR_INVALID_ARGUMENT). */
+ * (its digest is checked: another text fails with CIK_ERROR_INVALID_ARGUMENT).
+ * Every partition boundary is a line start (LF, CR, CRLF or form feed). */
 CIK_API cik_status cik_ing_view_create(const cik_context *context, const char *text, size_t length,
                                        const cik_ing_partition *partition, size_t region,
                                        cik_ing_view **out);

@@ -1,0 +1,99 @@
+{
+  "lean": {
+    "driver": "driver.c",
+    "sources": [
+      "src/qualify/qualify.c",
+      "src/core/sha256.c"
+    ],
+    "defs": "QualifyDefs.lean",
+    "data": "QualifyData.lean",
+    "main": "Qualify.lean",
+    "namespace": "CikQualify",
+    "run": {
+      "main": "QualifyRun.lean",
+      "cases": 100000
+    },
+    "theorems": [
+      "table",
+      "coverage",
+      "level_app_iff",
+      "targetFails_nil",
+      "id_ok",
+      "closure",
+      "identity_soundness",
+      "designation_only_excluded",
+      "untrusted_excluded",
+      "version_fails_closed",
+      "no_witness",
+      "invalidation_partition",
+      "invalidation_interval",
+      "invalidation_index",
+      "invalidation_record",
+      "invalidation_target_partition",
+      "stale_after_resegmentation",
+      "targetsFails_part",
+      "reissued_restores",
+      "source_blocks",
+      "unverified_blocks",
+      "witness_levels",
+      "resegmentation_witness"
+    ],
+    "axiom_free": [
+      "table",
+      "coverage",
+      "witness_levels",
+      "resegmentation_witness"
+    ],
+    "c_mutants": [
+      {
+        "name": "designation-only-qualifies",
+        "file": "src/qualify/qualify.c",
+        "from": "        return Q_ID_DESIGNATION_ONLY;",
+        "to": "        return 0;",
+        "theorem": "table"
+      },
+      {
+        "name": "partition-unchecked",
+        "file": "src/qualify/qualify.c",
+        "from": "        if (!x->partition || memcmp(w->partition, x->partition, 32) != 0)",
+        "to": "        if (!x->partition)",
+        "theorem": "table"
+      },
+      {
+        "name": "interval-unchecked",
+        "file": "src/qualify/qualify.c",
+        "from": "        if (w->region_start != x->region_start || w->region_end != x->region_end)",
+        "to": "        if (0)",
+        "theorem": "table"
+      },
+      {
+        "name": "target-partition-unchecked",
+        "file": "src/qualify/qualify.c",
+        "from": "            memcmp(want, t->partition, 32) != 0)",
+        "to": "            0)",
+        "theorem": "table"
+      },
+      {
+        "name": "catalogue-trusted-by-default",
+        "file": "src/qualify/qualify.c",
+        "from": "        if (!x->catalogue)",
+        "to": "        if (0)",
+        "theorem": "table"
+      },
+      {
+        "name": "source-ignored",
+        "file": "src/qualify/qualify.c",
+        "from": "    if (source)\n        r |= Q_PRE_SOURCE;",
+        "to": "    if (0)\n        r |= Q_PRE_SOURCE;",
+        "theorem": "table"
+      },
+      {
+        "name": "version-one-accepted",
+        "file": "src/qualify/qualify.c",
+        "from": "    else if (w->version != 2)",
+        "to": "    else if (0)",
+        "theorem": "table"
+      }
+    ]
+  }
+}

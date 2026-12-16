@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "../src/ingest/ingest.h"
+#include "view_check.h"
 
 static int failures;
 
@@ -530,24 +531,10 @@ static void test_line_terminators(void) {
     free(b.s);
 }
 
-/* the map's invariants: segments tile the view in order, map into [start, end] monotonically,
- * and a copy segment's bytes are the issue's */
+/* the map's invariants (test/view_check.h) */
 static void check_map(const cik_ing_view *v, const char *t, const char *what) {
-    size_t pos = 0, ipos = v->start;
-    for (size_t k = 0; k < v->nseg; k++) {
-        const cik_ing_seg *s = &v->seg[k];
-        EXPECT(s->vstart == pos, "%s: segment %zu starts at %zu, expected %zu", what, k, s->vstart,
-               pos);
-        EXPECT(s->istart >= ipos && s->istart + s->ilen <= v->end,
-               "%s: segment %zu maps to [%zu,%zu) outside [%zu,%zu] or backwards", what, k,
-               s->istart, s->istart + s->ilen, ipos, v->end);
-        if (s->copy)
-            EXPECT(s->vlen == s->ilen && !memcmp(v->text + s->vstart, t + s->istart, s->vlen),
-                   "%s: copy segment %zu differs from the issue", what, k);
-        pos += s->vlen;
-        ipos = s->istart + s->ilen;
-    }
-    EXPECT(pos == v->length, "%s: segments cover %zu of %zu bytes", what, pos, v->length);
+    char why[256];
+    EXPECT(cik_test_view_check(v, t, why, sizeof why), "%s: %s", what, why);
 }
 
 /* Views: each established region's text, cleaned (page furniture, footnotes, folds, garbled
@@ -619,12 +606,24 @@ static void test_views(void) {
         EXPECT(v->garbled == 1, "one garbled page: %zu", v->garbled);
         cik_ing_view_free(v);
     }
-    /* a region that only touches a garbled page still counts it */
-    size_t g0 = offset_of(&c, "\x01");
-    EXPECT(cik_ing_view_make(ctx, c.s, c.n, g0, g0 + 3, 2011, 0, &v) == CIK_OK && v &&
-               v->garbled == 1,
+    /* a region that starts mid-page in a garbled page still counts it; its lines are
+     * removed with the page, and the view is its final LF */
+    size_t g0 = offset_of(&c, "\x01"), g1 = offset_of(&c, "\f3");
+    EXPECT(cik_ing_view_make(ctx, c.s, c.n, g0, g1, 2011, 0, &v) == CIK_OK && v &&
+               v->garbled == 1 && v->nrm == 1 && v->rm[0].reason == ING_RM_GARBLED &&
+               !strcmp(v->text, "\n"),
            "garbled page inside a region that starts mid-page");
+    if (v)
+        check_map(v, c.s, "mid-page garbled");
     cik_ing_view_free(v);
+    /* a region must start and end at lines */
+    v = (cik_ing_view *)&v;
+    EXPECT(cik_ing_view_make(ctx, c.s, c.n, g0, g0 + 3, 2011, 0, &v) ==
+                   CIK_ERROR_INVALID_ARGUMENT &&
+               v == NULL,
+           "a region ending inside a line");
+    EXPECT(cik_ing_view_make(ctx, c.s, c.n, g0 + 1, g1, 2011, 0, &v) == CIK_ERROR_INVALID_ARGUMENT,
+           "a region starting inside a line");
     v = (cik_ing_view *)&v;
     EXPECT(cik_ing_view_make(ctx, c.s, c.n, 5, 4, 2011, 0, &v) == CIK_ERROR_INVALID_ARGUMENT &&
                v == NULL,

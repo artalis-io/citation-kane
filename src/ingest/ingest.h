@@ -120,14 +120,51 @@ cik_status cik_ing_partition_build(const cik_context *context, const char *text,
 /* The cleaning version: tools/mk_instruments.py's rules (see view.c). */
 #define CIK_ING_VIEW_VERSION CIK_VIEW_VERSION
 
-/* View bytes [vstart, vstart + vlen) derive from issue bytes [istart, istart + ilen). A copy
- * maps byte for byte (vlen == ilen); otherwise every view byte maps to the whole source
- * range (a folded character, the LF standing for removed lines, a garbled-page marker). */
+/* The view's map (A2c.5 stage 4): every byte of the region [start, end) is accounted for
+ * exactly once, either by a segment of the view or by a removed interval, each with its
+ * provenance. Segments tile the view [0, length) in order, and their issue ranges and the
+ * removed intervals, taken together in issue order, tile [start, end).
+ *
+ *   ING_SEG_COPY      view bytes [vstart, vstart + vlen) are issue bytes [istart, ...): vlen
+ *                     == ilen, byte for byte
+ *   ING_SEG_FOLD      one character, normalised: a font substitute (õ Õ û Û, and Ę ŋ Ħ ť in
+ *                     2011) or a no-break space, as its folded form
+ *   ING_SEG_LINE_END  one LF for a line terminator (LF, CR, CRLF or a form feed) of a kept
+ *                     line: a line of content, or an empty line between two
+ *   ING_SEG_FINAL     the view's final LF, inserted (ilen 0) when its last line has no
+ *                     terminator in the region
+ *   ING_SEG_MARKER    "[[garbled page]]" for a garbled page's bytes in the region
+ *
+ * Removed intervals (vlen 0), each a whole line with its terminator unless stated:
+ *   ING_RM_HEADER       the running header, among a page's first or last three non-empty
+ *                       lines
+ *   ING_RM_PAGE_NUMBER  a bare page number there
+ *   ING_RM_FOOTNOTE     a footnote block's line at a page's foot
+ *   ING_RM_EMPTY        an empty line before the view's first line or after its last
+ *   ING_RM_GARBLED      a line of a garbled page whose marker lies before the region
+ *   ING_RM_LINE_END     the terminator of a whole view's last line (a whole view has no
+ *                       final LF) */
+enum { ING_SEG_COPY = 1, ING_SEG_FOLD, ING_SEG_LINE_END, ING_SEG_FINAL, ING_SEG_MARKER };
+
+enum {
+    ING_RM_HEADER = 1,
+    ING_RM_PAGE_NUMBER,
+    ING_RM_FOOTNOTE,
+    ING_RM_EMPTY,
+    ING_RM_GARBLED,
+    ING_RM_LINE_END
+};
+
 typedef struct {
     size_t vstart, vlen;
     size_t istart, ilen;
-    bool copy;
+    uint32_t kind; /* ING_SEG_* */
 } cik_ing_seg;
+
+typedef struct {
+    size_t istart, ilen;
+    uint32_t reason; /* ING_RM_* */
+} cik_ing_removed;
 
 /* The view (public as an opaque cik_ing_view, include/cik.h). */
 struct cik_ing_view {
@@ -136,6 +173,8 @@ struct cik_ing_view {
     size_t length;
     cik_ing_seg *seg; /* ordered, tiling [0, length) */
     size_t nseg;
+    cik_ing_removed *rm; /* the removed intervals, in issue order */
+    size_t nrm;
     size_t start, end; /* the region of the issue it views */
     size_t garbled;    /* garbled pages overlapping the region */
 };
@@ -146,7 +185,8 @@ enum {
 };
 
 /* The view of issue bytes [start, end) (a region of the partition). `year` selects the 2011
- * font folds. Fails on invalid UTF-8 or arguments, or memory. Freed with cik_ing_view_free
+ * font folds. start and end must be line starts (or the text's end), as every partition
+ * boundary is. Fails on invalid UTF-8 or arguments, or memory. Freed with cik_ing_view_free
  * (public). cik_ing_view_create (public) is this for a region of a partition. */
 cik_status cik_ing_view_make(const cik_context *context, const char *text, size_t length,
                              size_t start, size_t end, int year, uint32_t flags,

@@ -7,8 +7,10 @@ verifier and the extraction receipts) is implemented: see
 ownership and `Q_PRE_SOURCE`) is implemented: see
 [its receipt](../validation/a2c5-stage2-ownership-2026-12-16.md). Stage 3 (strict identity,
 witness version 2, the public `cik_ing_*` API under API version 2) is implemented: see
-[its receipt](../validation/a2c5-stage3-identity-abi-2026-12-16.md). A2c.2b, merge, freeze
-and the fresh reserve are on hold.
+[its receipt](../validation/a2c5-stage3-identity-abi-2026-12-16.md). Stage 4 (the Lean
+models of § 5 and § 9: `formal/ingest`, `formal/qualify`; the view's map as `cik-view/2`) is
+implemented: see [its receipt](../validation/a2c5-stage4-lean-models-2026-12-16.md). A2c.2b,
+merge, freeze and the fresh reserve are on hold.
 
 Evidence:
 - [the 19 keys and embedded instruments](../validation/a2c-index-keys-and-outside-2026-12-16.md);

@@ -1,0 +1,8 @@
+{
+  "scope": "cik_ing_partition_build's partition invariants (src/ingest/ingest.c) and cik_ing_view_make, its cleaning and map, and cik_ing_view_source (src/ingest/view.c): A2c.5 stage 4, against IngestDefs.lean.",
+  "files": {
+    "src/ingest/ingest.c": "5f9a758fb7f211e3c4df076794b1853bdb9054bac4c3e22c195e61653a86fb8f",
+    "src/ingest/view.c": "f2f505858df0d400cab225cbd68f1967214cc0bbd26c16c46990ac12977f6f85",
+    "src/ingest/ingest.h": "78e31f32f7c562b1ab8dbcfddb2af9147a2a256ce7f4067494c4070c67a2dd3b"
+  }
+}

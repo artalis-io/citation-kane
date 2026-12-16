@@ -14,8 +14,9 @@
  *     remaining lines, and the lines after it) is removed.
  * Lines end at LF, CR, CRLF or a form feed (which also ends the page). The kept lines are
  * joined by LF; a view of a region drops its leading and trailing empty lines and ends with
- * LF. Nothing is deleted silently: the LF that joins two kept lines maps to everything
- * between them, removed lines included, and a marker maps to its whole page.
+ * LF. Nothing is deleted silently (ingest.h, the view's map): every byte of the region is
+ * copied, normalised (a fold, a line terminator as LF, a garbled page as its marker) or
+ * removed with its reason, exactly once. formal/ingest holds the reference semantics.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -27,11 +28,12 @@
 #define GARBLED "[[garbled page]]"
 
 typedef struct {
-    size_t s, e; /* content bytes, terminator excluded */
-    size_t next; /* the byte after its terminator */
-    size_t page; /* 0-based page index */
-    bool keep;   /* kept by the cleaning */
-    bool empty;  /* empty after stripping whitespace */
+    size_t s, e;  /* content bytes, terminator excluded */
+    size_t next;  /* the byte after its terminator */
+    size_t page;  /* 0-based page index */
+    bool keep;    /* kept by the cleaning */
+    bool empty;   /* empty after stripping whitespace */
+    uint32_t why; /* ING_RM_* when not kept */
 } vline;
 
 /* one code point at p (valid UTF-8, avail > 0): its value and length */
@@ -166,11 +168,30 @@ typedef struct {
     size_t n, cap;
     cik_ing_seg *seg;
     size_t nseg, capseg;
+    cik_ing_removed *rm;
+    size_t nrm, caprm;
 } vbuf;
 
-/* appends k view bytes derived from issue bytes [is, is + il); a copy (k == il, same bytes)
- * extends the previous copy segment when both are contiguous */
-static bool emit(vbuf *v, const char *bytes, size_t k, size_t is, size_t il, bool copy) {
+/* records issue bytes [is, is + il) as removed, for `reason` */
+static bool removed(vbuf *v, size_t is, size_t il, uint32_t reason) {
+    if (!il)
+        return true;
+    VGROW(v->a, v->rm, v->nrm, v->caprm, cik_ing_removed, fail);
+    v->rm[v->nrm++] = (cik_ing_removed){is, il, reason};
+    return true;
+fail:
+    return false;
+}
+
+static int cmp_removed(const void *x, const void *y) {
+    const cik_ing_removed *a = x, *b = y;
+    return a->istart < b->istart ? -1 : a->istart > b->istart;
+}
+
+/* appends k view bytes derived from issue bytes [is, is + il), of segment kind `kind`; a copy
+ * (k == il, same bytes) extends the previous copy segment when both are contiguous */
+static bool emit(vbuf *v, const char *bytes, size_t k, size_t is, size_t il, uint32_t kind) {
+    bool copy = kind == ING_SEG_COPY;
     if (v->n + k + 1 > v->cap) {
         size_t nc = (v->n + k + 1) * 2;
         char *p = cik_realloc(v->a, v->out, nc);
@@ -182,7 +203,8 @@ static bool emit(vbuf *v, const char *bytes, size_t k, size_t is, size_t il, boo
     memcpy(v->out + v->n, bytes, k);
     if (copy && v->nseg) {
         cik_ing_seg *last = &v->seg[v->nseg - 1];
-        if (last->copy && last->vstart + last->vlen == v->n && last->istart + last->ilen == is) {
+        if (last->kind == ING_SEG_COPY && last->vstart + last->vlen == v->n &&
+            last->istart + last->ilen == is) {
             last->vlen += k;
             last->ilen += il;
             v->n += k;
@@ -190,7 +212,7 @@ static bool emit(vbuf *v, const char *bytes, size_t k, size_t is, size_t il, boo
         }
     }
     VGROW(v->a, v->seg, v->nseg, v->capseg, cik_ing_seg, fail);
-    v->seg[v->nseg++] = (cik_ing_seg){v->n, k, is, il, copy};
+    v->seg[v->nseg++] = (cik_ing_seg){v->n, k, is, il, kind};
     v->n += k;
     return true;
 fail:
@@ -204,7 +226,7 @@ static bool emit_line(vbuf *v, const char *t, const vline *l, bool y2011) {
         uint32_t c = cp_at((const unsigned char *)t + i, l->e - i, &k);
         uint32_t f = fold(c, y2011);
         if (f == c) {
-            if (!emit(v, t + i, k, i, k, true))
+            if (!emit(v, t + i, k, i, k, ING_SEG_COPY))
                 return false;
         } else {
             char enc[4];
@@ -217,7 +239,7 @@ static bool emit_line(vbuf *v, const char *t, const vline *l, bool y2011) {
                 enc[1] = (char)(0x80 | (f & 0x3F));
                 m = 2;
             }
-            if (!emit(v, enc, m, i, k, false)) /* folded: not a copy */
+            if (!emit(v, enc, m, i, k, ING_SEG_FOLD))
                 return false;
         }
         i += k;
@@ -249,7 +271,8 @@ cik_status cik_ing_view_make(const cik_context *context, const char *text, size_
     uint32_t *cps = NULL;
     size_t capcp = 0;
     bool *garbled = NULL;
-    vbuf v = {a, NULL, 0, 0, NULL, 0, 0};
+    vbuf v = {a, NULL, 0, 0, NULL, 0, 0, NULL, 0, 0};
+    size_t *def = NULL, ndef = 0, capdef = 0; /* empty lines not yet emitted (step 3) */
     cik_ing_view *V = NULL;
 
     /* 1. lines: content up to LF, CR, CRLF or a form feed; a form feed ends the page */
@@ -267,7 +290,7 @@ cik_status cik_ing_view_make(const cik_context *context, const char *text, size_
                 next = e + 1;
             ff = text[e] == '\f';
         }
-        L[nl++] = (vline){s, e, next, npages - 1, true, false};
+        L[nl++] = (vline){s, e, next, npages - 1, true, false, 0};
         if (e >= length)
             break;
         if (ff)
@@ -322,8 +345,15 @@ cik_status cik_ing_view_make(const cik_context *context, const char *text, size_
             }
         for (size_t q = 0; q < ni; q++) {
             size_t n = line_cps(text, &L[idx[q]], y2011, cps, capcp);
-            if (header_line(cps, n) || page_number_line(cps, n))
+            if (!L[idx[q]].keep)
+                continue; /* both a first and a last line of a short page */
+            if (header_line(cps, n)) {
                 L[idx[q]].keep = false;
+                L[idx[q]].why = ING_RM_HEADER;
+            } else if (page_number_line(cps, n)) {
+                L[idx[q]].keep = false;
+                L[idx[q]].why = ING_RM_PAGE_NUMBER;
+            }
         }
         /* footnotes: among the page's remaining non-empty lines, from the foot, the first
          * starting "*" within the last five, and the non-empty lines after it */
@@ -336,8 +366,10 @@ cik_status cik_ing_view_make(const cik_context *context, const char *text, size_
             size_t n = line_cps(text, l, y2011, cps, capcp);
             if (footnote_line(cps, n)) {
                 for (size_t r = j - 1; r < p0; r++)
-                    if (!L[r].empty)
+                    if (!L[r].empty && L[r].keep) {
                         L[r].keep = false;
+                        L[r].why = ING_RM_FOOTNOTE;
+                    }
                 break;
             }
             if (k >= 5)
@@ -345,61 +377,119 @@ cik_status cik_ing_view_make(const cik_context *context, const char *text, size_
         }
     }
 
-    /* 3. the view: kept lines starting in [start, end), joined by LF; a garbled page is one
-     * marker line at its first line. Each LF maps to every byte between the contents it
-     * joins (terminators, removed lines); the final LF to the rest of the region. */
-    bool whole = flags & ING_VIEW_WHOLE;
-    bool any = false;
-    size_t prev_end = start; /* the end of the previous emitted content */
-    size_t deferred = 0;     /* empty lines after the previous content, not yet emitted */
+    /* start and end must be line starts (or the text's end): every partition boundary is */
+    {
+        bool sok = start == length, eok = end == length;
+        for (size_t i = 0; i < nl; i++) {
+            sok |= L[i].s == start;
+            eok |= L[i].s == end;
+        }
+        if (!sok || !eok) {
+            cik_free(a, L);
+            cik_free(a, cps);
+            cik_free(a, garbled);
+            return cik_fail(CIK_ERROR_INVALID_ARGUMENT,
+                            "cik_ing_view_make: [%zu, %zu) does not start and end at lines", start,
+                            end);
+        }
+    }
+
+    /* garbled pages overlapping the region */
     size_t ngarbled = 0;
     for (size_t i = 0; i < nl; i++) {
-        vline *l = &L[i];
-        size_t s = l->s, e = l->e;
-        bool marker = false;
-        if (garbled[l->page]) {
-            if (i > 0 && L[i - 1].page == l->page)
-                continue;
-            size_t pe = i;
-            while (pe < nl && L[pe].page == l->page)
-                pe++;
-            e = L[pe - 1].e; /* the page's bytes, up to its form feed */
-            if (s < end && e > start)
-                ngarbled++;
-            if (e > end)
-                e = end;
-            marker = true;
-        } else if (!l->keep)
+        if (!garbled[L[i].page] || (i > 0 && L[i - 1].page == L[i].page))
             continue;
+        size_t pe = i;
+        while (pe < nl && L[pe].page == L[i].page)
+            pe++;
+        size_t e = L[pe - 1].e < end ? L[pe - 1].e : end;
+        if (L[i].s < end && e > start)
+            ngarbled++;
+    }
+
+    /* 3. the view: kept lines starting in [start, end), joined by LF; a garbled page is one
+     * marker line at its first line. The LF after a line maps to that line's terminator;
+     * every other byte of the region is copied, folded, under a marker or removed. */
+    bool whole = flags & ING_VIEW_WHOLE;
+    bool any = false;
+    size_t ts = start, te = start; /* the terminator of the last line emitted */
+    for (size_t i = 0, pfirst = 0; i < nl; i++) {
+        vline *l = &L[i];
+        size_t s = l->s, e = l->e, next = l->next;
+        if (i == 0 || L[i - 1].page != l->page)
+            pfirst = i; /* the page's first line */
         /* a line starts in the region; in a whole view, the empty line after a final form
          * feed or line end starts at the text's end and belongs to it */
         if (s < start || (s >= end && !(whole && s == end && end == length)))
             continue;
-        if (!marker && !whole && s == e) {
-            if (any)
-                deferred++; /* leading empty lines are dropped, trailing ones too */
+        bool marker = false;
+        if (garbled[l->page]) {
+            if (i != pfirst) {
+                /* under the marker of its page's first line, or, when that line lies before
+                 * the region, removed with its page */
+                if (L[pfirst].s < start && !removed(&v, s, next - s, ING_RM_GARBLED))
+                    goto fail;
+                continue;
+            }
+            size_t pe = i;
+            while (pe < nl && L[pe].page == l->page)
+                pe++;
+            e = L[pe - 1].e; /* the page's bytes, up to its form feed */
+            next = L[pe - 1].next;
+            if (e >= end) /* the page runs past the region: the marker takes the rest */
+                e = next = end;
+            marker = true;
+        } else if (!l->keep) {
+            if (!removed(&v, s, next - s, l->why))
+                goto fail;
+            continue;
+        } else if (!whole && s == e) {
+            if (!any) {
+                if (!removed(&v, s, next - s, ING_RM_EMPTY)) /* leading empty lines */
+                    goto fail;
+            } else {
+                VGROW(a, def, ndef, capdef, size_t, fail);
+                def[ndef++] = i; /* between two lines, or trailing */
+            }
             continue;
         }
         if (any) {
-            if (!emit(&v, "\n", 1, prev_end, s - prev_end, false))
+            if (!emit(&v, "\n", 1, ts, te - ts, ING_SEG_LINE_END))
                 goto fail;
-            for (; deferred; deferred--)
-                if (!emit(&v, "\n", 1, s, 0, false))
+            for (size_t q = 0; q < ndef; q++)
+                if (!emit(&v, "\n", 1, L[def[q]].s, L[def[q]].next - L[def[q]].s, ING_SEG_LINE_END))
                     goto fail;
+            ndef = 0;
         }
         any = true;
         if (marker) {
-            if (!emit(&v, GARBLED, strlen(GARBLED), s, e - s, false))
+            if (!emit(&v, GARBLED, strlen(GARBLED), s, e - s, ING_SEG_MARKER))
                 goto fail;
         } else if (!emit_line(&v, text, l, y2011))
             goto fail;
-        prev_end = e;
+        ts = e;
+        te = next;
     }
-    if (!whole) {
-        if (!emit(&v, "\n", 1, any ? prev_end : start, end - (any ? prev_end : start), false))
+    /* trailing empty lines */
+    for (size_t q = 0; q < ndef; q++)
+        if (!removed(&v, L[def[q]].s, L[def[q]].next - L[def[q]].s, ING_RM_EMPTY))
             goto fail;
-    } else if (!v.out && !emit(&v, "", 0, start, 0, true))
+    if (!whole) {
+        /* the final LF: the last line's terminator, or inserted */
+        if (te > ts) {
+            if (!emit(&v, "\n", 1, ts, te - ts, ING_SEG_LINE_END))
+                goto fail;
+        } else if (!emit(&v, "\n", 1, ts, 0, ING_SEG_FINAL))
+            goto fail;
+    } else if (any && !removed(&v, ts, te - ts, ING_RM_LINE_END))
         goto fail;
+    if (!v.out) { /* an empty whole view */
+        v.out = cik_malloc(a, 1);
+        if (!v.out)
+            goto fail;
+    }
+    if (v.nrm > 1)
+        qsort(v.rm, v.nrm, sizeof *v.rm, cmp_removed);
 
     V = cik_calloc(a, 1, sizeof *V);
     if (!V)
@@ -410,20 +500,25 @@ cik_status cik_ing_view_make(const cik_context *context, const char *text, size_
     V->text[v.n] = '\0';
     V->seg = v.seg;
     V->nseg = v.nseg;
+    V->rm = v.rm;
+    V->nrm = v.nrm;
     V->start = start;
     V->end = end;
     V->garbled = ngarbled;
     cik_free(a, L);
     cik_free(a, cps);
     cik_free(a, garbled);
+    cik_free(a, def);
     *out = V;
     return CIK_OK;
 fail:
     cik_free(a, L);
     cik_free(a, cps);
     cik_free(a, garbled);
+    cik_free(a, def);
     cik_free(a, v.out);
     cik_free(a, v.seg);
+    cik_free(a, v.rm);
     return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "cik_ing_view_make: out of memory");
 }
 
@@ -433,6 +528,7 @@ void cik_ing_view_free(cik_ing_view *view) {
     cik_alloc a = view->alloc;
     cik_free(&a, view->text);
     cik_free(&a, view->seg);
+    cik_free(&a, view->rm);
     cik_free(&a, view);
 }
 
@@ -491,12 +587,13 @@ size_t cik_ing_view_source(const cik_ing_view *view, size_t offset, int end) {
         if (offset == 0)
             return view->seg[0].istart;
         const cik_ing_seg *s = seg_of(view, offset - 1);
-        return s->copy ? s->istart + (offset - 1 - s->vstart) + 1 : s->istart + s->ilen;
+        return s->kind == ING_SEG_COPY ? s->istart + (offset - 1 - s->vstart) + 1
+                                       : s->istart + s->ilen;
     }
     if (offset == view->length) {
         const cik_ing_seg *s = &view->seg[view->nseg - 1];
         return s->istart + s->ilen;
     }
     const cik_ing_seg *s = seg_of(view, offset);
-    return s->copy ? s->istart + (offset - s->vstart) : s->istart;
+    return s->kind == ING_SEG_COPY ? s->istart + (offset - s->vstart) : s->istart;
 }

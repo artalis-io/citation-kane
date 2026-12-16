@@ -1,0 +1,125 @@
+{
+  "lean": {
+    "driver": "driver.c",
+    "sources": [
+      "src/core/foundation.c",
+      "src/scan/abbrev.c",
+      "src/scan/scan.c",
+      "src/check/check.c",
+      "src/segment/segment.c",
+      "src/quote/quote.c",
+      "src/accept/accept.c",
+      "src/addr/addr.c",
+      "src/verify/verify.c",
+      "src/verify/commence.c",
+      "src/verify/scope.c",
+      "src/verify/opdecide.c",
+      "src/verify/bind.c",
+      "src/verify/clauses.c",
+      "src/verify/civil.c",
+      "src/amend/amend.c",
+      "src/core/sha256.c",
+      "src/qualify/qualify.c",
+      "src/ingest/ingest.c",
+      "src/ingest/view.c"
+    ],
+    "defs": "IngestDefs.lean",
+    "data": "IngestData.lean",
+    "main": "Ingest.lean",
+    "namespace": "CikIngest",
+    "run": {
+      "main": "IngestRun.lean",
+      "cases": 100000
+    },
+    "theorems": [
+      "viewTable",
+      "pairTable",
+      "partTable",
+      "coverage",
+      "tiles_unique",
+      "conservation",
+      "view_tiling",
+      "partition_conservation",
+      "partition_classes",
+      "partition_boundaries",
+      "seg_inside",
+      "rm_inside",
+      "copy_exact",
+      "view_byte_source",
+      "fold_rule",
+      "line_end_rule",
+      "final_rule",
+      "marker_rule",
+      "segment_kinds",
+      "removed_provenance",
+      "ownership",
+      "assemble_local",
+      "annotate_pages",
+      "region_view_stable"
+    ],
+    "axiom_free": [
+      "viewTable",
+      "pairTable",
+      "partTable",
+      "coverage"
+    ],
+    "c_mutants": [
+      {
+        "name": "fold-as-copy",
+        "file": "src/ingest/view.c",
+        "from": "            if (!emit(v, enc, m, i, k, ING_SEG_FOLD))",
+        "to": "            if (!emit(v, enc, m, i, k, ING_SEG_COPY))",
+        "theorem": "viewTable"
+      },
+      {
+        "name": "removal-unrecorded",
+        "file": "src/ingest/view.c",
+        "from": "            if (!removed(&v, s, next - s, l->why))",
+        "to": "            if (0)",
+        "theorem": "viewTable"
+      },
+      {
+        "name": "line-end-spans-gap",
+        "file": "src/ingest/view.c",
+        "from": "        if (any) {\n            if (!emit(&v, \"\\n\", 1, ts, te - ts, ING_SEG_LINE_END))",
+        "to": "        if (any) {\n            if (!emit(&v, \"\\n\", 1, ts, s - ts, ING_SEG_LINE_END))",
+        "theorem": "viewTable"
+      },
+      {
+        "name": "page-numbers-kept",
+        "file": "src/ingest/view.c",
+        "from": "            } else if (page_number_line(cps, n)) {",
+        "to": "            } else if (0) {",
+        "theorem": "viewTable"
+      },
+      {
+        "name": "footnote-window-six",
+        "file": "src/ingest/view.c",
+        "from": "            if (k >= 5)",
+        "to": "            if (k >= 6)",
+        "theorem": "viewTable"
+      },
+      {
+        "name": "source-map-off-by-one",
+        "file": "src/ingest/view.c",
+        "from": "    return s->kind == ING_SEG_COPY ? s->istart + (offset - s->vstart) : s->istart;",
+        "to": "    return s->kind == ING_SEG_COPY ? s->istart + (offset - s->vstart) : s->istart + 1;",
+        "theorem": "viewTable"
+      },
+      {
+        "name": "instrument-without-contents",
+        "file": "src/ingest/ingest.c",
+        "from": "                b.evidence = ING_EV_CONTENTS | ING_EV_HEADING | (h->pageok ? ING_EV_PAGE : 0) |",
+        "to": "                b.evidence = ING_EV_HEADING | (h->pageok ? ING_EV_PAGE : 0) |",
+        "theorem": "partTable"
+      },
+      {
+        "name": "unresolved-without-reason",
+        "file": "src/ingest/ingest.c",
+        "from": "                       content ? ING_WHY_UNCLASSIFIED : 0);",
+        "to": "                       0);",
+        "theorem": "partTable"
+      }
+    ]
+  }
+}

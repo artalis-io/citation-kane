@@ -11,7 +11,8 @@ Each directory of formal/ is an area (formal/README.md) with:
   reviews the area against the new code and runs --review;
 - checks.json: its CBMC checks (`cbmc`: a function of harness.c and its loop
   bound), and optionally its Lean model (`lean`: the driver that exports
-  tables from the real C functions, the data file it writes, the main file,
+  tables from the real C functions, with the library sources it links (`sources`),
+  the data file it writes, the main file,
   the theorems it must prove, those that must use no axioms at all, and C
   mutants: one-line edits of the library that must make a named theorem fail).
 
@@ -158,6 +159,17 @@ def failing_theorems(main, log):
     return sorted(names)
 
 
+def build_driver(root, d, spec, exe):
+    """Compiles the area's driver, which includes the library sources it exports from (their
+    functions are static), with the library sources the spec lists under `sources` (other
+    translation units, such as the scanner a partition needs). Returns the compiler's result."""
+    cc = os.environ.get("CC", "cc")
+    extra = [str(Path(root) / f) for f in spec.get("sources", [])]
+    return subprocess.run([cc, "-std=c11", "-O1", "-I", str(Path(root) / "include"),
+                           "-DCIK_VERSION_STRING=\"formal\"", str(d / spec["driver"]), *extra, "-o", str(exe)],
+                          capture_output=True, text=True)
+
+
 def run_mutants(area, spec, a, lean):
     """Each C mutant: rebuild the driver from mutated sources, regenerate the
     table, and require Lean to fail in the named theorem."""
@@ -167,10 +179,7 @@ def run_mutants(area, spec, a, lean):
             root = mutant_tree(tmp, m)
             d = root / "formal" / area
             exe = root / "driver"
-            cc = os.environ.get("CC", "cc")
-            r = subprocess.run([cc, "-std=c11", "-O1", "-I", str(root / "include"),
-                                "-DCIK_VERSION_STRING=\"formal\"", str(d / spec["driver"]), "-o", str(exe)],
-                               capture_output=True, text=True)
+            r = build_driver(root, d, spec, exe)
             if r.returncode:
                 print(f"formal {area}: mutant {m['name']}: driver does not build:\n{r.stderr[:1000]}")
                 ok = False
@@ -206,12 +215,7 @@ def run_lean(area, spec, a):
     d = FORMAL / area
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "driver"
-        cc = os.environ.get("CC", "cc")
-        # The driver includes the library sources it exports from (their
-        # functions are static), so it is compiled on its own.
-        build = [cc, "-std=c11", "-O1", "-I", str(ROOT / "include"), "-DCIK_VERSION_STRING=\"formal\"",
-                 str(d / spec["driver"]), "-o", str(exe)]
-        r = subprocess.run(build, capture_output=True, text=True)
+        r = build_driver(ROOT, d, spec, exe)
         if r.returncode:
             print(f"formal {area}: driver does not build:\n{r.stderr[:2000]}")
             return False
@@ -260,9 +264,8 @@ def run_lean(area, spec, a):
             run = spec["run"]
             with tempfile.TemporaryDirectory() as tmp2:
                 exe = Path(tmp2) / "driver"
-                subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O1", "-I", str(ROOT / "include"),
-                                "-DCIK_VERSION_STRING=\"formal\"", str(d / spec["driver"]), "-o", str(exe)],
-                               check=True, capture_output=True)
+                if build_driver(ROOT, d, spec, exe).returncode:
+                    sys.exit(f"formal {area}: driver does not build")
                 cases = Path(tmp2) / "cases.txt"
                 cases.write_text(subprocess.run([str(exe), "random", str(run["cases"])], capture_output=True,
                                                 text=True, check=True).stdout)

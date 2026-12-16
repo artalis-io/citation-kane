@@ -4,7 +4,7 @@
 Usage: view_run.py [--data DIR] [--out DIR] [--dump build/ingest-dump] [ISSUE ...]
 
 For every issue of DIR/mk/text-raw, the boundary verifier's established instrument regions
-become views (build/ingest-dump --views: the region's lines, cleaned as cik-view/1, with
+become views (build/ingest-dump --views: the region's lines, cleaned as cik-view/2, with
 their offset map), written as OUT/mk/instruments/<issue>/<k>.txt with an index,
 OUT/mk/instruments/index.jsonl, in the splitter index's format, so tools/corpus_run.py and
 tools/identity_witness.py read it unchanged. Each row adds:
