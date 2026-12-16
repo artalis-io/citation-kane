@@ -170,7 +170,7 @@ static void digests(const parsed *p, const char *key, uint8_t (*out)[32], size_t
  * region (Q_SRC_UNRESOLVED) */
 static cik_ing_view *view_of(const buf *b, const char *key, bool *adjoins) {
     cik_ing_partition *p = NULL;
-    if (cik_ing_verify(ctx, b->s, b->n, 0, &p) != CIK_OK)
+    if (cik_ing_partition_build(ctx, b->s, b->n, 0, &p) != CIK_OK)
         return NULL;
     cik_ing_view *v = NULL;
     *adjoins = false;
@@ -184,7 +184,7 @@ static cik_ing_view *view_of(const buf *b, const char *key, bool *adjoins) {
             v = NULL;
         break;
     }
-    cik_ing_free(ctx, p);
+    cik_ing_free(p);
     return v;
 }
 
@@ -231,7 +231,7 @@ static void test_isolation(void) {
             EXPECT(commences_on(&in, "TV/2012/17 § 1", "2012-03-31"), "%s: § 1 keeps its date",
                    order ? "B ++ A" : "A ++ B");
             done(&in);
-            cik_ing_view_free(ctx, v);
+            cik_ing_view_free(v);
         }
         free(b.s);
     }
@@ -304,7 +304,7 @@ static void test_uncertainty(void) {
         }
         EXPECT(supported > 0 && held > 0, "records held: %zu of %zu supported", held, supported);
         done(&in);
-        cik_ing_view_free(ctx, v);
+        cik_ing_view_free(v);
     }
     free(b.s);
 }

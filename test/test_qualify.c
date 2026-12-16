@@ -291,9 +291,146 @@ static void test_identities_and_witnesses(void) {
     done(&p);
 }
 
+/* ---- policy 2 (A2c.5 stage 3) ------------------------------------------------------------ */
+
+static uint8_t target_partition[32];
+
+static bool lookup(void *ctx, const char *issue, uint8_t out[32]) {
+    (void)ctx;
+    if (strcmp(issue, "2012-001"))
+        return false;
+    memcpy(out, target_partition, 32);
+    return true;
+}
+
+static q_witness witness2_for(const parse_t *p, size_t i, const q_ids *id, const uint8_t index[32],
+                              const uint8_t partition[32]) {
+    q_witness w = witness_for(p, i, id, index);
+    w.version = 2;
+    w.own_evidence = Q_EV_INDEX_CONFIRMED;
+    cik_q_text_digest((const unsigned char *)"own row", 7, w.own_ref);
+    snprintf(w.issue, sizeof w.issue, "2099-001");
+    memcpy(w.partition, partition, 32);
+    w.region_start = 100;
+    w.region_end = 5000;
+    for (uint32_t k = 0; k < w.ntargets; k++) {
+        w.targets[k].evidence = Q_EV_INDEX_CONFIRMED;
+        snprintf(w.targets[k].issue, sizeof w.targets[k].issue, "2012-001");
+        memcpy(w.targets[k].partition, target_partition, 32);
+        cik_q_text_digest((const unsigned char *)"target row", 10, w.targets[k].ref);
+    }
+    return w;
+}
+
+static void test_policy2(void) {
+    parse_t p;
+    int ok = parse(&p,
+                   "1. § A munka törvénykönyvéről szóló 2012. évi I. törvény 3. § (1) bekezdésében "
+                   "az „x” szövegrész helyébe az „y” szöveg lép." CLOSING,
+                   "TV/2099/1");
+    EXPECT(ok && p.e.n == 1 && p.e.e[0].support == AM_SUPPORTED, "one supported record");
+    if (!ok || p.e.n != 1) {
+        done(&p);
+        return;
+    }
+    q_ids a;
+    ids_of(&p, 0, &a);
+    const am_edit *e = &p.e.e[0];
+    uint8_t index[32], partition[32], other[32], catalogue[32];
+    cik_q_text_digest((const unsigned char *)"index v1", 8, index);
+    cik_q_text_digest((const unsigned char *)"partition", 9, partition);
+    cik_q_text_digest((const unsigned char *)"partition 2", 11, other);
+    cik_q_text_digest((const unsigned char *)"target partition", 16, target_partition);
+    cik_q_text_digest((const unsigned char *)"catalogue", 9, catalogue);
+    q_expect x = {index, partition, 100, 5000, lookup, NULL, NULL, NULL};
+    q_witness w0 = witness2_for(&p, 0, &a, index, partition), w;
+
+    q_verdict v = cik_q_qualify2(e, "TV/2099/1", &a, &w0, &x, 0);
+    EXPECT(v.level == Q_APPLICATION && v.all == 0, "confirmed: %d %x", (int)v.level, v.all);
+    /* old witnesses fail closed */
+    w = w0;
+    w.version = 1;
+    v = cik_q_qualify2(e, "TV/2099/1", &a, &w, &x, 0);
+    EXPECT(v.level == Q_STRUCTURAL && v.reasons == Q_WITNESS_VERSION, "version 1: %d %x",
+           (int)v.level, v.reasons);
+    /* the policy-1 qualifier is unchanged: a version-1 witness still qualifies there */
+    v = cik_q_qualify(e, "TV/2099/1", &a, &w, index, 0);
+    EXPECT(v.level == Q_APPLICATION, "policy 1 keeps the baseline: %d %x", (int)v.level, v.reasons);
+    /* invalidation: another partition, interval, target partition */
+    x.partition = other;
+    v = cik_q_qualify2(e, "TV/2099/1", &a, &w0, &x, 0);
+    EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_WITNESS_PARTITION), "own partition: %x",
+           v.reasons);
+    x.partition = NULL;
+    v = cik_q_qualify2(e, "TV/2099/1", &a, &w0, &x, 0);
+    EXPECT(v.level == Q_STRUCTURAL && (v.reasons & Q_WITNESS_PARTITION) && (v.all & Q_PRE_SOURCE),
+           "no verified partition: %x %x", v.reasons, v.all);
+    x.partition = partition;
+    x.region_end = 5001;
+    v = cik_q_qualify2(e, "TV/2099/1", &a, &w0, &x, 0);
+    EXPECT(v.level == Q_STRUCTURAL && v.reasons == Q_WITNESS_INTERVAL, "interval: %x", v.reasons);
+    x.region_end = 5000;
+    uint8_t saved[32];
+    memcpy(saved, target_partition, 32);
+    target_partition[0] ^= 1; /* the target's issue was re-segmented */
+    v = cik_q_qualify2(e, "TV/2099/1", &a, &w0, &x, 0);
+    EXPECT(v.level == Q_STRUCTURAL && v.reasons == Q_WITNESS_PARTITION, "target partition: %x",
+           v.reasons);
+    memcpy(target_partition, saved, 32);
+
+    /* evidence types */
+    static const struct {
+        uint8_t ev;
+        uint32_t reason;
+    } EV[] = {{Q_EV_DESIGNATION_ONLY, Q_ID_DESIGNATION_ONLY},
+              {Q_EV_AMBIGUOUS, Q_TARGET_AMBIGUOUS},
+              {Q_EV_MISSING, Q_TARGET_UNKNOWN},
+              {Q_EV_UNESTABLISHED, Q_TARGET_UNESTABLISHED},
+              {Q_EV_NONE, Q_TARGET_UNKNOWN},
+              {Q_EV_EXTERNAL_CONFIRMED, Q_EVIDENCE_UNTRUSTED},
+              {Q_EV_CORRECTION_CONFIRMED, Q_EVIDENCE_UNTRUSTED}};
+
+    for (size_t k = 0; k < sizeof EV / sizeof EV[0]; k++) {
+        w = w0;
+        w.targets[0].evidence = EV[k].ev;
+        v = cik_q_qualify2(e, "TV/2099/1", &a, &w, &x, 0);
+        EXPECT(v.level == Q_STRUCTURAL && v.reasons == EV[k].reason, "evidence %u: %d %x",
+               (unsigned)EV[k].ev, (int)v.level, v.reasons);
+    }
+    /* a catalogue the consumer trusts qualifies its evidence */
+    w = w0;
+    w.targets[0].evidence = Q_EV_EXTERNAL_CONFIRMED;
+    x.catalogue = catalogue;
+    v = cik_q_qualify2(e, "TV/2099/1", &a, &w, &x, 0);
+    EXPECT(v.level == Q_APPLICATION, "trusted catalogue: %d %x", (int)v.level, v.reasons);
+    x.catalogue = NULL;
+    /* confirmed evidence needs its reference */
+    w = w0;
+    memset(w.targets[0].ref, 0, 32);
+    v = cik_q_qualify2(e, "TV/2099/1", &a, &w, &x, 0);
+    EXPECT(v.level == Q_STRUCTURAL && v.reasons == Q_TARGET_UNKNOWN, "no reference: %x", v.reasons);
+    /* the own key must be index-confirmed */
+    w = w0;
+    w.own_evidence = Q_EV_DESIGNATION_ONLY;
+    v = cik_q_qualify2(e, "TV/2099/1", &a, &w, &x, 0);
+    EXPECT(v.level == Q_STRUCTURAL && v.reasons == Q_OWN_NOT_UNIQUE, "own key: %x", v.reasons);
+    /* source: identity holds, application waits; every reason is reported */
+    v = cik_q_qualify2(e, "TV/2099/1", &a, &w0, &x, Q_SRC_GARBLED);
+    EXPECT(v.level == Q_IDENTITY && v.reasons == Q_PRE_SOURCE, "source: %d %x", (int)v.level,
+           v.reasons);
+    am_edit changed = *e;
+    changed.group_incomplete = true;
+    v = cik_q_qualify2(&changed, "TV/2099/1", &a, NULL, &x, Q_SRC_GARBLED);
+    EXPECT(v.level == Q_STRUCTURAL && v.reasons == Q_NO_WITNESS &&
+               v.all == (Q_NO_WITNESS | Q_PRE_GROUP | Q_PRE_SOURCE),
+           "all reasons: %x", v.all);
+    done(&p);
+}
+
 int main(void) {
     test_sha256();
     test_identities_and_witnesses();
+    test_policy2();
     if (failures) {
         fprintf(stderr, "test_qualify: %d failures\n", failures);
         return 1;

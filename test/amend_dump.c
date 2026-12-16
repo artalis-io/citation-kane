@@ -4,14 +4,21 @@
  * (docs/gold-amendments.md), every text taken from its spans; then one
  * {"gap": {…}} line per quotation that may hide an instruction.
  *
- *   amend-dump [--source N] KEY DATE FILE [WITNESSES INDEX_DIGEST]
+ *   amend-dump --baseline [--source N] KEY DATE FILE [WITNESSES INDEX_DIGEST]
  *
- *   amend-dump --region R [--source N] KEY DATE ISSUE [WITNESSES INDEX_DIGEST]
+ *   amend-dump --region R [--source N] [--partitions FILE] KEY DATE ISSUE [WITNESSES INDEX_DIGEST]
  *
  * --source N: the text's source conditions (src/qualify, Q_SRC_*; 0 for a view of an
  * established region with nothing open). Any bit holds every record below application
- * (Q_PRE_SOURCE). Without it (and without --region) the record is qualified as the baseline
- * was, and its line says "source":"baseline"; stage 3 makes the conditions mandatory.
+ * (Q_PRE_SOURCE). With --baseline and without it, the record is qualified as the baseline
+ * was, and its line says "source":"baseline".
+ *
+ * The mode is explicit (A2c.5 stage 3): --baseline reproduces the baseline (policy 1,
+ * version-1 witnesses); --region qualifies under policy 2 (CIK_Q_POLICY): version-2 witnesses
+ * only, every target and the own key identity-qualifying, the witness bound to the issue's
+ * partition and the instrument's interval, each confirmed target to its own issue's
+ * partition (--partitions FILE: the expected digests, "ISSUE sha256:HEX" per line; without
+ * it no target is index-confirmed). Each line then adds "all", every failing reason.
  *
  * --region R (A2c.5 stage 2): FILE is the issue's text (mk/text-raw). The boundary verifier
  * partitions it; region R must be an established instrument region with key KEY; the
@@ -141,6 +148,117 @@ static int unhex(const char *h, uint8_t out[32]) {
     return 1;
 }
 
+/* a digest in hex, or "-" for none (all zeros) */
+static int unhex_opt(const char *h, uint8_t out[32]) {
+    if (!strcmp(h, "-")) {
+        memset(out, 0, 32);
+        return 1;
+    }
+    return unhex(h, out);
+}
+
+/* A version-2 witness line (A2c.5 stage 3; tools/identity_witness.py --v2):
+ *   W2 TEXT SPAN_BEGIN SPAN_END GROUP MEMBER INSTRUMENT OWN_EVIDENCE OWN_REF DATE_AGREES
+ *      INDEX ISSUE PARTITION REGION_START REGION_END N
+ *      [KEY EVIDENCE ISSUE PARTITION REF]×N RECORD
+ * (digests in hex, "-" for none; EVIDENCE q_evidence numbers; ISSUE "-" for none) */
+static int parse_w2(const char *line, q_witness *x) {
+    char th[80], orh[80], ih[80], iss[Q_ISSUE_MAX], ph[80], rh[80];
+    unsigned long long sb, se, rs, re;
+    unsigned grp, mem, oev, date, nt;
+    int used = 0;
+    if (sscanf(line, "W2 %79s %llu %llu %u %u %39s %u %79s %u %79s %15s %79s %llu %llu %u%n", th,
+               &sb, &se, &grp, &mem, x->instrument, &oev, orh, &date, ih, iss, ph, &rs, &re, &nt,
+               &used) != 15 ||
+        nt > Q_TARGETS_MAX)
+        return 0;
+    const char *q = line + used;
+    for (unsigned k = 0; k < nt; k++) {
+        unsigned ev;
+        char tis[Q_ISSUE_MAX], tph[80], trh[80];
+        int u2 = 0;
+        q_witness_target *t = &x->targets[k];
+        if (sscanf(q, " %39s %u %15s %79s %79s%n", t->key, &ev, tis, tph, trh, &u2) != 5 ||
+            !unhex_opt(tph, t->partition) || !unhex_opt(trh, t->ref))
+            return 0;
+        t->evidence = (uint8_t)ev;
+        snprintf(t->issue, sizeof t->issue, "%s", strcmp(tis, "-") ? tis : "");
+        q += u2;
+    }
+    if (sscanf(q, " %79s", rh) != 1 || !unhex(th, x->text) || !unhex_opt(orh, x->own_ref) ||
+        !unhex(ih, x->index) || !unhex_opt(ph, x->partition) || !unhex(rh, x->record))
+        return 0;
+    x->version = 2;
+    x->span_begin = sb;
+    x->span_end = se;
+    x->group = grp;
+    x->member = mem;
+    x->own_evidence = (uint8_t)oev;
+    x->own_date_agrees = date != 0;
+    snprintf(x->issue, sizeof x->issue, "%s", strcmp(iss, "-") ? iss : "");
+    x->region_start = rs;
+    x->region_end = re;
+    x->ntargets = nt;
+    return 1;
+}
+
+/* the expected partition digests of the issues (--partitions FILE: "ISSUE sha256:HEX" lines),
+ * sorted by issue */
+typedef struct {
+    char issue[Q_ISSUE_MAX];
+    uint8_t digest[32];
+} issue_digest;
+
+static issue_digest *expected_parts;
+static size_t n_expected_parts;
+
+static int cmp_issue(const void *a, const void *b) {
+    return strcmp(((const issue_digest *)a)->issue, ((const issue_digest *)b)->issue);
+}
+
+static int load_partitions(const char *path) {
+    FILE *g = fopen(path, "r");
+    if (!g)
+        return 0;
+    size_t cap = 4096;
+    expected_parts = calloc(cap, sizeof *expected_parts);
+    char line[256], iss[64], hex[128];
+    while (expected_parts && fgets(line, sizeof line, g)) {
+        if (sscanf(line, "%63s %127s", iss, hex) != 2 || strlen(iss) >= Q_ISSUE_MAX)
+            continue;
+        const char *h = strncmp(hex, "sha256:", 7) ? hex : hex + 7;
+        if (n_expected_parts == cap) {
+            issue_digest *u = realloc(expected_parts, 2 * cap * sizeof *u);
+            if (!u)
+                break;
+            expected_parts = u;
+            cap *= 2;
+        }
+        issue_digest *d = &expected_parts[n_expected_parts];
+        snprintf(d->issue, sizeof d->issue, "%s", iss);
+        if (unhex(h, d->digest))
+            n_expected_parts++;
+    }
+    fclose(g);
+    if (expected_parts)
+        qsort(expected_parts, n_expected_parts, sizeof *expected_parts, cmp_issue);
+    return expected_parts != NULL;
+}
+
+static bool issue_partition(void *ctx, const char *issue, uint8_t out[32]) {
+    (void)ctx;
+    issue_digest key;
+    snprintf(key.issue, sizeof key.issue, "%s", issue);
+    if (!n_expected_parts)
+        return false;
+    const issue_digest *d =
+        bsearch(&key, expected_parts, n_expected_parts, sizeof *expected_parts, cmp_issue);
+    if (!d)
+        return false;
+    memcpy(out, d->digest, 32);
+    return true;
+}
+
 /* the witnesses of one instrument's records */
 static q_witness *load_witnesses(const char *path, size_t *n) {
     FILE *g = fopen(path, "r");
@@ -162,6 +280,12 @@ static q_witness *load_witnesses(const char *path, size_t *n) {
         }
         q_witness *x = &w[*n];
         memset(x, 0, sizeof *x);
+        if (!strncmp(line, "W2 ", 3)) {
+            if (parse_w2(line, x))
+                (*n)++;
+            continue;
+        }
+        x->version = 1;
         char th[80], ih[80], rh[80];
         unsigned long long sb, se;
         unsigned grp, mem, own, date, nt;
@@ -199,8 +323,8 @@ static q_witness *load_witnesses(const char *path, size_t *n) {
 static bool span_owned(const cik_ing_view *v, am_span sp, size_t rs, size_t re) {
     if (sp.end <= sp.begin)
         return true; /* {0, 0}: no evidence */
-    size_t b = cik_ing_view_to_issue(v, (size_t)sp.begin, false);
-    size_t e = cik_ing_view_to_issue(v, (size_t)sp.end, true);
+    size_t b = cik_ing_view_source(v, (size_t)sp.begin, false);
+    size_t e = cik_ing_view_source(v, (size_t)sp.end, true);
     return b >= rs && e <= re && b <= e;
 }
 
@@ -228,9 +352,25 @@ static bool owned(const cik_ing_view *v, const am_edit *e, size_t rs, size_t re)
 }
 
 int main(int argc, char **argv) {
-    long source = -1; /* -1: baseline mode */
+    long source = -1; /* -1: none given */
     long region = -1; /* -1: FILE is the instrument's text */
-    while (argc > 2 && (!strcmp(argv[1], "--source") || !strcmp(argv[1], "--region"))) {
+    bool baseline = false;
+    const char *partitions = NULL;
+    for (;;) {
+        if (argc > 1 && !strcmp(argv[1], "--baseline")) {
+            baseline = true;
+            argv += 1;
+            argc -= 1;
+            continue;
+        }
+        if (argc > 2 && !strcmp(argv[1], "--partitions")) {
+            partitions = argv[2];
+            argv += 2;
+            argc -= 2;
+            continue;
+        }
+        if (!(argc > 2 && (!strcmp(argv[1], "--source") || !strcmp(argv[1], "--region"))))
+            break;
         char *end = NULL;
         long v = strtol(argv[2], &end, 0);
         if (!end || *end || v < 0 || v > 0xFFFFFF) {
@@ -244,9 +384,16 @@ int main(int argc, char **argv) {
         argv += 2;
         argc -= 2;
     }
-    if (argc != 4 && argc != 6) {
-        fprintf(stderr, "usage: amend-dump [--region R] [--source N] KEY DATE FILE "
+    /* the mode is explicit (A2c.5 stage 3): policy 2 on a region's view, or the baseline */
+    if ((argc != 4 && argc != 6) || baseline == (region >= 0) || (baseline && partitions)) {
+        fprintf(stderr, "usage: amend-dump --region R [--source N] [--partitions FILE] KEY DATE "
+                        "ISSUE [WITNESSES INDEX_DIGEST]\n"
+                        "       amend-dump --baseline [--source N] KEY DATE FILE "
                         "[WITNESSES INDEX_DIGEST]\n");
+        return 2;
+    }
+    if (partitions && !load_partitions(partitions)) {
+        fprintf(stderr, "amend-dump: cannot read %s\n", partitions);
         return 2;
     }
     size_t nw = 0;
@@ -285,11 +432,13 @@ int main(int argc, char **argv) {
     /* --region: the region's view, and its source conditions from the partition */
     cik_ing_view *view = NULL;
     cik_context *vctx = NULL;
+    uint8_t own_partition[32];
     size_t r_start = 0, r_end = 0;
     if (region >= 0) {
         cik_options vo = CIK_OPTIONS_INIT;
         cik_ing_partition *part = NULL;
-        if (cik_context_create(&vo, &vctx) || cik_ing_verify(vctx, (const char *)t, n, 0, &part)) {
+        if (cik_context_create(&vo, &vctx) ||
+            cik_ing_partition_build(vctx, (const char *)t, n, 0, &part)) {
             fprintf(stderr, "amend-dump: %s\n", cik_last_error());
             return 1;
         }
@@ -299,9 +448,13 @@ int main(int argc, char **argv) {
                     region, argv[3], argv[1]);
             return 1;
         }
-        const cik_ing_region *g = &part->regions[region];
+        const ing_region *g = &part->regions[region];
         r_start = g->start;
         r_end = g->end;
+        if (!unhex(part->digest + 7, own_partition)) {
+            fprintf(stderr, "amend-dump: partition digest\n");
+            return 1;
+        }
         uint32_t src = source < 0 ? 0 : (uint32_t)source;
         if ((region > 0 && part->regions[region - 1].cls == ING_UNRESOLVED) ||
             ((size_t)region + 1 < part->count && part->regions[region + 1].cls == ING_UNRESOLVED))
@@ -321,7 +474,7 @@ int main(int argc, char **argv) {
         if (!t)
             return 1;
         memcpy(t, view->text, n + 1);
-        cik_ing_free(vctx, part);
+        cik_ing_free(part);
     }
     cik_alloc a;
     cik_alloc_init(&a, NULL);
@@ -356,10 +509,22 @@ int main(int argc, char **argv) {
         if (view) {
             if (!owned(view, e, r_start, r_end))
                 rsrc |= Q_SRC_OWNER;
-            is0 = cik_ing_view_to_issue(view, (size_t)e->carrier_span.begin, false);
-            is1 = cik_ing_view_to_issue(view, (size_t)e->carrier_span.end, true);
+            is0 = cik_ing_view_source(view, (size_t)e->carrier_span.begin, false);
+            is1 = cik_ing_view_source(view, (size_t)e->carrier_span.end, true);
         }
-        q_verdict qv = cik_q_qualify(e, argv[1], &ids, w, argc == 6 ? index_digest : NULL, rsrc);
+        q_verdict qv;
+        if (view) {
+            q_expect x = {argc == 6 ? index_digest : NULL,
+                          own_partition,
+                          r_start,
+                          r_end,
+                          issue_partition,
+                          NULL,
+                          NULL,
+                          NULL};
+            qv = cik_q_qualify2(e, argv[1], &ids, w, &x, rsrc);
+        } else
+            qv = cik_q_qualify(e, argv[1], &ids, w, argc == 6 ? index_digest : NULL, rsrc);
         char th[65], rh[65];
         cik_sha256_hex(ids.text, th);
         cik_sha256_hex(ids.record, rh);
@@ -367,8 +532,11 @@ int main(int argc, char **argv) {
                "\"record\":\"%s\"}",
                th, (unsigned long long)ids.span_begin, (unsigned long long)ids.span_end, ids.group,
                ids.member, rh);
-        printf(",\"qualification\":{\"level\":\"%s\",\"reasons\":%u}", cik_q_level_string(qv.level),
+        printf(",\"qualification\":{\"level\":\"%s\",\"reasons\":%u", cik_q_level_string(qv.level),
                qv.reasons);
+        if (view)
+            printf(",\"all\":%u,\"policy\":\"%s\"", qv.all, CIK_Q_POLICY);
+        putchar('}');
         if (source < 0)
             printf(",\"source\":\"baseline\"");
         else
@@ -506,7 +674,7 @@ int main(int argc, char **argv) {
     cik_seg_free(&a, &s);
     free(t);
     free(wit);
-    cik_ing_view_free(vctx, view);
+    cik_ing_view_free(view);
     cik_context_free(vctx);
     return 0;
 }

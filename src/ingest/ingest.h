@@ -11,8 +11,8 @@
  * restarting after it). Anything it cannot establish is unresolved, never
  * dropped and never merged into a neighbour silently.
  *
- * Internal in stage 1: the public cik_ing_* surface arrives with the
- * versioned ABI of stage 3.
+ * Public since API version 2 (include/cik.h: cik_ing_verify, the regions, the
+ * views); this header is the library's own view of the same objects.
  */
 #ifndef CIK_INGEST_H
 #define CIK_INGEST_H
@@ -20,7 +20,7 @@
 #include "../core/internal.h"
 
 /* The segmentation version; part of every partition digest. */
-#define CIK_ING_VERSION "cik-ing/1"
+#define CIK_ING_VERSION CIK_SEGMENTATION_VERSION
 
 enum {
     ING_INSTRUMENT = 1, /* an instrument of the issue, with its key */
@@ -75,7 +75,7 @@ typedef struct {
     uint32_t evidence;     /* ING_EV_* */
     uint32_t why;          /* ING_WHY_* when unresolved */
     uint32_t page;         /* printed page where the region starts; 0 when unknown */
-} cik_ing_region;
+} ing_region;
 
 /* A contents entry and what became of it. */
 enum {
@@ -92,8 +92,10 @@ typedef struct {
                               its text when it has no designation */
 } cik_ing_entry;
 
-typedef struct {
-    cik_ing_region *regions;
+/* The partition (public as an opaque cik_ing_partition, include/cik.h). */
+struct cik_ing_partition {
+    cik_alloc alloc; /* the creating context's allocator: the partition outlives it */
+    ing_region *regions;
     size_t count;
     char text_digest[72]; /* "sha256:" and 64 hex digits of the text */
     char digest[72];      /* "sha256:" over CIK_ING_VERSION, the text digest and the regions */
@@ -104,20 +106,19 @@ typedef struct {
     size_t established;   /* instrument regions */
     size_t missing;       /* entries with no heading found */
     cik_ing_entry *entry; /* the contents entries, in order (orphan lines excluded) */
-} cik_ing_partition;
+    cik_ing_region *pub;  /* the regions in the public layout, keys pointing into `regions` */
+};
 
-/* Partitions `length` bytes of UTF-8 (need not be NUL-terminated). Invalid
- * UTF-8 fails with CIK_ERROR_INVALID_ARGUMENT, more than CIK_MAX_TEXT_BYTES
- * with CIK_ERROR_LIMIT. `rules_off` removes grammar rules (ING_RULE_*; 0 in
- * production). The context resolves designations to address keys. */
-cik_status cik_ing_verify(const cik_context *context, const char *text, size_t length,
-                          uint32_t rules_off, cik_ing_partition **out);
-void cik_ing_free(const cik_context *context, cik_ing_partition *partition);
+/* cik_ing_verify (public) with grammar rules removed: `rules_off` (ING_RULE_*; 0 in
+ * production) is for the splitter-mutant tests. The context resolves designations to address
+ * keys. Freed with cik_ing_free. */
+cik_status cik_ing_partition_build(const cik_context *context, const char *text, size_t length,
+                                   uint32_t rules_off, cik_ing_partition **out);
 
 /* ---- instrument views (stage 2) ---------------------------------------------------------- */
 
 /* The cleaning version: tools/mk_instruments.py's rules (see view.c). */
-#define CIK_ING_VIEW_VERSION "cik-view/1"
+#define CIK_ING_VIEW_VERSION CIK_VIEW_VERSION
 
 /* View bytes [vstart, vstart + vlen) derive from issue bytes [istart, istart + ilen). A copy
  * maps byte for byte (vlen == ilen); otherwise every view byte maps to the whole source
@@ -128,14 +129,16 @@ typedef struct {
     bool copy;
 } cik_ing_seg;
 
-typedef struct {
-    char *text; /* NUL-terminated for convenience; `length` bytes */
+/* The view (public as an opaque cik_ing_view, include/cik.h). */
+struct cik_ing_view {
+    cik_alloc alloc; /* the creating context's allocator */
+    char *text;      /* NUL-terminated for convenience; `length` bytes */
     size_t length;
     cik_ing_seg *seg; /* ordered, tiling [0, length) */
     size_t nseg;
     size_t start, end; /* the region of the issue it views */
     size_t garbled;    /* garbled pages overlapping the region */
-} cik_ing_view;
+};
 
 enum {
     ING_VIEW_WHOLE = 1u << 0 /* no stripping and no final LF: the cleaned text itself, as
@@ -143,14 +146,10 @@ enum {
 };
 
 /* The view of issue bytes [start, end) (a region of the partition). `year` selects the 2011
- * font folds. Fails on invalid UTF-8 or arguments, or memory. */
+ * font folds. Fails on invalid UTF-8 or arguments, or memory. Freed with cik_ing_view_free
+ * (public). cik_ing_view_create (public) is this for a region of a partition. */
 cik_status cik_ing_view_make(const cik_context *context, const char *text, size_t length,
                              size_t start, size_t end, int year, uint32_t flags,
                              cik_ing_view **out);
-void cik_ing_view_free(const cik_context *context, cik_ing_view *view);
-/* The issue offset of view offset `offset`: a start offset maps to the start of its
- * segment's source, an end offset (end = true) to the end of the preceding byte's source. */
-size_t cik_ing_view_to_issue(const cik_ing_view *view, size_t offset, bool end);
-const char *cik_ing_class_name(uint32_t cls);
 
 #endif

@@ -22,6 +22,8 @@
 
 #include "ingest.h"
 
+#include "../core/sha256.h"
+
 #define GARBLED "[[garbled page]]"
 
 typedef struct {
@@ -402,6 +404,7 @@ cik_status cik_ing_view_make(const cik_context *context, const char *text, size_
     V = cik_calloc(a, 1, sizeof *V);
     if (!V)
         goto fail;
+    V->alloc = *a;
     V->text = v.out;
     V->length = v.n;
     V->text[v.n] = '\0';
@@ -424,13 +427,46 @@ fail:
     return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "cik_ing_view_make: out of memory");
 }
 
-void cik_ing_view_free(const cik_context *context, cik_ing_view *view) {
-    if (!context || !view)
+void cik_ing_view_free(cik_ing_view *view) {
+    if (!view)
         return;
-    const cik_alloc *a = cik_context_alloc(context);
-    cik_free(a, view->text);
-    cik_free(a, view->seg);
-    cik_free(a, view);
+    cik_alloc a = view->alloc;
+    cik_free(&a, view->text);
+    cik_free(&a, view->seg);
+    cik_free(&a, view);
+}
+
+cik_status cik_ing_view_create(const cik_context *context, const char *text, size_t length,
+                               const cik_ing_partition *partition, size_t region,
+                               cik_ing_view **out) {
+    if (!out)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_ing_view_create: out is NULL");
+    *out = NULL;
+    if (!context || !partition || region >= partition->count || (!text && length))
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_ing_view_create: bad arguments");
+    /* the partition must be of this text */
+    cik_sha256 s;
+    uint8_t d[32];
+    char hex[72];
+    cik_sha256_init(&s);
+    cik_sha256_update(&s, text ? text : "", length);
+    cik_sha256_final(&s, d);
+    memcpy(hex, "sha256:", 7);
+    cik_sha256_hex(d, hex + 7);
+    if (strcmp(hex, partition->text_digest) != 0)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT,
+                        "cik_ing_view_create: the partition is of another text");
+    const ing_region *g = &partition->regions[region];
+    int year = 0;
+    for (int k = 0; k < 4 && partition->date[k] >= '0' && partition->date[k] <= '9'; k++)
+        year = year * 10 + (partition->date[k] - '0');
+    return cik_ing_view_make(context, text, length, g->start, g->end, year, 0, out);
+}
+
+const char *cik_ing_view_text(const cik_ing_view *view, size_t *length) {
+    if (length)
+        *length = view ? view->length : 0;
+    return view ? view->text : "";
 }
 
 /* the segment holding view byte b (b < length) */
@@ -446,7 +482,7 @@ static const cik_ing_seg *seg_of(const cik_ing_view *view, size_t b) {
     return &view->seg[lo];
 }
 
-size_t cik_ing_view_to_issue(const cik_ing_view *view, size_t offset, bool end) {
+size_t cik_ing_view_source(const cik_ing_view *view, size_t offset, int end) {
     if (!view || !view->nseg || !view->length)
         return view ? view->start : 0;
     if (offset > view->length)

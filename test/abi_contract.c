@@ -1,7 +1,7 @@
 /* Citation Kane: ABI contract probe (make abi-check).
  *
  * Prints the layout of every public struct and the value of every public
- * constant as JSON. tools/check_abi.py compares it with test/fixtures/abi-1.json:
+ * constant as JSON. tools/check_abi.py compares it with test/fixtures/abi-<major>.json:
  * any difference is an ABI change and needs a new fixture and API version.
  * The fixture is for 64-bit targets (LP64 and LLP64 agree on these types).
  * Adapted from Xlm Rose test/abi_contract.c (see PROVENANCE.md). */
@@ -20,6 +20,14 @@ static void put(const char *key, unsigned long long value) {
 #define SIZE(t) put("sizeof " #t, sizeof(t))
 #define OFF(t, m) put("offsetof " #t "." #m, offsetof(t, m))
 #define VALUE(c) put(#c, (unsigned long long)(c))
+
+/* a string constant (its characters are plain ASCII: no escaping needed) */
+static void put_string(const char *key, const char *value) {
+    printf("%s\n  \"%s\": \"%s\"", first ? "{" : ",", key, value);
+    first = 0;
+}
+
+#define STRING(c) put_string(#c, c)
 
 int main(void) {
     size_t pointer = sizeof(void *), size = sizeof(size_t);
@@ -131,6 +139,41 @@ int main(void) {
     VALUE(CIK_ABBREVIATIONS_NO_BUILTIN);
     VALUE(CIK_MAX_TEXT_BYTES);
     VALUE(CIK_MAX_QUOTE_BYTES);
+
+    /* API version 2: issue segmentation and instrument views */
+    SIZE(cik_region_class);
+    SIZE(cik_ing_region);
+    OFF(cik_ing_region, struct_size);
+    OFF(cik_ing_region, start);
+    OFF(cik_ing_region, end);
+    OFF(cik_ing_region, region_class);
+    OFF(cik_ing_region, evidence);
+    OFF(cik_ing_region, unresolved);
+    OFF(cik_ing_region, page);
+    OFF(cik_ing_region, key);
+    VALUE(CIK_REGION_INSTRUMENT);
+    VALUE(CIK_REGION_CONTENTS);
+    VALUE(CIK_REGION_PART);
+    VALUE(CIK_REGION_FURNITURE);
+    VALUE(CIK_REGION_EDITORIAL);
+    VALUE(CIK_REGION_OTHER);
+    VALUE(CIK_REGION_UNRESOLVED);
+    VALUE(CIK_EVIDENCE_CONTENTS);
+    VALUE(CIK_EVIDENCE_HEADING);
+    VALUE(CIK_EVIDENCE_PAGE);
+    VALUE(CIK_EVIDENCE_SIGNATURE);
+    VALUE(CIK_EVIDENCE_NUMBERING);
+    VALUE(CIK_UNRESOLVED_NO_ENTRY);
+    VALUE(CIK_UNRESOLVED_NO_HEADING);
+    VALUE(CIK_UNRESOLVED_NO_STRUCTURE);
+    VALUE(CIK_UNRESOLVED_AMBIGUOUS);
+    VALUE(CIK_UNRESOLVED_ANNEX);
+    VALUE(CIK_UNRESOLVED_UNCLASSIFIED);
+    VALUE(CIK_UNRESOLVED_NO_CONTENTS);
+    VALUE(CIK_WITNESS_VERSION);
+    STRING(CIK_SEGMENTATION_VERSION);
+    STRING(CIK_VIEW_VERSION);
+    STRING(CIK_QUALIFICATION_POLICY);
     printf("\n}\n");
     return 0;
 }

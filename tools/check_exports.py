@@ -112,7 +112,8 @@ def main():
         elif os_name == "windows":
             dyn = pe_exports(shared[0])
         else:
-            dyn = nm(["-D", "--defined-only", shared[0]], os_name) - {"CIK_1"}
+            # the symbol version node (CIK_<major>) is not a function
+            dyn = {d for d in nm(["-D", "--defined-only", shared[0]], os_name) if not re.fullmatch(r"CIK_\d+", d)}
         for s in sorted(dyn - exp):
             errors.append(f"{s}: exported by {shared[0]} but not in {exports}")
         for s in sorted(exp - dyn):

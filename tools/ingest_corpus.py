@@ -10,7 +10,8 @@ Runs build/ingest-dump on every issue of DIR/mk/text-raw and writes:
 Gates (exit status 1 when one fails):
 1. conservation, checked here independently of the C code: the regions of every
    issue tile [0, length) and the text digest is the file's SHA-256;
-2. the permanent regression material (test/regress/a2c5-source-integrity.json):
+2. the permanent regression material (test/regress/a2c5-source-integrity.json), and its
+   segmentation faults of stages 1 and 2, checked by region class, key and extent:
    every embedded instrument and its host established as separate instruments;
    the census's two false positives not split; R/2011/NGM/55 and TV/2012/7
    established;
@@ -129,6 +130,47 @@ def regression(parts):
         results.append({"issue": c["issue"], "host": c["host_key"], "embedded": c["embedded_key"], "ok": ok})
         if not ok:
             failures.append(f"{c['issue']}: {c['host_key']} / {c['embedded_key']} not as expected")
+    return results, failures
+
+
+def segmentation_faults(parts, text_dir, dump):
+    """The segmentation faults of stages 1 and 2 (segmentation_faults), checked structurally:
+    region classes, keys and extents, never source text."""
+    reg = json.loads(REGRESS.read_text(encoding="utf-8"))
+    results, failures = [], []
+    for c in reg.get("segmentation_faults", []):
+        p = parts.get(c["issue"])
+        ok = False
+        if c["kind"] == "clean_keeps_line":
+            r = subprocess.run([dump, "--clean", str(text_dir / f"{c['issue']}.txt")], capture_output=True,
+                               check=False)
+            line = "".join(chr(x) for x in c["codepoints"])
+            ok = r.returncode == 0 and line in r.stdout.decode("utf-8").split("\n")
+        elif p is not None:
+            regs = p["regions"]
+            i = next((k for k, g in enumerate(regs) if g[3] == c["key"]), None)
+            g = regs[i] if i is not None else None
+            if c["kind"] == "region_to_end":
+                ok = g is not None and g[2] == "instrument" and g[1] == p["len"]
+            elif c["kind"] == "followed_by":
+                nxt = regs[i + 1:i + 1 + len(c["next"])] if g else []
+                ok = (g is not None and g[2] == "instrument" and len(nxt) == len(c["next"])
+                      and all(n[2] == want for n, want in zip(nxt, c["next"]))
+                      and nxt[0][5] & c["next_why"]
+                      and all(k is None or n[3] == k for n, k in zip(nxt, c["next_key"])))
+            elif c["kind"] == "starts_at_designation":
+                if g is not None and g[2] == "instrument":
+                    parts_ = c["key"].split("/")
+                    desig = f"{parts_[-1]}/{parts_[1]}"
+                    text = (text_dir / f"{c['issue']}.txt").read_bytes()
+                    first = text[g[0]:g[1]].split(b"\n", 1)[0].decode("utf-8", errors="replace")
+                    ok = desig in first
+            elif c["kind"] == "unresolved_with_neighbour":
+                ok = (g is not None and g[2] == "unresolved" and g[5] & c["why"] and i + 1 < len(regs)
+                      and regs[i + 1][2] == "instrument" and regs[i + 1][3] == c["neighbour"])
+        results.append({"kind": c["kind"], "issue": c["issue"], "key": c.get("key"), "ok": bool(ok)})
+        if not ok:
+            failures.append(f"segmentation fault regressed: {c['kind']} {c['issue']} {c.get('key')}")
     return results, failures
 
 
@@ -322,6 +364,8 @@ def main():
     total = sum(bytes_by.values())
     reg_results, reg_fail = regression(parts) if not a.issues else ([], [])
     failures += reg_fail
+    seg_results, seg_fail = segmentation_faults(parts, text_dir, a.dump) if not a.issues else ([], [])
+    failures += seg_fail
     mut_report, mut_fail = mutants(a.dump, text_dir, parts) if not a.issues else ({}, [])
     failures += mut_fail
     meta_report, meta_viol = metamorphic(a.dump, text_dir, parts, a.sample)
@@ -343,6 +387,8 @@ def main():
         "entries_without_heading": sum(p["missing"] for p in plist),
         "regression": {"cases": len(reg_results), "passed": sum(r["ok"] for r in reg_results),
                        "results": reg_results},
+        "segmentation_faults": {"cases": len(seg_results), "passed": sum(r["ok"] for r in seg_results),
+                                "results": seg_results},
         "mutants": mut_report,
         "metamorphic": {"sample_every": a.sample, "results": meta_report, "violations": meta_viol},
         "differential": {"index_keys": diff["index_keys"], "recovered": len(diff["recovered"]),

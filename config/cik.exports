@@ -1,10 +1,22 @@
 # Exported symbols of the shared library: exactly the CIK_API functions in
-# include/cik.h (tools/check_exports.py verifies both). ABI major version 1.
+# include/cik.h (tools/check_exports.py verifies both). ABI major version 2.
 cik_api_version
 cik_check
 cik_check_address
 cik_context_create
 cik_context_free
+cik_ing_class_string
+cik_ing_date
+cik_ing_digest
+cik_ing_free
+cik_ing_region_count
+cik_ing_region_get
+cik_ing_text_digest
+cik_ing_verify
+cik_ing_view_create
+cik_ing_view_free
+cik_ing_view_source
+cik_ing_view_text
 cik_last_error
 cik_reason_string
 cik_result_count

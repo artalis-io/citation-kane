@@ -18,12 +18,16 @@ lives outside the repository, by default in `~/artalis.io/data/citation-kane`.
 | `view_run.py` | A2c.5 stage 2: the established partition regions as instrument views (`ingest-dump --views`, cleaning `cik-view/1`), with an index in the splitter's format and each region's source conditions |
 | `stage2_gate.py` | A2c.5 stage 2: records read from views against the baseline: the wrong commencements fixed, the positive controls unchanged, qualification populations by reason |
 | `isolation_corpus.py` | A2c.5 stage 2: record-level isolation on sampled adjacent pairs: exchanged, entry removed, heading removed |
+| `identity_witness.py` | The identity-witness provider: version-1 witnesses for the baseline; `--v2` version-2 witnesses (policy `cik-qualify/2`) with each key's evidence type, bound to the partitions, and the expected partition digests for `amend-dump --partitions` |
+| `coverage_inventory.py` | A2c.5: every baseline record no longer read (with its region's reason), every record a source condition holds, and every recovered record by mechanism and instrument |
+| `qualification_waterfall.py` | A2c.5 stage 3: where each record stops under policy 2: the cumulative tiers, each tier alone, every overlap, identity by reason |
+| `witness_invalidation.py` | A2c.5 stage 3: version-1 witnesses, re-segmented issues and moved intervals invalidate every dependent witness, on a corpus sample |
 | `label_mk.py` | Build gold records from labelled Magyar Közlöny excerpts (by exact substring) |
 | `harvest_short_titles.py` | Collect `(a továbbiakban: …)` definitions of laws as abbreviation-table candidates |
 | `score.py` | Score `cik-scan` on gold sets: full level or instrument level (C1); `--gates` fails below the 0.1.0 gates (`make gates`) |
 | `build_abbrev_table.py` | Build `data/abbreviations.json` from the candidates and `data/abbreviations.hand.json` by fixed review rules |
 | `gen_abbrev_builtin.py` | Generate `src/scan/abbrev_builtin.h`, the compiled-in table, from `data/abbreviations.json` (`make abbrev-table`; `make check` verifies it is current) |
-| `check_abi.py` | Compare the ABI probe's output with `test/fixtures/abi-1.json`, and require the probe to cover every public member and constant (`make abi-check`) |
+| `check_abi.py` | Compare the ABI probe's output with `test/fixtures/abi-<major>.json`, and require the probe to cover every public member and constant (`make abi-check`) |
 | `check_exports.py` | Require the export list, the header's `CIK_API` functions and the shared library's exports to agree, and the static archive to stay in `cik_` (`make abi-check`) |
 | `lint.py` | Library boundaries: no stdio, exit, environment, direct allocation or non-C11 calls in `src/`; header and CLI includes (`make lint`, with `--self-test`) |
 | `format.sh` | clang-format 22.1.8 over the handwritten C (`make format`; `--check` in `make lint`) |

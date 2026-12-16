@@ -32,26 +32,28 @@ LIB_HDR = include/cik.h src/core/internal.h src/scan/abbrev.h src/scan/abbrev_bu
           src/segment/segment.h src/quote/quote.h src/accept/accept.h src/addr/addr.h src/verify/verify.h src/core/sha256.h src/qualify/qualify.h src/ingest/ingest.h
 STATIC  = $(BUILD)/libcik.a
 
-# Shared library: ABI major 1 (CIK_API_VERSION); exports exactly config/cik.exports.
+# Shared library: ABI major $(ABI_MAJOR) (CIK_API_VERSION); exports exactly config/cik.exports.
+# Version 2 (A2c.5 stage 3) adds issue segmentation and instrument views (cik_ing_*).
+ABI_MAJOR = 2
 ifeq ($(CIK_OS),darwin)
 SHARED = $(BUILD)/libcik.dylib
 SHARED_REAL = $(BUILD)/libcik.$(CIK_VERSION).dylib
-SHARED_ABI = $(BUILD)/libcik.1.dylib
+SHARED_ABI = $(BUILD)/libcik.$(ABI_MAJOR).dylib
 SHARED_EXPORTS = $(BUILD)/cik.exports.darwin
-SHARED_FLAGS = -dynamiclib -Wl,-install_name,@rpath/libcik.1.dylib \
+SHARED_FLAGS = -dynamiclib -Wl,-install_name,@rpath/libcik.$(ABI_MAJOR).dylib \
                -Wl,-exported_symbols_list,$(SHARED_EXPORTS)
 else ifeq ($(CIK_OS),linux)
 SHARED = $(BUILD)/libcik.so
 SHARED_REAL = $(BUILD)/libcik.so.$(CIK_VERSION)
-SHARED_ABI = $(BUILD)/libcik.so.1
+SHARED_ABI = $(BUILD)/libcik.so.$(ABI_MAJOR)
 SHARED_EXPORTS = $(BUILD)/cik.map
 # -z defs: no undefined symbols; dropped for sanitizer builds, whose runtime
 # enters only at the executable's link.
 SHARED_DEFS ?= -Wl,-z,defs
-SHARED_FLAGS = -shared -Wl,-soname,libcik.so.1 -Wl,--version-script,$(SHARED_EXPORTS) $(SHARED_DEFS)
+SHARED_FLAGS = -shared -Wl,-soname,libcik.so.$(ABI_MAJOR) -Wl,--version-script,$(SHARED_EXPORTS) $(SHARED_DEFS)
 else
-# MinGW-w64: libcik-1.dll with the import library libcik.dll.a.
-SHARED = $(BUILD)/libcik-1.dll
+# MinGW-w64: libcik-$(ABI_MAJOR).dll with the import library libcik.dll.a.
+SHARED = $(BUILD)/libcik-$(ABI_MAJOR).dll
 SHARED_REAL = $(SHARED)
 SHARED_ABI = $(SHARED)
 IMPLIB = $(BUILD)/libcik.dll.a
@@ -83,7 +85,7 @@ $(STATIC): $(LIB_OBJ)
 EXPORTS = $(shell sed -e '/^[[:punct:]]/d' config/cik.exports)
 $(BUILD)/cik.map: config/cik.exports
 	@mkdir -p $(BUILD)
-	{ echo 'CIK_1 {'; echo '  global:'; for s in $(EXPORTS); do echo "    $$s;"; done; \
+	{ echo 'CIK_$(ABI_MAJOR) {'; echo '  global:'; for s in $(EXPORTS); do echo "    $$s;"; done; \
 	  echo '  local: *;'; echo '};'; } > $@
 $(BUILD)/cik.exports.darwin: config/cik.exports
 	@mkdir -p $(BUILD)
@@ -252,11 +254,11 @@ $(BUILD)/abi_contract$(EXE): test/abi_contract.c include/cik.h
 	@mkdir -p $(BUILD)
 	$(PROGRAM) $< $(LINK) -o $@
 
-# Public layouts and values against test/fixtures/abi-1.json; exported symbols
+# Public layouts and values against test/fixtures/abi-$(ABI_MAJOR).json; exported symbols
 # against config/cik.exports.
 abi-check: $(BUILD)/abi_contract$(EXE) $(STATIC) $(SHARED_REAL)
 	$(BUILD)/abi_contract > $(BUILD)/abi-current.json
-	$(PYTHON) -I tools/check_abi.py test/fixtures/abi-1.json $(BUILD)/abi-current.json include/cik.h
+	$(PYTHON) -I tools/check_abi.py test/fixtures/abi-$(ABI_MAJOR).json $(BUILD)/abi-current.json include/cik.h
 	$(PYTHON) -I tools/check_exports.py --os $(CIK_OS) include/cik.h config/cik.exports \
 	    $(STATIC) $(SHARED_REAL)
 

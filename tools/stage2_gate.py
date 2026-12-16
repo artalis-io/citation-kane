@@ -11,7 +11,8 @@ matched by instrument, carrier, operation and targets (the files differ). Checks
      each record exists and commences on its expected date;
   2. the positive controls (positive_controls): each record exists, with its operation,
      targets, texts and commencement unchanged; its qualification is reported, and any
-     change is explained by a source condition (Q_PRE_SOURCE);
+     change is explained by a source condition (Q_PRE_SOURCE) or, under policy 2, by an
+     identity reason (structural: a target known by its designation only);
   3. the populations: records per qualification level in both runs, and the records
      qualified for application in the baseline that are not now, by the reason now
      holding them (Q_PRE_SOURCE and its conditions, or others), and the reverse.
@@ -94,13 +95,17 @@ def main():
             entry["reasons"] = [(x.get("qualification") or {}).get("reasons", 0) for x in xs]
             entry["source"] = [x.get("source") for x in xs]
             # a level change must come from the source conditions alone
+            # under policy 2 (stage 3) a control may also stop at identity: structural, with an
+            # identity reason (a designation-only target)
             unexplained = [x for x in xs if level(x) != "qualified_for_application"
-                           and not ((x.get("qualification") or {}).get("reasons", 0) & Q_PRE_SOURCE)]
+                           and not ((x.get("qualification") or {}).get("reasons", 0) & Q_PRE_SOURCE)
+                           and not (level(x) == "structurally_verified"
+                                    and (x.get("qualification") or {}).get("reasons", 0) & 0xFFFF)]
             entry["ok"] = not changed and not unexplained
             if changed:
                 fails.append(f"positive control changed: {c['carrier']} {c['targets']}: {changed}")
             if unexplained:
-                fails.append(f"positive control lost application without a source condition: {c['carrier']}")
+                fails.append(f"positive control lost application without a source or identity reason: {c['carrier']}")
         controls.append(entry)
 
     def levels(recs):

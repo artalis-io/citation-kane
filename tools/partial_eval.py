@@ -67,7 +67,7 @@ def main():
             path, date = d / "mk/instruments" / r["file"], r["date"]
         else:
             path, date = base / "synthetic" / (key.replace("/", "-") + ".txt"), "2099-01-10"
-        res = subprocess.run([a.dump, key, date, str(path)], capture_output=True, text=True)
+        res = subprocess.run([a.dump, "--baseline", key, date, str(path)], capture_output=True, text=True)
         lines = [json.loads(x) for x in res.stdout.splitlines()] if res.returncode == 0 else []
         raw[f"{set_name}:{key}"] = {"returncode": res.returncode, "lines": lines}
         cache[(set_name, key)] = [x for x in lines if "carrier" in x and "operation" in x]

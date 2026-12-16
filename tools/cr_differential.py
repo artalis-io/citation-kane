@@ -147,7 +147,7 @@ def run_downstream(out, v, idx, jobs):
                 continue
             p = str(base / r["file"])
             fs[ex.submit(dump_one, "segment-dump", [r["key"], p])] = ("seg", r)
-            fs[ex.submit(dump_one, "amend-dump", [r["key"], r["date"] or "", p])] = ("amd", r)
+            fs[ex.submit(dump_one, "amend-dump", ["--baseline", r["key"], r["date"] or "", p])] = ("amd", r)
         for f in cf.as_completed(fs):
             kind, r = fs[f]
             rc, so = f.result()

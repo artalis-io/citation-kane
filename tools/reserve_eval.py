@@ -75,7 +75,7 @@ def main():
         key, pid = s["key"], f"gen-rank-{s['rank']:03d}"
         if key not in cache:
             r = idx[key]
-            res = subprocess.run([a.dump, key, r["date"] or "-", str(d / "mk/instruments" / r["file"])],
+            res = subprocess.run([a.dump, "--baseline", key, r["date"] or "-", str(d / "mk/instruments" / r["file"])],
                                  capture_output=True, text=True)
             lines = [json.loads(x) for x in res.stdout.splitlines()] if res.returncode == 0 else []
             raw[key] = {"returncode": res.returncode, "lines": lines}

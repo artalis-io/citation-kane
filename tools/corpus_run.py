@@ -38,8 +38,12 @@ def run_one(dump, key, date, path, file, wit=None, source=None, region=None):
     # source: the row's source conditions (A2c.5 stage 2, view_run.py); absent in the
     # splitter's index, where amend-dump qualifies as the baseline did. region: the kernel
     # reads the region's view of the issue text at path (amend-dump --region)
-    args = ([dump] + (["--region", str(region)] if region is not None else [])
-            + (["--source", str(source)] if source is not None else []) + [key, date, str(path)])
+    args = ([dump] + (["--region", str(region)] if region is not None else ["--baseline"])
+            + (["--source", str(source)] if source is not None else []))
+    if region is not None and wit and (wit[0] / "partitions.txt").exists():
+        # version-2 witnesses: the expected partition digests of every issue (stage 3)
+        args += ["--partitions", str(wit[0] / "partitions.txt")]
+    args += [key, date, str(path)]
     if wit:  # the identity witnesses issued for this text, and the index they were issued against
         args += [str(wit[0] / (file.replace("/", "__") + ".wit")), wit[1]]
     r = subprocess.run(args, capture_output=True)

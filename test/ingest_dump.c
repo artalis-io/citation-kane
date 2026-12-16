@@ -81,19 +81,19 @@ static int views(cik_context *ctx, const char *path, const char *dir, bool whole
             return 1;
         }
         fwrite(v->text, 1, v->length, stdout);
-        cik_ing_view_free(ctx, v);
+        cik_ing_view_free(v);
         free(t);
         return 0;
     }
     cik_ing_partition *p = NULL;
-    if (cik_ing_verify(ctx, t, n, 0, &p)) {
+    if (cik_ing_partition_build(ctx, t, n, 0, &p)) {
         fprintf(stderr, "ingest-dump: %s: %s\n", path, cik_last_error());
         free(t);
         return 1;
     }
     size_t k = 0;
     for (size_t r = 0; r < p->count; r++) {
-        const cik_ing_region *g = &p->regions[r];
+        const ing_region *g = &p->regions[r];
         if (g->cls != ING_INSTRUMENT)
             continue;
         cik_ing_view *v = NULL;
@@ -109,7 +109,7 @@ static int views(cik_context *ctx, const char *path, const char *dir, bool whole
             fprintf(stderr, "ingest-dump: cannot write %s\n", out);
             if (f)
                 fclose(f);
-            cik_ing_view_free(ctx, v);
+            cik_ing_view_free(v);
             rc = 1;
             break;
         }
@@ -119,9 +119,9 @@ static int views(cik_context *ctx, const char *path, const char *dir, bool whole
         json_string(g->key);
         printf(",\"garbled\":%zu,\"length\":%zu,\"segments\":%zu}\n", v->garbled, v->length,
                v->nseg);
-        cik_ing_view_free(ctx, v);
+        cik_ing_view_free(v);
     }
-    cik_ing_free(ctx, p);
+    cik_ing_free(p);
     free(t);
     return rc;
 }
@@ -164,7 +164,7 @@ int main(int argc, char **argv) {
             continue;
         }
         cik_ing_partition *p = NULL;
-        cik_status st = cik_ing_verify(ctx, t, n, (uint32_t)rules_off, &p);
+        cik_status st = cik_ing_partition_build(ctx, t, n, (uint32_t)rules_off, &p);
         if (st) {
             fprintf(stderr, "ingest-dump: %s: %s\n", argv[k], cik_last_error());
             free(t);
@@ -178,9 +178,9 @@ int main(int argc, char **argv) {
                n, p->date, p->text_digest, p->digest, p->entries, p->keyed, p->established,
                p->missing);
         for (size_t r = 0; r < p->count; r++) {
-            const cik_ing_region *g = &p->regions[r];
+            const ing_region *g = &p->regions[r];
             printf("%s[%zu,%zu,\"%s\",", r ? "," : "", g->start, g->end,
-                   cik_ing_class_name(g->cls));
+                   cik_ing_class_string(g->cls));
             json_string(g->key);
             printf(",%u,%u,%u]", g->evidence, g->why, g->page);
         }
@@ -192,7 +192,7 @@ int main(int argc, char **argv) {
             putchar(']');
         }
         printf("]}\n");
-        cik_ing_free(ctx, p);
+        cik_ing_free(p);
         free(t);
     }
     cik_context_free(ctx);

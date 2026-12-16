@@ -136,6 +136,27 @@ static cik_status lookup(void *store, const char *address, const char *date, cik
 cik_source my_source = {sizeof my_source, my_store, lookup};
 ```
 
+Since API version 2, a whole gazette issue can be partitioned: every byte
+belongs to exactly one region, and an instrument's region is established only
+by its heading, its contents entry and structural evidence. Anything else is
+unresolved, never merged into a neighbour.
+
+```c
+cik_ing_partition *p = NULL;
+cik_ing_verify(ctx, issue, issue_len, &p);          /* the issue's extracted text */
+for (size_t i = 0; i < cik_ing_region_count(p); i++) {
+    const cik_ing_region *g = cik_ing_region_get(p, i);
+    if (g->region_class != CIK_REGION_INSTRUMENT)
+        continue;                                    /* g->key: "R/2014/KORM/87" */
+    cik_ing_view *v = NULL;
+    cik_ing_view_create(ctx, issue, issue_len, p, i, &v);
+    /* cik_ing_view_text(v, &n): the instrument, page furniture removed;
+       cik_ing_view_source(v, offset, 0): where a view offset lies in the issue */
+    cik_ing_view_free(v);
+}
+cik_ing_free(p);
+```
+
 [`include/cik.h`](include/cik.h) is the contract. Ownership, limits, error
 codes and thread safety are documented beside each declaration.
 
@@ -145,14 +166,14 @@ Requirements: a C11 compiler (GCC or clang; MinGW-w64 on Windows) and make.
 Python 3 is used only by the development tools.
 
 ```sh
-make                          # libcik.a, the shared library (libcik.so.1, libcik.1.dylib, libcik-1.dll), cik-scan
+make                          # libcik.a, the shared library (libcik.so.2, libcik.2.dylib, libcik-2.dll), cik-scan
 make install PREFIX=/usr/local
 pkg-config --cflags --libs cik
 ```
 
-The shared library exports exactly the 14 `cik_` functions of the header.
+The shared library exports exactly the 26 `cik_` functions of the header.
 Options and results are `struct_size`-versioned, so later fields are
-appended without breaking callers. `test/fixtures/abi-1.json` pins the ABI.
+appended without breaking callers. `test/fixtures/abi-2.json` pins the ABI (API version 2; `abi-1.json` was version 1).
 
 | Command | What it checks |
 | --- | --- |

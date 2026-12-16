@@ -859,8 +859,8 @@ static size_t imprint_end(const ing_t *g, size_t i) {
     return j;
 }
 
-cik_status cik_ing_verify(const cik_context *context, const char *text, size_t length,
-                          uint32_t rules_off, cik_ing_partition **out) {
+cik_status cik_ing_partition_build(const cik_context *context, const char *text, size_t length,
+                                   uint32_t rules_off, cik_ing_partition **out) {
     if (!out)
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_ing_verify: out is NULL");
     *out = NULL;
@@ -889,7 +889,7 @@ cik_status cik_ing_verify(const cik_context *context, const char *text, size_t l
     entry_t *E = NULL;
     head_t *H = NULL;
     bound_t *B = NULL;
-    cik_ing_region *R = NULL;
+    ing_region *R = NULL;
     char *scratch = NULL;
     uint32_t *bare = NULL; /* bare page numbers at a page's edge */
     size_t ne = 0, cape = 0, nh = 0, caph = 0, nb = 0, capb = 0, nr = 0, capr = 0;
@@ -1523,8 +1523,8 @@ cik_status cik_ing_verify(const cik_context *context, const char *text, size_t l
 
 #define ADD_REGION(s_, e_, c_, k_, ev_, why_)                                                      \
     do {                                                                                           \
-        GROW(a, R, nr, capr, cik_ing_region, fail);                                                \
-        cik_ing_region *r_ = &R[nr++];                                                             \
+        GROW(a, R, nr, capr, ing_region, fail);                                                    \
+        ing_region *r_ = &R[nr++];                                                                 \
         memset(r_, 0, sizeof *r_);                                                                 \
         r_->start = (s_);                                                                          \
         r_->end = (e_);                                                                            \
@@ -1593,7 +1593,7 @@ cik_status cik_ing_verify(const cik_context *context, const char *text, size_t l
             if (en->orphan || !((en->has_desig && !en->used) || en->unlocated))
                 continue;
             for (size_t r = 0; r < nr; r++) {
-                cik_ing_region *rg = &R[r];
+                ing_region *rg = &R[r];
                 if (rg->cls != ING_INSTRUMENT && rg->cls != ING_OTHER && rg->cls != ING_PART)
                     continue;
                 uint32_t a0 = 0, a1 = 0;
@@ -1653,7 +1653,7 @@ cik_status cik_ing_verify(const cik_context *context, const char *text, size_t l
                 break;
             }
             for (size_t r = 0; r < nr; r++) {
-                cik_ing_region *rg = &R[r];
+                ing_region *rg = &R[r];
                 if ((rg->cls == ING_INSTRUMENT || rg->cls == ING_OTHER) && rg->start >= lo &&
                     rg->start < hi) {
                     rg->cls = ING_UNRESOLVED;
@@ -1663,7 +1663,7 @@ cik_status cik_ing_verify(const cik_context *context, const char *text, size_t l
         }
         /* annex captions naming another instrument of this issue */
         for (size_t r = 0; r < nr; r++) {
-            cik_ing_region *rg = &R[r];
+            ing_region *rg = &R[r];
             if (rg->cls != ING_INSTRUMENT)
                 continue;
             for (size_t i = line_at(&g, rg->start); i < g.nl && g.L[i].start < rg->end; i++) {
@@ -1731,6 +1731,8 @@ cik_status cik_ing_verify(const cik_context *context, const char *text, size_t l
     }
 
     P = cik_calloc(a, 1, sizeof *P);
+    if (P)
+        P->alloc = *a;
     if (!P)
         goto fail;
     P->regions = R;
@@ -1806,7 +1808,7 @@ cik_status cik_ing_verify(const cik_context *context, const char *text, size_t l
         cik_sha256_update(&s, P->text_digest, strlen(P->text_digest));
         cik_sha256_update(&s, "\n", 1);
         for (size_t r = 0; r < P->count; r++) {
-            const cik_ing_region *rg = &P->regions[r];
+            const ing_region *rg = &P->regions[r];
             put_size(&s, rg->start);
             cik_sha256_update(&s, " ", 1);
             put_size(&s, rg->end);
@@ -1823,6 +1825,15 @@ cik_status cik_ing_verify(const cik_context *context, const char *text, size_t l
         cik_sha256_final(&s, d);
         memcpy(P->digest, "sha256:", 7);
         cik_sha256_hex(d, P->digest + 7);
+    }
+    /* the regions in the public layout */
+    P->pub = cik_calloc(a, P->count ? P->count : 1, sizeof *P->pub);
+    if (!P->pub)
+        goto fail;
+    for (size_t r = 0; r < P->count; r++) {
+        const ing_region *rg = &P->regions[r];
+        P->pub[r] = (cik_ing_region){sizeof(cik_ing_region), rg->start, rg->end,  rg->cls,
+                                     rg->evidence,           rg->why,   rg->page, rg->key};
     }
     *out = P;
     P = NULL;
@@ -1842,21 +1853,61 @@ fail:
     if (P) {
         cik_free(a, P->regions);
         cik_free(a, P->entry);
+        cik_free(a, P->pub);
         cik_free(a, P);
     }
     return st;
 }
 
-void cik_ing_free(const cik_context *context, cik_ing_partition *partition) {
-    if (!partition || !context)
-        return;
-    const cik_alloc *a = cik_context_alloc(context);
-    cik_free(a, partition->regions);
-    cik_free(a, partition->entry);
-    cik_free(a, partition);
+/* ---- the public surface (include/cik.h, API version 2) ------------------------------------ */
+
+/* the internal and public values agree (compared as integers: distinct enumerations) */
+_Static_assert((int)ING_INSTRUMENT == (int)CIK_REGION_INSTRUMENT &&
+                   (int)ING_UNRESOLVED == (int)CIK_REGION_UNRESOLVED &&
+                   (int)ING_OTHER == (int)CIK_REGION_OTHER &&
+                   (int)ING_EDITORIAL == (int)CIK_REGION_EDITORIAL,
+               "region classes");
+_Static_assert((int)ING_EV_NUMBERING == (int)CIK_EVIDENCE_NUMBERING &&
+                   (int)ING_WHY_NO_CONTENTS == (int)CIK_UNRESOLVED_NO_CONTENTS &&
+                   (int)ING_WHY_UNCLASSIFIED == (int)CIK_UNRESOLVED_UNCLASSIFIED,
+               "evidence and unresolved bits");
+
+cik_status cik_ing_verify(const cik_context *context, const char *text, size_t length,
+                          cik_ing_partition **out) {
+    return cik_ing_partition_build(context, text, length, 0, out);
 }
 
-const char *cik_ing_class_name(uint32_t cls) {
+void cik_ing_free(cik_ing_partition *partition) {
+    if (!partition)
+        return;
+    cik_alloc a = partition->alloc;
+    cik_free(&a, partition->regions);
+    cik_free(&a, partition->entry);
+    cik_free(&a, partition->pub);
+    cik_free(&a, partition);
+}
+
+size_t cik_ing_region_count(const cik_ing_partition *partition) {
+    return partition ? partition->count : 0;
+}
+
+const cik_ing_region *cik_ing_region_get(const cik_ing_partition *partition, size_t i) {
+    return partition && i < partition->count ? &partition->pub[i] : NULL;
+}
+
+const char *cik_ing_digest(const cik_ing_partition *partition) {
+    return partition ? partition->digest : "";
+}
+
+const char *cik_ing_text_digest(const cik_ing_partition *partition) {
+    return partition ? partition->text_digest : "";
+}
+
+const char *cik_ing_date(const cik_ing_partition *partition) {
+    return partition ? partition->date : "";
+}
+
+const char *cik_ing_class_string(cik_region_class cls) {
     switch (cls) {
     case ING_INSTRUMENT:
         return "instrument";

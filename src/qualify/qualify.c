@@ -118,52 +118,9 @@ static void inst_of(const char *addr, char out[Q_KEY_MAX]) {
     out[n] = '\0';
 }
 
-q_verdict cik_q_qualify(const am_edit *e, const char *own, const q_ids *ids, const q_witness *w,
-                        const uint8_t expected_index[32], uint32_t source) {
-    q_verdict v = {Q_REFUSED, 0};
-    if (e->support != AM_SUPPORTED)
-        return v;
-    v.level = Q_STRUCTURAL;
+/* the application preconditions (identity holds, application waits) */
+static uint32_t preconditions(const am_edit *e, uint32_t source) {
     uint32_t r = 0;
-    if (!w)
-        r |= Q_NO_WITNESS;
-    else {
-        if (memcmp(w->record, ids->record, 32) != 0)
-            r |= Q_WITNESS_RECORD;
-        if (memcmp(w->text, ids->text, 32) != 0)
-            r |= Q_WITNESS_TEXT;
-        if (w->span_begin != ids->span_begin || w->span_end != ids->span_end ||
-            w->group != ids->group || w->member != ids->member)
-            r |= Q_WITNESS_PLACE;
-        if (strncmp(w->instrument, own, Q_KEY_MAX) != 0)
-            r |= Q_WITNESS_INSTRUMENT;
-        if (!expected_index || memcmp(w->index, expected_index, 32) != 0)
-            r |= Q_WITNESS_STALE;
-        if (w->own != Q_ID_UNIQUE)
-            r |= Q_OWN_NOT_UNIQUE;
-        if (!w->own_date_agrees)
-            r |= Q_OWN_DATE;
-        if (w->ntargets != e->target_count || e->target_count > Q_TARGETS_MAX)
-            r |= Q_TARGETS_DIFFER;
-        else
-            for (uint32_t k = 0; k < e->target_count; k++) {
-                char key[Q_KEY_MAX];
-                inst_of(e->targets[k].from, key);
-                if (strncmp(w->targets[k].key, key, Q_KEY_MAX) != 0)
-                    r |= Q_TARGETS_DIFFER;
-                else if (w->targets[k].status == Q_ID_AMBIGUOUS)
-                    r |= Q_TARGET_AMBIGUOUS;
-                else if (w->targets[k].status != Q_ID_UNIQUE &&
-                         w->targets[k].status != Q_ID_OUTSIDE)
-                    r |= Q_TARGET_UNKNOWN;
-            }
-    }
-    if (r) {
-        v.reasons = r;
-        return v;
-    }
-    v.level = Q_IDENTITY;
-    /* application preconditions */
     if (e->commences.kind == AM_TIME_TARGET_COMMENCEMENT ||
         e->operation == AM_PRE_COMMENCEMENT_CHANGE)
         r |= Q_PRE_TARGET_COMMENCEMENT;
@@ -179,10 +136,154 @@ q_verdict cik_q_qualify(const am_edit *e, const char *own, const q_ids *ids, con
         r |= Q_PRE_TIME;
     if (source)
         r |= Q_PRE_SOURCE;
-    v.reasons = r;
-    if (!r)
+    return r;
+}
+
+/* the bindings both versions share: record, text, place, instrument, index */
+static uint32_t bindings(const q_witness *w, const char *own, const q_ids *ids,
+                         const uint8_t *expected_index) {
+    uint32_t r = 0;
+    if (memcmp(w->record, ids->record, 32) != 0)
+        r |= Q_WITNESS_RECORD;
+    if (memcmp(w->text, ids->text, 32) != 0)
+        r |= Q_WITNESS_TEXT;
+    if (w->span_begin != ids->span_begin || w->span_end != ids->span_end ||
+        w->group != ids->group || w->member != ids->member)
+        r |= Q_WITNESS_PLACE;
+    if (strncmp(w->instrument, own, Q_KEY_MAX) != 0)
+        r |= Q_WITNESS_INSTRUMENT;
+    if (!expected_index || memcmp(w->index, expected_index, 32) != 0)
+        r |= Q_WITNESS_STALE;
+    if (!w->own_date_agrees)
+        r |= Q_OWN_DATE;
+    return r;
+}
+
+static q_verdict decide(const am_edit *e, uint32_t idr, uint32_t pre) {
+    q_verdict v = {Q_REFUSED, 0, idr | pre};
+    if (e->support != AM_SUPPORTED)
+        return v;
+    if (idr) {
+        v.level = Q_STRUCTURAL;
+        v.reasons = idr;
+    } else if (pre) {
+        v.level = Q_IDENTITY;
+        v.reasons = pre;
+    } else
         v.level = Q_APPLICATION;
     return v;
+}
+
+q_verdict cik_q_qualify(const am_edit *e, const char *own, const q_ids *ids, const q_witness *w,
+                        const uint8_t expected_index[32], uint32_t source) {
+    uint32_t r = 0;
+    if (!w)
+        r |= Q_NO_WITNESS;
+    else {
+        r |= bindings(w, own, ids, expected_index);
+        if (w->own != Q_ID_UNIQUE)
+            r |= Q_OWN_NOT_UNIQUE;
+        if (w->ntargets != e->target_count || e->target_count > Q_TARGETS_MAX)
+            r |= Q_TARGETS_DIFFER;
+        else
+            for (uint32_t k = 0; k < e->target_count; k++) {
+                char key[Q_KEY_MAX];
+                inst_of(e->targets[k].from, key);
+                if (strncmp(w->targets[k].key, key, Q_KEY_MAX) != 0)
+                    r |= Q_TARGETS_DIFFER;
+                else if (w->targets[k].status == Q_ID_AMBIGUOUS)
+                    r |= Q_TARGET_AMBIGUOUS;
+                else if (w->targets[k].status != Q_ID_UNIQUE &&
+                         w->targets[k].status != Q_ID_OUTSIDE)
+                    r |= Q_TARGET_UNKNOWN;
+            }
+    }
+    return decide(e, r, preconditions(e, source));
+}
+
+static bool zero32(const uint8_t d[32]) {
+    for (unsigned i = 0; i < 32; i++)
+        if (d[i])
+            return false;
+    return true;
+}
+
+/* why evidence of this kind does not qualify (0: it does, given its own checks) */
+static uint32_t evidence_reason(uint8_t ev) {
+    switch (ev) {
+    case Q_EV_INDEX_CONFIRMED:
+    case Q_EV_EXTERNAL_CONFIRMED:
+    case Q_EV_CORRECTION_CONFIRMED:
+        return 0;
+    case Q_EV_DESIGNATION_ONLY:
+        return Q_ID_DESIGNATION_ONLY;
+    case Q_EV_AMBIGUOUS:
+        return Q_TARGET_AMBIGUOUS;
+    case Q_EV_UNESTABLISHED:
+        return Q_TARGET_UNESTABLISHED;
+    default:
+        return Q_TARGET_UNKNOWN;
+    }
+}
+
+/* a confirmed evidence's own checks: an index row in the expected partition of its issue, or
+ * catalogue and correction evidence the consumer trusts; always a reference digest */
+static uint32_t confirmed(const q_witness_target *t, const q_expect *x) {
+    uint32_t r = 0;
+    if (zero32(t->ref))
+        r |= Q_TARGET_UNKNOWN;
+    if (t->evidence == Q_EV_INDEX_CONFIRMED) {
+        uint8_t want[32];
+        if (!x->issue_partition || !t->issue[0] || !x->issue_partition(x->ctx, t->issue, want) ||
+            memcmp(want, t->partition, 32) != 0)
+            r |= Q_WITNESS_PARTITION;
+    } else if (t->evidence == Q_EV_EXTERNAL_CONFIRMED) {
+        if (!x->catalogue)
+            r |= Q_EVIDENCE_UNTRUSTED;
+    } else if (t->evidence == Q_EV_CORRECTION_CONFIRMED) {
+        if (!x->corrections)
+            r |= Q_EVIDENCE_UNTRUSTED;
+    }
+    return r;
+}
+
+q_verdict cik_q_qualify2(const am_edit *e, const char *own, const q_ids *ids, const q_witness *w,
+                         const q_expect *x, uint32_t source) {
+    static const q_expect none = {0};
+    if (!x)
+        x = &none;
+    if (!x->partition)
+        source |= Q_SRC_UNVERIFIED;
+    uint32_t r = 0;
+    if (!w)
+        r |= Q_NO_WITNESS;
+    else if (w->version != 2)
+        r |= Q_WITNESS_VERSION; /* a version-1 witness qualifies nothing under policy 2 */
+    else {
+        r |= bindings(w, own, ids, x->index);
+        if (!x->partition || memcmp(w->partition, x->partition, 32) != 0)
+            r |= Q_WITNESS_PARTITION;
+        if (w->region_start != x->region_start || w->region_end != x->region_end)
+            r |= Q_WITNESS_INTERVAL;
+        /* the own key: confirmed by the index alone (its boundary is this view's) */
+        if (w->own_evidence != Q_EV_INDEX_CONFIRMED || zero32(w->own_ref))
+            r |= Q_OWN_NOT_UNIQUE;
+        if (w->ntargets != e->target_count || e->target_count > Q_TARGETS_MAX)
+            r |= Q_TARGETS_DIFFER;
+        else
+            for (uint32_t k = 0; k < e->target_count; k++) {
+                char key[Q_KEY_MAX];
+                inst_of(e->targets[k].from, key);
+                const q_witness_target *t = &w->targets[k];
+                if (strncmp(t->key, key, Q_KEY_MAX) != 0) {
+                    r |= Q_TARGETS_DIFFER;
+                    continue;
+                }
+                uint32_t why = evidence_reason(t->evidence);
+                r |= why ? why : confirmed(t, x);
+            }
+    }
+    return decide(e, r, preconditions(e, source));
 }
 
 const char *cik_q_level_string(q_level l) {

@@ -114,7 +114,7 @@ static cik_context *ctx;
 
 static cik_ing_partition *verify(const buf *b, uint32_t off) {
     cik_ing_partition *p = NULL;
-    cik_status st = cik_ing_verify(ctx, b->s, b->n, off, &p);
+    cik_status st = cik_ing_partition_build(ctx, b->s, b->n, off, &p);
     EXPECT(st == CIK_OK, "verify failed: %s", cik_last_error());
     return p;
 }
@@ -132,14 +132,14 @@ static void check_tiles(const cik_ing_partition *p, size_t len) {
     EXPECT(pos == len, "regions end at %zu, the text has %zu bytes", pos, len);
 }
 
-static const cik_ing_region *find_key(const cik_ing_partition *p, const char *key) {
+static const ing_region *find_key(const cik_ing_partition *p, const char *key) {
     for (size_t r = 0; r < p->count; r++)
         if (!strcmp(p->regions[r].key, key))
             return &p->regions[r];
     return NULL;
 }
 
-static const cik_ing_region *region_at(const cik_ing_partition *p, size_t off) {
+static const ing_region *region_at(const cik_ing_partition *p, size_t off) {
     for (size_t r = 0; r < p->count; r++)
         if (p->regions[r].start <= off && off < p->regions[r].end)
             return &p->regions[r];
@@ -147,7 +147,7 @@ static const cik_ing_region *region_at(const cik_ing_partition *p, size_t off) {
 }
 
 static bool established(const cik_ing_partition *p, const char *key) {
-    const cik_ing_region *r = find_key(p, key);
+    const ing_region *r = find_key(p, key);
     return r && r->cls == ING_INSTRUMENT;
 }
 
@@ -177,7 +177,7 @@ static void test_basic(void) {
         return;
     check_tiles(p, b.n);
     for (size_t i = 0; i < 3; i++) {
-        const cik_ing_region *r = find_key(p, BASIC[i].key);
+        const ing_region *r = find_key(p, BASIC[i].key);
         EXPECT(r && r->cls == ING_INSTRUMENT, "%s not established", BASIC[i].key);
         if (r) {
             EXPECT(r->evidence & ING_EV_CONTENTS && r->evidence & ING_EV_HEADING &&
@@ -201,7 +201,7 @@ static void test_basic(void) {
     if (q) {
         EXPECT(!strcmp(p->digest, q->digest) && !strcmp(p->text_digest, q->text_digest),
                "same input, same digests");
-        cik_ing_free(ctx, q);
+        cik_ing_free(q);
     }
     size_t at = offset_of(&b, "nyolc napon");
     b.s[at] = 'N';
@@ -209,9 +209,9 @@ static void test_basic(void) {
     if (q) {
         EXPECT(strcmp(p->text_digest, q->text_digest) && strcmp(p->digest, q->digest),
                "a changed byte changes the digests");
-        cik_ing_free(ctx, q);
+        cik_ing_free(q);
     }
-    cik_ing_free(ctx, p);
+    cik_ing_free(p);
     free(b.s);
 }
 
@@ -253,17 +253,17 @@ static void test_variants(void) {
             EXPECT(established(p, x->key), "variant %zu: %s not established", v, x->key);
             EXPECT(established(p, BASIC[0].key) && established(p, BASIC[1].key),
                    "variant %zu: neighbours not established", v);
-            cik_ing_free(ctx, p);
+            cik_ing_free(p);
         }
         /* the rule removed: the splitter mutant */
         p = verify(&b, x->rule);
         if (p) {
             check_tiles(p, b.n);
             EXPECT(!established(p, x->key), "mutant %zu: %s still established", v, x->key);
-            const cik_ing_region *r = region_at(p, offset_of(&b, x->heading));
+            const ing_region *r = region_at(p, offset_of(&b, x->heading));
             EXPECT(r && r->cls == ING_UNRESOLVED, "mutant %zu: the heading falls in class %u", v,
                    r ? r->cls : 0);
-            cik_ing_free(ctx, p);
+            cik_ing_free(p);
         }
         free(b.s);
     }
@@ -278,13 +278,13 @@ static void test_heading_without_entry(void) {
     cik_ing_partition *p = verify(&b, 0);
     if (p) {
         check_tiles(p, b.n);
-        const cik_ing_region *r = region_at(p, offset_of(&b, it[1].heading));
+        const ing_region *r = region_at(p, offset_of(&b, it[1].heading));
         EXPECT(r && r->cls == ING_UNRESOLVED && (r->why & ING_WHY_NO_ENTRY),
                "a heading without an entry: class %u why %u", r ? r->cls : 0, r ? r->why : 0);
-        const cik_ing_region *a = find_key(p, BASIC[0].key);
+        const ing_region *a = find_key(p, BASIC[0].key);
         EXPECT(a && a->end <= offset_of(&b, it[1].heading),
                "the previous instrument ends before it");
-        cik_ing_free(ctx, p);
+        cik_ing_free(p);
     }
     free(b.s);
 }
@@ -301,12 +301,12 @@ static void test_entry_without_heading(void) {
     if (p) {
         check_tiles(p, b.n);
         EXPECT(p->missing == 1, "one entry without a heading: %zu", p->missing);
-        const cik_ing_region *r = region_at(p, offset_of(&b, it[1].heading));
+        const ing_region *r = region_at(p, offset_of(&b, it[1].heading));
         EXPECT(r && r->cls == ING_UNRESOLVED && (r->why & ING_WHY_NO_HEADING),
                "its text is unresolved: class %u", r ? r->cls : 0);
         EXPECT(!established(p, BASIC[0].key), "the instrument holding it is not established");
         EXPECT(established(p, BASIC[1].key), "the next one is");
-        cik_ing_free(ctx, p);
+        cik_ing_free(p);
     }
     free(b.s);
 }
@@ -321,11 +321,11 @@ static void test_first_heading_unreadable(void) {
     cik_ing_partition *p = verify(&b, 0);
     if (p) {
         check_tiles(p, b.n);
-        const cik_ing_region *r = region_at(p, offset_of(&b, it[0].heading));
+        const ing_region *r = region_at(p, offset_of(&b, it[0].heading));
         EXPECT(r && r->cls == ING_UNRESOLVED, "the first instrument's text: class %u",
                r ? r->cls : 0);
         EXPECT(established(p, BASIC[0].key), "the next instrument is established");
-        cik_ing_free(ctx, p);
+        cik_ing_free(p);
     }
     free(b.s);
 }
@@ -342,11 +342,11 @@ static void test_false_headings(void) {
     cik_ing_partition *p = verify(&b, 0);
     if (p) {
         check_tiles(p, b.n);
-        const cik_ing_region *r = find_key(p, BASIC[0].key);
+        const ing_region *r = find_key(p, BASIC[0].key);
         EXPECT(r && r->cls == ING_INSTRUMENT, "the host is established");
         EXPECT(r && r->end == offset_of(&b, BASIC[1].heading),
                "the host is not split: it ends at the next heading");
-        cik_ing_free(ctx, p);
+        cik_ing_free(p);
     }
     free(b.s);
 }
@@ -359,10 +359,10 @@ static void test_annex_owner(void) {
     build(&b, it, 2, 2014);
     cik_ing_partition *p = verify(&b, 0);
     if (p) {
-        const cik_ing_region *r = find_key(p, BASIC[0].key);
+        const ing_region *r = find_key(p, BASIC[0].key);
         EXPECT(r && r->cls == ING_UNRESOLVED && (r->why & ING_WHY_ANNEX),
                "an annex of another instrument of the issue: class %u", r ? r->cls : 0);
-        cik_ing_free(ctx, p);
+        cik_ing_free(p);
     }
     /* its own annex is fine */
     it[0].extra = "1. melléklet a 87/2014. (III. 20.) Korm. rendelethez\n";
@@ -370,7 +370,7 @@ static void test_annex_owner(void) {
     p = verify(&b, 0);
     if (p) {
         EXPECT(established(p, BASIC[0].key), "its own annex");
-        cik_ing_free(ctx, p);
+        cik_ing_free(p);
     }
     free(b.s);
 }
@@ -383,12 +383,12 @@ static void test_metamorphic(void) {
     build(&b, it, 3, 2014);
     cik_ing_partition *p = verify(&b, 0);
     if (p) {
-        const cik_ing_region *r = region_at(p, offset_of(&b, BASIC[1].heading));
+        const ing_region *r = region_at(p, offset_of(&b, BASIC[1].heading));
         EXPECT(!established(p, BASIC[1].key) && r && r->cls == ING_UNRESOLVED,
                "entry removed: B unresolved");
         EXPECT(find_key(p, BASIC[0].key) && find_key(p, BASIC[0].key)->end <= r->start,
                "entry removed: A does not reach into B");
-        cik_ing_free(ctx, p);
+        cik_ing_free(p);
     }
     /* B's heading removed */
     it[1] = BASIC[1];
@@ -399,7 +399,7 @@ static void test_metamorphic(void) {
         EXPECT(!established(p, BASIC[0].key) && !established(p, BASIC[1].key),
                "heading removed: neither A nor B established");
         EXPECT(established(p, BASIC[2].key), "heading removed: C established");
-        cik_ing_free(ctx, p);
+        cik_ing_free(p);
     }
     /* A and B exchanged in the body, the contents as printed */
     item sw[3] = {BASIC[1], BASIC[0], BASIC[2]};
@@ -410,14 +410,14 @@ static void test_metamorphic(void) {
     if (p) {
         check_tiles(p, b.n);
         for (size_t i = 0; i < 3; i++) {
-            const cik_ing_region *r = find_key(p, BASIC[i].key);
+            const ing_region *r = find_key(p, BASIC[i].key);
             /* established with exactly its own text, or withheld as uncertain */
             if (r && r->cls == ING_INSTRUMENT) {
                 size_t h = offset_of(&b, BASIC[i].heading);
                 EXPECT(r->start == h, "swap: %s starts at its heading", BASIC[i].key);
             }
         }
-        cik_ing_free(ctx, p);
+        cik_ing_free(p);
     }
     free(b.s);
 }
@@ -461,11 +461,12 @@ static void test_conservation(void) {
         for (size_t k = 0; k < lines; k++)
             put(&b, LINES[lcg(&seed) % (sizeof LINES / sizeof LINES[0])]);
         cik_ing_partition *p = NULL;
-        cik_status st = cik_ing_verify(ctx, b.s ? b.s : "", b.n, lcg(&seed) % 2 ? 0 : 0x3f, &p);
+        cik_status st =
+            cik_ing_partition_build(ctx, b.s ? b.s : "", b.n, lcg(&seed) % 2 ? 0 : 0x3f, &p);
         EXPECT(st == CIK_OK, "random text %d: %s", iter, cik_last_error());
         if (p) {
             check_tiles(p, b.n);
-            cik_ing_free(ctx, p);
+            cik_ing_free(p);
         }
     }
     /* truncations of a real-shaped issue, at character boundaries */
@@ -475,11 +476,11 @@ static void test_conservation(void) {
         while (c < b.n && ((unsigned char)b.s[c] & 0xC0) == 0x80)
             c++;
         cik_ing_partition *p = NULL;
-        cik_status st = cik_ing_verify(ctx, b.s, c, 0, &p);
+        cik_status st = cik_ing_partition_build(ctx, b.s, c, 0, &p);
         EXPECT(st == CIK_OK, "truncation at %zu", c);
         if (p) {
             check_tiles(p, c);
-            cik_ing_free(ctx, p);
+            cik_ing_free(p);
         }
     }
     free(b.s);
@@ -520,12 +521,12 @@ static void test_line_terminators(void) {
                        "%s: region %zu differs", crlf ? "CRLF" : "CR", r);
             EXPECT(q->established == 3, "%s: %zu established", crlf ? "CRLF" : "CR",
                    q->established);
-            cik_ing_free(ctx, q);
+            cik_ing_free(q);
         }
         free(at);
         free(c.s);
     }
-    cik_ing_free(ctx, p);
+    cik_ing_free(p);
     free(b.s);
 }
 
@@ -561,12 +562,12 @@ static void test_views(void) {
     EXPECT(at != (size_t)-1, "layout");
     cik_ing_partition *p = verify(&b, 0);
     if (!p || at == (size_t)-1) {
-        cik_ing_free(ctx, p);
+        cik_ing_free(p);
         free(b.s);
         return;
     }
     for (size_t i = 0; i < 3; i++) {
-        const cik_ing_region *r = find_key(p, BASIC[i].key);
+        const ing_region *r = find_key(p, BASIC[i].key);
         if (!r)
             continue;
         cik_ing_view *v = NULL;
@@ -585,13 +586,13 @@ static void test_views(void) {
         EXPECT(v->garbled == 0, "%s: no garbled page", BASIC[i].key);
         /* every view offset maps inside the region */
         for (size_t o = 0; o <= v->length; o += 7) {
-            size_t s = cik_ing_view_to_issue(v, o, false), e = cik_ing_view_to_issue(v, o, true);
+            size_t s = cik_ing_view_source(v, o, false), e = cik_ing_view_source(v, o, true);
             EXPECT(s >= r->start && s <= r->end && e >= r->start && e <= r->end,
                    "%s: offset %zu maps to %zu/%zu outside the region", BASIC[i].key, o, s, e);
         }
-        cik_ing_view_free(ctx, v);
+        cik_ing_view_free(v);
     }
-    cik_ing_free(ctx, p);
+    cik_ing_free(p);
 
     /* footnote, no-break space, a 2011 font substitute, a garbled page */
     buf c = {0};
@@ -616,14 +617,14 @@ static void test_views(void) {
                                 "2. § Ez a rendelet a kihirdetését követő napon lép hatályba.\n"),
                "cleaned view: [%s]", v->text);
         EXPECT(v->garbled == 1, "one garbled page: %zu", v->garbled);
-        cik_ing_view_free(ctx, v);
+        cik_ing_view_free(v);
     }
     /* a region that only touches a garbled page still counts it */
     size_t g0 = offset_of(&c, "\x01");
     EXPECT(cik_ing_view_make(ctx, c.s, c.n, g0, g0 + 3, 2011, 0, &v) == CIK_OK && v &&
                v->garbled == 1,
            "garbled page inside a region that starts mid-page");
-    cik_ing_view_free(ctx, v);
+    cik_ing_view_free(v);
     v = (cik_ing_view *)&v;
     EXPECT(cik_ing_view_make(ctx, c.s, c.n, 5, 4, 2011, 0, &v) == CIK_ERROR_INVALID_ARGUMENT &&
                v == NULL,
@@ -670,12 +671,12 @@ static void test_early_imprint(void) {
     cik_ing_partition *p = verify(&c, 0);
     if (p) {
         check_tiles(p, c.n);
-        const cik_ing_region *r = find_key(p, BASIC[2].key);
+        const ing_region *r = find_key(p, BASIC[2].key);
         EXPECT(r && r->cls == ING_INSTRUMENT && r->end == c.n,
                "%s keeps its closing lines after the early imprint", BASIC[2].key);
         for (size_t k = 0; k < p->count; k++)
             EXPECT(p->regions[k].cls != ING_EDITORIAL, "no imprint region swallows text");
-        cik_ing_free(ctx, p);
+        cik_ing_free(p);
     }
     free(c.s);
     free(b.s);
@@ -707,13 +708,13 @@ static void test_issuer_start(void) {
     free(head);
     cik_ing_partition *p = verify(&c, 0);
     if (p) {
-        const cik_ing_region *r = find_key(p, BASIC[1].key);
+        const ing_region *r = find_key(p, BASIC[1].key);
         EXPECT(r && r->cls == ING_INSTRUMENT && r->start == heading,
                "%s starts at its heading (%zu), not %zu", BASIC[1].key, heading, r ? r->start : 0);
-        const cik_ing_region *prev = region_at(p, heading - 2);
+        const ing_region *prev = region_at(p, heading - 2);
         EXPECT(prev && !strcmp(prev->key, BASIC[0].key), "the two lines stay with %s",
                BASIC[0].key);
-        cik_ing_free(ctx, p);
+        cik_ing_free(p);
     }
     free(c.s);
     free(b.s);
@@ -721,15 +722,17 @@ static void test_issuer_start(void) {
 
 static void test_invalid(void) {
     cik_ing_partition *p = (cik_ing_partition *)&p;
-    EXPECT(cik_ing_verify(ctx, "a\xff", 2, 0, &p) == CIK_ERROR_INVALID_ARGUMENT && p == NULL,
+    EXPECT(cik_ing_partition_build(ctx, "a\xff", 2, 0, &p) == CIK_ERROR_INVALID_ARGUMENT &&
+               p == NULL,
            "invalid UTF-8");
-    EXPECT(cik_ing_verify(ctx, "a", 1, 0, NULL) == CIK_ERROR_INVALID_ARGUMENT, "NULL out");
-    EXPECT(cik_ing_verify(NULL, "a", 1, 0, &p) == CIK_ERROR_INVALID_ARGUMENT, "NULL context");
-    EXPECT(cik_ing_verify(ctx, NULL, 0, 0, &p) == CIK_OK && p && p->count == 1 &&
+    EXPECT(cik_ing_partition_build(ctx, "a", 1, 0, NULL) == CIK_ERROR_INVALID_ARGUMENT, "NULL out");
+    EXPECT(cik_ing_partition_build(NULL, "a", 1, 0, &p) == CIK_ERROR_INVALID_ARGUMENT,
+           "NULL context");
+    EXPECT(cik_ing_partition_build(ctx, NULL, 0, 0, &p) == CIK_OK && p && p->count == 1 &&
                p->regions[0].cls == ING_UNRESOLVED && p->regions[0].end == 0,
            "empty text: one empty unresolved region");
-    cik_ing_free(ctx, p);
-    cik_ing_free(ctx, NULL);
+    cik_ing_free(p);
+    cik_ing_free(NULL);
 }
 
 int main(void) {

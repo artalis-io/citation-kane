@@ -1,5 +1,5 @@
 {
- "description": "A2c.5 permanent regression material: instrument boundaries the baseline splitter (tools/mk_instruments.py at decbefe) missed, the census's false positives, and the records of the affected instruments. Identifiers and expectations only; no source text.",
+ "description": "A2c.5 permanent regression material: instrument boundaries the baseline splitter (tools/mk_instruments.py at decbefe) missed, the census's false positives, and the records of the affected instruments. Identifiers and expectations only; no source text; and the segmentation faults found in stages 1 and 2 (segmentation_faults).",
  "baseline": "decbefe; data manifest eval/a2c5/baseline-manifest.json",
  "embedded_headings": [
   {
@@ -3531,5 +3531,177 @@
     "expected_commences": "2022-12-23"
    }
   ]
- }
+ },
+ "segmentation_faults": [
+  {
+   "kind": "region_to_end",
+   "issue": "2025-004",
+   "key": "R/2025/KKM/3",
+   "expected": "the instrument's region runs to the end of the text: the imprint pdftotext emitted before its closing provisions is furniture inside it",
+   "fault": "stage 1: the imprint's extent ran twelve lines without 'Felelős kiadó' (absent since 2020) and swallowed the closing provisions"
+  },
+  {
+   "kind": "region_to_end",
+   "issue": "2026-191",
+   "key": "R/2026/MNB/47",
+   "expected": "the instrument's region runs to the end of the text: the imprint pdftotext emitted before its closing provisions is furniture inside it",
+   "fault": "stage 1: the imprint's extent ran twelve lines without 'Felelős kiadó' (absent since 2020) and swallowed the closing provisions"
+  },
+  {
+   "kind": "region_to_end",
+   "issue": "2022-091",
+   "key": "R/2022/BM/17",
+   "expected": "the instrument's region runs to the end of the text: the imprint pdftotext emitted before its closing provisions is furniture inside it",
+   "fault": "stage 1: the imprint's extent ran twelve lines without 'Felelős kiadó' (absent since 2020) and swallowed the closing provisions"
+  },
+  {
+   "kind": "followed_by",
+   "issue": "2021-063",
+   "key": "R/2021/KORM/177",
+   "next": [
+    "unresolved",
+    "instrument"
+   ],
+   "next_why": 32,
+   "next_key": [
+    null,
+    "R/2021/KORM/178"
+   ],
+   "expected": "a mid-issue imprint between § 9 and § 10, with the next decree after it: the text after the imprint is unresolved (unclassified), never another region's; KORM/177 adjoins it and is held",
+   "fault": "stage 2 finding: R/2021/KORM/177 § 10 unread; kept as unresolved coverage"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2011-166",
+   "key": "R/2011/KIM/42",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2012-054",
+   "key": "R/2012/NFM/23",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2012-103",
+   "key": "R/2012/HM/14",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2012-105",
+   "key": "H/2012/KORM/1284",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2013-054",
+   "key": "R/2013/EMMI/26",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2015-004",
+   "key": "R/2015/NFM/2",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2015-048",
+   "key": "R/2015/KORM/91",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2016-015",
+   "key": "R/2016/KORM/12",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2016-105",
+   "key": "R/2016/EMMI/15",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2017-160",
+   "key": "R/2017/NGM/28",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2018-009",
+   "key": "R/2018/MNB/2",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2019-214",
+   "key": "R/2019/KORM/332",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2020-277",
+   "key": "R/2020/AM/62",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2021-039",
+   "key": "R/2021/KORM/120",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2022-069",
+   "key": "R/2022/HM/8",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "starts_at_designation",
+   "issue": "2023-133",
+   "key": "R/2023/EM/17",
+   "expected": "the region's first line carries the instrument's own designation (number/year): the previous instrument's closing lines are not an issuer's first lines",
+   "fault": "stage 1: a multi-line issuer started two lines early when the second line could not start a heading"
+  },
+  {
+   "kind": "unresolved_with_neighbour",
+   "issue": "2011-165",
+   "key": "R/2011/KIM/40",
+   "why": 4,
+   "neighbour": "R/2011/KIM/41",
+   "expected": "KIM/40 stays unresolved (no structural evidence); KIM/41 is established beside it, so its records are held (Q_PRE_SOURCE): 113 positive controls unchanged in content",
+   "fault": "none: fail-closed coverage, kept so a later rule cannot establish KIM/40 without evidence"
+  },
+  {
+   "kind": "clean_keeps_line",
+   "issue": "2021-129",
+   "codepoints": [
+    120785,
+    120785,
+    120785,
+    120785
+   ],
+   "expected": "the view cleaning keeps a formula line of four mathematical bold digits three; the splitter's \\d deleted it as a page number",
+   "fault": "splitter (mk_instruments.clean_pages): Unicode digits taken as a page number"
+  }
+ ]
 }

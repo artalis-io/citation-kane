@@ -5,7 +5,7 @@ Usage: isolation_corpus.py [--data DIR] [--sample N] [--out FILE]
 
 For one adjacent pair of established instruments (A, B) in every N-th issue (default 5,
 the stage-1 metamorphic sample), four texts of the issue go through the verifier, the view
-and the amendment parser (build/ingest-dump --views, build/amend-dump):
+and the amendment parser (build/amend-dump --region):
 
   original       the issue as it is
   swap           A and B exchanged in the body (the contents unchanged)
@@ -37,7 +37,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DUMP = ROOT / "build" / "ingest-dump"
 AMEND = ROOT / "build" / "amend-dump"
-Q_SRC_UNRESOLVED = 2
 
 
 def partition(path):
@@ -54,12 +53,8 @@ def records_of(path, key, date, workdir):
     if idx is None:
         return "absent", []
     held = any(0 <= j < len(regs) and regs[j][2] == "unresolved" for j in (idx - 1, idx + 1))
-    vdir = Path(tempfile.mkdtemp(dir=workdir))
-    r = subprocess.run([str(DUMP), "--views", str(path), str(vdir)], capture_output=True, check=True)
-    view = next(json.loads(l) for l in r.stdout.decode().splitlines() if json.loads(l)["region"] == idx)
-    vf = vdir / f"{view['k']:02d}.txt"
-    src = Q_SRC_UNRESOLVED if held else 0
-    out = subprocess.run([str(AMEND), "--source", str(src), key, date, str(vf)], capture_output=True,
+    # the kernel reads the region's view itself, and marks an unresolved neighbour itself
+    out = subprocess.run([str(AMEND), "--region", str(idx), key, date, str(path)], capture_output=True,
                          check=True).stdout.decode("utf-8", errors="replace")
     recs = []
     for line in out.splitlines():

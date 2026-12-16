@@ -33,7 +33,7 @@
 extern "C" {
 #endif
 
-#define CIK_API_VERSION 1u
+#define CIK_API_VERSION 2u
 
 /* Public discriminants have a fixed representation; their values are ABI. */
 typedef uint32_t cik_status;
@@ -306,6 +306,104 @@ CIK_API cik_status cik_check_address(const cik_context *context, const cik_sourc
 
 CIK_API const char *cik_verdict_string(cik_verdict_kind verdict);
 CIK_API const char *cik_reason_string(cik_unchecked_reason reason);
+
+/* ---- Issue segmentation and instrument views (API version 2) ---------------
+ *
+ * cik_ing_verify partitions the extracted text of one Magyar Közlöny issue into
+ * ordered, disjoint regions covering every byte (conservation). An instrument
+ * region is established only when a body heading agrees with a contents entry
+ * of the issue and with structural evidence; anything it cannot establish is
+ * unresolved, never dropped and never merged into a neighbour. The partition's
+ * digest covers CIK_SEGMENTATION_VERSION, the text's SHA-256 and every region,
+ * so a witness bound to it goes stale when the segmentation changes.
+ *
+ * cik_ing_view_create gives the text an amendment parser reads for one region:
+ * its lines cleaned of page furniture (CIK_VIEW_VERSION), with a map from every
+ * view byte back to the issue's text. */
+
+#define CIK_SEGMENTATION_VERSION "cik-ing/1"
+#define CIK_VIEW_VERSION "cik-view/1"
+/* The identity witness format and the qualification policy that reads it
+ * (internal in this release; stated so that consumers can pin them). */
+#define CIK_WITNESS_VERSION 2u
+#define CIK_QUALIFICATION_POLICY "cik-qualify/2"
+
+typedef uint32_t cik_region_class;
+
+enum {
+    CIK_REGION_INSTRUMENT = 1, /* an instrument of the issue, with its key */
+    CIK_REGION_CONTENTS = 2,   /* the table of contents */
+    CIK_REGION_PART = 3,       /* a part heading ("III. Kormányrendeletek") */
+    CIK_REGION_FURNITURE = 4,  /* the masthead, or text before the first part that is
+                                  only page furniture */
+    CIK_REGION_EDITORIAL = 5,  /* the imprint */
+    CIK_REGION_OTHER = 6,      /* a contents item without an instrument key */
+    CIK_REGION_UNRESOLVED = 7  /* not established; see `unresolved` */
+};
+
+/* What establishes an instrument region (bits of cik_ing_region.evidence). */
+enum {
+    CIK_EVIDENCE_CONTENTS = 1u << 0,  /* a contents entry with the same key */
+    CIK_EVIDENCE_HEADING = 1u << 1,   /* a body heading */
+    CIK_EVIDENCE_PAGE = 1u << 2,      /* the heading's printed page equals the entry's */
+    CIK_EVIDENCE_SIGNATURE = 1u << 3, /* a signature block or part heading just before it */
+    CIK_EVIDENCE_NUMBERING = 1u << 4  /* numbering restarts just after it */
+};
+
+/* Why a region is unresolved (bits of cik_ing_region.unresolved). */
+enum {
+    CIK_UNRESOLVED_NO_ENTRY = 1u << 0,     /* a heading with no contents entry */
+    CIK_UNRESOLVED_NO_HEADING = 1u << 1,   /* a contents entry whose heading was not found */
+    CIK_UNRESOLVED_NO_STRUCTURE = 1u << 2, /* heading and entry agree; no structural evidence */
+    CIK_UNRESOLVED_AMBIGUOUS = 1u << 3,    /* several candidate headings for one entry */
+    CIK_UNRESOLVED_ANNEX = 1u << 4,        /* an annex caption names another instrument */
+    CIK_UNRESOLVED_UNCLASSIFIED = 1u << 5, /* text no heading accounts for */
+    CIK_UNRESOLVED_NO_CONTENTS = 1u << 6   /* no contents, or no part heading after it */
+};
+
+typedef struct {
+    size_t struct_size;
+    size_t start, end;             /* bytes of the issue's text, end exclusive */
+    cik_region_class region_class; /* CIK_REGION_* */
+    uint32_t evidence;             /* CIK_EVIDENCE_* (instrument regions) */
+    uint32_t unresolved;           /* CIK_UNRESOLVED_* (unresolved regions) */
+    uint32_t page;                 /* the printed page where it starts; 0 when unknown */
+    const char *key; /* an instrument's address key ("R/2014/KORM/87"), or "D:" and its
+                        printed designation when it has none; "" for other classes */
+} cik_ing_region;
+
+typedef struct cik_ing_partition cik_ing_partition;
+typedef struct cik_ing_view cik_ing_view;
+
+/* Partitions `length` bytes of UTF-8 (mk/text-raw; need not be NUL-terminated).
+ * Invalid UTF-8 or arguments fail with CIK_ERROR_INVALID_ARGUMENT, a text longer
+ * than CIK_MAX_TEXT_BYTES with CIK_ERROR_LIMIT. The partition keeps the
+ * context's allocator and outlives the context; it does not keep the text. */
+CIK_API cik_status cik_ing_verify(const cik_context *context, const char *text, size_t length,
+                                  cik_ing_partition **out);
+CIK_API void cik_ing_free(cik_ing_partition *partition); /* NULL is a no-op */
+CIK_API size_t cik_ing_region_count(const cik_ing_partition *partition);
+/* Region i in text order, valid until the partition is freed; NULL past the end. */
+CIK_API const cik_ing_region *cik_ing_region_get(const cik_ing_partition *partition, size_t i);
+/* "sha256:" and 64 hex digits: of the partition, and of the text it partitions. */
+CIK_API const char *cik_ing_digest(const cik_ing_partition *partition);
+CIK_API const char *cik_ing_text_digest(const cik_ing_partition *partition);
+/* The issue's date, "YYYY-MM-DD", or "" when the masthead gives none. */
+CIK_API const char *cik_ing_date(const cik_ing_partition *partition);
+CIK_API const char *cik_ing_class_string(cik_region_class region_class);
+
+/* The view of region i of `partition`, which must partition exactly this text
+ * (its digest is checked: another text fails with CIK_ERROR_INVALID_ARGUMENT). */
+CIK_API cik_status cik_ing_view_create(const cik_context *context, const char *text, size_t length,
+                                       const cik_ing_partition *partition, size_t region,
+                                       cik_ing_view **out);
+CIK_API void cik_ing_view_free(cik_ing_view *view); /* NULL is a no-op */
+/* The view's text (NUL-terminated; *length gets its bytes when not NULL). */
+CIK_API const char *cik_ing_view_text(const cik_ing_view *view, size_t *length);
+/* The issue offset a view offset maps to: a start offset to the start of the
+ * bytes it derives from, an end offset (end nonzero) to the end of those of
+ * the byte before it. Every result lies inside the view's region. */
+CIK_API size_t cik_ing_view_source(const cik_ing_view *view, size_t offset, int end);
 
 /* The library's version ("0.1.0") and the CIK_API_VERSION it was built with.
  * A program built against this header can compare cik_api_version() with
