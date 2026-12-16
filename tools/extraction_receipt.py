@@ -16,8 +16,9 @@ OUT: DIR/eval/a2c5/extraction) and OUT/summary.json. A receipt records:
   newline normalisation (a lone CR or CRLF read as LF by mk_text.py, which its repair
   map does not record) and the inserted spaces;
 - per page of source_text (pages end at form feeds): its byte range, its
-  character count, its share of control characters, whether it is garbled
-  (more than 5% control characters, the threshold mk_instruments.py uses),
+  character count, its share of control characters other than line terminators
+  (LF, CR, tab, form feed), whether it is garbled (that share above 5%, the
+  threshold mk_instruments.py applies to repaired_text, where a CR is already a LF),
   whether any text was extracted, and its form-feed index;
 - declared omissions: pages with no text and garbled pages;
 - the trust assumptions it rests on, by name (T1-T3 below), and the receipt's
@@ -47,7 +48,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "cik-extraction-receipt/1"
+VERSION = "cik-extraction-receipt/2"
 TRUST = {
     "T1": "text pdftotext extracts from a page is that page's text, in content order",
     "T2": "text it does not extract (images, vector glyphs, tables drawn as graphics) is flagged "
@@ -88,7 +89,10 @@ def pages_of(source: bytes):
             break
         text = source[start:end].decode("utf-8", errors="replace")
         chars = len(text)
-        ctrl = sum(1 for ch in text if ord(ch) < 32 and ch not in "\n\t\f")
+        # line terminators are layout, not garbling: pdftotext writes a carriage return inside
+        # table cells ("\t\r \u00a0"), and receipt/1 counted it, which declared 486 legible
+        # table pages garbled
+        ctrl = sum(1 for ch in text if ord(ch) < 32 and ch not in "\n\r\t\f")
         visible = sum(1 for ch in text if not ch.isspace())
         out.append({"page": k + 1, "start": start, "end": end, "chars": chars,
                     "control_share": round(ctrl / chars, 6) if chars else 0.0,

@@ -833,6 +833,8 @@ cik_status cik_ing_verify(const cik_context *context, const char *text, size_t l
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "cik_ing_verify: NULL context or text");
     if (length > CIK_MAX_TEXT_BYTES)
         return cik_fail(CIK_ERROR_LIMIT, "cik_ing_verify: text longer than CIK_MAX_TEXT_BYTES");
+    if (!text)
+        text = ""; /* length 0: no offset is ever applied to a null pointer */
     for (size_t i = 0; i < length;) {
         size_t k = cik_utf8_valid((const unsigned char *)text + i, length - i);
         if (!k)
@@ -870,9 +872,14 @@ cik_status cik_ing_verify(const cik_context *context, const char *text, size_t l
     size_t w = 0, page = 0;
     for (size_t s = 0; s < length || (s == length && g.nl == 0);) {
         size_t e = s;
-        while (e < length && text[e] != '\n')
+        /* a line ends at LF, CR or CRLF: pdftotext writes a lone CR inside table cells, and
+         * the splitter reads text with universal newlines, so a CR must break a line here
+         * too, or a caption before a heading joins the heading's line (2017-024 read raw) */
+        while (e < length && text[e] != '\n' && text[e] != '\r')
             e++;
-        size_t end = e < length ? e + 1 : e;
+        size_t end = e;
+        if (e < length)
+            end = text[e] == '\r' && e + 1 < length && text[e + 1] == '\n' ? e + 2 : e + 1;
         for (size_t k = s; k < e; k++)
             if (text[k] == '\f')
                 page++;
@@ -1483,7 +1490,8 @@ cik_status cik_ing_verify(const cik_context *context, const char *text, size_t l
         GROW(a, B, nb, capb, bound_t, fail);
         B[nb++] = b;
     }
-    qsort(B, nb, sizeof *B, cmp_bound);
+    if (nb) /* qsort's base must not be null, even for no elements */
+        qsort(B, nb, sizeof *B, cmp_bound);
 
 #define ADD_REGION(s_, e_, c_, k_, ev_, why_)                                                      \
     do {                                                                                           \

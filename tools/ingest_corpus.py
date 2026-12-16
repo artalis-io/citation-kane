@@ -268,7 +268,7 @@ def differential(parts, text_dir, index_path):
             # key is a real address and the region is not its own
             if r and r[2] == "instrument" and k and not (r[3] or "").startswith("D:"):
                 alarms.append(absent[-1])
-        for k in est:
+        for k in sorted(est):  # sorted: set order varies with string hashing
             if k not in {rec["key"] for rec in idx.get(issue, [])}:
                 recovered.append({"issue": issue, "key": k})
     return {"index_keys": dict(c), "absent": absent, "recovered": recovered}, alarms

@@ -485,6 +485,50 @@ static void test_conservation(void) {
     free(b.s);
 }
 
+/* Line terminators: the same issue with every LF written as CR, and as CRLF, gives the same
+ * regions (each boundary moved by the bytes the terminators add). pdftotext writes a lone
+ * CR inside table cells; read as part of a line, a caption joined the next heading. */
+static void test_line_terminators(void) {
+    buf b = {0};
+    build(&b, BASIC, 3, 2014);
+    cik_ing_partition *p = verify(&b, 0);
+    for (int crlf = 0; crlf < 2 && p; crlf++) {
+        buf c = {0};
+        size_t *at = calloc(b.n + 1, sizeof *at); /* offset in b -> offset in c */
+        if (!at)
+            exit(1);
+        for (size_t i = 0; i < b.n; i++) {
+            at[i] = c.n;
+            if (b.s[i] == '\n')
+                put(&c, crlf ? "\r\n" : "\r");
+            else {
+                char one[2] = {b.s[i], 0};
+                put(&c, one);
+            }
+        }
+        at[b.n] = c.n;
+        cik_ing_partition *q = verify(&c, 0);
+        if (q) {
+            check_tiles(q, c.n);
+            EXPECT(q->count == p->count, "%s: %zu regions, LF %zu", crlf ? "CRLF" : "CR", q->count,
+                   p->count);
+            for (size_t r = 0; r < p->count && r < q->count; r++)
+                EXPECT(q->regions[r].cls == p->regions[r].cls &&
+                           !strcmp(q->regions[r].key, p->regions[r].key) &&
+                           q->regions[r].evidence == p->regions[r].evidence &&
+                           q->regions[r].start == at[p->regions[r].start],
+                       "%s: region %zu differs", crlf ? "CRLF" : "CR", r);
+            EXPECT(q->established == 3, "%s: %zu established", crlf ? "CRLF" : "CR",
+                   q->established);
+            cik_ing_free(ctx, q);
+        }
+        free(at);
+        free(c.s);
+    }
+    cik_ing_free(ctx, p);
+    free(b.s);
+}
+
 static void test_invalid(void) {
     cik_ing_partition *p = (cik_ing_partition *)&p;
     EXPECT(cik_ing_verify(ctx, "a\xff", 2, 0, &p) == CIK_ERROR_INVALID_ARGUMENT && p == NULL,
@@ -513,6 +557,7 @@ int main(void) {
     test_annex_owner();
     test_metamorphic();
     test_conservation();
+    test_line_terminators();
     test_invalid();
     cik_context_free(ctx);
     if (failures) {

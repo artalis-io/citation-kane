@@ -147,8 +147,20 @@ Data directory: `eval/a2c5/extraction/`, one receipt per issue plus `summary.jso
 | Extracted page count equals the PDF's (pdfinfo) | 3,201 |
 | Pages | 232,661 |
 | Pages without text | 0 |
-| Pages declared garbled (more than 5% control characters) | 1,709, in 88 issues |
+| Pages declared garbled (more than 5% control characters) | 1,709, in 88 issues: **corrected to 1,223, in 30 issues** (see below) |
 | repaired_text rebuilt byte for byte from source_text and the declared transformations | 3,201 |
+
+**Correction, the same day.** Receipt version 1 counted a carriage return as a control
+character. That declared 486 legible table pages garbled. Receipt version 2 excludes line
+terminators: 1,223 garbled pages, in 30 issues.
+
+The follow-up receipt, [a2c5-source-conditions-2026-12-16.md](a2c5-source-conditions-2026-12-16.md),
+also corrects:
+- the verifier's line ends (LF, CR and CRLF);
+- a null `qsort` base, which CI's sanitizers found.
+
+It changes no partition. It also gives the carriage-return differential and the
+garbled-page exposure.
 
 **A finding: an undeclared newline transformation.**
 - 312 issues' source_text contains 193,597 lone carriage returns.
@@ -210,3 +222,7 @@ receipt. Their PDF provenance is not established.
 
 Produced by `tools/ingest_corpus.py` and `tools/extraction_receipt.py` at this commit,
 with pdftotext and pdfinfo 25.01.0.
+
+These outputs are kept as `extraction-v1/` and `ingest-v1/`. The corrected outputs and
+their digests are in [the follow-up receipt](a2c5-source-conditions-2026-12-16.md).
+`summary.json` is unchanged.
