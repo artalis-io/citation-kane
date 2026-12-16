@@ -1,8 +1,9 @@
 # A2c.5 source integrity and corpus assurance: design and impact assessment
 
-Status: **approved 2026-12-16, with the amendments in § 9.** Implementation starts
-once the outstanding CI is green. A2c.2b, merge, freeze and the fresh reserve are on
-hold.
+Status: **approved 2026-12-16, with the amendments in § 9.** Stage 1 (the boundary
+verifier and the extraction receipts) is implemented: see
+[its receipt](../validation/a2c5-stage1-boundary-verifier-2026-12-16.md). A2c.2b,
+merge, freeze and the fresh reserve are on hold.
 
 Evidence:
 - [the 19 keys and embedded instruments](../validation/a2c-index-keys-and-outside-2026-12-16.md);

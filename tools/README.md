@@ -11,6 +11,8 @@ lives outside the repository, by default in `~/artalis.io/data/citation-kane`.
 | `mark_gold.py` | Turn hand cases written with ⟦…⟧ / ⟪…⟫ markers into gold records |
 | `mk_fetch.py` | Fetch Magyar Közlöny issues from the official RSS feed, politely, with a manifest |
 | `mk_text.py` | Extract text from the fetched PDFs with `pdftotext` |
+| `extraction_receipt.py` | A2c.5: one receipt per issue for PDF to text (digests, page counts by `pdfinfo`, per-page accounting, the declared transformations and omissions, trust assumptions T1–T3) |
+| `ingest_corpus.py` | A2c.5: run the C boundary verifier (`build/ingest-dump`) over the archive and check its gates: conservation, the regression material, splitter mutants, metamorphic cases, extraction binding; the splitter's index as an untrusted comparison |
 | `label_mk.py` | Build gold records from labelled Magyar Közlöny excerpts (by exact substring) |
 | `harvest_short_titles.py` | Collect `(a továbbiakban: …)` definitions of laws as abbreviation-table candidates |
 | `score.py` | Score `cik-scan` on gold sets: full level or instrument level (C1); `--gates` fails below the 0.1.0 gates (`make gates`) |
