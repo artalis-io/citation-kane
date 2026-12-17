@@ -158,3 +158,46 @@ the applied law. Holds are measured at record level (stratum R).
 
 **Matcher protocol note.** Matcher M51 displayed `matching/M-121.json` through a Python
 one-liner instead of the Read tool. It changed how the file was shown, not what was read.
+
+## Matching complete; third reader briefed
+
+**Matching answers.**
+- All 180 matching answers are sealed and read-only.
+- Digest list: `matching/answers.sha256`, SHA-256
+  `dff54a51c79f117832335ed8baf27902955b194060ee517d3841c3ce504c00bd`.
+- Matcher assignment: `matching/assignment.json` (`68f47480…`), 62 groups.
+
+**Protocol deviations by matchers.** These are display only; no file was modified and none
+changes what was read.
+
+| Matcher | Packet | Deviation |
+| --- | --- | --- |
+| M51 | M-121 | Displayed with a Python one-liner |
+| M46 | M-099 | Displayed with a Python one-liner |
+| M45 | I-136 | Trimmed grep output and printed ranges with sed, tr, cut, awk and paste |
+| M36 | I-093 | Same as M45 |
+
+M45 also recorded inserts that target only the parent unit inconsistently: `recorded_wrong`
+in range 1 and `recorded` in range 2. Any such item that touches an application-qualified
+record goes to the third reader.
+
+**Third-reader packets** were built once, after all matching, by the committed triage tool.
+- 153 packets and 1,608 items. Summary: `thirdreader/summary.json`, SHA-256
+  `ebbbe885357a0836731e6338e4eb328109e8c52e3b4f8a7077fb736dec10619b`.
+
+| Kind | Read | Not read |
+| --- | ---: | ---: |
+| Silent `not_recorded` | 613, all | — |
+| Visible `not_recorded` | 226 sampled of 2,283 | the rest |
+| `pipeline_only` | 279 | — |
+| `inventory`, application-qualified | 164 | — |
+| `inventory`, held only | sampled of 2,612 | the rest |
+| `uncovered_outside` | 41 | — |
+| `recorded_wrong`, application-qualified | 17 | — |
+| `recorded_wrong`, held | — | 2,875, counted |
+
+**Readers.**
+- Reader assignment: `thirdreader/assignment.json`, SHA-256
+  `782e84bd179efffaed0f91451e767a97d5536d5300db78f85dcd285332fa8aff`. 43 fresh readers,
+  seed `20261220/thirdreader`.
+- Brief: `INSTRUCTIONS-third-reader.md`, SHA-256 `0f64fbc0f4953cfd35823ed97f2e6d2a100dc7c22cb036a4804079b2ac81ff12`.
