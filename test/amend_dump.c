@@ -874,8 +874,7 @@ int main(int argc, char **argv) {
                 integ |= Q_PRE_INV_UNRESOLVED;
             v3[i] = cik_q_qualify3(e, argv[1], &ids3[i], w, &x, rsrc, integ);
         }
-        cik_q_atomic(v3, inst3, ed.n);
-        cik_q_dependent(v3, inst3, dep3, ed.n);
+        cik_q_close(v3, inst3, dep3, ed.n);
     }
     if (policy == 3) { /* instrument completeness, records or none */
         cover_ed = &ed;

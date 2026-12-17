@@ -875,6 +875,44 @@ static void test_instrument(void) {
 /* the carrier as the atomicity unit: independent list items qualify alone; a genuine
  * cross-carrier dependency (a renumbering in one point, an insertion under the same parent in
  * another) holds the dependent record */
+/* the closure: one pass leaves an instruction applied in part (formal/qualify,
+ * dependent_not_closed); cik_q_close does not */
+static void test_closure(void) {
+    /* records 0, 1: instruction 0; record 2: instruction 2, held; record 0 depends on it */
+    q_verdict v[3] = {
+        {Q_APPLICATION, 0, 0}, {Q_APPLICATION, 0, 0}, {Q_IDENTITY, Q_PRE_INV_MISSING, 0}};
+    uint32_t inst[3] = {0, 0, 2}, dep[3] = {2, UINT32_MAX, UINT32_MAX};
+    cik_q_close(v, inst, dep, 3);
+    EXPECT(v[0].level != Q_APPLICATION && v[1].level != Q_APPLICATION,
+           "the sibling of a dependent record is held with it");
+    /* a chain: 0 depends on 1, 1 depends on 2 (held) */
+    q_verdict w[3] = {
+        {Q_APPLICATION, 0, 0}, {Q_APPLICATION, 0, 0}, {Q_IDENTITY, Q_PRE_INV_MISSING, 0}};
+    uint32_t in2[3] = {0, 1, 2}, de2[3] = {1, 2, UINT32_MAX};
+    cik_q_close(w, in2, de2, 3);
+    EXPECT(w[0].level != Q_APPLICATION && w[1].level != Q_APPLICATION, "a dependency chain");
+    /* nothing open: nothing held */
+    q_verdict x[2] = {{Q_APPLICATION, 0, 0}, {Q_APPLICATION, 0, 0}};
+    uint32_t in3[2] = {0, 1}, de3[2] = {1, UINT32_MAX};
+    cik_q_close(x, in3, de3, 2);
+    EXPECT(x[0].level == Q_APPLICATION && x[1].level == Q_APPLICATION, "a closed set stays");
+}
+
+/* unordered or overlapping spans: the field is not established */
+static void test_span_order(void) {
+    const char *t = "1-\n2";
+    am_text_ref r;
+    memset(&r, 0, sizeof r);
+    r.count = 2;
+    r.spans[0].begin = 1;
+    r.spans[0].end = 4;
+    r.spans[1].begin = 0;
+    r.spans[1].end = 4;
+    pl_payload p;
+    cik_pl_read((const unsigned char *)t, strlen(t), &r, &LX, &p);
+    EXPECT(p.cls == PL_AMBIGUOUS_PAYLOAD, "overlapping spans are ambiguous (overlap_witness)");
+}
+
 static void test_dependencies(void) {
     /* independent items: a) refused, b) qualified, each its own carrier */
     am_edit e[2] = {edit(10, 20, 0, 9), edit(21, 30, 0, 9)};
@@ -942,6 +980,8 @@ int main(void) {
     test_inventory();
     test_instrument();
     test_dependencies();
+    test_closure();
+    test_span_order();
     cik_pl_lexicon_free(&A, &LX);
     if (failures) {
         fprintf(stderr, "test_integrity: %d failures\n", failures);

@@ -99,4 +99,9 @@ void cik_q_atomic(q_verdict *v, const uint32_t *inst, size_t n);
  * after cik_q_atomic. */
 void cik_q_dependent(q_verdict *v, const uint32_t *inst, const uint32_t *dep, size_t n);
 
+/* Both passes until nothing changes (levels only fall, so at most n rounds): afterwards the
+ * application-qualified set is a union of whole instructions, closed under dependencies on
+ * unqualified instructions (one pass is not: formal/qualify, dependent_not_closed). */
+void cik_q_close(q_verdict *v, const uint32_t *inst, const uint32_t *dep, size_t n);
+
 #endif

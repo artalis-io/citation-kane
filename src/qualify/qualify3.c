@@ -185,3 +185,18 @@ void cik_q_dependent(q_verdict *v, const uint32_t *inst, const uint32_t *dep, si
         }
     }
 }
+
+void cik_q_close(q_verdict *v, const uint32_t *inst, const uint32_t *dep, size_t n) {
+    for (size_t round = 0; round <= n; round++) {
+        size_t before = 0, after = 0;
+        for (size_t i = 0; i < n; i++)
+            before += v[i].level == Q_APPLICATION;
+        cik_q_atomic(v, inst, n);
+        if (dep)
+            cik_q_dependent(v, inst, dep, n);
+        for (size_t i = 0; i < n; i++)
+            after += v[i].level == Q_APPLICATION;
+        if (after == before)
+            return;
+    }
+}

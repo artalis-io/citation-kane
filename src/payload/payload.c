@@ -322,6 +322,16 @@ static void read_break(void *ctx, size_t lb, size_t le, size_t rb, size_t re, bo
 void cik_pl_read(const unsigned char *t, size_t n, const am_text_ref *r, const pl_lexicon *lx,
                  pl_payload *out) {
     memset(out, 0, sizeof *out);
+    /* the spans must be in order and disjoint (am_text_ref's contract): otherwise a join's
+     * (left, right) offsets need not identify one break, and the rendering is not invertible
+     * (formal/payload, overlap_witness). Such a field is not established: ambiguous. */
+    uint32_t count = r->count < AM_SPANS_MAX ? r->count : AM_SPANS_MAX;
+    for (uint32_t k = 0; k < count; k++)
+        if (r->spans[k].end < r->spans[k].begin || (k && r->spans[k].begin < r->spans[k - 1].end)) {
+            out->overflow = true;
+            out->cls = PL_AMBIGUOUS_PAYLOAD;
+            return;
+        }
     read_ctx c = {t, lx, out, 0};
     walker w = {read_token, read_break, &c};
     walk(t, n, r, &w);
