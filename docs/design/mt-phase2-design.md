@@ -292,3 +292,34 @@ Lean model and the C engine.
    skipped check (child determined). The reference semantics does not check context, so the
    check only adds uncertainty and `uncertainty_sound` is unaffected; the monotonicity theorem
    covers records without context.
+
+## 10. Engine notes (the C beyond the model)
+
+`src/apply` (internal, no ABI) and its driver `build/amend-apply` (`test/amend_apply.c`).
+
+- **Scopes.** `whole` searches the own texts of the live units of the target's subtree; `opening`
+  the target's own words before its first child; `closing` its words after its last child;
+  `sentence` n the n-th sentence of its own words after the label (a full stop before white
+  space and an upper-case letter, not after a number or a short capitalised abbreviation);
+  `title` its title. `all_occurrences: false` requires exactly one occurrence in the scope.
+- **Ranges and target lists** expand when applied: a range is every live sibling between its
+  endpoints in label order (endpoints missing or under different parents: `absent`); an
+  insertion range is the payload's units from `from` to `to`. A list's operations form one
+  instruction. A re-enactment's or insertion's payload is split at the targets' level and its
+  units assigned by label, one to one and in order, or the instruction is refused (`label`).
+  An unreadable or ambiguous payload is refused `label` too.
+- **Context.** `context.opening` and `context.closing` are checked against the parent's text
+  after its label, white space normalised (closing words against the parent's full text), when
+  the parent and its subtree are determined; otherwise skipped and noted in the unit's
+  `context_unchecked`.
+- **Atomic groups** are an instruction's operations with one effective date.
+- **The splitter** finds units at line starts (multi-line texts) or after white space
+  (payloads), in sequence, never inside „…” and not where the label is a reference ("a (2)
+  bekezdés", "a) és b) pontja"); a second place where a unit of the same kind could start is
+  refused as ambiguous. Containers: parts ("ELSŐ RÉSZ"), chapters ("I. FEJEZET") and numbered
+  subtitles ("12. Title"), each with its title; unnumbered subtitles are not recognised.
+  Named matter: `front`, `footnote_marker`, `signature`.
+- **Limit: closing words.** Words after a unit's last child are not told apart from that
+  child's text in a split; they stay in the child, and the parent is flagged `possible_close`.
+  A `closing` scope on such a unit finds nothing and is refused (`occurrence`); a re-enacted
+  payload's closing words stay with its last unit.

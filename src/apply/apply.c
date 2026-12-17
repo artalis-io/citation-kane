@@ -1,0 +1,1520 @@
+/*
+ * The experimental reconstruction engine (apply.h): the C of formal/lifecycle's `run`.
+ *
+ * A step of the model works on whole functions; here the state is the universe of units
+ * (every address the base and the events can read or create), changed in place. An
+ * instruction is tried operation by operation with a journal of the units it changed, and
+ * rolled back when an operation is refused or its input is uncertain (atomicity, design § 5).
+ *
+ * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
+ */
+#include <string.h>
+
+#include "apply.h"
+
+/* ---- buffers and units ------------------------------------------------------------------- */
+
+static bool buf_set(const cik_alloc *a, ap_buf *b, const char *p, size_t n) {
+    b->p = NULL;
+    b->n = 0;
+    if (n == 0)
+        return true;
+    if (n > AP_TEXT_MAX)
+        return false;
+    b->p = cik_malloc(a, n);
+    if (!b->p)
+        return false;
+    memcpy(b->p, p, n);
+    b->n = n;
+    return true;
+}
+
+static void buf_free(const cik_alloc *a, ap_buf *b) {
+    cik_free(a, b->p);
+    b->p = NULL;
+    b->n = 0;
+}
+
+static bool buf_eq(const ap_buf *x, const ap_buf *y) {
+    return x->n == y->n && (x->n == 0 || memcmp(x->p, y->p, x->n) == 0);
+}
+
+static void node_free(const cik_alloc *a, ap_node *u) {
+    buf_free(a, &u->text);
+    buf_free(a, &u->close);
+    buf_free(a, &u->title);
+    cik_free(a, u->blk);
+    for (uint32_t k = 0; k < u->nhist; k++)
+        cik_free(a, u->hist[k].blk);
+    cik_free(a, u->hist);
+    cik_free(a, u->note);
+    memset(u, 0, sizeof *u);
+}
+
+static bool blk_copy(const cik_alloc *a, ap_blk **out, const ap_blk *in, uint32_t n) {
+    *out = NULL;
+    if (n == 0)
+        return true;
+    *out = cik_calloc(a, n, sizeof **out);
+    if (!*out)
+        return false;
+    memcpy(*out, in, n * sizeof *in);
+    return true;
+}
+
+static bool node_copy(const cik_alloc *a, ap_node *dst, const ap_node *src) {
+    memset(dst, 0, sizeof *dst);
+    dst->addr = src->addr;
+    dst->life = src->life;
+    dst->det = src->det;
+    dst->has_title = src->has_title;
+    dst->since = src->since;
+    if (!buf_set(a, &dst->text, src->text.p, src->text.n) ||
+        !buf_set(a, &dst->close, src->close.p, src->close.n) ||
+        !buf_set(a, &dst->title, src->title.p, src->title.n) ||
+        !blk_copy(a, &dst->blk, src->blk, src->nblk))
+        goto bad;
+    dst->nblk = src->nblk;
+    if (src->nhist) {
+        dst->hist = cik_calloc(a, src->nhist, sizeof *dst->hist);
+        if (!dst->hist)
+            goto bad;
+        for (uint32_t k = 0; k < src->nhist; k++) {
+            dst->hist[k] = src->hist[k];
+            dst->hist[k].blk = NULL;
+            if (!blk_copy(a, &dst->hist[k].blk, src->hist[k].blk, src->hist[k].nblk))
+                goto bad;
+            dst->nhist = k + 1;
+        }
+    }
+    if (src->nnote) {
+        dst->note = cik_calloc(a, src->nnote, sizeof *dst->note);
+        if (!dst->note)
+            goto bad;
+        memcpy(dst->note, src->note, src->nnote * sizeof *src->note);
+        dst->nnote = src->nnote;
+    }
+    return true;
+bad:
+    node_free(a, dst);
+    return false;
+}
+
+/* ---- the state --------------------------------------------------------------------------- */
+
+cik_status cik_ap_state_init(const cik_alloc *a, ap_state *st) {
+    memset(st, 0, sizeof *st);
+    if (!a)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: no allocator");
+    st->a = a;
+    return CIK_OK;
+}
+
+void cik_ap_state_free(ap_state *st) {
+    if (!st || !st->a)
+        return;
+    for (size_t i = 0; i < st->n; i++)
+        node_free(st->a, &st->node[i]);
+    cik_free(st->a, st->node);
+    cik_free(st->a, st->sticky);
+    cik_free(st->a, st->applied);
+    const cik_alloc *a = st->a;
+    memset(st, 0, sizeof *st);
+    st->a = a;
+}
+
+static ap_node *find_mut(ap_state *st, const ap_addr *a) {
+    for (size_t i = 0; i < st->n; i++)
+        if (cik_ap_addr_eq(&st->node[i].addr, a))
+            return &st->node[i];
+    return NULL;
+}
+
+const ap_node *cik_ap_find(const ap_state *st, const ap_addr *a) {
+    for (size_t i = 0; i < st->n; i++)
+        if (cik_ap_addr_eq(&st->node[i].addr, a))
+            return &st->node[i];
+    return NULL;
+}
+
+static bool grow(const cik_alloc *a, void **p, size_t *cap, size_t need, size_t elem, size_t max) {
+    if (need <= *cap)
+        return true;
+    size_t c = *cap ? *cap : 16;
+    while (c < need)
+        c *= 2;
+    size_t bytes;
+    if (c > max || cik_mul_overflow(c, elem, &bytes))
+        return false;
+    void *q = cik_realloc(a, *p, bytes);
+    if (!q)
+        return false;
+    *p = q;
+    *cap = c;
+    return true;
+}
+
+cik_status cik_ap_state_add(ap_state *st, const ap_addr *addr, uint8_t life, const char *text,
+                            size_t tn, const char *close, size_t cn, const char *title, size_t ttn,
+                            bool has_title) {
+    if (!st || !st->a || !addr || life > AP_NEVER)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: bad unit");
+    if (find_mut(st, addr))
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: a unit twice in the base");
+    if (!grow(st->a, (void **)&st->node, &st->cap, st->n + 1, sizeof *st->node, AP_NODES_MAX))
+        return cik_fail(CIK_ERROR_LIMIT, "apply: too many units");
+    ap_node *u = &st->node[st->n];
+    memset(u, 0, sizeof *u);
+    u->addr = *addr;
+    u->life = life;
+    u->det = true;
+    u->has_title = has_title;
+    if (!buf_set(st->a, &u->text, text, tn) || !buf_set(st->a, &u->close, close, cn) ||
+        !buf_set(st->a, &u->title, title, ttn)) {
+        node_free(st->a, u);
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
+    }
+    st->n++;
+    return CIK_OK;
+}
+
+/* An absent unit of the universe (every address an event can read or create). */
+static cik_status ensure(ap_state *st, const ap_addr *a) {
+    for (uint8_t k = 0; k <= a->n; k++) {
+        ap_addr p = *a;
+        p.n = k;
+        if (!find_mut(st, &p)) {
+            cik_status s = cik_ap_state_add(st, &p, AP_ABSENT, NULL, 0, NULL, 0, NULL, 0, false);
+            if (s != CIK_OK)
+                return s;
+        }
+    }
+    return CIK_OK;
+}
+
+cik_status cik_ap_state_clone(const ap_state *st, ap_state *out) {
+    memset(out, 0, sizeof *out);
+    out->a = st->a;
+    if (st->n) {
+        out->node = cik_calloc(st->a, st->n, sizeof *out->node);
+        if (!out->node)
+            goto bad;
+        out->cap = st->n;
+        for (size_t i = 0; i < st->n; i++) {
+            if (!node_copy(st->a, &out->node[i], &st->node[i]))
+                goto bad;
+            out->n = i + 1;
+        }
+    }
+    if (st->nsticky) {
+        out->sticky = cik_calloc(st->a, st->nsticky, sizeof *out->sticky);
+        if (!out->sticky)
+            goto bad;
+        memcpy(out->sticky, st->sticky, st->nsticky * sizeof *st->sticky);
+        out->nsticky = out->capsticky = st->nsticky;
+    }
+    if (st->napplied) {
+        out->applied = cik_calloc(st->a, st->napplied, sizeof *out->applied);
+        if (!out->applied)
+            goto bad;
+        memcpy(out->applied, st->applied, st->napplied * sizeof *st->applied);
+        out->napplied = out->capapplied = st->napplied;
+    }
+    return CIK_OK;
+bad:
+    cik_ap_state_free(out);
+    return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
+}
+
+/* ---- names ------------------------------------------------------------------------------- */
+
+const char *cik_ap_life_name(uint8_t life) {
+    static const char *const n[] = {"absent", "awaiting", "in_force", "repealed",
+                                    "never_commenced"};
+    return life <= AP_NEVER ? n[life] : "?";
+}
+
+const char *cik_ap_refusal_name(uint8_t r) {
+    static const char *const n[] = {"absent", "exists", "occurrence",      "label",
+                                    "state",  "anchor", "uncertain_input", "context"};
+    return r <= AP_R_CONTEXT ? n[r] : "?";
+}
+
+const char *cik_ap_blk_name(uint8_t k) {
+    static const char *const n[] = {"held", "time_unresolved", "refused", "uncertain_input",
+                                    "same_date_conflict"};
+    return k <= AP_B_CONFLICT ? n[k] : "?";
+}
+
+/* ---- texts ------------------------------------------------------------------------------- */
+
+static bool live(uint8_t life) {
+    return life == AP_AWAITING || life == AP_IN_FORCE;
+}
+
+/* Non-overlapping occurrences, left to right (the model's `count`). */
+static size_t count_in(const char *t, size_t n, const char *old, size_t on) {
+    size_t c = 0;
+    if (on == 0)
+        return 0;
+    for (size_t p = 0; p + on <= n;) {
+        if (memcmp(t + p, old, on) == 0) {
+            c++;
+            p += on;
+        } else
+            p++;
+    }
+    return c;
+}
+
+/* Replaces every occurrence in [b, e) of buf (the model's `replAll`). */
+static bool replace_in(const cik_alloc *a, ap_buf *buf, size_t b, size_t e, const ap_buf *old,
+                       const ap_buf *new_) {
+    size_t c = count_in(buf->p ? buf->p + b : "", e - b, old->p, old->n);
+    if (c == 0)
+        return true;
+    size_t grow_by = new_->n > old->n ? (new_->n - old->n) : 0, extra;
+    if (cik_mul_overflow(c, grow_by, &extra) || buf->n + extra > AP_TEXT_MAX)
+        return false;
+    size_t cap = buf->n + extra;
+    char *out = cap ? cik_malloc(a, cap) : NULL;
+    if (cap && !out)
+        return false;
+    size_t o = 0;
+    memcpy(out, buf->p, b);
+    o = b;
+    for (size_t p = b; p < e;) {
+        if (p + old->n <= e && memcmp(buf->p + p, old->p, old->n) == 0) {
+            if (new_->n)
+                memcpy(out + o, new_->p, new_->n);
+            o += new_->n;
+            p += old->n;
+        } else
+            out[o++] = buf->p[p++];
+    }
+    if (buf->n > e)
+        memcpy(out + o, buf->p + e, buf->n - e);
+    o += buf->n - e;
+    cik_free(a, buf->p);
+    buf->p = o ? out : NULL;
+    if (!o)
+        cik_free(a, out);
+    buf->n = o;
+    return true;
+}
+
+static bool is_ws(char c) {
+    return c == ' ' || c == '\n' || c == '\t' || c == '\r';
+}
+
+/* The n-th sentence (1-based) of t[b, e): ends at ". " or ".\n" before an upper-case letter,
+ * unless the word before the full stop is a number or a short capitalised abbreviation
+ * ("Mt.", "Ptk."). */
+static bool sentence_span(const char *t, size_t b, size_t e, uint32_t nth, size_t *sb, size_t *se) {
+    size_t start = b;
+    uint32_t k = 1;
+    for (size_t p = b; p < e; p++) {
+        if (t[p] != '.' || p + 2 > e)
+            continue;
+        if (p + 1 < e && !is_ws(t[p + 1]))
+            continue;
+        size_t q = p + 1;
+        while (q < e && is_ws(t[q]))
+            q++;
+        bool upper =
+            q < e &&
+            ((t[q] >= 'A' && t[q] <= 'Z') ||
+             ((unsigned char)t[q] == 0xC3 && q + 1 < e && (unsigned char)t[q + 1] < 0xA0) ||
+             ((unsigned char)t[q] == 0xC5 && q + 1 < e &&
+              ((unsigned char)t[q + 1] == 0x90 || (unsigned char)t[q + 1] == 0xB0)));
+        if (!upper && q < e)
+            continue;
+        size_t w = p;
+        while (w > start && !is_ws(t[w - 1]))
+            w--;
+        bool number = w < p && t[w] >= '0' && t[w] <= '9';
+        bool abbrev = w < p && p - w <= 5 && t[w] >= 'A' && t[w] <= 'Z';
+        if (number || abbrev)
+            continue;
+        if (k == nth) {
+            *sb = start;
+            *se = p + 1;
+            return true;
+        }
+        k++;
+        start = q;
+    }
+    if (k == nth && start < e) {
+        *sb = start;
+        *se = e;
+        return true;
+    }
+    return false;
+}
+
+/* ---- events, as the model's single-target operations ------------------------------------- */
+
+typedef struct {
+    const ap_event *e;
+    ap_addr target;
+    const ap_part *pay; /* parts relative to target (REENACT, INSERT) */
+    uint32_t npay;
+    char lbl[AP_LABEL_MAX];
+} ap_uop;
+
+static ap_addr parent_of(const ap_addr *a) {
+    ap_addr p = *a;
+    if (p.n)
+        p.n--;
+    return p;
+}
+
+static const char *last_label(const ap_addr *a) {
+    return a->n ? a->s[a->n - 1].label : NULL;
+}
+
+/* Is a sibling of the range [from, to] (same parent, kind, label between)? */
+static bool in_range(const ap_target *t, const ap_addr *a) {
+    if (!t->range)
+        return cik_ap_addr_eq(&t->from, a);
+    if (a->n != t->from.n || a->n == 0)
+        return false;
+    ap_addr pa = parent_of(a), pf = parent_of(&t->from);
+    if (!cik_ap_addr_eq(&pa, &pf))
+        return false;
+    const ap_step *s = &a->s[a->n - 1];
+    if (s->kind != t->from.s[t->from.n - 1].kind)
+        return false;
+    return cik_ap_label_cmp(s->label, last_label(&t->from)) >= 0 &&
+           cik_ap_label_cmp(s->label, last_label(&t->to)) <= 0;
+}
+
+/* The model's `covers (targets g)`: under a target, or under a sibling a range can name. */
+static bool ev_covers(const ap_event *e, const ap_addr *a) {
+    for (uint32_t k = 0; k < e->nt; k++) {
+        const ap_target *t = &e->t[k];
+        if (!t->range) {
+            if (cik_ap_prefix(&t->from, a))
+                return true;
+            continue;
+        }
+        if (cik_ap_prefix(&t->from, a) || cik_ap_prefix(&t->to, a))
+            return true;
+        if (a->n < t->from.n)
+            continue;
+        ap_addr cut = *a;
+        cut.n = t->from.n;
+        if (in_range(t, &cut))
+            return true;
+    }
+    return false;
+}
+
+static bool sticky_covers(const ap_state *st, const ap_addr *a) {
+    for (size_t k = 0; k < st->nsticky; k++)
+        if (cik_ap_prefix(&st->sticky[k], a))
+            return true;
+    return false;
+}
+
+/* ---- certainty: markU -------------------------------------------------------------------- */
+
+static bool add_blk(const cik_alloc *a, ap_node *u, ap_blk b) {
+    for (uint32_t k = 0; k < u->nblk; k++)
+        if (u->blk[k].kind == b.kind && u->blk[k].code == b.code && u->blk[k].ev == b.ev)
+            return true;
+    size_t bytes;
+    if (cik_mul_overflow((size_t)u->nblk + 1, sizeof *u->blk, &bytes))
+        return false;
+    ap_blk *q = cik_realloc(a, u->blk, bytes);
+    if (!q)
+        return false;
+    u->blk = q;
+    u->blk[u->nblk++] = b;
+    return true;
+}
+
+static bool mark_node(const cik_alloc *a, ap_node *u, const ap_blk *bs, size_t nb, uint32_t d) {
+    if (u->det)
+        u->since = d;
+    u->det = false;
+    for (size_t k = 0; k < nb; k++)
+        if (!add_blk(a, u, bs[k]))
+            return false;
+    return true;
+}
+
+/* Every unit under one of the group's targets: uncertain, with the blockers. */
+static bool mark_group(ap_state *st, const ap_event *const *g, size_t ng, const ap_blk *bs,
+                       size_t nb, uint32_t d) {
+    for (size_t i = 0; i < st->n; i++) {
+        bool cov = false;
+        for (size_t j = 0; j < ng && !cov; j++)
+            cov = ev_covers(g[j], &st->node[i].addr);
+        if (cov && !mark_node(st->a, &st->node[i], bs, nb, d))
+            return false;
+    }
+    return true;
+}
+
+/* ---- the journal: atomicity -------------------------------------------------------------- */
+
+typedef struct {
+    size_t idx;
+    ap_node saved;
+} ap_jent;
+
+typedef struct {
+    ap_jent *e;
+    size_t n, cap;
+} ap_journal;
+
+static bool journal_save(ap_state *st, ap_journal *j, size_t idx) {
+    for (size_t k = 0; k < j->n; k++)
+        if (j->e[k].idx == idx)
+            return true;
+    if (!grow(st->a, (void **)&j->e, &j->cap, j->n + 1, sizeof *j->e, AP_NODES_MAX))
+        return false;
+    j->e[j->n].idx = idx;
+    if (!node_copy(st->a, &j->e[j->n].saved, &st->node[idx]))
+        return false;
+    j->n++;
+    return true;
+}
+
+static void journal_rollback(ap_state *st, ap_journal *j) {
+    for (size_t k = j->n; k-- > 0;) {
+        node_free(st->a, &st->node[j->e[k].idx]);
+        st->node[j->e[k].idx] = j->e[k].saved;
+        memset(&j->e[k].saved, 0, sizeof j->e[k].saved);
+    }
+    j->n = 0;
+}
+
+static void journal_free(ap_state *st, ap_journal *j) {
+    for (size_t k = 0; k < j->n; k++)
+        node_free(st->a, &j->e[k].saved);
+    cik_free(st->a, j->e);
+    memset(j, 0, sizeof *j);
+}
+
+/* ---- preconditions: the model's preOp, with scopes and context --------------------------- */
+
+#define PRE_OK (-1)
+
+static size_t total_whole(const ap_state *st, const ap_addr *t, const ap_buf *old) {
+    size_t c = 0;
+    for (size_t i = 0; i < st->n; i++) {
+        const ap_node *u = &st->node[i];
+        if (cik_ap_prefix(t, &u->addr) && live(u->life))
+            c += count_in(u->text.p, u->text.n, old->p, old->n) +
+                 count_in(u->close.p, u->close.n, old->p, old->n);
+    }
+    return c;
+}
+
+/* The region a scoped text operation searches in the target (not the whole subtree). */
+static bool scope_region(const ap_node *u, const ap_event *e, const ap_buf **buf, size_t *b,
+                         size_t *en) {
+    switch (e->scope) {
+    case AP_SCOPE_OPENING:
+        *buf = &u->text;
+        *b = 0;
+        *en = u->text.n;
+        return true;
+    case AP_SCOPE_CLOSING:
+        *buf = &u->close;
+        *b = 0;
+        *en = u->close.n;
+        return true;
+    case AP_SCOPE_TITLE:
+        if (!u->has_title)
+            return false;
+        *buf = &u->title;
+        *b = 0;
+        *en = u->title.n;
+        return true;
+    case AP_SCOPE_SENTENCE: {
+        /* sentences of the own text after the unit's label */
+        size_t start = 0;
+        char lab[AP_LABEL_MAX];
+        size_t used = 0;
+        uint8_t kind = u->addr.n ? u->addr.s[u->addr.n - 1].kind : AP_K_ROOT;
+        if (u->text.n && cik_ap_leading_label(kind, u->text.p, u->text.n, lab, &used))
+            start = used;
+        while (start < u->text.n && is_ws(u->text.p[start]))
+            start++;
+        *buf = &u->text;
+        return u->text.n && sentence_span(u->text.p, start, u->text.n, e->sentence, b, en);
+    }
+    default:
+        return false;
+    }
+}
+
+static bool occ_ok(const ap_state *st, const ap_node *u, const ap_event *e) {
+    if (e->old.n == 0)
+        return false;
+    size_t c;
+    if (e->scope == AP_SCOPE_WHOLE)
+        c = total_whole(st, &u->addr, &e->old);
+    else {
+        const ap_buf *buf;
+        size_t b, en;
+        if (!scope_region(u, e, &buf, &b, &en))
+            return false;
+        c = count_in(buf->p ? buf->p + b : "", en - b, e->old.p, e->old.n);
+    }
+    return e->all ? c >= 1 : c == 1;
+}
+
+static int pre_uop(const ap_state *st, const ap_uop *o) {
+    const ap_event *e = o->e;
+    const ap_node *u = cik_ap_find(st, &o->target);
+    uint8_t life = u ? u->life : AP_ABSENT;
+    if (e->op == AP_OP_INSERT) {
+        ap_addr pa = parent_of(&o->target);
+        const ap_node *p = cik_ap_find(st, &pa);
+        uint8_t pl = p ? p->life : AP_ABSENT;
+        if (life != AP_ABSENT)
+            return AP_R_EXISTS;
+        if (!live(pl))
+            return AP_R_ABSENT;
+        if (e->pre && pl != AP_AWAITING)
+            return AP_R_STATE;
+        if (!last_label(&o->target) || strcmp(last_label(&o->target), o->lbl) != 0)
+            return AP_R_LABEL;
+        if (e->has_anchor) {
+            const ap_node *an = cik_ap_find(st, &e->anchor);
+            if (!an || an->life == AP_ABSENT)
+                return AP_R_ANCHOR;
+        }
+        return PRE_OK;
+    }
+    if (e->op == AP_OP_COMMENCE) {
+        if (life == AP_ABSENT)
+            return AP_R_ABSENT;
+        if (life != AP_AWAITING)
+            return AP_R_STATE;
+        return PRE_OK;
+    }
+    if (life == AP_ABSENT)
+        return AP_R_ABSENT;
+    if (!live(life))
+        return AP_R_STATE;
+    if (e->pre && life != AP_AWAITING)
+        return AP_R_STATE;
+    switch (e->op) {
+    case AP_OP_REENACT:
+        if (!last_label(&o->target) || strcmp(last_label(&o->target), o->lbl) != 0)
+            return AP_R_LABEL;
+        return PRE_OK;
+    case AP_OP_REPLACE_TEXT:
+    case AP_OP_REPEAL_TEXT:
+        return occ_ok(st, u, e) ? PRE_OK : AP_R_OCCURRENCE;
+    case AP_OP_REPLACE_TITLE:
+        return u->has_title ? PRE_OK : AP_R_ABSENT;
+    default:
+        return PRE_OK;
+    }
+}
+
+/* The model's `reads`: are they all determined? */
+static bool reads_det(const ap_state *st, const ap_uop *o) {
+    const ap_event *e = o->e;
+    const ap_node *u = cik_ap_find(st, &o->target);
+    if (u && !u->det)
+        return false;
+    if (e->op == AP_OP_INSERT) {
+        ap_addr pa = parent_of(&o->target);
+        const ap_node *p = cik_ap_find(st, &pa);
+        if (p && !p->det)
+            return false;
+        if (e->has_anchor) {
+            const ap_node *an = cik_ap_find(st, &e->anchor);
+            if (an && !an->det)
+                return false;
+        }
+    }
+    if ((e->op == AP_OP_REPLACE_TEXT || e->op == AP_OP_REPEAL_TEXT) && e->scope == AP_SCOPE_WHOLE)
+        for (size_t i = 0; i < st->n; i++)
+            if (cik_ap_prefix(&o->target, &st->node[i].addr) && !st->node[i].det)
+                return false;
+    return true;
+}
+
+static size_t norm_ws(const char *s, size_t n, char *out) {
+    size_t o = 0;
+    bool sp = false;
+    for (size_t i = 0; i < n; i++) {
+        if (is_ws(s[i])) {
+            sp = o > 0;
+            continue;
+        }
+        if (sp)
+            out[o++] = ' ';
+        sp = false;
+        out[o++] = s[i];
+    }
+    return o;
+}
+
+/* The context check (C only): the parent's text, after its label, starts with the opening
+ * words and ends with the closing words, white space normalised. 1 holds, 0 fails, -1 the
+ * parent is uncertain (skipped), -2 out of memory. */
+static int context_check(const ap_state *st, const ap_uop *o) {
+    const ap_event *e = o->e;
+    if (!e->has_ctx_open && !e->has_ctx_close)
+        return 1;
+    ap_addr pa = parent_of(&o->target);
+    const ap_node *p = cik_ap_find(st, &pa);
+    if (!p)
+        return 0;
+    if (!cik_ap_subtree_det(st, p))
+        return -1;
+    size_t n = cik_ap_render(st, p, NULL, 0);
+    size_t cap = n + e->ctx_open.n + e->ctx_close.n + 3;
+    char *buf = cik_malloc(st->a, cap * 2);
+    if (!buf)
+        return -2;
+    cik_ap_render(st, p, buf, n);
+    char lab[AP_LABEL_MAX];
+    size_t used = 0;
+    uint8_t kind = pa.n ? pa.s[pa.n - 1].kind : AP_K_ROOT;
+    if (!cik_ap_leading_label(kind, buf, n, lab, &used))
+        used = 0;
+    char *nt = buf + n;
+    size_t ntn = norm_ws(buf + used, n - used, nt);
+    int ok = 1;
+    if (e->has_ctx_open) {
+        char *w = cik_malloc(st->a, e->ctx_open.n + 1);
+        size_t wn = w ? norm_ws(e->ctx_open.p, e->ctx_open.n, w) : 0;
+        ok = w && wn <= ntn && memcmp(nt, w, wn) == 0;
+        if (!w)
+            ok = -2;
+        cik_free(st->a, w);
+    }
+    if (ok == 1 && e->has_ctx_close) {
+        char *w = cik_malloc(st->a, e->ctx_close.n + 1);
+        size_t wn = w ? norm_ws(e->ctx_close.p, e->ctx_close.n, w) : 0;
+        ok = w && wn <= ntn && memcmp(nt + ntn - wn, w, wn) == 0;
+        if (!w)
+            ok = -2;
+        cik_free(st->a, w);
+    }
+    cik_free(st->a, buf);
+    return ok;
+}
+
+/* ---- effects: the model's effOp and aApply ----------------------------------------------- */
+
+static const ap_part *part_at(const ap_uop *o, const ap_addr *a) {
+    for (uint32_t k = 0; k < o->npay; k++) {
+        const ap_addr *r = &o->pay[k].rel;
+        if (a->n != o->target.n + r->n)
+            continue;
+        bool eq = true;
+        for (uint8_t j = 0; j < r->n && eq; j++)
+            eq = a->s[o->target.n + j].kind == r->s[j].kind &&
+                 !strcmp(a->s[o->target.n + j].label, r->s[j].label);
+        if (eq)
+            return &o->pay[k];
+    }
+    return NULL;
+}
+
+static uint8_t end_life(uint8_t l) {
+    return l == AP_AWAITING ? AP_NEVER : l == AP_IN_FORCE ? AP_REPEALED : l;
+}
+
+static bool set_value(const cik_alloc *a, ap_node *u, uint8_t life, const ap_buf *t,
+                      const ap_buf *c, const ap_buf *ti, bool has_title) {
+    ap_buf nt, nc, nti;
+    if (!buf_set(a, &nt, t ? t->p : NULL, t ? t->n : 0) ||
+        !buf_set(a, &nc, c ? c->p : NULL, c ? c->n : 0)) {
+        buf_free(a, &nt);
+        return false;
+    }
+    if (!buf_set(a, &nti, has_title && ti ? ti->p : NULL, has_title && ti ? ti->n : 0)) {
+        buf_free(a, &nt);
+        buf_free(a, &nc);
+        return false;
+    }
+    buf_free(a, &u->text);
+    buf_free(a, &u->close);
+    buf_free(a, &u->title);
+    u->text = nt;
+    u->close = nc;
+    u->title = nti;
+    u->has_title = has_title;
+    u->life = life;
+    return true;
+}
+
+static bool push_hist(const cik_alloc *a, ap_node *u, uint32_t d, uint32_t by) {
+    size_t bytes;
+    if (cik_mul_overflow((size_t)u->nhist + 1, sizeof *u->hist, &bytes))
+        return false;
+    ap_iv *q = cik_realloc(a, u->hist, bytes);
+    if (!q)
+        return false;
+    u->hist = q;
+    ap_iv *iv = &u->hist[u->nhist++];
+    iv->from = u->since;
+    iv->to = d;
+    iv->by = by;
+    iv->blk = u->blk; /* the blockers move into the interval */
+    iv->nblk = u->nblk;
+    u->blk = NULL;
+    u->nblk = 0;
+    return true;
+}
+
+/* One operation applied: values by the effect, certainty and resolution as aApply. */
+static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) {
+    const ap_event *e = o->e;
+    const cik_alloc *a = st->a;
+    const ap_node *tn = cik_ap_find(st, &o->target);
+    ap_addr pa = parent_of(&o->target);
+    const ap_node *pn = cik_ap_find(st, &pa);
+    uint8_t tlife = tn ? tn->life : AP_ABSENT, plife = pn ? pn->life : AP_ABSENT;
+    ap_buf ttitle = {NULL, 0};
+    bool thas = tn && tn->has_title;
+    if (thas && !buf_set(a, &ttitle, tn->title.p, tn->title.n))
+        return false;
+    bool ok = true;
+    for (size_t i = 0; i < st->n && ok; i++) {
+        ap_node *u = &st->node[i];
+        if (!cik_ap_prefix(&o->target, &u->addr))
+            continue;
+        bool is_target = u->addr.n == o->target.n;
+        bool ow = false;
+        if (!journal_save(st, j, i)) {
+            ok = false;
+            break;
+        }
+        switch (e->op) {
+        case AP_OP_REENACT:
+        case AP_OP_INSERT: {
+            const ap_part *pt = part_at(o, &u->addr);
+            if (pt || is_target) {
+                ow = true;
+                uint8_t nl = e->op == AP_OP_REENACT ? tlife : plife;
+                static const ap_buf empty = {NULL, 0};
+                const ap_buf *t = pt ? &pt->text : &empty, *c = pt ? &pt->close : &empty;
+                bool ht = pt && pt->has_title;
+                const ap_buf *ti = pt ? &pt->title : NULL;
+                if (e->op == AP_OP_REENACT && is_target && !ht) {
+                    ht = thas;
+                    ti = &ttitle;
+                }
+                ok = set_value(a, u, nl, t, c, ti, ht);
+            } else if (e->op == AP_OP_REENACT)
+                u->life = end_life(u->life);
+            break;
+        }
+        case AP_OP_REPLACE_TEXT:
+        case AP_OP_REPEAL_TEXT: {
+            static const ap_buf none = {NULL, 0};
+            const ap_buf *nw = e->op == AP_OP_REPEAL_TEXT ? &none : &e->new_;
+            if (e->scope == AP_SCOPE_WHOLE) {
+                if (live(u->life))
+                    ok = replace_in(a, &u->text, 0, u->text.n, &e->old, nw) &&
+                         replace_in(a, &u->close, 0, u->close.n, &e->old, nw);
+            } else if (is_target) {
+                const ap_buf *rb;
+                size_t b, en;
+                if (scope_region(u, e, &rb, &b, &en))
+                    ok = replace_in(a, (ap_buf *)rb, b, en, &e->old, nw);
+            }
+            break;
+        }
+        case AP_OP_REPLACE_TITLE:
+            if (is_target) {
+                buf_free(a, &u->title);
+                ok = buf_set(a, &u->title, e->new_.p, e->new_.n);
+                u->has_title = true;
+            }
+            break;
+        case AP_OP_REPEAL:
+        case AP_OP_ANNUL:
+            u->life = end_life(u->life);
+            break;
+        case AP_OP_COMMENCE:
+            if (u->life == AP_AWAITING)
+                u->life = AP_IN_FORCE;
+            break;
+        default:
+            break;
+        }
+        if (!ok)
+            break;
+        bool nd = (ow || u->det) && !sticky_covers(st, &u->addr);
+        if (nd && !u->det)
+            ok = push_hist(a, u, d, e->id);
+        else if (nd) {
+            cik_free(a, u->blk);
+            u->blk = NULL;
+            u->nblk = 0;
+        }
+        u->det = nd;
+    }
+    buf_free(a, &ttitle);
+    return ok;
+}
+
+/* ---- target expansion -------------------------------------------------------------------- */
+
+typedef struct {
+    ap_uop *o;
+    size_t n, cap;
+} ap_uops;
+
+static int cmp_addr_label(const ap_addr *x, const ap_addr *y) {
+    return cik_ap_label_cmp(last_label(x), last_label(y));
+}
+
+/* Expands one event against the state: its operations, one per target unit, each with its
+ * payload unit. Returns PRE_OK, a refusal, or AP_R_UNCERTAIN_INPUT when the expansion reads
+ * an uncertain unit; -2 out of memory. */
+static int expand(const ap_state *st, const ap_event *e, ap_uops *out) {
+    out->n = 0;
+    uint32_t used = 0;
+    if ((e->op == AP_OP_REENACT || e->op == AP_OP_INSERT) && e->label_bad)
+        return AP_R_LABEL;
+    for (uint32_t k = 0; k < e->nt; k++) {
+        const ap_target *t = &e->t[k];
+        ap_addr list[512];
+        size_t m = 0;
+        if (!t->range)
+            list[m++] = t->from;
+        else if (e->op == AP_OP_INSERT) {
+            /* the units to be created: the payload's, from `from` to `to` */
+            ap_addr pa = parent_of(&t->from);
+            for (uint32_t j = used; j < e->ntop && m < 512; j++) {
+                ap_addr x = pa;
+                x.s[x.n].kind = t->from.s[t->from.n - 1].kind;
+                memcpy(x.s[x.n].label, e->pay[e->top[j]].label, AP_LABEL_MAX);
+                x.n++;
+                list[m++] = x;
+                if (!strcmp(e->pay[e->top[j]].label, last_label(&t->to)))
+                    break;
+            }
+            if (m == 0 || strcmp(last_label(&list[0]), last_label(&t->from)) != 0 ||
+                strcmp(last_label(&list[m - 1]), last_label(&t->to)) != 0)
+                return AP_R_LABEL;
+        } else {
+            ap_addr pf = parent_of(&t->from), pt = parent_of(&t->to);
+            if (!cik_ap_addr_eq(&pf, &pt) || t->from.n != t->to.n)
+                return AP_R_ABSENT;
+            const ap_node *f = cik_ap_find(st, &t->from), *l = cik_ap_find(st, &t->to);
+            if ((f && !f->det) || (l && !l->det))
+                return AP_R_UNCERTAIN_INPUT;
+            if (!f || !live(f->life) || !l || !live(l->life))
+                return AP_R_ABSENT;
+            for (size_t i = 0; i < st->n && m < 512; i++) {
+                const ap_node *u = &st->node[i];
+                if (!in_range(t, &u->addr))
+                    continue;
+                if (!u->det)
+                    return AP_R_UNCERTAIN_INPUT;
+                if (live(u->life)) {
+                    size_t q = m++;
+                    while (q > 0 && cmp_addr_label(&list[q - 1], &u->addr) > 0) {
+                        list[q] = list[q - 1];
+                        q--;
+                    }
+                    list[q] = u->addr;
+                }
+            }
+        }
+        for (size_t i = 0; i < m; i++) {
+            if (!grow(st->a, (void **)&out->o, &out->cap, out->n + 1, sizeof *out->o, AP_NODES_MAX))
+                return -2;
+            ap_uop *o = &out->o[out->n++];
+            memset(o, 0, sizeof *o);
+            o->e = e;
+            o->target = list[i];
+            if (e->op == AP_OP_REENACT || e->op == AP_OP_INSERT) {
+                if (used >= e->ntop)
+                    return AP_R_LABEL; /* fewer payload units than targets */
+                o->pay = &e->pay[e->top[used]];
+                o->npay = e->top[used + 1] - e->top[used];
+                memcpy(o->lbl, e->pay[e->top[used]].label, AP_LABEL_MAX);
+                used++;
+            }
+        }
+    }
+    if ((e->op == AP_OP_REENACT || e->op == AP_OP_INSERT) && used != e->ntop)
+        return AP_R_LABEL; /* more payload units than targets */
+    return PRE_OK;
+}
+
+/* ---- one instruction: tryG and estepG ---------------------------------------------------- */
+
+static bool push_applied(ap_state *st, uint32_t id) {
+    if (!grow(st->a, (void **)&st->applied, &st->capapplied, st->napplied + 1, sizeof *st->applied,
+              AP_EVENTS_MAX * 8))
+        return false;
+    st->applied[st->napplied++] = id;
+    return true;
+}
+
+static bool add_note(const cik_alloc *a, ap_node *u, uint32_t ev) {
+    for (uint32_t k = 0; k < u->nnote; k++)
+        if (u->note[k] == ev)
+            return true;
+    size_t bytes;
+    if (cik_mul_overflow((size_t)u->nnote + 1, sizeof *u->note, &bytes))
+        return false;
+    uint32_t *q = cik_realloc(a, u->note, bytes);
+    if (!q)
+        return false;
+    u->note = q;
+    u->note[u->nnote++] = ev;
+    return true;
+}
+
+static bool uncertain_event(const ap_event *e) {
+    return !e->certain || e->eff == 0;
+}
+
+/* The model's estepG for one group. Returns false on memory. */
+static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32_t d) {
+    bool unc = false, unresolved = false;
+    for (size_t k = 0; k < ng; k++) {
+        unc |= uncertain_event(g[k]);
+        unresolved |= g[k]->eff == 0;
+    }
+    if (unc) {
+        ap_blk bs[64];
+        size_t nb = 0;
+        for (size_t k = 0; k < ng && nb + 2 <= 64; k++) {
+            if (!g[k]->certain)
+                bs[nb++] = (ap_blk){AP_B_HELD, 0, g[k]->id};
+            if (g[k]->eff == 0)
+                bs[nb++] = (ap_blk){AP_B_TIME, 0, g[k]->id};
+        }
+        if (!mark_group(st, g, ng, bs, nb, d))
+            return false;
+        if (unresolved)
+            for (size_t k = 0; k < ng; k++)
+                for (uint32_t t = 0; t < g[k]->nt; t++) {
+                    if (!grow(st->a, (void **)&st->sticky, &st->capsticky, st->nsticky + 1,
+                              sizeof *st->sticky, AP_NODES_MAX))
+                        return false;
+                    /* a range's unresolved time covers its parent's subtree (any sibling) */
+                    st->sticky[st->nsticky++] =
+                        g[k]->t[t].range ? parent_of(&g[k]->t[t].from) : g[k]->t[t].from;
+                }
+        return true;
+    }
+    ap_journal j = {NULL, 0, 0};
+    ap_uops ops = {NULL, 0, 0};
+    ap_blk fail = {0, 0, 0};
+    bool failed = false, ok = true;
+    /* context skips to note once the group applies */
+    uint32_t skipped[256];
+    ap_addr skipped_at[256];
+    size_t nskip = 0;
+    for (size_t k = 0; k < ng && !failed && ok; k++) {
+        int r = expand(st, g[k], &ops);
+        if (r == -2) {
+            ok = false;
+            break;
+        }
+        if (r == AP_R_UNCERTAIN_INPUT) {
+            fail = (ap_blk){AP_B_INPUT, 0, g[k]->id};
+            failed = true;
+            break;
+        }
+        if (r != PRE_OK) {
+            fail = (ap_blk){AP_B_REFUSED, (uint8_t)r, g[k]->id};
+            failed = true;
+            break;
+        }
+        for (size_t q = 0; q < ops.n && !failed && ok; q++) {
+            const ap_uop *o = &ops.o[q];
+            if (!reads_det(st, o)) {
+                fail = (ap_blk){AP_B_INPUT, 0, g[k]->id};
+                failed = true;
+                break;
+            }
+            int pr = pre_uop(st, o);
+            if (pr != PRE_OK) {
+                fail = (ap_blk){AP_B_REFUSED, (uint8_t)pr, g[k]->id};
+                failed = true;
+                break;
+            }
+            int cx = context_check(st, o);
+            if (cx == -2) {
+                ok = false;
+                break;
+            }
+            if (cx == 0) {
+                fail = (ap_blk){AP_B_REFUSED, AP_R_CONTEXT, g[k]->id};
+                failed = true;
+                break;
+            }
+            if (cx == -1 && nskip < 256) {
+                skipped[nskip] = g[k]->id;
+                skipped_at[nskip++] = o->target;
+            }
+            ok = apply_uop(st, &j, o, d);
+        }
+    }
+    cik_free(st->a, ops.o);
+    if (!ok) {
+        journal_rollback(st, &j);
+        journal_free(st, &j);
+        return false;
+    }
+    if (failed) {
+        journal_rollback(st, &j);
+        journal_free(st, &j);
+        return mark_group(st, g, ng, &fail, 1, d);
+    }
+    journal_free(st, &j);
+    for (size_t k = 0; k < nskip; k++) {
+        ap_node *u = find_mut(st, &skipped_at[k]);
+        if (u && !add_note(st->a, u, skipped[k]))
+            return false;
+    }
+    for (size_t k = 0; k < ng; k++)
+        if (!push_applied(st, g[k]->id))
+            return false;
+    return true;
+}
+
+/* ---- blocks, conflicts, the run ---------------------------------------------------------- */
+
+static uint32_t ev_date(const ap_event *e) {
+    return e->eff ? e->eff : e->prom;
+}
+
+static uint32_t ev_phase(const ap_event *e) {
+    return e->pre ? 0 : e->op == AP_OP_COMMENCE ? 1 : 2;
+}
+
+static int key_cmp(const ap_event *x, const ap_event *y) {
+    uint32_t a[8] = {ev_date(x), ev_phase(x), x->prom,   x->inst,
+                     x->pos[0],  x->pos[1],   x->pos[2], x->id};
+    uint32_t b[8] = {ev_date(y), ev_phase(y), y->prom,   y->inst,
+                     y->pos[0],  y->pos[1],   y->pos[2], y->id};
+    for (int k = 0; k < 8; k++)
+        if (a[k] != b[k])
+            return a[k] < b[k] ? -1 : 1;
+    return 0;
+}
+
+/* Does a unit the event touches (its targets, an insertion's parent and anchor, a whole-scope
+ * text operation's subtree) lie under one of h's targets? (The model's `interact`, one way.) */
+static bool touches_under(const ap_state *st, const ap_event *e, const ap_event *h) {
+    for (uint32_t k = 0; k < e->nt; k++) {
+        const ap_target *t = &e->t[k];
+        if (ev_covers(h, &t->from) || ev_covers(h, &t->to))
+            return true;
+        if (e->op == AP_OP_INSERT) {
+            ap_addr pa = parent_of(&t->from);
+            if (ev_covers(h, &pa))
+                return true;
+        }
+        if (t->range || ((e->op == AP_OP_REPLACE_TEXT || e->op == AP_OP_REPEAL_TEXT) &&
+                         e->scope == AP_SCOPE_WHOLE))
+            for (size_t i = 0; i < st->n; i++) {
+                const ap_addr *a = &st->node[i].addr;
+                bool in = t->range ? in_range(t, a) : cik_ap_prefix(&t->from, a);
+                if (in && ev_covers(h, a))
+                    return true;
+            }
+    }
+    if (e->has_anchor && ev_covers(h, &e->anchor))
+        return true;
+    return false;
+}
+
+static bool interact(const ap_state *st, const ap_event *const *g, size_t ng,
+                     const ap_event *const *h, size_t nh) {
+    for (size_t i = 0; i < ng; i++)
+        for (size_t k = 0; k < nh; k++)
+            if (touches_under(st, g[i], h[k]) || touches_under(st, h[k], g[i]))
+                return true;
+    return false;
+}
+
+typedef struct {
+    const ap_event **ev; /* the schedule, in order */
+    size_t n;
+    size_t *gstart; /* group starts in ev; gstart[ng] == n */
+    size_t ng;
+} ap_sched;
+
+static bool commutes(const ap_state *s0, const ap_sched *sc, size_t gi, size_t gj, uint32_t d,
+                     bool *res) {
+    ap_state x, y;
+    *res = false;
+    if (cik_ap_state_clone(s0, &x) != CIK_OK)
+        return false;
+    if (cik_ap_state_clone(s0, &y) != CIK_OK) {
+        cik_ap_state_free(&x);
+        return false;
+    }
+    const ap_event *const *g = sc->ev + sc->gstart[gi];
+    size_t ng = sc->gstart[gi + 1] - sc->gstart[gi];
+    const ap_event *const *h = sc->ev + sc->gstart[gj];
+    size_t nh = sc->gstart[gj + 1] - sc->gstart[gj];
+    bool ok = step_group(&x, g, ng, d) && step_group(&x, h, nh, d) && step_group(&y, h, nh, d) &&
+              step_group(&y, g, ng, d);
+    if (ok) {
+        bool same = true;
+        for (size_t i = 0; i < x.n && same; i++) {
+            const ap_node *u = &x.node[i], *v = &y.node[i];
+            bool cov = false;
+            for (size_t k = 0; k < ng && !cov; k++)
+                cov = ev_covers(g[k], &u->addr);
+            for (size_t k = 0; k < nh && !cov; k++)
+                cov = ev_covers(h[k], &u->addr);
+            if (!cov)
+                continue;
+            same = u->det && v->det && u->life == v->life && buf_eq(&u->text, &v->text) &&
+                   buf_eq(&u->close, &v->close) && u->has_title == v->has_title &&
+                   buf_eq(&u->title, &v->title);
+        }
+        *res = same;
+    }
+    cik_ap_state_free(&x);
+    cik_ap_state_free(&y);
+    return ok;
+}
+
+static bool step_block(ap_state *st, const ap_sched *sc, size_t g0, size_t g1) {
+    uint32_t d = ev_date(sc->ev[sc->gstart[g0]]);
+    /* the pairs to check: different instruments that interact */
+    size_t npairs = 0;
+    for (size_t i = g0; i < g1; i++)
+        for (size_t j = i + 1; j < g1; j++) {
+            const ap_event *const *g = sc->ev + sc->gstart[i], *const *h = sc->ev + sc->gstart[j];
+            if (g[0]->inst != h[0]->inst && interact(st, g, sc->gstart[i + 1] - sc->gstart[i], h,
+                                                     sc->gstart[j + 1] - sc->gstart[j]))
+                npairs++;
+        }
+    ap_state s0;
+    bool have0 = false;
+    if (npairs) {
+        if (cik_ap_state_clone(st, &s0) != CIK_OK)
+            return false;
+        have0 = true;
+    }
+    bool ok = true;
+    for (size_t i = g0; i < g1 && ok; i++)
+        ok = step_group(st, sc->ev + sc->gstart[i], sc->gstart[i + 1] - sc->gstart[i], d);
+    for (size_t i = g0; i < g1 && ok && npairs; i++)
+        for (size_t j = i + 1; j < g1 && ok; j++) {
+            const ap_event *const *g = sc->ev + sc->gstart[i], *const *h = sc->ev + sc->gstart[j];
+            size_t ng = sc->gstart[i + 1] - sc->gstart[i], nh = sc->gstart[j + 1] - sc->gstart[j];
+            if (g[0]->inst == h[0]->inst || !interact(&s0, g, ng, h, nh))
+                continue;
+            bool c;
+            ok = commutes(&s0, sc, i, j, d, &c);
+            if (ok && !c) {
+                ap_blk bs[2] = {{AP_B_CONFLICT, 0, g[0]->id}, {AP_B_CONFLICT, 0, h[0]->id}};
+                for (size_t q = 0; q < st->n && ok; q++) {
+                    bool cov = false;
+                    for (size_t k = 0; k < ng && !cov; k++)
+                        cov = ev_covers(g[k], &st->node[q].addr);
+                    for (size_t k = 0; k < nh && !cov; k++)
+                        cov = ev_covers(h[k], &st->node[q].addr);
+                    if (cov)
+                        ok = mark_node(st->a, &st->node[q], bs, 2, d);
+                }
+            }
+        }
+    if (have0)
+        cik_ap_state_free(&s0);
+    return ok;
+}
+
+cik_status cik_ap_run(ap_state *st, const ap_event *ev, size_t n, uint32_t date) {
+    if (!st || !st->a || (!ev && n))
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: run: bad arguments");
+    if (n > AP_EVENTS_MAX)
+        return cik_fail(CIK_ERROR_LIMIT, "apply: more than %u events", AP_EVENTS_MAX);
+    ap_sched sc = {NULL, 0, NULL, 0};
+    sc.ev = cik_calloc(st->a, n + 1, sizeof *sc.ev);
+    sc.gstart = cik_calloc(st->a, n + 1, sizeof *sc.gstart);
+    if (!sc.ev || !sc.gstart) {
+        cik_free(st->a, sc.ev);
+        cik_free(st->a, sc.gstart);
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
+    }
+    for (size_t i = 0; i < n; i++)
+        if (ev_date(&ev[i]) <= date) {
+            /* insertion by the key, stable */
+            size_t q = sc.n++;
+            while (q > 0 && key_cmp(sc.ev[q - 1], &ev[i]) > 0) {
+                sc.ev[q] = sc.ev[q - 1];
+                q--;
+            }
+            sc.ev[q] = &ev[i];
+        }
+    for (size_t i = 0; i < sc.n; i++)
+        if (i == 0 || sc.ev[i]->group != sc.ev[i - 1]->group)
+            sc.gstart[sc.ng++] = i;
+    sc.gstart[sc.ng] = sc.n;
+    bool ok = true;
+    for (size_t b = 0; b < sc.ng && ok;) {
+        const ap_event *f = sc.ev[sc.gstart[b]];
+        size_t e = b + 1;
+        while (e < sc.ng && ev_date(sc.ev[sc.gstart[e]]) == ev_date(f) &&
+               ev_phase(sc.ev[sc.gstart[e]]) == ev_phase(f))
+            e++;
+        ok = step_block(st, &sc, b, e);
+        b = e;
+    }
+    cik_free(st->a, sc.ev);
+    cik_free(st->a, sc.gstart);
+    return ok ? CIK_OK : cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
+}
+
+/* ---- preparation ------------------------------------------------------------------------- */
+
+void cik_ap_event_free(const cik_alloc *a, ap_event *e) {
+    if (!e)
+        return;
+    cik_free(a, e->t);
+    buf_free(a, &e->old);
+    buf_free(a, &e->new_);
+    buf_free(a, &e->ctx_open);
+    buf_free(a, &e->ctx_close);
+    for (uint32_t k = 0; k < e->npay; k++) {
+        buf_free(a, &e->pay[k].text);
+        buf_free(a, &e->pay[k].close);
+        buf_free(a, &e->pay[k].title);
+    }
+    cik_free(a, e->pay);
+    cik_free(a, e->top);
+    memset(e, 0, sizeof *e);
+}
+
+/* Splits the payload into units of the kind: [unit, its subtree] each. */
+static cik_status split_payload(const cik_alloc *a, ap_event *e, uint8_t kind) {
+    const char *t = e->new_.p ? e->new_.p : "";
+    size_t n = e->new_.n;
+    /* the units at the top level: a sequence of labels of the kind */
+    size_t starts[512];
+    char labs[512][AP_LABEL_MAX];
+    size_t ns = 0;
+    char lab[AP_LABEL_MAX];
+    size_t used;
+    size_t p0 = 0;
+    while (p0 < n && is_ws(t[p0]))
+        p0++;
+    if (!cik_ap_leading_label(kind, t + p0, n - p0, lab, &used)) {
+        e->label_bad = true;
+        return CIK_OK;
+    }
+    starts[ns] = p0;
+    memcpy(labs[ns++], lab, AP_LABEL_MAX);
+    if (e->nt > 1 || (e->nt == 1 && e->t[0].range)) {
+        /* further units: the next label of the kind after white space */
+        for (size_t p = p0 + used; p < n && ns < 512; p++) {
+            if (!is_ws(t[p - 1]))
+                continue;
+            char l2[AP_LABEL_MAX];
+            size_t u2;
+            if (!cik_ap_leading_label(kind, t + p, n - p, l2, &u2))
+                continue;
+            bool expected = false;
+            if (e->t[0].range)
+                expected = cik_ap_label_cmp(l2, labs[ns - 1]) > 0 &&
+                           cik_ap_label_cmp(l2, last_label(&e->t[0].to)) <= 0;
+            else if (ns < e->nt)
+                expected = !strcmp(l2, last_label(&e->t[ns].from));
+            if (expected) {
+                starts[ns] = p;
+                memcpy(labs[ns++], l2, AP_LABEL_MAX);
+                p += u2 - 1;
+            }
+        }
+    }
+    e->top = cik_calloc(a, ns + 1, sizeof *e->top);
+    if (!e->top)
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
+    for (size_t k = 0; k < ns; k++) {
+        size_t b = starts[k], en = k + 1 < ns ? starts[k + 1] : n;
+        while (en > b && is_ws(t[en - 1]))
+            en--;
+        ap_split sp;
+        cik_status s = cik_ap_split(a, kind, t + b, en - b, &sp);
+        if (s != CIK_OK)
+            return s;
+        if (sp.status != AP_SPLIT_OK) {
+            e->label_bad = true;
+            cik_ap_split_free(a, &sp);
+            return CIK_OK;
+        }
+        e->top[k] = e->npay;
+        size_t bytes;
+        if (cik_mul_overflow((size_t)e->npay + sp.n, sizeof *e->pay, &bytes)) {
+            cik_ap_split_free(a, &sp);
+            return cik_fail(CIK_ERROR_LIMIT, "apply: payload too large");
+        }
+        ap_part *q = cik_realloc(a, e->pay, bytes);
+        if (!q) {
+            cik_ap_split_free(a, &sp);
+            return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
+        }
+        e->pay = q;
+        for (size_t i = 0; i < sp.n; i++) {
+            ap_part *pt = &e->pay[e->npay];
+            memset(pt, 0, sizeof *pt);
+            /* the relative address: the path of labels from the unit down to piece i */
+            size_t chain[AP_DEPTH_MAX];
+            size_t depth = 0;
+            for (size_t c = i; c != 0 && c != UINT32_MAX && depth < AP_DEPTH_MAX;
+                 c = sp.p[c].parent)
+                chain[depth++] = c;
+            pt->rel.n = (uint8_t)depth;
+            for (size_t d = 0; d < depth; d++) {
+                const ap_piece *pc = &sp.p[chain[depth - 1 - d]];
+                pt->rel.s[d].kind = pc->kind;
+                memcpy(pt->rel.s[d].label, pc->label, AP_LABEL_MAX);
+            }
+            memcpy(pt->label, sp.p[i].label, AP_LABEL_MAX);
+            const ap_piece *pc = &sp.p[i];
+            if (!buf_set(a, &pt->text, t + b + pc->text.b, pc->text.e - pc->text.b) ||
+                !buf_set(a, &pt->close, t + b + pc->close.b, pc->close.e - pc->close.b) ||
+                !buf_set(a, &pt->title, t + b + pc->title.b,
+                         pc->has_title ? pc->title.e - pc->title.b : 0)) {
+                cik_ap_split_free(a, &sp);
+                return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
+            }
+            pt->has_title = pc->has_title;
+            e->npay++;
+        }
+        memcpy(e->pay[e->top[k]].label, labs[k], AP_LABEL_MAX);
+        cik_ap_split_free(a, &sp);
+    }
+    e->top[ns] = e->npay;
+    e->ntop = (uint32_t)ns;
+    return CIK_OK;
+}
+
+cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
+    if (!st || !st->a || (!ev && n))
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: prepare: bad arguments");
+    if (n > AP_EVENTS_MAX)
+        return cik_fail(CIK_ERROR_LIMIT, "apply: more than %u events", AP_EVENTS_MAX);
+    ap_addr root;
+    memset(&root, 0, sizeof root);
+    cik_status s = ensure(st, &root);
+    for (size_t i = 0; i < n && s == CIK_OK; i++) {
+        ap_event *e = &ev[i];
+        if (e->id != i || e->nt == 0)
+            return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: event %zu: bad id or no target", i);
+        for (uint32_t k = 0; k < e->nt && s == CIK_OK; k++) {
+            s = ensure(st, &e->t[k].from);
+            if (s == CIK_OK && e->t[k].range)
+                s = ensure(st, &e->t[k].to);
+        }
+        if (s == CIK_OK && e->has_anchor)
+            s = ensure(st, &e->anchor);
+        if (s != CIK_OK || (e->op != AP_OP_REENACT && e->op != AP_OP_INSERT))
+            continue;
+        const ap_addr *t0 = &e->t[0].from;
+        uint8_t kind = t0->n ? t0->s[t0->n - 1].kind : AP_K_ROOT;
+        if (!e->top) /* a caller may give the payload's units itself */
+            s = split_payload(st->a, e, kind);
+        /* the payload's units, under their targets */
+        for (uint32_t j = 0; j < e->ntop && s == CIK_OK && !e->label_bad; j++) {
+            ap_addr base;
+            if (j < e->nt && !e->t[0].range)
+                base = e->t[j].from;
+            else {
+                base = parent_of(t0);
+                if (base.n >= AP_DEPTH_MAX)
+                    continue;
+                base.s[base.n].kind = kind;
+                memcpy(base.s[base.n].label, e->pay[e->top[j]].label, AP_LABEL_MAX);
+                base.n++;
+            }
+            for (uint32_t q = e->top[j]; q < e->top[j + 1] && s == CIK_OK; q++) {
+                ap_addr x = base;
+                const ap_addr *r = &e->pay[q].rel;
+                if (x.n + r->n > AP_DEPTH_MAX)
+                    continue;
+                for (uint8_t d = 0; d < r->n; d++)
+                    x.s[x.n++] = r->s[d];
+                s = ensure(st, &x);
+            }
+        }
+    }
+    return s;
+}
+
+/* ---- rendering --------------------------------------------------------------------------- */
+
+static bool child_of(const ap_node *p, const ap_node *c) {
+    return c->addr.n == p->addr.n + 1 && cik_ap_prefix(&p->addr, &c->addr);
+}
+
+static size_t put(char *buf, size_t cap, size_t at, const ap_buf *b, char *last) {
+    if (buf && b->n && at < cap)
+        memcpy(buf + at, b->p, b->n <= cap - at ? b->n : cap - at);
+    if (b->n)
+        *last = b->p[b->n - 1];
+    return at + b->n;
+}
+
+static int sib_cmp(const ap_node *x, const ap_node *y) {
+    const ap_step *a = &x->addr.s[x->addr.n - 1], *b = &y->addr.s[y->addr.n - 1];
+    if (a->kind != b->kind)
+        return a->kind < b->kind ? -1 : 1;
+    return cik_ap_label_cmp(a->label, b->label);
+}
+
+static size_t render_at(const ap_state *st, const ap_node *u, char *buf, size_t cap, size_t at,
+                        int depth, char *last) {
+    at = put(buf, cap, at, &u->text, last);
+    if (depth < (int)AP_DEPTH_MAX) {
+        /* children in label order */
+        const ap_node *prev = NULL;
+        for (;;) {
+            const ap_node *next = NULL;
+            for (size_t i = 0; i < st->n; i++) {
+                const ap_node *c = &st->node[i];
+                if (!child_of(u, c) || !live(c->life))
+                    continue;
+                if (prev && sib_cmp(c, prev) <= 0)
+                    continue;
+                if (next && sib_cmp(c, next) >= 0)
+                    continue;
+                next = c;
+            }
+            if (!next)
+                break;
+            /* units read from different payloads: one space where neither side has one */
+            if (at > 0 && next->text.n && !is_ws(next->text.p[0]) && !is_ws(*last)) {
+                static const ap_buf sp = {(char *)" ", 1};
+                at = put(buf, cap, at, &sp, last);
+            }
+            at = render_at(st, next, buf, cap, at, depth + 1, last);
+            prev = next;
+        }
+    }
+    return put(buf, cap, at, &u->close, last);
+}
+
+size_t cik_ap_render(const ap_state *st, const ap_node *u, char *buf, size_t cap) {
+    char last = ' ';
+    return render_at(st, u, buf, cap, 0, 0, &last);
+}
+
+bool cik_ap_subtree_det(const ap_state *st, const ap_node *u) {
+    if (!u->det)
+        return false;
+    for (size_t i = 0; i < st->n; i++)
+        if (cik_ap_prefix(&u->addr, &st->node[i].addr) && !st->node[i].det)
+            return false;
+    return true;
+}

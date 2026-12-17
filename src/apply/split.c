@@ -1,0 +1,1195 @@
+/*
+ * Addresses, labels and the structural splitter of the reconstruction engine (apply.h).
+ *
+ * The splitter reads a unit's text (its own label first) into its own text and its children
+ * at the next levels, recursively, and accounts for every byte: the pieces' own texts, closing
+ * texts, titles and the named non-normative matter tile the input exactly. It finds a child's
+ * label where a unit may start (at a line start in a multi-line text; after white space in a
+ * single-line payload; never inside „…” quotes), in sequence ((1) (2) (2a) (3); a) b) c) or
+ * a) b) c) cs) d); aa) ab); 1. 2. 3.), and not where the label is a reference ("a (2)
+ * bekezdés", "a) és b) pontja"). It refuses rather than guesses: a second place where a
+ * child of the same kind could start inside a child is AP_SPLIT_AMBIGUOUS.
+ *
+ * Limit: closing words ("záró szövegrész") after a unit's last child are not told apart from
+ * the last child's text; they are read as the child's, and the parent is flagged
+ * possible_close when the child's text has a line break after "," or ";".
+ *
+ * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
+ */
+#include <string.h>
+
+#include "apply.h"
+
+/* ---- addresses and labels ---------------------------------------------------------------- */
+
+static bool is_digit(char c) {
+    return c >= '0' && c <= '9';
+}
+
+static bool is_lower(char c) {
+    return c >= 'a' && c <= 'z';
+}
+
+static bool is_upper_ascii(char c) {
+    return c >= 'A' && c <= 'Z';
+}
+
+static bool set_label(ap_step *s, uint8_t kind, const char *p, size_t n) {
+    if (n == 0 || n >= AP_LABEL_MAX)
+        return false;
+    memset(s, 0, sizeof *s);
+    s->kind = kind;
+    memcpy(s->label, p, n);
+    return true;
+}
+
+static bool starts(const char *s, size_t n, const char *w) {
+    size_t k = strlen(w);
+    return n >= k && memcmp(s, w, k) == 0;
+}
+
+bool cik_ap_addr_parse(const char *s, size_t n, ap_addr *out) {
+    memset(out, 0, sizeof *out);
+    if (!s)
+        return n == 0;
+    size_t i = 0;
+    while (i < n) {
+        while (i < n && s[i] == ' ')
+            i++;
+        if (i >= n)
+            break;
+        if (out->n >= AP_DEPTH_MAX)
+            goto bad;
+        size_t t = i;
+        while (t < n && s[t] != ' ')
+            t++;
+        const char *w = s + i;
+        size_t wn = t - i;
+        ap_step *st = &out->s[out->n];
+
+        static const struct {
+            const char *p;
+            uint8_t k;
+        } cont[] = {{"alcím:", AP_K_SUBTITLE},
+                    {"alcim:", AP_K_SUBTITLE},
+                    {"fejezet:", AP_K_CHAPTER},
+                    {"rész:", AP_K_PART},
+                    {"resz:", AP_K_PART}};
+
+        bool done = false;
+        for (size_t c = 0; c < sizeof cont / sizeof cont[0] && !done; c++) {
+            size_t pl = strlen(cont[c].p);
+            if (starts(w, wn, cont[c].p)) {
+                if (out->n != 0 || !set_label(st, cont[c].k, w + pl, wn - pl))
+                    goto bad;
+                done = true;
+            }
+        }
+        if (!done) {
+            if (out->n && out->s[0].kind != AP_K_SECTION)
+                goto bad;
+            if (wn == 2 && (unsigned char)w[0] == 0xC2 && (unsigned char)w[1] == 0xA7) { /* § */
+                if (out->n != 0)
+                    goto bad;
+                i = t;
+                while (i < n && s[i] == ' ')
+                    i++;
+                t = i;
+                while (t < n && s[t] != ' ')
+                    t++;
+                if (!set_label(st, AP_K_SECTION, s + i, t - i))
+                    goto bad;
+            } else if (wn >= 3 && w[0] == '(' && w[wn - 1] == ')') {
+                if (out->n != 1 || out->s[0].kind != AP_K_SECTION)
+                    goto bad;
+                if (!set_label(st, AP_K_PARAGRAPH, w + 1, wn - 2))
+                    goto bad;
+            } else if (wn >= 2 && (w[wn - 1] == ')' || w[wn - 1] == '.')) {
+                if (out->n == 0)
+                    goto bad;
+                uint8_t prev = out->s[out->n - 1].kind;
+                uint8_t k = prev == AP_K_POINT ? AP_K_SUBPOINT : AP_K_POINT;
+                if (prev == AP_K_SUBPOINT)
+                    goto bad;
+                if (!set_label(st, k, w, wn - 1))
+                    goto bad;
+            } else
+                goto bad;
+        }
+        out->n++;
+        i = t;
+    }
+    return true;
+bad:
+    memset(out, 0, sizeof *out);
+    return false;
+}
+
+static bool all_digits(const char *s) {
+    if (!*s)
+        return false;
+    for (; *s; s++)
+        if (!is_digit(*s))
+            return false;
+    return true;
+}
+
+size_t cik_ap_addr_format(const ap_addr *a, char *buf, size_t cap) {
+    if (!buf || cap == 0)
+        return 0;
+    size_t len = 0;
+    buf[0] = '\0';
+    for (uint8_t j = 0; j < a->n; j++) {
+        const ap_step *s = &a->s[j];
+        const char *pre = "", *post = "";
+        switch (s->kind) {
+        case AP_K_PART:
+            pre = "rész:";
+            break;
+        case AP_K_CHAPTER:
+            pre = "fejezet:";
+            break;
+        case AP_K_SUBTITLE:
+            pre = "alcím:";
+            break;
+        case AP_K_SECTION:
+            pre = "\xC2\xA7 ";
+            break;
+        case AP_K_PARAGRAPH:
+            pre = "(";
+            post = ")";
+            break;
+        default:
+            post = all_digits(s->label) ? "." : ")";
+            break;
+        }
+        size_t need = (j ? 1 : 0) + strlen(pre) + strlen(s->label) + strlen(post);
+        if (len + need + 1 > cap) {
+            buf[0] = '\0';
+            return 0;
+        }
+        if (j)
+            buf[len++] = ' ';
+        memcpy(buf + len, pre, strlen(pre));
+        len += strlen(pre);
+        memcpy(buf + len, s->label, strlen(s->label));
+        len += strlen(s->label);
+        memcpy(buf + len, post, strlen(post));
+        len += strlen(post);
+    }
+    buf[len] = '\0';
+    return len;
+}
+
+bool cik_ap_addr_eq(const ap_addr *a, const ap_addr *b) {
+    if (a->n != b->n)
+        return false;
+    for (uint8_t j = 0; j < a->n; j++)
+        if (a->s[j].kind != b->s[j].kind || strcmp(a->s[j].label, b->s[j].label) != 0)
+            return false;
+    return true;
+}
+
+bool cik_ap_prefix(const ap_addr *p, const ap_addr *a) {
+    if (p->n > a->n)
+        return false;
+    for (uint8_t j = 0; j < p->n; j++)
+        if (p->s[j].kind != a->s[j].kind || strcmp(p->s[j].label, a->s[j].label) != 0)
+            return false;
+    return true;
+}
+
+int cik_ap_label_cmp(const char *a, const char *b) {
+    bool da = is_digit(a[0]), db = is_digit(b[0]);
+    if (da != db)
+        return da ? -1 : 1;
+    if (da) {
+        unsigned long va = 0, vb = 0;
+        while (is_digit(*a) && va < 100000000ul)
+            va = va * 10 + (unsigned long)(*a++ - '0');
+        while (is_digit(*b) && vb < 100000000ul)
+            vb = vb * 10 + (unsigned long)(*b++ - '0');
+        if (va != vb)
+            return va < vb ? -1 : 1;
+    }
+    int c = strcmp(a, b);
+    return c < 0 ? -1 : c > 0 ? 1 : 0;
+}
+
+/* ---- reading labels ---------------------------------------------------------------------- */
+
+static bool is_ws(char c) {
+    return c == ' ' || c == '\n' || c == '\t' || c == '\r' || c == '\f';
+}
+
+/* Upper-case first letter (ASCII, or Á É Í Ó Ö Ő Ú Ü Ű in UTF-8). */
+static bool upper_at(const char *t, size_t n, size_t p) {
+    if (p >= n)
+        return false;
+    if (is_upper_ascii(t[p]))
+        return true;
+    if (p + 1 < n) {
+        unsigned char c0 = (unsigned char)t[p], c1 = (unsigned char)t[p + 1];
+        if (c0 == 0xC3 && (c1 == 0x81 || c1 == 0x89 || c1 == 0x8D || c1 == 0x93 || c1 == 0x96 ||
+                           c1 == 0x9A || c1 == 0x9C))
+            return true;
+        if (c0 == 0xC5 && (c1 == 0x90 || c1 == 0xB0))
+            return true;
+    }
+    return false;
+}
+
+/* "N. §" or "N/A. §" at p: the label's bytes [p, *le) and the token's end *te (after "§"). */
+static bool section_at(const char *t, size_t n, size_t p, size_t *le, size_t *te) {
+    size_t q = p;
+    while (q < n && is_digit(t[q]))
+        q++;
+    if (q == p || q - p > 5)
+        return false;
+    if (q + 1 < n && t[q] == '/' && is_upper_ascii(t[q + 1])) {
+        q += 2;
+        if (q < n && is_upper_ascii(t[q]))
+            q++;
+    }
+    *le = q;
+    if (q + 4 > n || t[q] != '.' || t[q + 1] != ' ' || (unsigned char)t[q + 2] != 0xC2 ||
+        (unsigned char)t[q + 3] != 0xA7)
+        return false;
+    q += 4;
+    if (q < n && !is_ws(t[q]))
+        return false; /* "5. §-a" */
+    *te = q;
+    return true;
+}
+
+/* "(N)" or "(Na)" */
+static bool paragraph_at(const char *t, size_t n, size_t p, size_t *lb, size_t *le, size_t *te) {
+    if (p >= n || t[p] != '(')
+        return false;
+    size_t q = p + 1;
+    while (q < n && is_digit(t[q]))
+        q++;
+    if (q == p + 1 || q - p > 5)
+        return false;
+    size_t s = q;
+    while (q < n && is_lower(t[q]) && q - s < 2)
+        q++;
+    if (q >= n || t[q] != ')')
+        return false;
+    *lb = p + 1;
+    *le = q;
+    *te = q + 1;
+    return *te >= n || is_ws(t[*te]);
+}
+
+/* "a)" .. "zs)" (letters) or "N." (a numbered point) */
+static bool point_at(const char *t, size_t n, size_t p, bool numbered, size_t *lb, size_t *le,
+                     size_t *te) {
+    size_t q = p;
+    if (numbered) {
+        while (q < n && is_digit(t[q]))
+            q++;
+        if (q == p || q - p > 3 || q >= n || t[q] != '.')
+            return false;
+        *lb = p;
+        *le = q;
+        *te = q + 1;
+        if (*te < n && !is_ws(t[*te]))
+            return false;
+        /* "3. §" is a section; "2012. évi" a year */
+        size_t r = *te;
+        while (r < n && t[r] == ' ')
+            r++;
+        if (r + 1 < n && (unsigned char)t[r] == 0xC2 && (unsigned char)t[r + 1] == 0xA7)
+            return false;
+        return true;
+    }
+    if (p > 0 && (is_lower(t[p - 1]) || is_upper_ascii(t[p - 1]) || is_digit(t[p - 1])))
+        return false;
+    while (q < n && is_lower(t[q]) && q - p < 4)
+        q++;
+    if (q == p || q >= n || t[q] != ')')
+        return false;
+    *lb = p;
+    *le = q;
+    *te = q + 1;
+    return *te >= n || is_ws(t[*te]);
+}
+
+static const char *const ref_words[] = {"pont",        "alpont",  "bekezd", "\xC2\xA7",
+                                        "fejezet",     "cikk",    "mell",   "alc",
+                                        "r\xC3\xA9sz", "szakasz", "francia"};
+static const char *const joiners[] = {"\xC3\xA9s ", "vagy ",        "illetve ", "valamint ",
+                                      ", ",         "\xE2\x80\x93", "-",        "\xE2\x80\x94"};
+
+/* After a label token ending at q: does the text go on as a reference ("(2) bekezdés",
+ * "a) és b) pontja", "a)–c) pontjában")? */
+static bool reference_after(const char *t, size_t n, size_t q, uint8_t kind, bool numbered) {
+    bool joined = false; /* a label continues a reference only after a joiner */
+    for (int guard = 0; guard < 16; guard++) {
+        while (q < n && is_ws(t[q]))
+            q++;
+        if (q >= n)
+            return false;
+        bool moved = false;
+        for (size_t j = 0; j < sizeof joiners / sizeof joiners[0]; j++)
+            if (starts(t + q, n - q, joiners[j])) {
+                q += strlen(joiners[j]);
+                moved = true;
+                break;
+            }
+        if (moved) {
+            joined = true;
+            continue;
+        }
+        size_t lb, le, te;
+        if (joined && ((kind == AP_K_PARAGRAPH && paragraph_at(t, n, q, &lb, &le, &te)) ||
+                       ((kind == AP_K_POINT || kind == AP_K_SUBPOINT) &&
+                        point_at(t, n, q, numbered, &lb, &le, &te)))) {
+            q = te;
+            joined = false;
+            continue;
+        }
+        for (size_t j = 0; j < sizeof ref_words / sizeof ref_words[0]; j++)
+            if (starts(t + q, n - q, ref_words[j]))
+                return true;
+        return false;
+    }
+    return false;
+}
+
+size_t cik_ap_leading_label(uint8_t kind, const char *t, size_t n, char *label, size_t *used) {
+    size_t p = 0, lb = 0, le = 0, te = 0;
+    while (p < n && is_ws(t[p]))
+        p++;
+    bool ok = false;
+    switch (kind) {
+    case AP_K_SECTION:
+        ok = section_at(t, n, p, &le, &te);
+        lb = p;
+        break;
+    case AP_K_PARAGRAPH:
+        ok = paragraph_at(t, n, p, &lb, &le, &te);
+        break;
+    case AP_K_POINT:
+    case AP_K_SUBPOINT:
+        ok = point_at(t, n, p, false, &lb, &le, &te) || point_at(t, n, p, true, &lb, &le, &te);
+        break;
+    case AP_K_SUBTITLE: {
+        size_t q = p;
+        while (q < n && is_digit(t[q]))
+            q++;
+        if (q > p && q + 1 < n && t[q] == '/' && is_upper_ascii(t[q + 1]))
+            q += 2;
+        ok = q > p && q < n && t[q] == '.';
+        lb = p;
+        le = q;
+        te = q + 1;
+        break;
+    }
+    case AP_K_CHAPTER: {
+        size_t q = p;
+        while (q < n && (t[q] == 'I' || t[q] == 'V' || t[q] == 'X' || t[q] == 'L' || t[q] == 'C'))
+            q++;
+        if (q > p && q + 1 < n && t[q] == '/' && is_upper_ascii(t[q + 1]))
+            q += 2;
+        ok = q > p && q < n && t[q] == '.';
+        lb = p;
+        le = q;
+        te = q + 1;
+        break;
+    }
+    default:
+        break;
+    }
+    if (!ok || le - lb == 0 || le - lb >= AP_LABEL_MAX)
+        return 0;
+    memcpy(label, t + lb, le - lb);
+    label[le - lb] = '\0';
+    while (te < n && (t[te] == ' ' || t[te] == '\t'))
+        te++;
+    if (used)
+        *used = te;
+    return le - lb;
+}
+
+/* ---- sequences --------------------------------------------------------------------------- */
+
+static const char *const hu_next[][3] = {
+    /* Hungarian digraphs may follow their first letter: c cs d, d dz dzs e, g gy h, ... */
+    {"c", "cs", "d"}, {"cs", "d", ""},  {"d", "dz", "e"}, {"dz", "dzs", "e"}, {"dzs", "e", ""},
+    {"g", "gy", "h"}, {"gy", "h", ""},  {"l", "ly", "m"}, {"ly", "m", ""},    {"n", "ny", "o"},
+    {"ny", "o", ""},  {"s", "sz", "t"}, {"sz", "t", ""},  {"t", "ty", "u"},   {"ty", "u", ""},
+    {"z", "zs", ""},  {"zs", "", ""}};
+
+/* Is b a successor of a among labels of one sequence? Letters: the next letter (or digraph);
+ * numbers: n+1, or n with a later suffix. A subpoint's labels carry the point's letter. */
+static bool successor(const char *a, const char *b, size_t keep) {
+    size_t la = strlen(a), lb = strlen(b);
+    if (is_digit(a[0])) {
+        if (!is_digit(b[0]))
+            return false;
+        unsigned long va = 0, vb = 0;
+        size_t i = 0, j = 0;
+        while (is_digit(a[i]))
+            va = va * 10 + (unsigned long)(a[i++] - '0');
+        while (is_digit(b[j]))
+            vb = vb * 10 + (unsigned long)(b[j++] - '0');
+        if (vb == va + 1 && b[j] == '\0')
+            return true;
+        return vb == va && b[j] != '\0' && strcmp(a + i, b + j) < 0;
+    }
+    if (la < keep || lb < keep || memcmp(a, b, keep) != 0)
+        return false;
+    a += keep;
+    b += keep;
+    la -= keep;
+    lb -= keep;
+    for (size_t k = 0; k < sizeof hu_next / sizeof hu_next[0]; k++)
+        if (!strcmp(a, hu_next[k][0]))
+            return (hu_next[k][1][0] && !strcmp(b, hu_next[k][1])) ||
+                   (hu_next[k][2][0] && !strcmp(b, hu_next[k][2]));
+    return la == 1 && lb == 1 && b[0] == a[0] + 1 && is_lower(b[0]);
+}
+
+/* ---- the split --------------------------------------------------------------------------- */
+
+typedef struct {
+    const cik_alloc *a;
+    const char *t;
+    size_t n;
+    uint8_t *quoted; /* inside „…” */
+    bool lines;      /* labels start lines */
+    ap_split *out;
+} sp_ctx;
+
+static bool push_piece(sp_ctx *x, const ap_piece *p, uint32_t *at) {
+    ap_split *s = x->out;
+    if (s->n == s->cap) {
+        size_t c = s->cap ? s->cap * 2 : 64, bytes;
+        if (c > AP_NODES_MAX || cik_mul_overflow(c, sizeof *s->p, &bytes))
+            return false;
+        ap_piece *q = cik_realloc(x->a, s->p, bytes);
+        if (!q)
+            return false;
+        s->p = q;
+        s->cap = c;
+    }
+    s->p[s->n] = *p;
+    if (at)
+        *at = (uint32_t)s->n;
+    s->n++;
+    return true;
+}
+
+static bool push_named(sp_ctx *x, const char *name, size_t b, size_t e) {
+    if (e <= b)
+        return true;
+    ap_split *s = x->out;
+    if (s->nnamed == s->capnamed) {
+        size_t c = s->capnamed ? s->capnamed * 2 : 8, bytes;
+        if (c > AP_NODES_MAX || cik_mul_overflow(c, sizeof *s->named, &bytes))
+            return false;
+        ap_named *q = cik_realloc(x->a, s->named, bytes);
+        if (!q)
+            return false;
+        s->named = q;
+        s->capnamed = c;
+    }
+    ap_named *m = &s->named[s->nnamed++];
+    memset(m, 0, sizeof *m);
+    size_t l = strlen(name);
+    memcpy(m->name, name, l < sizeof m->name ? l : sizeof m->name - 1);
+    m->span.b = b;
+    m->span.e = e;
+    return true;
+}
+
+static void refuse(sp_ctx *x, ap_split_status st, size_t at, const char *why) {
+    if (x->out->status != AP_SPLIT_OK)
+        return;
+    x->out->status = st;
+    x->out->at = at;
+    size_t l = strlen(why);
+    if (l >= sizeof x->out->why)
+        l = sizeof x->out->why - 1;
+    memcpy(x->out->why, why, l);
+    x->out->why[l] = '\0';
+}
+
+/* May a unit start at p? At a line start (multi-line texts), after white space (single-line
+ * payloads), or at `first` (right after the parent's label); never inside quotes. */
+static bool boundary(const sp_ctx *x, size_t p, size_t first) {
+    if (x->quoted[p])
+        return false;
+    if (p == first)
+        return true;
+    if (p == 0)
+        return true;
+    if (x->lines) {
+        size_t q = p;
+        while (q > 0 && (x->t[q - 1] == ' ' || x->t[q - 1] == '\t'))
+            q--;
+        return q == 0 || x->t[q - 1] == '\n';
+    }
+    return is_ws(x->t[p - 1]);
+}
+
+/* A child label of the kind at p: [lb, le) the label, te the token's end. */
+static bool child_at(const sp_ctx *x, uint8_t kind, bool numbered, size_t p, size_t first,
+                     size_t *lb, size_t *le, size_t *te) {
+    if (!boundary(x, p, first))
+        return false;
+    bool ok = false;
+    switch (kind) {
+    case AP_K_PARAGRAPH:
+        ok = paragraph_at(x->t, x->n, p, lb, le, te);
+        break;
+    case AP_K_POINT:
+    case AP_K_SUBPOINT:
+        ok = point_at(x->t, x->n, p, numbered, lb, le, te);
+        break;
+    case AP_K_SECTION:
+        *lb = p;
+        ok = section_at(x->t, x->n, p, le, te);
+        break;
+    default:
+        return false;
+    }
+    if (!ok || *le - *lb >= AP_LABEL_MAX)
+        return false;
+    return !reference_after(x->t, x->n, *te, kind, numbered);
+}
+
+static void label_of(const sp_ctx *x, size_t lb, size_t le, char *out) {
+    memcpy(out, x->t + lb, le - lb);
+    out[le - lb] = '\0';
+}
+
+static bool split_unit(sp_ctx *x, uint8_t kind, const char *label, size_t b, size_t e,
+                       size_t own_end, uint32_t depth, uint32_t parent);
+
+/* The children of a unit at [from, e): a sequence of `kind` labels starting with `first`
+ * (or, when expect is given, exactly the labels expect[0..k)). Returns the number found
+ * (0: none), their starts in at[] (at most cap), refusing an ambiguity. */
+static size_t find_children(sp_ctx *x, uint8_t kind, bool numbered, size_t from, size_t e,
+                            const char *first, size_t keep, const char *const *expect, size_t k,
+                            size_t *at, char (*labels)[AP_LABEL_MAX], size_t cap) {
+    size_t m = 0;
+    char prev[AP_LABEL_MAX] = "";
+    for (size_t p = from; p < e && m < cap; p++) {
+        size_t lb, le, te;
+        if (!child_at(x, kind, numbered, p, from, &lb, &le, &te) || te > e)
+            continue;
+        char lab[AP_LABEL_MAX];
+        label_of(x, lb, le, lab);
+        bool take;
+        if (expect)
+            take = m < k && !strcmp(lab, expect[m]);
+        else if (m == 0)
+            take = !strcmp(lab, first);
+        else
+            take = successor(prev, lab, keep);
+        if (take) {
+            at[m] = p;
+            memcpy(labels[m], lab, sizeof labels[m]);
+            memcpy(prev, lab, sizeof prev);
+            m++;
+            p = te - 1;
+        } else if (m > 0 && !is_digit(lab[0]) && strlen(lab) > strlen(prev) &&
+                   !strncmp(lab, prev, strlen(prev))) {
+            continue; /* a subpoint of the current point ("csa)" in "cs)") */
+        } else if (m > 0 || p > from) {
+            /* a unit of this kind could start here, out of sequence: refuse, unless it is
+             * before the first child (the parent's own words) and not a sequence start */
+            if (m > 0) {
+                refuse(x, AP_SPLIT_AMBIGUOUS, p, "a label out of sequence inside a unit");
+                return 0;
+            }
+        }
+    }
+    if (expect && m != k)
+        return 0;
+    return m;
+}
+
+static bool split_children(sp_ctx *x, uint8_t ckind, bool numbered, uint32_t self, size_t from,
+                           size_t e, const char *first, size_t keep, uint32_t depth) {
+    enum { MAXC = 4096 };
+
+    size_t *at = cik_calloc(x->a, MAXC, sizeof *at);
+    char (*labels)[AP_LABEL_MAX] = cik_calloc(x->a, MAXC, sizeof *labels);
+    if (!at || !labels) {
+        cik_free(x->a, at);
+        cik_free(x->a, labels);
+        return false;
+    }
+    size_t m = find_children(x, ckind, numbered, from, e, first, keep, NULL, 0, at, labels, MAXC);
+    bool ok = true;
+    if (m > 0) {
+        x->out->p[self].text.e = at[0];
+        for (size_t j = 0; j < m && ok; j++) {
+            size_t ce = j + 1 < m ? at[j + 1] : e;
+            ok = split_unit(x, ckind, labels[j], at[j], ce, 0, depth + 1, self);
+        }
+        /* a last child without children of its own may end in the parent's closing words:
+         * a line inside it that starts in lower case */
+        if (ok && x->lines && x->out->p[x->out->n - 1].depth == depth + 1) {
+            for (size_t q = at[m - 1]; q + 1 < e; q++)
+                if (x->t[q] == '\n' && is_lower(x->t[q + 1]) && q + 1 > at[m - 1]) {
+                    x->out->p[self].possible_close = true;
+                    break;
+                }
+        }
+    }
+    cik_free(x->a, at);
+    cik_free(x->a, labels);
+    return ok;
+}
+
+/* Splits one unit [b, e) whose label token ends at own_end (0: find it). */
+static bool split_unit(sp_ctx *x, uint8_t kind, const char *label, size_t b, size_t e,
+                       size_t own_end, uint32_t depth, uint32_t parent) {
+    ap_piece pc;
+    memset(&pc, 0, sizeof pc);
+    pc.kind = kind;
+    pc.depth = depth;
+    pc.parent = parent;
+    size_t l = strlen(label);
+    memcpy(pc.label, label, l < AP_LABEL_MAX ? l : AP_LABEL_MAX - 1);
+    pc.text.b = b;
+    pc.text.e = e;
+    pc.close.b = pc.close.e = e;
+    uint32_t self;
+    if (!push_piece(x, &pc, &self))
+        return false;
+    if (own_end == 0) {
+        char lab[AP_LABEL_MAX];
+        size_t used = 0;
+        if (kind == AP_K_SECTION || kind == AP_K_PARAGRAPH || kind == AP_K_POINT ||
+            kind == AP_K_SUBPOINT) {
+            if (!cik_ap_leading_label(kind, x->t + b, e - b, lab, &used))
+                used = 0;
+            own_end = b + used;
+        } else
+            own_end = b;
+    }
+    switch (kind) {
+    case AP_K_SECTION: {
+        size_t before = x->out->n;
+        if (!split_children(x, AP_K_PARAGRAPH, false, self, own_end, e, "1", 0, depth))
+            return false;
+        if (x->out->n == before) {
+            if (!split_children(x, AP_K_POINT, false, self, own_end, e, "a", 0, depth))
+                return false;
+            if (x->out->n == before &&
+                !split_children(x, AP_K_POINT, true, self, own_end, e, "1", 0, depth))
+                return false;
+        }
+        break;
+    }
+    case AP_K_PARAGRAPH: {
+        size_t before = x->out->n;
+        if (!split_children(x, AP_K_POINT, false, self, own_end, e, "a", 0, depth))
+            return false;
+        if (x->out->n == before &&
+            !split_children(x, AP_K_POINT, true, self, own_end, e, "1", 0, depth))
+            return false;
+        break;
+    }
+    case AP_K_POINT: {
+        if (is_digit(label[0])) {
+            if (!split_children(x, AP_K_SUBPOINT, false, self, own_end, e, "a", 0, depth))
+                return false;
+        } else {
+            char first[AP_LABEL_MAX];
+            size_t ll = strlen(label);
+            if (ll + 2 > AP_LABEL_MAX)
+                break;
+            memcpy(first, label, ll);
+            first[ll] = 'a';
+            first[ll + 1] = '\0';
+            if (!split_children(x, AP_K_SUBPOINT, false, self, own_end, e, first, ll, depth))
+                return false;
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    return true;
+}
+
+/* ---- an act (AP_K_ROOT) ------------------------------------------------------------------ */
+
+static size_t line_end(const char *t, size_t n, size_t p) {
+    while (p < n && t[p] != '\n')
+        p++;
+    return p < n ? p + 1 : n;
+}
+
+static bool line_is_upper(const char *t, size_t b, size_t e) {
+    bool any = false;
+    for (size_t q = b; q < e; q++) {
+        unsigned char c = (unsigned char)t[q];
+        if (is_lower((char)c))
+            return false;
+        if (c == 0xC3 && q + 1 < e) {
+            unsigned char d = (unsigned char)t[q + 1];
+            if (d >= 0xA0) /* lower-case accented */
+                return false;
+            any = true;
+            q++;
+            continue;
+        }
+        if (c == 0xC5 && q + 1 < e) {
+            unsigned char d = (unsigned char)t[q + 1];
+            if (d == 0x91 || d == 0xB1)
+                return false;
+            any = true;
+            q++;
+            continue;
+        }
+        if (is_upper_ascii((char)c))
+            any = true;
+    }
+    return any;
+}
+
+static const char *const ordinals[] = {
+    "ELS\xC5\x90",  "M\xC3\x81SODIK", "HARMADIK",  "NEGYEDIK",   "\xC3\x96T\xC3\x96\x44IK",
+    "HATODIK",      "HETEDIK",        "NYOLCADIK", "KILENCEDIK", "TIZEDIK",
+    "TIZENEGYEDIK", "TIZENKETTEDIK"};
+
+/* "ELSŐ RÉSZ": its number, 0 when the line is not a part heading. */
+static unsigned part_line(const char *t, size_t b, size_t e) {
+    while (e > b && is_ws(t[e - 1]))
+        e--;
+    static const char suffix[] = " R\xC3\x89SZ";
+    size_t sl = sizeof suffix - 1;
+    if (e - b <= sl || memcmp(t + e - sl, suffix, sl) != 0)
+        return 0;
+    for (unsigned k = 0; k < sizeof ordinals / sizeof ordinals[0]; k++)
+        if (e - b - sl == strlen(ordinals[k]) && !memcmp(t + b, ordinals[k], strlen(ordinals[k])))
+            return k + 1;
+    return 0;
+}
+
+/* "XII. FEJEZET": the label's end, 0 when not a chapter heading. */
+static size_t chapter_line(const char *t, size_t b, size_t e, size_t *lend) {
+    while (e > b && is_ws(t[e - 1]))
+        e--;
+    size_t q = b;
+    while (q < e && (t[q] == 'I' || t[q] == 'V' || t[q] == 'X' || t[q] == 'L' || t[q] == 'C'))
+        q++;
+    if (q == b)
+        return 0;
+    if (q + 1 < e && t[q] == '/' && is_upper_ascii(t[q + 1]))
+        q += 2;
+    *lend = q;
+    if (e - q == 9 && !memcmp(t + q, ". FEJEZET", 9))
+        return e;
+    if (e - q == 9 && !memcmp(t + q, ". Fejezet", 9))
+        return e;
+    return 0;
+}
+
+/* "12. Title" (a numbered subtitle): the label's end, 0 when not. */
+static size_t subtitle_line(const char *t, size_t b, size_t e) {
+    size_t q = b;
+    while (q < e && is_digit(t[q]))
+        q++;
+    if (q == b || q - b > 4)
+        return 0;
+    size_t le = q;
+    if (q + 1 < e && t[q] == '/' && is_upper_ascii(t[q + 1]))
+        le = q += 2;
+    if (q + 2 >= e || t[q] != '.' || t[q + 1] != ' ' || !upper_at(t, e, q + 2))
+        return 0;
+    return le;
+}
+
+static void heading_label(char *out, const char *t, size_t b, size_t e) {
+    size_t l = e - b < AP_LABEL_MAX ? e - b : AP_LABEL_MAX - 1;
+    memcpy(out, t + b, l);
+    out[l] = '\0';
+}
+
+static bool add_container(sp_ctx *x, uint8_t kind, const char *label, size_t b, size_t tb,
+                          size_t te) {
+    ap_piece pc;
+    memset(&pc, 0, sizeof pc);
+    pc.kind = kind;
+    pc.depth = 1;
+    pc.parent = 0;
+    memcpy(pc.label, label, strlen(label) + 1);
+    pc.text.b = b;
+    pc.text.e = tb;
+    pc.close.b = pc.close.e = te;
+    pc.title.b = tb;
+    pc.title.e = te;
+    pc.has_title = true;
+    return push_piece(x, &pc, NULL);
+}
+
+/* Footnote markers ("*" at a line's end, superscript digits) inside [b, e) become named spans;
+ * the rest is `name`. */
+static bool named_with_markers(sp_ctx *x, const char *name, size_t b, size_t e) {
+    size_t from = b;
+    for (size_t q = b; q < e; q++) {
+        size_t ml = 0;
+        if (x->t[q] == '*' && (q + 1 >= e || x->t[q + 1] == '\n' || x->t[q + 1] == ' '))
+            ml = 1;
+        else if (q + 1 < e && (unsigned char)x->t[q] == 0xC2 &&
+                 ((unsigned char)x->t[q + 1] == 0xB9 || (unsigned char)x->t[q + 1] == 0xB2 ||
+                  (unsigned char)x->t[q + 1] == 0xB3))
+            ml = 2;
+        else if (q + 2 < e && (unsigned char)x->t[q] == 0xE2 &&
+                 (unsigned char)x->t[q + 1] == 0x81 && (unsigned char)x->t[q + 2] >= 0xB0 &&
+                 (unsigned char)x->t[q + 2] <= 0xB9)
+            ml = 3;
+        if (ml) {
+            if (!push_named(x, name, from, q) || !push_named(x, "footnote_marker", q, q + ml))
+                return false;
+            from = q + ml;
+            q += ml - 1;
+        }
+    }
+    return push_named(x, name, from, e);
+}
+
+static bool split_act(sp_ctx *x) {
+    const char *t = x->t;
+    size_t n = x->n;
+    ap_piece root;
+    memset(&root, 0, sizeof root);
+    root.kind = AP_K_ROOT;
+    root.parent = UINT32_MAX;
+    if (!push_piece(x, &root, NULL))
+        return false;
+
+    /* section starts, in sequence from 1 */
+    enum { MAXS = 20000 };
+
+    size_t *sec = cik_calloc(x->a, MAXS, sizeof *sec);
+    char (*slab)[AP_LABEL_MAX] = cik_calloc(x->a, MAXS, sizeof *slab);
+    bool ok = sec && slab;
+    size_t ns = 0;
+    if (ok)
+        ns = find_children(x, AP_K_SECTION, false, 0, n, "1", 0, NULL, 0, sec, slab, MAXS);
+    if (ok && ns == 0 && x->out->status == AP_SPLIT_OK)
+        refuse(x, AP_SPLIT_NO_LABEL, 0, "no section 1");
+    if (!ok || x->out->status != AP_SPLIT_OK)
+        goto done;
+    /* the signature block: from the first line with "s. k." after the last section's start */
+    size_t sig = n;
+    for (size_t p = sec[ns - 1]; p < n; p = line_end(t, n, p)) {
+        size_t le = line_end(t, n, p);
+        for (size_t q = p; q + 5 <= le; q++)
+            if (!memcmp(t + q, "s. k.", 5) && !x->quoted[q]) {
+                sig = p;
+                break;
+            }
+        if (sig != n)
+            break;
+    }
+    /* headings before each section: [hb[i], sec[i]) */
+    unsigned want_part = 1, want_sub = 1;
+    char want_chap_prev[AP_LABEL_MAX] = "";
+    size_t front_end = sec[0];
+    for (size_t i = 0; i < ns && ok; i++) {
+        size_t gap_b = i ? line_end(t, n, sec[i - 1]) : 0;
+        size_t hb = sec[i];
+        size_t part_b = SIZE_MAX, chap_b = SIZE_MAX, sub_b = SIZE_MAX;
+        char chap_lab[AP_LABEL_MAX] = "", sub_lab[AP_LABEL_MAX] = "";
+        size_t chap_le = 0, sub_le = 0;
+        for (size_t p = gap_b; p < sec[i]; p = line_end(t, n, p)) {
+            size_t le = line_end(t, n, p);
+            if (x->quoted[p])
+                continue;
+            size_t lend;
+            if (part_line(t, p, le) == want_part && part_b == SIZE_MAX && chap_b == SIZE_MAX &&
+                sub_b == SIZE_MAX)
+                part_b = p;
+            else if (chapter_line(t, p, le, &lend) && chap_b == SIZE_MAX && sub_b == SIZE_MAX &&
+                     line_is_upper(t, p, le)) {
+                chap_b = p;
+                chap_le = lend;
+                heading_label(chap_lab, t, p, lend);
+            } else if ((sub_le = subtitle_line(t, p, le)) != 0) {
+                char lab[AP_LABEL_MAX];
+                heading_label(lab, t, p, sub_le);
+                char want[AP_LABEL_MAX];
+                int wl = 0;
+                for (unsigned v = want_sub; v; v /= 10)
+                    wl++;
+                for (int d = wl - 1, v = (int)want_sub; d >= 0; d--, v /= 10)
+                    want[d] = (char)('0' + v % 10);
+                want[wl] = '\0';
+                if (!strcmp(lab, want) && sub_b == SIZE_MAX) {
+                    sub_b = p;
+                    memcpy(sub_lab, lab, sizeof sub_lab);
+                    /* a numbered point before it, one less, makes it ambiguous */
+                    char prevn[AP_LABEL_MAX];
+                    for (size_t r = gap_b; r < p; r = line_end(t, n, r)) {
+                        size_t lb2, le2, te2;
+                        if (point_at(t, n, r, true, &lb2, &le2, &te2)) {
+                            label_of(x, lb2, le2, prevn);
+                            if (successor(prevn, lab, 0))
+                                refuse(x, AP_SPLIT_AMBIGUOUS, p,
+                                       "a subtitle number continues a numbered point list");
+                        }
+                    }
+                } else
+                    sub_le = 0;
+            }
+        }
+        if (!ok || x->out->status != AP_SPLIT_OK)
+            break;
+        size_t first = sec[i];
+        if (sub_b < first)
+            first = sub_b;
+        if (chap_b < first)
+            first = chap_b;
+        if (part_b < first)
+            first = part_b;
+        hb = first;
+        if (i == 0)
+            front_end = hb;
+        else if (hb < sec[i]) {
+            /* the previous section ends where the headings begin */
+        }
+        /* containers, in order */
+        if (part_b != SIZE_MAX) {
+            size_t te = chap_b != SIZE_MAX ? chap_b : sub_b != SIZE_MAX ? sub_b : sec[i];
+            char lab[AP_LABEL_MAX];
+            unsigned v = want_part, d = 0;
+            char tmp[8];
+            do {
+                tmp[d++] = (char)('0' + v % 10);
+                v /= 10;
+            } while (v && d < sizeof tmp);
+            for (unsigned k = 0; k < d; k++)
+                lab[k] = tmp[d - 1 - k];
+            lab[d] = '\0';
+            ok = add_container(x, AP_K_PART, lab, part_b, line_end(t, n, part_b), te);
+            want_part++;
+        }
+        if (ok && chap_b != SIZE_MAX) {
+            (void)chap_le;
+            size_t te = sub_b != SIZE_MAX ? sub_b : sec[i];
+            ok = add_container(x, AP_K_CHAPTER, chap_lab, chap_b, line_end(t, n, chap_b), te);
+            memcpy(want_chap_prev, chap_lab, sizeof want_chap_prev);
+        }
+        if (ok && sub_b != SIZE_MAX) {
+            size_t lb = subtitle_line(t, sub_b, line_end(t, n, sub_b));
+            ok = add_container(x, AP_K_SUBTITLE, sub_lab, sub_b, lb + 2, sec[i]);
+            want_sub++;
+        }
+        /* the previous section */
+        if (ok && i > 0) {
+            ok = split_unit(x, AP_K_SECTION, slab[i - 1], sec[i - 1], hb, 0, 1, 0);
+            sec[i - 1] = SIZE_MAX; /* split */
+        }
+    }
+    (void)want_chap_prev;
+    if (ok && x->out->status == AP_SPLIT_OK)
+        ok = split_unit(x, AP_K_SECTION, slab[ns - 1], sec[ns - 1], sig, 0, 1, 0);
+    if (ok && x->out->status == AP_SPLIT_OK)
+        ok = named_with_markers(x, "front", 0, front_end) &&
+             named_with_markers(x, "signature", sig, n);
+    x->out->p[0].text.b = x->out->p[0].text.e = 0;
+    x->out->p[0].close.b = x->out->p[0].close.e = 0;
+done:
+    cik_free(x->a, sec);
+    cik_free(x->a, slab);
+    return ok;
+}
+
+/* ---- accounting -------------------------------------------------------------------------- */
+
+typedef struct {
+    size_t b, e;
+} sp_iv;
+
+static int iv_cmp(const sp_iv *a, const sp_iv *b) {
+    return a->b < b->b ? -1 : a->b > b->b ? 1 : a->e < b->e ? -1 : a->e > b->e ? 1 : 0;
+}
+
+/* Heap sort (no recursion, no qsort callback state). */
+static void iv_sort(sp_iv *v, size_t n) {
+    for (size_t start = n / 2; start-- > 0;) {
+        size_t r = start;
+        while (2 * r + 1 < n) {
+            size_t c = 2 * r + 1;
+            if (c + 1 < n && iv_cmp(&v[c], &v[c + 1]) < 0)
+                c++;
+            if (iv_cmp(&v[r], &v[c]) >= 0)
+                break;
+            sp_iv t = v[r];
+            v[r] = v[c];
+            v[c] = t;
+            r = c;
+        }
+    }
+    for (size_t end = n; end-- > 1;) {
+        sp_iv t = v[0];
+        v[0] = v[end];
+        v[end] = t;
+        size_t r = 0;
+        while (2 * r + 1 < end) {
+            size_t c = 2 * r + 1;
+            if (c + 1 < end && iv_cmp(&v[c], &v[c + 1]) < 0)
+                c++;
+            if (iv_cmp(&v[r], &v[c]) >= 0)
+                break;
+            sp_iv u = v[r];
+            v[r] = v[c];
+            v[c] = u;
+            r = c;
+        }
+    }
+}
+
+static bool accounts_with(const ap_split *s, size_t n, size_t *bad, sp_iv *v) {
+    size_t m = 0;
+    for (size_t i = 0; i < s->n; i++) {
+        const ap_piece *p = &s->p[i];
+        if (p->text.e > p->text.b)
+            v[m++] = (sp_iv){p->text.b, p->text.e};
+        if (p->close.e > p->close.b)
+            v[m++] = (sp_iv){p->close.b, p->close.e};
+        if (p->has_title && p->title.e > p->title.b)
+            v[m++] = (sp_iv){p->title.b, p->title.e};
+    }
+    for (size_t i = 0; i < s->nnamed; i++)
+        if (s->named[i].span.e > s->named[i].span.b)
+            v[m++] = (sp_iv){s->named[i].span.b, s->named[i].span.e};
+    iv_sort(v, m);
+    size_t at = 0;
+    for (size_t i = 0; i < m; i++) {
+        if (v[i].b != at || v[i].e > n) {
+            *bad = v[i].b < at ? v[i].b : at; /* doubly assigned, or a gap */
+            return false;
+        }
+        at = v[i].e;
+    }
+    if (at != n) {
+        *bad = at;
+        return false;
+    }
+    return true;
+}
+
+bool cik_ap_split_accounts(const ap_split *s, size_t n, size_t *bad) {
+    size_t cnt = s->nnamed + 3 * s->n + 1, bytes;
+    *bad = 0;
+    if (cik_mul_overflow(cnt, sizeof(sp_iv), &bytes))
+        return false;
+
+    /* a stack-free scratch: the caller's allocator is not at hand, so the check uses a bounded
+     * local area in chunks would complicate it; split results are small enough here */
+    enum { LOCAL = 4096 };
+
+    if (cnt <= LOCAL) {
+        sp_iv v[LOCAL];
+        return accounts_with(s, n, bad, v);
+    }
+    return false;
+}
+
+static bool accounts_alloc(const cik_alloc *a, const ap_split *s, size_t n, size_t *bad) {
+    size_t cnt = s->nnamed + 3 * s->n + 1;
+    sp_iv *v = cik_calloc(a, cnt, sizeof *v);
+    if (!v)
+        return false;
+    bool ok = accounts_with(s, n, bad, v);
+    cik_free(a, v);
+    return ok;
+}
+
+/* ---- entry ------------------------------------------------------------------------------- */
+
+static uint8_t *quote_mask(const cik_alloc *a, const char *t, size_t n) {
+    uint8_t *m = cik_calloc(a, n + 1, 1);
+    if (!m)
+        return NULL;
+    int depth = 0;
+    for (size_t p = 0; p < n; p++) {
+        if (p + 2 < n && (unsigned char)t[p] == 0xE2 && (unsigned char)t[p + 1] == 0x80) {
+            if ((unsigned char)t[p + 2] == 0x9E)
+                depth++;
+            else if ((unsigned char)t[p + 2] == 0x9D && depth > 0) {
+                m[p] = m[p + 1] = m[p + 2] = 1;
+                depth--;
+                p += 2;
+                continue;
+            }
+        }
+        m[p] = depth > 0;
+    }
+    return m;
+}
+
+cik_status cik_ap_split(const cik_alloc *a, uint8_t kind, const char *text, size_t n,
+                        ap_split *out) {
+    memset(out, 0, sizeof *out);
+    if (!a || (!text && n))
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: split: no text");
+    if (n > AP_TEXT_MAX)
+        return cik_fail(CIK_ERROR_LIMIT, "apply: split: text longer than %u bytes", AP_TEXT_MAX);
+    sp_ctx x;
+    x.a = a;
+    x.t = text ? text : "";
+    x.n = n;
+    x.out = out;
+    x.lines = memchr(x.t, '\n', n) != NULL;
+    x.quoted = quote_mask(a, x.t, n);
+    if (!x.quoted)
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: split: out of memory");
+    bool ok;
+    if (kind == AP_K_ROOT)
+        ok = split_act(&x);
+    else {
+        char lab[AP_LABEL_MAX] = "";
+        size_t used = 0;
+        if (kind != AP_K_SUBTITLE && kind != AP_K_CHAPTER && kind != AP_K_PART &&
+            !cik_ap_leading_label(kind, x.t, n, lab, &used))
+            refuse(&x, AP_SPLIT_NO_LABEL, 0, "the text does not start with the unit's label");
+        else if (kind == AP_K_SUBTITLE || kind == AP_K_CHAPTER)
+            cik_ap_leading_label(kind, x.t, n, lab, &used);
+        if (out->status == AP_SPLIT_OK) {
+            ok = split_unit(&x, kind, lab, 0, n, used, 0, UINT32_MAX);
+            if (ok && (kind == AP_K_SUBTITLE || kind == AP_K_CHAPTER) && out->n) {
+                /* a container's words after its label are its title */
+                size_t te = used;
+                while (te < n && x.t[te] == ' ')
+                    te++;
+                out->p[0].text.e = te;
+                out->p[0].title.b = te;
+                out->p[0].title.e = n;
+                out->p[0].has_title = true;
+            }
+        } else
+            ok = true;
+    }
+    cik_free(a, x.quoted);
+    if (!ok) {
+        cik_ap_split_free(a, out);
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: split: out of memory");
+    }
+    if (out->status == AP_SPLIT_OK) {
+        size_t bad = 0;
+        if (!accounts_alloc(a, out, n, &bad))
+            refuse(&x, AP_SPLIT_ACCOUNTING, bad, "a byte unassigned or assigned twice");
+    }
+    return CIK_OK;
+}
+
+void cik_ap_split_free(const cik_alloc *a, ap_split *s) {
+    if (!s)
+        return;
+    cik_free(a, s->p);
+    cik_free(a, s->named);
+    memset(s, 0, sizeof *s);
+}

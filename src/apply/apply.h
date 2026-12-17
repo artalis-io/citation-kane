@@ -1,0 +1,292 @@
+/*
+ * The experimental reconstruction engine (A3 Phase 2, docs/design/mt-phase2-design.md):
+ * an act as a tree of units with real text, amendment events applied in a deterministic
+ * order, atomically per instruction, with exact preconditions, and every unit's certainty.
+ *
+ * The reference semantics is formal/lifecycle (Lifecycle.lean); this file follows its
+ * definitions (LifecycleDefs.lean) name for name where it can:
+ *
+ *   preOp    ap_pre       the preconditions and refusal codes (design § 4)
+ *   effOp    ap_effect    an operation's effect on the target's subtree
+ *   aApply   apply_unit   values, certainty, resolution and history of one operation
+ *   tryG     try_group    one instruction, operation by operation
+ *   estepG   step_group   held instructions, unresolved times, refusals
+ *   stepBlock step_block  one date and phase, with the commutation check
+ *   run      cik_ap_run   every event effective by a date
+ *
+ * Beyond the model (tested by test/test_apply.c): real texts with scopes (the whole subtree,
+ * opening words, closing words, a sentence, a title), target ranges and lists expanded at
+ * application time, payloads split into subtrees by the structural splitter, the context
+ * check (refusal AP_R_CONTEXT, skipped with a note when the parent is uncertain).
+ *
+ * Addresses. A unit is a path of (kind, label): "§ 9 (2) a) aa)" is section 9, paragraph 2,
+ * point a, subpoint aa; containers (part, chapter, subtitle) are numbered across the act and
+ * stand alone ("alcím:87"); the act itself is the empty path. A label is the unit's number or
+ * letters without punctuation ("9", "44/A", "2a", "a", "ab", "3").
+ *
+ * Dates are yyyymmdd numbers; 0 is an unresolved time.
+ *
+ * Internal and experimental: no public header, no ABI. Allocation through the injected
+ * allocator, checked sizes, recoverable errors (cik_fail).
+ * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
+ */
+#ifndef CIK_APPLY_H
+#define CIK_APPLY_H
+
+#include "../core/internal.h"
+
+#define AP_DEPTH_MAX 8u
+#define AP_LABEL_MAX 16u
+#define AP_TEXT_MAX (64u << 20) /* one unit's text, and one payload */
+#define AP_NODES_MAX 200000u
+#define AP_EVENTS_MAX 200000u
+
+typedef enum {
+    AP_K_ROOT = 0,
+    AP_K_PART,
+    AP_K_CHAPTER,
+    AP_K_SUBTITLE,
+    AP_K_SECTION,
+    AP_K_PARAGRAPH,
+    AP_K_POINT,
+    AP_K_SUBPOINT,
+    AP_K_KINDS
+} ap_kind;
+
+typedef struct {
+    uint8_t kind;
+    char label[AP_LABEL_MAX];
+} ap_step;
+
+typedef struct {
+    uint8_t n;
+    ap_step s[AP_DEPTH_MAX];
+} ap_addr;
+
+/* Parses a canonical address: "§ 9 (2) a) aa)", "§ 44/A (1)", "§ 9 3.", "alcím:87" or
+ * "alcim:87", "fejezet:XII", "rész:1" or "resz:1"; "" is the act. False when malformed. */
+bool cik_ap_addr_parse(const char *s, size_t n, ap_addr *out);
+/* The canonical string into buf[0..cap); its length, or 0 when it does not fit. */
+size_t cik_ap_addr_format(const ap_addr *a, char *buf, size_t cap);
+bool cik_ap_addr_eq(const ap_addr *a, const ap_addr *b);
+/* p is a prefix of a: a lies in p's subtree, or is p. */
+bool cik_ap_prefix(const ap_addr *p, const ap_addr *a);
+/* The order of two labels of one kind: numbers by value then suffix ("2" < "2a" < "3";
+ * "44" < "44/A" < "45"), letters by bytes; -1, 0 or 1. */
+int cik_ap_label_cmp(const char *a, const char *b);
+
+/* ---- the structural splitter ------------------------------------------------------------- */
+
+typedef struct {
+    size_t b, e;
+} ap_span;
+
+/* One unit of a split: its own text (label and words before its first child), its closing
+ * text (after its last child; empty unless the text shows it), its title (containers), its
+ * depth below the split's root (0 is the root) and its children, in document order. */
+typedef struct {
+    uint8_t kind;
+    char label[AP_LABEL_MAX];
+    uint32_t depth;
+    uint32_t parent; /* index in the split; the root's is UINT32_MAX */
+    ap_span text, close, title;
+    bool has_title;
+    bool possible_close; /* its last child's text has a line break after "," or ";": the
+                            words after it may be closing words, read as the child's */
+} ap_piece;
+
+/* Named non-normative matter of an act split (--split): "front" (the act's title and
+ * enacting words before the first unit), "footnote_marker", "footnote", "signature". */
+typedef struct {
+    char name[24];
+    ap_span span;
+} ap_named;
+
+typedef enum {
+    AP_SPLIT_OK = 0,
+    AP_SPLIT_AMBIGUOUS,  /* a label could start a unit at two places */
+    AP_SPLIT_NO_LABEL,   /* the text does not start with a label of the unit's kind */
+    AP_SPLIT_ACCOUNTING, /* a byte is unassigned or assigned twice (an engine defect) */
+    AP_SPLIT_SEQUENCE    /* labels out of sequence */
+} ap_split_status;
+
+typedef struct {
+    ap_piece *p;
+    size_t n, cap;
+    ap_named *named;
+    size_t nnamed, capnamed;
+    ap_split_status status;
+    size_t at;     /* the byte the status names */
+    char why[160]; /* what the status names, in words */
+} ap_split;
+
+/* Splits a unit of the given kind (its text starts with its own label) into its own text and
+ * children at its next levels, recursively, and checks that the pieces account for every
+ * byte exactly once. AP_K_ROOT splits a whole act (containers, sections, named matter).
+ * Returns CIK_OK with out->status set (AP_SPLIT_OK, or the refusal and where); an error only
+ * for memory or limits. Free with cik_ap_split_free. */
+cik_status cik_ap_split(const cik_alloc *a, uint8_t kind, const char *text, size_t n,
+                        ap_split *out);
+void cik_ap_split_free(const cik_alloc *a, ap_split *s);
+/* The accounting check alone: every byte of [0, n) in exactly one span of s. */
+bool cik_ap_split_accounts(const ap_split *s, size_t n, size_t *bad);
+/* The label the text starts with for a unit of the kind ("9" for "9. § …", "2a" for
+ * "(2a) …", "b" for "b) …", "87" for a subtitle "87. …"); its length, 0 when none. */
+size_t cik_ap_leading_label(uint8_t kind, const char *t, size_t n, char *label, size_t *used);
+
+/* ---- the engine -------------------------------------------------------------------------- */
+
+typedef enum { AP_ABSENT = 0, AP_AWAITING, AP_IN_FORCE, AP_REPEALED, AP_NEVER } ap_life;
+
+typedef enum {
+    AP_OP_REENACT = 0,
+    AP_OP_INSERT,
+    AP_OP_REPLACE_TEXT,
+    AP_OP_REPEAL_TEXT,
+    AP_OP_REPLACE_TITLE,
+    AP_OP_REPEAL,
+    AP_OP_ANNUL,
+    AP_OP_COMMENCE
+} ap_op;
+
+typedef enum {
+    AP_R_ABSENT = 0,
+    AP_R_EXISTS,
+    AP_R_OCCURRENCE,
+    AP_R_LABEL,
+    AP_R_STATE,
+    AP_R_ANCHOR,
+    AP_R_UNCERTAIN_INPUT,
+    AP_R_CONTEXT
+} ap_refusal;
+
+typedef enum {
+    AP_SCOPE_WHOLE = 0,
+    AP_SCOPE_OPENING,
+    AP_SCOPE_CLOSING,
+    AP_SCOPE_SENTENCE,
+    AP_SCOPE_TITLE
+} ap_scope;
+
+typedef enum { AP_B_HELD = 0, AP_B_TIME, AP_B_REFUSED, AP_B_INPUT, AP_B_CONFLICT } ap_blk_kind;
+
+typedef struct {
+    uint8_t kind; /* ap_blk_kind */
+    uint8_t code; /* ap_refusal, for AP_B_REFUSED */
+    uint32_t ev;  /* the event */
+} ap_blk;
+
+typedef struct {
+    char *p;
+    size_t n;
+} ap_buf;
+
+/* A resolved interval: uncertain from `from` to `to`, resolved by event `by`. */
+typedef struct {
+    uint32_t from, to, by;
+    ap_blk *blk;
+    uint32_t nblk;
+} ap_iv;
+
+typedef struct {
+    ap_addr addr;
+    uint8_t life; /* ap_life */
+    bool det;
+    bool has_title;
+    ap_buf text, close, title;
+    ap_blk *blk;
+    uint32_t nblk;
+    uint32_t since;
+    ap_iv *hist;
+    uint32_t nhist;
+    uint32_t *note; /* events whose context check was skipped (parent uncertain) */
+    uint32_t nnote;
+} ap_node;
+
+/* A payload unit, relative to its target (rel.n == 0 is the target itself). */
+typedef struct {
+    ap_addr rel;
+    ap_buf text, close, title;
+    bool has_title;
+    char label[AP_LABEL_MAX]; /* its leading label */
+} ap_part;
+
+typedef struct {
+    ap_addr from, to; /* to == from unless a range */
+    bool range;
+} ap_target;
+
+typedef struct {
+    uint32_t id; /* the event's index (blockers name it) */
+    uint32_t group;
+    uint8_t op;
+    bool pre;
+    uint32_t eff; /* 0: unresolved */
+    uint32_t prom;
+    uint32_t inst;   /* the instrument's rank (instruments in identifier order) */
+    uint32_t pos[3]; /* carrier, operation, target index (ties broken by input order) */
+    bool certain;
+    ap_target *t;
+    uint32_t nt;
+    uint8_t scope;
+    uint32_t sentence; /* AP_SCOPE_SENTENCE: 1-based */
+    bool all;
+    ap_buf old, new_;
+    /* REENACT, INSERT: the payload split into units of the targets' kind (cik_ap_prepare):
+     * unit j is parts [top[j], top[j + 1]) (top[ntop] == npay), each relative to its unit;
+     * label_bad when the payload has no readable label or its split is ambiguous */
+    ap_part *pay;
+    uint32_t npay;
+    uint32_t *top;
+    uint32_t ntop;
+    bool label_bad;
+    bool has_anchor;
+    ap_addr anchor;
+    bool has_ctx_open, has_ctx_close;
+    ap_buf ctx_open, ctx_close;
+} ap_event;
+
+typedef struct {
+    const cik_alloc *a;
+    ap_node *node;
+    size_t n, cap;
+    ap_addr *sticky;
+    size_t nsticky, capsticky;
+    uint32_t *applied;
+    size_t napplied, capapplied;
+} ap_state;
+
+/* A state from a base: units in document order, each with its address, text, closing text,
+ * title and lifecycle (AP_AWAITING for a promulgated act; the act's own unit included). */
+cik_status cik_ap_state_init(const cik_alloc *a, ap_state *st);
+cik_status cik_ap_state_add(ap_state *st, const ap_addr *addr, uint8_t life, const char *text,
+                            size_t tn, const char *close, size_t cn, const char *title, size_t ttn,
+                            bool has_title);
+void cik_ap_state_free(ap_state *st);
+/* The unit at an address, or NULL when the universe has none. */
+const ap_node *cik_ap_find(const ap_state *st, const ap_addr *a);
+
+/* Prepares events (their ids must be their indices): splits each REENACT and INSERT payload
+ * (new_) into units of its targets' kind (unless top is already set), and adds to the state's
+ * universe every address the events can read or create (targets, their ancestors, anchors, payload
+ * units), absent. */
+cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n);
+void cik_ap_event_free(const cik_alloc *a, ap_event *e);
+/* A copy of a state (the commutation check uses it). */
+cik_status cik_ap_state_clone(const ap_state *st, ap_state *out);
+
+/* Applies every event effective by `date` (an unresolved time counts from promulgation) to
+ * st, as the model's `run`. The events must be prepared; st is the base. */
+cik_status cik_ap_run(ap_state *st, const ap_event *ev, size_t n, uint32_t date);
+
+/* The unit's full text: its own text, its live descendants' in document order, its closing
+ * text. Returns the length; writes up to cap bytes when buf is not NULL. */
+size_t cik_ap_render(const ap_state *st, const ap_node *u, char *buf, size_t cap);
+/* The unit and every descendant in the universe determined. */
+bool cik_ap_subtree_det(const ap_state *st, const ap_node *u);
+
+const char *cik_ap_life_name(uint8_t life);
+const char *cik_ap_refusal_name(uint8_t r);
+const char *cik_ap_blk_name(uint8_t k);
+
+#endif /* CIK_APPLY_H */

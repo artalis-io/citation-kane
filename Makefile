@@ -26,10 +26,12 @@ CPPFLAGS += -Iinclude $(HARDEN_CPPFLAGS)
 
 # The single source inventory of the library.
 LIB_SRC = src/core/foundation.c src/scan/abbrev.c src/scan/scan.c src/check/check.c \
-          src/segment/segment.c src/quote/quote.c src/accept/accept.c src/addr/addr.c src/verify/verify.c src/verify/commence.c src/verify/scope.c src/verify/opdecide.c src/verify/bind.c src/verify/clauses.c src/verify/civil.c src/amend/amend.c src/core/sha256.c src/qualify/qualify.c src/qualify/qualify3.c src/payload/payload.c src/integrity/semantics.c src/integrity/inventory.c src/ingest/ingest.c src/ingest/view.c
+          src/segment/segment.c src/quote/quote.c src/accept/accept.c src/addr/addr.c src/verify/verify.c src/verify/commence.c src/verify/scope.c src/verify/opdecide.c src/verify/bind.c src/verify/clauses.c src/verify/civil.c src/amend/amend.c src/core/sha256.c src/qualify/qualify.c src/qualify/qualify3.c src/payload/payload.c src/integrity/semantics.c src/integrity/inventory.c src/ingest/ingest.c src/ingest/view.c \
+          src/apply/split.c src/apply/apply.c
 LIB_OBJ = $(LIB_SRC:%.c=$(BUILD)/%.o)
 LIB_HDR = include/cik.h src/core/internal.h src/scan/abbrev.h src/scan/abbrev_builtin.h \
-          src/segment/segment.h src/quote/quote.h src/accept/accept.h src/addr/addr.h src/verify/verify.h src/core/sha256.h src/qualify/qualify.h src/qualify/qualify3.h src/payload/payload.h src/integrity/integrity.h src/ingest/ingest.h
+          src/segment/segment.h src/quote/quote.h src/accept/accept.h src/addr/addr.h src/verify/verify.h src/core/sha256.h src/qualify/qualify.h src/qualify/qualify3.h src/payload/payload.h src/integrity/integrity.h src/ingest/ingest.h \
+          src/apply/apply.h
 STATIC  = $(BUILD)/libcik.a
 
 # Shared library: ABI major $(ABI_MAJOR) (CIK_API_VERSION); exports exactly config/cik.exports.
@@ -66,7 +68,8 @@ PROGRAM = $(CC) $(CPPFLAGS) $(WARN) $(PROGRAM_CFLAGS) $(HARDEN_CFLAGS) $(CFLAGS)
 LINK = $(PROGRAM_LDFLAGS) $(LDFLAGS)
 TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads$(EXE) \
         $(BUILD)/test_segment$(EXE) $(BUILD)/segment-dump$(EXE) $(BUILD)/amend-dump$(EXE) $(BUILD)/verify-dump$(EXE) $(BUILD)/quote-dump$(EXE) $(BUILD)/test_quote$(EXE) $(BUILD)/test_accept$(EXE) $(BUILD)/test_amend$(EXE) $(BUILD)/test_addr$(EXE) $(BUILD)/test_verify$(EXE) $(BUILD)/test_qualify$(EXE) $(BUILD)/test_integrity$(EXE) \
-        $(BUILD)/test_ingest$(EXE) $(BUILD)/test_isolation$(EXE) $(BUILD)/ingest-dump$(EXE)
+        $(BUILD)/test_ingest$(EXE) $(BUILD)/test_isolation$(EXE) $(BUILD)/ingest-dump$(EXE) \
+        $(BUILD)/amend-apply$(EXE) $(BUILD)/test_apply$(EXE)
 
 .PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check install \
         uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check \
@@ -122,6 +125,13 @@ $(BUILD)/verify-dump$(EXE): test/verify_dump.c $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
 $(BUILD)/amend-dump$(EXE): test/amend_dump.c $(STATIC)
+	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
+
+# A3 Phase 2: the experimental reconstruction engine's driver (internal header; not installed).
+$(BUILD)/amend-apply$(EXE): test/amend_apply.c $(STATIC)
+	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
+
+$(BUILD)/test_apply$(EXE): test/test_apply.c $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
 $(BUILD)/test_quote$(EXE): test/test_quote.c $(STATIC)
@@ -208,6 +218,8 @@ check: all gold-check abbrev-check
 	$(BUILD)/test_isolation
 	$(PYTHON) -I tools/qualify_mutants.py
 	$(PYTHON) -I tools/amend_mutants.py
+	$(BUILD)/test_apply
+	$(PYTHON) -I tools/apply_mutants.py
 	$(PYTHON) -I tools/find_amendments.py --self-test --scanner $(BUILD)/cik-scan$(EXE) --quote-dump $(BUILD)/quote-dump$(EXE)
 	$(PYTHON) -I tools/amend_score.py --self-test
 	$(PYTHON) -I tools/a2b_measure.py --self-test

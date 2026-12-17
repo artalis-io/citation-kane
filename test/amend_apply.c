@@ -1,0 +1,862 @@
+/*
+ * Development driver for the experimental reconstruction engine (src/apply, A3 Phase 2).
+ *
+ *   amend-apply --split FILE [--kind KIND]
+ *       Splits a plain text into a unit tree (KIND act, the default, or section, paragraph,
+ *       point, subtitle) and prints the base tree JSON ("cik-apply-base/1"): every unit with
+ *       its address, kind, state ("awaiting"), own text, closing text, title and their byte
+ *       spans, and the named non-normative matter. Every byte of FILE is accounted for
+ *       exactly once, or the split is refused: exit 1 with the refusal and its byte offset.
+ *
+ *   amend-apply --base BASE.json --events EVENTS.jsonl --out DIR (--date YYYY-MM-DD)...
+ *       [--dates FILE]
+ *       Applies the events effective by each date to the base and writes DIR/DATE.jsonl, one
+ *       line per unit that exists or whose existence is uncertain:
+ *       {"address","kind","state","determined","own_determined","partly","text","own_text",
+ *        "title","blockers":[…],"history":[…],"resolved_by","context_unchecked":[…],
+ *        "uncertain_descendants":[…]}
+ *       "text" is the unit's full text (own words, live descendants, closing words) when it
+ *       and every descendant are determined, else null; "partly" when the unit is determined
+ *       and a descendant is not (design § 6 rule 3).
+ *
+ * The event format (one JSON object per line):
+ *   {"id", "instruction", "op": REENACT|INSERT|REPLACE_TEXT|REPEAL_TEXT|REPEAL|ANNUL|
+ *    REPLACE_TITLE|COMMENCE, "pre_commencement", "target": "§ 9 (2)" | {"from","to"},
+ *    or "targets": [...], "scope": {"kind": whole|opening|closing|sentence|title, "n"},
+ *    "all_occurrences", "old", "new", "effective": date|null, "promulgated", "instrument",
+ *    "position": [carrier, operation], "certain", "blockers": [...], "provenance",
+ *    "context": {"opening", "closing"}, "anchor": address}
+ * The act itself is the target "" (or "*"). Instruments are ordered by their identifiers'
+ * bytes; an instruction's operations with one effective date form one atomic group.
+ *
+ * Uses the library's internal headers; not installed.
+ * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
+ */
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#include "../src/apply/apply.h"
+
+static void die(const char *fmt, const char *arg) {
+    fprintf(stderr, "amend-apply: ");
+    fprintf(stderr, fmt, arg);
+    fprintf(stderr, "\n");
+    exit(1);
+}
+
+static void *xmalloc(size_t n) {
+    void *p = malloc(n ? n : 1);
+    if (!p)
+        die("%s", "out of memory");
+    return p;
+}
+
+static char *read_file(const char *path, size_t *len) {
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        die("cannot read %s", path);
+    size_t cap = 1 << 16, n = 0;
+    char *b = xmalloc(cap);
+    for (;;) {
+        if (n == cap) {
+            cap *= 2;
+            char *q = realloc(b, cap);
+            if (!q)
+                die("%s", "out of memory");
+            b = q;
+        }
+        size_t r = fread(b + n, 1, cap - n, f);
+        if (r == 0)
+            break;
+        n += r;
+    }
+    fclose(f);
+    *len = n;
+    return b;
+}
+
+/* ---- a small JSON reader ----------------------------------------------------------------- */
+
+typedef enum { J_NULL, J_BOOL, J_NUM, J_STR, J_ARR, J_OBJ } jtype;
+
+typedef struct jv {
+    jtype t;
+    bool b;
+    double num;
+    char *s; /* J_STR: bytes (NUL-terminated; may hold NUL) */
+    size_t sn;
+    struct jv *items; /* J_ARR, J_OBJ (values) */
+    char **keys;      /* J_OBJ */
+    size_t n;
+    const char *raw; /* the value's source text */
+    size_t rawn;
+} jv;
+
+typedef struct {
+    const char *p, *e;
+    const char *err;
+} jp;
+
+static void ws(jp *x) {
+    while (x->p < x->e && (*x->p == ' ' || *x->p == '\n' || *x->p == '\r' || *x->p == '\t'))
+        x->p++;
+}
+
+static void put_utf8(char *o, size_t *n, unsigned long c) {
+    if (c < 0x80)
+        o[(*n)++] = (char)c;
+    else if (c < 0x800) {
+        o[(*n)++] = (char)(0xC0 | (c >> 6));
+        o[(*n)++] = (char)(0x80 | (c & 0x3F));
+    } else if (c < 0x10000) {
+        o[(*n)++] = (char)(0xE0 | (c >> 12));
+        o[(*n)++] = (char)(0x80 | ((c >> 6) & 0x3F));
+        o[(*n)++] = (char)(0x80 | (c & 0x3F));
+    } else {
+        o[(*n)++] = (char)(0xF0 | (c >> 18));
+        o[(*n)++] = (char)(0x80 | ((c >> 12) & 0x3F));
+        o[(*n)++] = (char)(0x80 | ((c >> 6) & 0x3F));
+        o[(*n)++] = (char)(0x80 | (c & 0x3F));
+    }
+}
+
+static int hex4(const char *p, unsigned long *v) {
+    *v = 0;
+    for (int i = 0; i < 4; i++) {
+        char c = p[i];
+        int d = c >= '0' && c <= '9'   ? c - '0'
+                : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                : c >= 'A' && c <= 'F' ? c - 'A' + 10
+                                       : -1;
+        if (d < 0)
+            return 0;
+        *v = *v * 16 + (unsigned long)d;
+    }
+    return 1;
+}
+
+static bool jstring(jp *x, char **out, size_t *on) {
+    if (x->p >= x->e || *x->p != '"')
+        return false;
+    x->p++;
+    char *o = xmalloc((size_t)(x->e - x->p) + 1);
+    size_t n = 0;
+    while (x->p < x->e && *x->p != '"') {
+        char c = *x->p++;
+        if (c != '\\') {
+            o[n++] = c;
+            continue;
+        }
+        if (x->p >= x->e)
+            break;
+        c = *x->p++;
+        switch (c) {
+        case 'n':
+            o[n++] = '\n';
+            break;
+        case 't':
+            o[n++] = '\t';
+            break;
+        case 'r':
+            o[n++] = '\r';
+            break;
+        case 'b':
+            o[n++] = '\b';
+            break;
+        case 'f':
+            o[n++] = '\f';
+            break;
+        case 'u': {
+            unsigned long v;
+            if (x->e - x->p < 4 || !hex4(x->p, &v)) {
+                free(o);
+                return false;
+            }
+            x->p += 4;
+            if (v >= 0xD800 && v < 0xDC00 && x->e - x->p >= 6 && x->p[0] == '\\' &&
+                x->p[1] == 'u') {
+                unsigned long w;
+                if (hex4(x->p + 2, &w) && w >= 0xDC00 && w < 0xE000) {
+                    v = 0x10000 + ((v - 0xD800) << 10) + (w - 0xDC00);
+                    x->p += 6;
+                }
+            }
+            put_utf8(o, &n, v);
+            break;
+        }
+        default:
+            o[n++] = c;
+            break;
+        }
+    }
+    if (x->p >= x->e) {
+        free(o);
+        return false;
+    }
+    x->p++;
+    o[n] = '\0';
+    *out = o;
+    *on = n;
+    return true;
+}
+
+static bool jvalue(jp *x, jv *v, int depth) {
+    memset(v, 0, sizeof *v);
+    ws(x);
+    if (x->p >= x->e || depth > 64)
+        return false;
+    const char *start = x->p;
+    char c = *x->p;
+    if (c == '"') {
+        v->t = J_STR;
+        if (!jstring(x, &v->s, &v->sn))
+            return false;
+    } else if (c == '{' || c == '[') {
+        bool obj = c == '{';
+        v->t = obj ? J_OBJ : J_ARR;
+        x->p++;
+        size_t cap = 4;
+        v->items = xmalloc(cap * sizeof *v->items);
+        if (obj)
+            v->keys = xmalloc(cap * sizeof *v->keys);
+        ws(x);
+        if (x->p < x->e && *x->p == (obj ? '}' : ']'))
+            x->p++;
+        else
+            for (;;) {
+                if (v->n == cap) {
+                    cap *= 2;
+                    v->items = realloc(v->items, cap * sizeof *v->items);
+                    if (obj)
+                        v->keys = realloc(v->keys, cap * sizeof *v->keys);
+                    if (!v->items || (obj && !v->keys))
+                        die("%s", "out of memory");
+                }
+                if (obj) {
+                    ws(x);
+                    size_t kn;
+                    if (!jstring(x, &v->keys[v->n], &kn))
+                        return false;
+                    ws(x);
+                    if (x->p >= x->e || *x->p != ':')
+                        return false;
+                    x->p++;
+                }
+                if (!jvalue(x, &v->items[v->n], depth + 1))
+                    return false;
+                v->n++;
+                ws(x);
+                if (x->p < x->e && *x->p == ',') {
+                    x->p++;
+                    continue;
+                }
+                if (x->p < x->e && *x->p == (obj ? '}' : ']')) {
+                    x->p++;
+                    break;
+                }
+                return false;
+            }
+    } else if (!strncmp(x->p, "true", 4) && x->e - x->p >= 4) {
+        v->t = J_BOOL;
+        v->b = true;
+        x->p += 4;
+    } else if (!strncmp(x->p, "false", 5) && x->e - x->p >= 5) {
+        v->t = J_BOOL;
+        x->p += 5;
+    } else if (!strncmp(x->p, "null", 4) && x->e - x->p >= 4) {
+        v->t = J_NULL;
+        x->p += 4;
+    } else {
+        char *end;
+        char tmp[64];
+        size_t k = 0;
+        while (x->p + k < x->e && k < 63 && strchr("+-0123456789.eE", x->p[k]))
+            k++;
+        if (k == 0)
+            return false;
+        memcpy(tmp, x->p, k);
+        tmp[k] = '\0';
+        v->t = J_NUM;
+        v->num = strtod(tmp, &end);
+        x->p += k;
+    }
+    v->raw = start;
+    v->rawn = (size_t)(x->p - start);
+    return true;
+}
+
+static void jfree(jv *v) {
+    free(v->s);
+    for (size_t i = 0; i < v->n; i++) {
+        jfree(&v->items[i]);
+        if (v->keys)
+            free(v->keys[i]);
+    }
+    free(v->items);
+    free(v->keys);
+}
+
+static const jv *jget(const jv *o, const char *k) {
+    if (!o || o->t != J_OBJ)
+        return NULL;
+    for (size_t i = 0; i < o->n; i++)
+        if (!strcmp(o->keys[i], k))
+            return &o->items[i];
+    return NULL;
+}
+
+static const char *jstr(const jv *o, const char *k) {
+    const jv *v = jget(o, k);
+    return v && v->t == J_STR ? v->s : NULL;
+}
+
+static bool jbool(const jv *o, const char *k, bool def) {
+    const jv *v = jget(o, k);
+    return v && v->t == J_BOOL ? v->b : def;
+}
+
+/* ---- JSON output ------------------------------------------------------------------------- */
+
+static void out_str(FILE *f, const char *s, size_t n) {
+    fputc('"', f);
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == '"' || c == '\\')
+            fprintf(f, "\\%c", c);
+        else if (c == '\n')
+            fputs("\\n", f);
+        else if (c == '\t')
+            fputs("\\t", f);
+        else if (c == '\r')
+            fputs("\\r", f);
+        else if (c < 0x20)
+            fprintf(f, "\\u%04x", c);
+        else
+            fputc(c, f);
+    }
+    fputc('"', f);
+}
+
+static const char *const kind_names[] = {"act",     "part",      "chapter", "subtitle",
+                                         "section", "paragraph", "point",   "subpoint"};
+
+static uint8_t kind_of(const char *s) {
+    for (uint8_t k = 0; k < AP_K_KINDS; k++)
+        if (!strcmp(s, kind_names[k]))
+            return k;
+    die("unknown kind %s", s);
+    return 0;
+}
+
+static void addr_str(const ap_addr *a, char *buf, size_t cap) {
+    if (a->n == 0) {
+        buf[0] = '\0';
+        return;
+    }
+    if (!cik_ap_addr_format(a, buf, cap))
+        snprintf(buf, cap, "?");
+}
+
+/* ---- --split ----------------------------------------------------------------------------- */
+
+static const char *const split_status[] = {"ok", "ambiguous", "no_label", "accounting", "sequence"};
+
+static int do_split(const char *path, const char *kind) {
+    size_t n;
+    char *t = read_file(path, &n);
+    cik_alloc a;
+    cik_alloc_init(&a, NULL);
+    ap_split sp;
+    uint8_t k = kind_of(kind);
+    if (cik_ap_split(&a, k, t, n, &sp) != CIK_OK)
+        die("%s", cik_last_error());
+    if (sp.status != AP_SPLIT_OK) {
+        fprintf(stderr, "amend-apply: split refused: %s at byte %zu: %s\n", split_status[sp.status],
+                sp.at, sp.why);
+        cik_ap_split_free(&a, &sp);
+        free(t);
+        return 1;
+    }
+    /* addresses: containers alone; sections and below by their path from the section */
+    printf("{\"format\":\"cik-apply-base/1\",\"bytes\":%zu,\"units\":[", n);
+    ap_addr *addr = xmalloc((sp.n + 1) * sizeof *addr);
+    for (size_t i = 0; i < sp.n; i++) {
+        const ap_piece *p = &sp.p[i];
+        ap_addr x;
+        memset(&x, 0, sizeof x);
+        if (p->parent != UINT32_MAX && sp.p[p->parent].kind >= AP_K_SECTION)
+            x = addr[p->parent];
+        if (p->kind != AP_K_ROOT && x.n < AP_DEPTH_MAX) {
+            x.s[x.n].kind = p->kind;
+            memcpy(x.s[x.n].label, p->label, AP_LABEL_MAX);
+            x.n++;
+        }
+        addr[i] = x;
+        char as[256];
+        addr_str(&x, as, sizeof as);
+        printf("%s\n {\"address\":", i ? "," : "");
+        out_str(stdout, as, strlen(as));
+        printf(",\"kind\":\"%s\",\"state\":\"awaiting\",\"text\":", kind_names[p->kind]);
+        out_str(stdout, t + p->text.b, p->text.e - p->text.b);
+        printf(",\"close\":");
+        out_str(stdout, t + p->close.b, p->close.e - p->close.b);
+        printf(",\"title\":");
+        if (p->has_title)
+            out_str(stdout, t + p->title.b, p->title.e - p->title.b);
+        else
+            printf("null");
+        printf(",\"spans\":{\"text\":[%zu,%zu],\"close\":[%zu,%zu]", p->text.b, p->text.e,
+               p->close.b, p->close.e);
+        if (p->has_title)
+            printf(",\"title\":[%zu,%zu]", p->title.b, p->title.e);
+        printf("},\"possible_close\":%s}", p->possible_close ? "true" : "false");
+    }
+    printf("],\n\"named\":[");
+    for (size_t i = 0; i < sp.nnamed; i++)
+        printf("%s{\"name\":\"%s\",\"span\":[%zu,%zu]}", i ? "," : "", sp.named[i].name,
+               sp.named[i].span.b, sp.named[i].span.e);
+    printf("]}\n");
+    free(addr);
+    cik_ap_split_free(&a, &sp);
+    free(t);
+    return 0;
+}
+
+/* ---- --base / --events ------------------------------------------------------------------- */
+
+static uint32_t parse_date(const char *s) {
+    if (!s || strlen(s) != 10 || s[4] != '-' || s[7] != '-')
+        die("bad date %s", s ? s : "(null)");
+    int y = atoi(s), m = atoi(s + 5), d = atoi(s + 8);
+    if (y < 1000 || m < 1 || m > 12 || d < 1 || d > 31)
+        die("bad date %s", s);
+    return (uint32_t)(y * 10000 + m * 100 + d);
+}
+
+static void date_str(uint32_t d, char *buf) {
+    snprintf(buf, 16, "%04u-%02u-%02u", d / 10000 % 10000, d / 100 % 100, d % 100);
+}
+
+static void parse_addr(const char *s, ap_addr *out) {
+    if (!s || !strcmp(s, "*")) {
+        memset(out, 0, sizeof *out);
+        return;
+    }
+    if (!cik_ap_addr_parse(s, strlen(s), out))
+        die("bad address %s", s);
+}
+
+static void parse_target(const jv *v, ap_target *t) {
+    memset(t, 0, sizeof *t);
+    if (v->t == J_STR || v->t == J_NULL) {
+        parse_addr(v->t == J_STR ? v->s : NULL, &t->from);
+        t->to = t->from;
+        return;
+    }
+    if (v->t != J_OBJ)
+        die("%s", "a target is an address or a range");
+    parse_addr(jstr(v, "from"), &t->from);
+    parse_addr(jstr(v, "to"), &t->to);
+    t->range = true;
+}
+
+typedef struct {
+    char *id;
+    char *blockers; /* the record's own blockers, as JSON */
+} ev_meta;
+
+static char **interned;
+static size_t ninterned;
+
+static uint32_t intern(const char *s) {
+    for (size_t i = 0; i < ninterned; i++)
+        if (!strcmp(interned[i], s))
+            return (uint32_t)i;
+    interned = realloc(interned, (ninterned + 1) * sizeof *interned);
+    if (!interned)
+        die("%s", "out of memory");
+    interned[ninterned] = xmalloc(strlen(s) + 1);
+    strcpy(interned[ninterned], s);
+    return (uint32_t)ninterned++;
+}
+
+static int cmp_str(const void *a, const void *b) {
+    return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+static void set_buf(const cik_alloc *a, ap_buf *b, const char *s) {
+    b->p = NULL;
+    b->n = 0;
+    if (!s || !*s)
+        return;
+    b->n = strlen(s);
+    b->p = cik_malloc(a, b->n);
+    if (!b->p)
+        die("%s", "out of memory");
+    memcpy(b->p, s, b->n);
+}
+
+static ap_event *load_events(const cik_alloc *a, const char *path, size_t *count, ev_meta **meta) {
+    size_t n;
+    char *t = read_file(path, &n);
+    size_t cap = 64, m = 0;
+    ap_event *ev = xmalloc(cap * sizeof *ev);
+    ev_meta *mt = xmalloc(cap * sizeof *mt);
+    char **inst_ids = NULL;
+    size_t ninst = 0;
+    jv *objs = xmalloc(cap * sizeof *objs);
+    for (const char *p = t, *e = t + n; p < e;) {
+        const char *le = memchr(p, '\n', (size_t)(e - p));
+        if (!le)
+            le = e;
+        jp x = {p, le, NULL};
+        ws(&x);
+        if (x.p < le) {
+            if (m == cap) {
+                cap *= 2;
+                ev = realloc(ev, cap * sizeof *ev);
+                mt = realloc(mt, cap * sizeof *mt);
+                objs = realloc(objs, cap * sizeof *objs);
+                if (!ev || !mt || !objs)
+                    die("%s", "out of memory");
+            }
+            if (!jvalue(&x, &objs[m], 0) || objs[m].t != J_OBJ)
+                die("bad event line %s", "(not a JSON object)");
+            const char *ins = jstr(&objs[m], "instrument");
+            if (!ins)
+                die("%s", "an event without an instrument");
+            bool seen = false;
+            for (size_t i = 0; i < ninst; i++)
+                seen |= !strcmp(inst_ids[i], ins);
+            if (!seen) {
+                inst_ids = realloc(inst_ids, (ninst + 1) * sizeof *inst_ids);
+                inst_ids[ninst++] = (char *)ins;
+            }
+            m++;
+        }
+        p = le + 1;
+    }
+    qsort(inst_ids, ninst, sizeof *inst_ids, cmp_str);
+    static const char *const ops[] = {"REENACT",       "INSERT", "REPLACE_TEXT", "REPEAL_TEXT",
+                                      "REPLACE_TITLE", "REPEAL", "ANNUL",        "COMMENCE"};
+    static const char *const scopes[] = {"whole", "opening", "closing", "sentence", "title"};
+    for (size_t i = 0; i < m; i++) {
+        const jv *o = &objs[i];
+        ap_event *e = &ev[i];
+        memset(e, 0, sizeof *e);
+        e->id = (uint32_t)i;
+        const char *id = jstr(o, "id");
+        mt[i].id = xmalloc(strlen(id ? id : "") + 24);
+        if (id)
+            strcpy(mt[i].id, id);
+        else
+            snprintf(mt[i].id, strlen("") + 24, "#%zu", i);
+        mt[i].blockers = NULL;
+        const jv *bl = jget(o, "blockers");
+        if (bl && bl->t != J_NULL) {
+            mt[i].blockers = xmalloc(bl->rawn + 1);
+            memcpy(mt[i].blockers, bl->raw, bl->rawn);
+            mt[i].blockers[bl->rawn] = '\0';
+        }
+        const char *op = jstr(o, "op");
+        int opk = -1;
+        for (int k = 0; k < 8 && op; k++)
+            if (!strcmp(op, ops[k]))
+                opk = k;
+        if (opk < 0)
+            die("unknown op %s", op ? op : "(none)");
+        e->op = (uint8_t)opk;
+        e->pre = jbool(o, "pre_commencement", false);
+        const char *eff = jstr(o, "effective");
+        e->eff = eff ? parse_date(eff) : 0;
+        e->prom = parse_date(jstr(o, "promulgated"));
+        const char *ins = jstr(o, "instrument");
+        for (size_t k = 0; k < ninst; k++)
+            if (!strcmp(inst_ids[k], ins))
+                e->inst = (uint32_t)k;
+        const jv *pos = jget(o, "position");
+        if (pos && pos->t == J_ARR)
+            for (size_t k = 0; k < pos->n && k < 2; k++)
+                e->pos[k] = (uint32_t)pos->items[k].num;
+        e->certain = jbool(o, "certain", true);
+        const jv *tg = jget(o, "targets");
+        const jv *t1 = jget(o, "target");
+        if (tg && tg->t == J_ARR && tg->n) {
+            e->nt = (uint32_t)tg->n;
+            e->t = cik_calloc(a, tg->n, sizeof *e->t);
+            for (size_t k = 0; k < tg->n; k++)
+                parse_target(&tg->items[k], &e->t[k]);
+        } else if (t1) {
+            e->nt = 1;
+            e->t = cik_calloc(a, 1, sizeof *e->t);
+            parse_target(t1, &e->t[0]);
+        } else
+            die("event %s without a target", mt[i].id);
+        const jv *sc = jget(o, "scope");
+        const char *sk = sc ? jstr(sc, "kind") : NULL;
+        for (int k = 0; k < 5 && sk; k++)
+            if (!strcmp(sk, scopes[k]))
+                e->scope = (uint8_t)k;
+        const jv *sn = sc ? jget(sc, "n") : NULL;
+        e->sentence = sn && sn->t == J_NUM ? (uint32_t)sn->num : 0;
+        e->all = jbool(o, "all_occurrences", false);
+        set_buf(a, &e->old, jstr(o, "old"));
+        set_buf(a, &e->new_, jstr(o, "new"));
+        const char *an = jstr(o, "anchor");
+        if (an) {
+            e->has_anchor = true;
+            parse_addr(an, &e->anchor);
+        }
+        const jv *cx = jget(o, "context");
+        if (cx && cx->t == J_OBJ) {
+            const char *op1 = jstr(cx, "opening"), *cl = jstr(cx, "closing");
+            if (op1) {
+                e->has_ctx_open = true;
+                set_buf(a, &e->ctx_open, op1);
+            }
+            if (cl) {
+                e->has_ctx_close = true;
+                set_buf(a, &e->ctx_close, cl);
+            }
+        }
+        /* the atomic group: instruction and effective date */
+        const char *ins_id = jstr(o, "instruction");
+        char key[1024];
+        snprintf(key, sizeof key, "%s\x1f%s", ins_id ? ins_id : mt[i].id, eff ? eff : "-");
+        e->group = intern(key);
+    }
+    for (size_t i = 0; i < m; i++)
+        jfree(&objs[i]);
+    free(objs);
+    free(inst_ids);
+    free(t);
+    *count = m;
+    *meta = mt;
+    return ev;
+}
+
+static void load_base(const char *path, ap_state *st) {
+    size_t n;
+    char *t = read_file(path, &n);
+    jp x = {t, t + n, NULL};
+    jv root;
+    if (!jvalue(&x, &root, 0) || root.t != J_OBJ)
+        die("bad base %s", path);
+    const jv *units = jget(&root, "units");
+    if (!units || units->t != J_ARR)
+        die("base %s without units", path);
+    static const char *const lifes[] = {"absent", "awaiting", "in_force", "repealed",
+                                        "never_commenced"};
+    for (size_t i = 0; i < units->n; i++) {
+        const jv *u = &units->items[i];
+        ap_addr a;
+        parse_addr(jstr(u, "address"), &a);
+        const char *ls = jstr(u, "state");
+        uint8_t life = AP_AWAITING;
+        for (uint8_t k = 0; k <= AP_NEVER && ls; k++)
+            if (!strcmp(ls, lifes[k]))
+                life = k;
+        const jv *tx = jget(u, "text"), *cl = jget(u, "close"), *ti = jget(u, "title");
+        bool ht = ti && ti->t == J_STR;
+        if (cik_ap_state_add(st, &a, life, tx && tx->t == J_STR ? tx->s : NULL,
+                             tx && tx->t == J_STR ? tx->sn : 0, cl && cl->t == J_STR ? cl->s : NULL,
+                             cl && cl->t == J_STR ? cl->sn : 0, ht ? ti->s : NULL, ht ? ti->sn : 0,
+                             ht) != CIK_OK)
+            die("%s", cik_last_error());
+    }
+    jfree(&root);
+    free(t);
+}
+
+static void out_blk(FILE *f, const ap_blk *b, const ev_meta *mt) {
+    fprintf(f, "{\"code\":\"%s\",\"event\":", cik_ap_blk_name(b->kind));
+    out_str(f, mt[b->ev].id, strlen(mt[b->ev].id));
+    if (b->kind == AP_B_REFUSED)
+        fprintf(f, ",\"refusal\":\"%s\"", cik_ap_refusal_name(b->code));
+    if ((b->kind == AP_B_HELD || b->kind == AP_B_TIME) && mt[b->ev].blockers)
+        fprintf(f, ",\"input\":%s", mt[b->ev].blockers);
+    fputc('}', f);
+}
+
+static void write_units(const ap_state *st, FILE *f, const ev_meta *mt) {
+    for (size_t i = 0; i < st->n; i++) {
+        const ap_node *u = &st->node[i];
+        if (u->life == AP_ABSENT && u->det)
+            continue;
+        char as[256];
+        addr_str(&u->addr, as, sizeof as);
+        bool sub = cik_ap_subtree_det(st, u);
+        fprintf(f, "{\"address\":");
+        out_str(f, as, strlen(as));
+        fprintf(f,
+                ",\"kind\":\"%s\",\"state\":\"%s\",\"determined\":%s,\"own_determined\":%s,"
+                "\"partly\":%s,\"text\":",
+                kind_names[u->addr.n ? u->addr.s[u->addr.n - 1].kind : 0],
+                cik_ap_life_name(u->life), sub ? "true" : "false", u->det ? "true" : "false",
+                u->det && !sub ? "true" : "false");
+        if (sub && u->life != AP_ABSENT) {
+            size_t n = cik_ap_render(st, u, NULL, 0);
+            char *b = xmalloc(n + 1);
+            cik_ap_render(st, u, b, n);
+            out_str(f, b, n);
+            free(b);
+        } else
+            fprintf(f, "null");
+        fprintf(f, ",\"own_text\":");
+        if (u->det) {
+            out_str(f, u->text.p ? u->text.p : "", u->text.n);
+        } else
+            fprintf(f, "null");
+        fprintf(f, ",\"title\":");
+        if (u->det && u->has_title)
+            out_str(f, u->title.p ? u->title.p : "", u->title.n);
+        else
+            fprintf(f, "null");
+        fprintf(f, ",\"blockers\":[");
+        for (uint32_t k = 0; k < u->nblk; k++) {
+            if (k)
+                fputc(',', f);
+            out_blk(f, &u->blk[k], mt);
+        }
+        fprintf(f, "],\"history\":[");
+        for (uint32_t k = 0; k < u->nhist; k++) {
+            char d1[16], d2[16];
+            date_str(u->hist[k].from, d1);
+            date_str(u->hist[k].to, d2);
+            fprintf(f, "%s{\"from\":\"%s\",\"to\":\"%s\",\"resolved_by\":", k ? "," : "", d1, d2);
+            out_str(f, mt[u->hist[k].by].id, strlen(mt[u->hist[k].by].id));
+            fprintf(f, ",\"blockers\":[");
+            for (uint32_t q = 0; q < u->hist[k].nblk; q++) {
+                if (q)
+                    fputc(',', f);
+                out_blk(f, &u->hist[k].blk[q], mt);
+            }
+            fprintf(f, "]}");
+        }
+        fprintf(f, "],\"resolved_by\":");
+        if (u->det && u->nhist)
+            out_str(f, mt[u->hist[u->nhist - 1].by].id, strlen(mt[u->hist[u->nhist - 1].by].id));
+        else
+            fprintf(f, "null");
+        fprintf(f, ",\"context_unchecked\":[");
+        for (uint32_t k = 0; k < u->nnote; k++) {
+            if (k)
+                fputc(',', f);
+            out_str(f, mt[u->note[k]].id, strlen(mt[u->note[k]].id));
+        }
+        fprintf(f, "],\"uncertain_descendants\":[");
+        bool first = true;
+        for (size_t j = 0; j < st->n; j++) {
+            const ap_node *v = &st->node[j];
+            if (v == u || v->det || !cik_ap_prefix(&u->addr, &v->addr))
+                continue;
+            char vs[256];
+            addr_str(&v->addr, vs, sizeof vs);
+            if (!first)
+                fputc(',', f);
+            first = false;
+            out_str(f, vs, strlen(vs));
+        }
+        fprintf(f, "]}\n");
+    }
+}
+
+static int do_apply(const char *base, const char *events, const char *out, uint32_t *dates,
+                    size_t nd) {
+    cik_alloc a;
+    cik_alloc_init(&a, NULL);
+    ap_state st0;
+    cik_ap_state_init(&a, &st0);
+    load_base(base, &st0);
+    size_t n;
+    ev_meta *mt;
+    ap_event *ev = load_events(&a, events, &n, &mt);
+    if (cik_ap_prepare(&st0, ev, n) != CIK_OK)
+        die("%s", cik_last_error());
+    if (mkdir(out, 0777) != 0 && errno != EEXIST)
+        die("cannot create %s", out);
+    for (size_t k = 0; k < nd; k++) {
+        ap_state st;
+        if (cik_ap_state_clone(&st0, &st) != CIK_OK || cik_ap_run(&st, ev, n, dates[k]) != CIK_OK)
+            die("%s", cik_last_error());
+        char ds[16], path[4096];
+        date_str(dates[k], ds);
+        snprintf(path, sizeof path, "%s/%s.jsonl", out, ds);
+        FILE *f = fopen(path, "w");
+        if (!f)
+            die("cannot write %s", path);
+        write_units(&st, f, mt);
+        fclose(f);
+        size_t det = 0, total = 0;
+        for (size_t i = 0; i < st.n; i++)
+            if (st.node[i].life != AP_ABSENT || !st.node[i].det) {
+                total++;
+                det += st.node[i].det;
+            }
+        fprintf(stderr, "amend-apply: %s: %zu units, %zu determined, %zu events applied\n", ds,
+                total, det, st.napplied);
+        cik_ap_state_free(&st);
+    }
+    for (size_t i = 0; i < n; i++) {
+        cik_ap_event_free(&a, &ev[i]);
+        free(mt[i].id);
+        free(mt[i].blockers);
+    }
+    free(ev);
+    free(mt);
+    cik_ap_state_free(&st0);
+    for (size_t i = 0; i < ninterned; i++)
+        free(interned[i]);
+    free(interned);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    const char *split = NULL, *kind = "act", *base = NULL, *events = NULL, *out = NULL;
+    uint32_t dates[4096];
+    size_t nd = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--split") && i + 1 < argc)
+            split = argv[++i];
+        else if (!strcmp(argv[i], "--kind") && i + 1 < argc)
+            kind = argv[++i];
+        else if (!strcmp(argv[i], "--base") && i + 1 < argc)
+            base = argv[++i];
+        else if (!strcmp(argv[i], "--events") && i + 1 < argc)
+            events = argv[++i];
+        else if (!strcmp(argv[i], "--out") && i + 1 < argc)
+            out = argv[++i];
+        else if (!strcmp(argv[i], "--date") && i + 1 < argc && nd < 4096)
+            dates[nd++] = parse_date(argv[++i]);
+        else if (!strcmp(argv[i], "--dates") && i + 1 < argc) {
+            size_t n;
+            char *t = read_file(argv[++i], &n);
+            for (char *p = t; p < t + n && nd < 4096;) {
+                while (p < t + n && (*p == '\n' || *p == ' ' || *p == '\r'))
+                    p++;
+                if (p + 10 <= t + n) {
+                    char d[11];
+                    memcpy(d, p, 10);
+                    d[10] = '\0';
+                    dates[nd++] = parse_date(d);
+                    p += 10;
+                } else
+                    break;
+            }
+            free(t);
+        } else {
+            fprintf(stderr, "usage: amend-apply --split FILE [--kind KIND]\n"
+                            "       amend-apply --base BASE.json --events EVENTS.jsonl --out DIR "
+                            "(--date YYYY-MM-DD)... [--dates FILE]\n");
+            return 2;
+        }
+    }
+    if (split)
+        return do_split(split, kind);
+    if (!base || !events || !out || nd == 0)
+        die("%s", "--base, --events, --out and a date are required");
+    return do_apply(base, events, out, dates, nd);
+}
