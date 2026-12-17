@@ -1,0 +1,241 @@
+# Experimental A3, Phase 2: design of the reconstruction engine and experiment
+
+Status: **experimental, authorised 2026-12-17** (subject to green CI on the three signed heads).
+This refines the reviewed [proposal](mt-phase2-proposal.md) to the review's priorities:
+- a typed legislative lifecycle;
+- pre-commencement amendments;
+- deterministic event ordering;
+- exact application preconditions;
+- atomic transformations;
+- provision-level uncertainty propagation, which a later complete replacement may resolve.
+
+The proposal's modes A, B and C, isolation rules, dates and measures stand unless changed here.
+The reference is ledger v2 ([reconciliation](../a3/mt-reconciliation.md)).
+
+**Not in scope:** merge, A2c.2b, a general qualification freeze, a fresh reserve, production
+publication, and external publication. Phase 0b is reported separately and is not one of modes A
+and B.
+
+## 1. Order of work
+
+1. **Reference semantics in Lean** (`formal/lifecycle`), executable, before any C:
+   - the lifecycle;
+   - ordering;
+   - preconditions;
+   - atomic application;
+   - uncertainty.
+2. **The C engine** (`src/apply/`, internal; no public header, no ABI change). It is checked
+   against the Lean model by exported tables and a random executable differential, as the
+   `commence` and `qualify` areas are.
+3. **The promulgated Mt. as a unit tree** (`tools/mt_base.py`), with original-text accounting.
+4. **Pre-registration** (signed commit): dates, samples, seeds, strata, normalisation,
+   thresholds, blocker codes.
+5. **Modes A and B.** Run, then seal.
+6. **Mode C.** Run, then seal.
+7. **Scoring** against ledger v2. Then blind reading, then the report.
+
+## 2. The typed lifecycle
+
+Every provision has its own lifecycle, including provisions inserted after promulgation. A
+provision is a unit at an address: part, chapter, subtitle, section, paragraph, point,
+subpoint.
+
+```mermaid
+flowchart TD
+    A["Absent"] -->|promulgated in the base act| N["Awaiting commencement"]
+    A -->|inserted by a promulgated amendment| N
+    N -->|amended before commencement| N
+    N -->|the act or the inserting amendment commences| E["In force (version k)"]
+    N -->|repealed before commencement, or the condition fails| C["Never commenced"]
+    E -->|amended| E
+    E -->|repealed or annulled| R["Repealed"]
+```
+
+**State of a unit at a date.**
+- **Lifecycle:** Absent, Awaiting(commencement), InForce, Repealed or NeverCommenced.
+- **Text:** a value or *uncertain*.
+- **History:** the list of events applied to the unit, with provenance.
+
+**Pre-commencement amendment ("a következő szöveggel lép hatályba").**
+- It acts on a unit that is Awaiting.
+- It changes the text the unit will have when it commences, and leaves it Awaiting.
+- The Mth.'s 85. § is this case for the Mt. before 2012-07-01.
+
+**"Amended" is not a separate state.** It is InForce at a later version. Versions are kept in
+the history.
+
+**Annulment** by the Constitutional Court ends a unit or removes words, from the date the
+decision names.
+
+**An application ban** (8/2023 AB) is an annotation on a unit. It does not change its text.
+
+## 3. Events and their deterministic order
+
+**An event.** One operation of one instruction, with:
+- the operation;
+- the target address;
+- the scope;
+- the old text;
+- the new text;
+- its effective date;
+- the promulgation date of its instrument;
+- the instrument;
+- its position in the instrument.
+
+**Total order.** Events are ordered by this key:
+1. effective date;
+2. promulgation date of the instrument;
+3. instrument identifier;
+4. position in the instrument (carrier order, then operation order within the carrier).
+
+The key is total because the instrument and position are unique. The Lean model proves that the
+result does not depend on the order in which events are presented (`order_independent`).
+
+**Same-date conflicts.** Two events from different instruments on the same unit with the same
+effective date are ordered by promulgation. The result is *uncertain* unless the two events
+commute on that unit. They commute if applying them in either order gives the same text and
+structure. The model proves that when they commute, the order is immaterial
+(`commute_irrelevant`). The engine checks commutation by applying both orders. There is no
+legal default to fall back on, so a guessed order would be a silent assumption.
+
+## 4. Exact application preconditions
+
+An operation applies only if all of its preconditions hold in the state just before it.
+Otherwise it is **refused**, with its own code. Nothing is applied in part.
+
+| Operation | Preconditions |
+| --- | --- |
+| REENACT (whole unit "helyébe") | the unit exists (Awaiting or InForce); the new text's leading label is the unit's label |
+| INSERT | the address is Absent; its parent exists; the anchor (if given) exists |
+| REPLACE_TEXT | the unit exists, with certain text; the old text occurs in the scope exactly as many times as the instruction requires (once, or every occurrence for "szövegrészek"/"szövegek") |
+| REPEAL_TEXT | as REPLACE_TEXT, with an empty replacement |
+| REPEAL, ANNUL | the unit exists and is not already Repealed |
+| REPLACE_TITLE | the title exists |
+| pre-commencement change | the unit is Awaiting, not InForce |
+
+**Refusal codes:**
+
+| Code | Meaning |
+| --- | --- |
+| `absent` | the unit does not exist |
+| `exists` | an insertion target already exists |
+| `occurrence` | the old text was found 0 or too many times |
+| `label` | the new text's leading label is not the unit's label |
+| `state` | the unit's lifecycle state does not allow the operation |
+| `anchor` | the anchor is missing |
+| `uncertain_input` | the unit's text is uncertain, so the precondition cannot be decided |
+
+## 5. Atomic transformations
+
+**An instruction** is the operations of one carrier, as the parser groups them (`cik_q_atomic`).
+It applies **all or nothing**:
+- If any operation is refused or uncertain, no operation of the instruction is applied.
+- Every unit it targets becomes uncertain, with the blocking operation as evidence.
+
+The model proves that the applied set is always a union of whole instructions
+(`atomic_union`).
+
+## 6. Provision-level uncertainty
+
+**Definition (semantic).** A unit's text at date *t* is **determined** when it is the same under
+every completion of the uncertain events. A completion is any choice of outcome for each
+uncertain event:
+- applied as read;
+- not applied;
+- applied with any other text.
+
+**The engine's rule is a sound under-approximation of this definition.** The engine reports
+determined only for units the definition counts as determined (`uncertainty_sound`). It may
+report uncertain for some units the definition counts as determined.
+
+**Rules:**
+
+1. **Origin.** An uncertain event on unit *u* makes *u* uncertain from its effective date. A
+   held record, a refused precondition, an unresolved time and a missing issue are each an
+   uncertain event, with its evidence.
+2. **Locality.** It does not reach siblings. If an event on 77. § (2) is uncertain, 77. § (1)
+   stays determined unless a structural event makes it uncertain. Rule 4 covers structural
+   events.
+3. **Ancestors.** A section containing an uncertain paragraph is *partly determined*. Its
+   determined children are reported; its own full text is not.
+4. **Structure.** An uncertain INSERT or REPEAL makes the *existence* of its unit uncertain, not
+   its siblings' texts. Hungarian amendment uses suffixed numbers (/A) rather than renumbering,
+   so sibling addresses are stable. A renumbering event, if one occurs, carries uncertainty to
+   the moved addresses.
+5. **Dependency in time.** A later text substitution on an uncertain unit is itself uncertain
+   (`uncertain_input`). Its exactly-once precondition cannot be decided.
+6. **Resolution.** A later whole-unit replacement or repeal of *u* resolves *u*'s uncertainty
+   when all of these hold:
+   - it is independently established: an application-qualified record in modes A and B, or a
+     ledger operation in mode C;
+   - its effective date is determined;
+   - the unit's existence at that date is determined, so the replacement's precondition is
+     decided.
+
+   From then on *u* is determined, with text independent of every earlier completion. The
+   model proves this (`replacement_resolves`).
+7. **History.** Resolution does not rewrite history. The interval during which *u* was
+   uncertain stays in the output, with its blockers and the event that resolved it (`resolved_by`).
+
+**Every uncertain unit lists every blocker that reaches it.** Each blocker is one of:
+- the record id, level and reason bits;
+- the refusal code with the operation;
+- the issue number of a missing issue;
+- the upstream unit whose uncertainty it inherits.
+
+## 7. The Lean reference semantics (`formal/lifecycle`)
+
+**Executable model and proofs:**
+- `LifecycleDefs.lean`: units, states, events, the order key, preconditions, `step` (one
+  instruction, atomically), `run` (all events up to *t*), uncertainty as a set of blockers per
+  unit.
+- `Lifecycle.lean`, theorems for every event list:
+  - `order_independent`: a permutation of the input gives the same result;
+  - `atomic_union`: the applied set is a union of whole instructions;
+  - `frame`: an event changes only its target unit and its parent's child set;
+  - `precondition_exact`: an applied operation's precondition held in the state just before it;
+  - `uncertainty_sound`: a determined unit's text is the same under every completion of the
+    uncertain events;
+  - `replacement_resolves`: a qualifying replacement makes the text independent of earlier
+    completions;
+  - `uncertainty_monotone`: adding a blocker never makes a unit determined;
+  - `commute_irrelevant`: commuting same-date events give the same result in either order;
+  - `lifecycle_wf`: only the transitions of §2 occur.
+
+**Executable comparison with the C engine:**
+- `LifecycleRun.lean` runs the model against the C engine on 100,000 random event lists over a
+  small synthetic act.
+- `driver.c` exports exhaustive tables over small acts (`decide`, no axioms).
+
+**C mutants, each of which must make a check fail:**
+- partial application of an instruction;
+- the exactly-once check removed;
+- a resolution without its prerequisites;
+- same-date order ignored;
+- pre-commencement applied to an InForce unit.
+
+**Limit.** The model covers the engine. Whether the records the engine is given read the law
+correctly is measured by the experiment, not proved.
+
+## 8. Reporting (additions to the proposal's §5)
+
+**Changed provisions and overall.**
+- Changed-provision accuracy is the headline, reported separately from overall accuracy. Its
+  denominator is the units that at least one ledger v2 operation touches.
+- Never-amended units are reported separately. They test only base-text fidelity.
+
+**Precision includes the surplus.**
+- An application-qualified operation with no ledger operation is in the precision denominator.
+- At every unit-date where its effect is visible, it is an unflagged incorrect unit.
+
+**Available corpus and history.**
+- Every result is "reconstruction over the available corpus".
+- Unit-dates after a missing issue are labelled conditional ([reconciliation §7](../a3/mt-reconciliation.md)).
+- No unconditional historical-completeness claim is made.
+
+**Uncertainty over time.** For each mode:
+- unit-dates uncertain;
+- uncertainty intervals opened and resolved, with the event that resolved each;
+- units uncertain at the final date because nothing resolved them.
+
+**Ledger sensitivity.** The headline measures are also reported against ledger v1.
