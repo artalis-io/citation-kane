@@ -97,3 +97,34 @@ I-026 did not trigger (145k used, 114k estimated).
 | I-085 | 22,723 | 3 |
 | I-093 | 12,986 | 2 |
 | I-005 | 11,660 | 2 |
+
+**Instrument level: complete.** All 180 instrument packets have sealed answers, with no
+unopenable source.
+- The answers are 189 files in all:
+  - one per packet;
+  - the parts of the five split views;
+  - the two re-enumerations in `instruments-2/`.
+- `answers/instruments-first-results.sha256` (SHA-256
+  `9945c3a29cf7d470369bc27999d8a3d820f98add9cb822caf3078babcc7e34f4`) lists every file's
+  digest. It was written before any enumeration was read.
+
+## Record-level primary analysis, run once on the sealed first results
+
+`tools/a2c6_audit_analyse.py` re-hashes every sealed file before reading it. Its output,
+`analysis/records-primary.json` (SHA-256
+`06049df6539e84fdf5494db4b83b235a63e5cb5e98fe468642284aa893503d65`), is read-only. It was
+produced and sealed before any failure was inspected.
+
+## Instrument matching, fixed before any enumeration was read
+
+**Instructions.** The matching brief is `INSTRUCTIONS-matching.md` (SHA-256
+`d7753f0819aa57a3b5e3223dee9f669d3b94c812a0cac6c7fa3dad4c101e7c34`).
+
+**Packets.** `tools/a2c6_match_packets.py` builds the 180 packets (`matching/M-NNN.json`).
+Each packet holds:
+- every record the frozen run produced from the view, at any level, with its view line;
+- the view's uncovered-formula lines, with their accounting class.
+
+**Readers.**
+- The matchers are fresh readers, not enumerators or record auditors.
+- Their disagreements go to a third reader, who reads the source.
