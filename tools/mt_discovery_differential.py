@@ -82,7 +82,7 @@ def relate(t, mu):
         return None
     for a, b in zip(t[1:], mu[1:]):
         if a is None and b is None:
-            return "unit"
+            continue           # neither has this level (e.g. a point directly under a section)
         if a is None:
             return "unit"      # target coarser: contains the ledger unit
         if b is None:
@@ -150,6 +150,22 @@ def reasons(bits):
     return [REASONS.get(i, f"bit{i}") for i in range(32) if (bits or 0) >> i & 1]
 
 
+def rsec(r):
+    """The section of the instrument that carries a record: 'TV/2019/126 § 90 (2)' -> '90'."""
+    m = re.search(r"§\s*(\d+(?:/[A-Z])?)", r.get("carrier") or "")
+    return m.group(1) if m else None
+
+
+def cdes(c):
+    """A carrier designation without the instrument, in one spelling: 'TV/2020/135 § 40 c) cb)'
+    and '§ 40 c) cb)' -> '40c)cb)'; '8. § (11)' -> '8(11)'."""
+    c = re.sub(r"^(TV|H|R)/\S+\s*", "", c or "")
+    m = re.match(r"\s*(\d+(?:/[A-Z])?)\s*\.?\s*§\s*(.*)$", c) or re.match(r"\s*§\s*(\d+(?:/[A-Z])?)\s*(.*)$", c)
+    if not m:
+        return None
+    return m.group(1) + re.sub(r"\s+|\(\d+\.\s*alcím\)", "", m.group(2))
+
+
 def fam(op):
     return {"REENACT": "R", "REPLACE_TEXT": "T", "REPEAL_TEXT": "T", "INSERT": "I", "REPEAL": "D",
             "ANNUL": "D", "RENUMBER": "N", "REPLACE_TITLE": "T"}.get(op or "", "O")
@@ -160,17 +176,18 @@ def main():
     label = sys.argv[sys.argv.index("--label") + 1] if "--label" in sys.argv else os.path.basename(os.path.dirname(rec_p))
     led = json.load(open(led_p))
     raw = list(led["first_order"])
-    merged, keep = 0, {}
+    merged, keep, ops = 0, {}, []
     for o in raw:
         # Decisions (no § carrier) are keyed without the carrier: readers describe their
-        # operative part in different words.
+        # operative part in different words. Only a copy from a disjoint set of packets is
+        # merged; entries that share a packet are distinct operations and are all kept.
         k = (o["instrument"], o.get("section") or ("" if o["instrument"].startswith("H/") else o.get("carrier")),
              re.sub(r"\s+", " ", o.get("mt_unit") or ""), o.get("operation"))
         if k in keep and not set(keep[k]["packets"]) & set(o["packets"]):
             merged += 1
             continue
         keep.setdefault(k, o)
-    ops = [o for o in raw if o in keep.values()]
+        ops.append(o)
     ops += [dict(s, second_order=True) for s in led.get("second_order_reaching", [])]
     insts = {o["instrument"] for o in ops}
     recs, unc, seen_inst = [], collections.defaultdict(list), set()
@@ -218,9 +235,17 @@ def main():
         sec_hit = list({id(r): r for r in sec_hit}.values())
         hit = unit_hit or sec_hit
         level = "unit" if unit_hit else ("section" if sec_hit else None)
-        applied = [r for r in hit if r["qualification"]["level"] == "qualified_for_application"
-                   and fam(r.get("operation")) == fam(o.get("operation"))]
-        applied = applied or [r for r in hit if r["qualification"]["level"] == "qualified_for_application"]
+        # Evidence preference (v2): a record from the same carrier section of the instrument
+        # first, then the same operation family. The class does not depend on the carrier, but a
+        # row whose only evidence comes from another carrier is flagged.
+        osec = o.get("section")
+        same = lambda r: bool(osec) and rsec(r) == str(osec)
+        ocar = cdes(o.get("carrier"))
+        oold = (o.get("old_text") or "").strip()
+        hit.sort(key=lambda r: (not same(r), not (ocar and cdes(r.get("carrier")) == ocar),
+                                not (oold and (r.get("old_text") or "").strip() == oold),
+                                fam(r.get("operation")) != fam(o.get("operation"))))
+        applied = [r for r in hit if r["qualification"]["level"] == "qualified_for_application"]
         if applied:
             cls, ev = "applied", applied[0]
         elif hit:
@@ -245,6 +270,8 @@ def main():
                      "mt_unit": o.get("mt_unit") or o.get("mt_units"), "count": o.get("count", 1),
                      "second_order": bool(o.get("second_order")), "class": cls, "match_level": level,
                      "op_mismatch": bool(ev and fam(ev.get("operation")) != fam(o.get("operation"))),
+                     "carrier_match": bool(ev and osec and rsec(ev) == str(osec)),
+                     "same_carrier_records": sum(1 for r in hit if same(r)),
                      "record": ev and {"id": ev["ids"]["record"], "level": ev["qualification"]["level"],
                                        "operation": ev.get("operation"), "targets": ev.get("targets"),
                                        "refusal": ev.get("refusal"),
@@ -269,7 +296,7 @@ def main():
         else:
             continue
         blockers[" | ".join(key)] += x["count"]
-    res = {"label": label, "rules": "v1", "ledger_copies_merged": merged,
+    res = {"label": label, "rules": "v2", "ledger_copies_merged": merged,
            "ledger_operations": sum(x["count"] for x in rows), "classes": dict(dist),
            "by_instrument": {}, "blockers": dict(blockers.most_common()),
            "pipeline_only": only, "rows": rows,

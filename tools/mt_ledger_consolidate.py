@@ -23,7 +23,18 @@ are resolved against the ledger's own first-order carriers of the amended act:
 each second-order instruction carries their decision, and those decided `reaches_mt` are
 listed under `second_order_reaching` with the Mt. units they affect.
 
-  tools/mt_ledger_consolidate.py LEDGER_DIR OUT_JSON [--second-order SECOND_ORDER_DIR]
+**Rules v2** (`--v2`, added 2026-12-17 after the count reconciliation; v1 stays the default so
+the sealed `mt-ledger.json` reproduces):
+- *Label normalisation.* A REPLACE_TEXT with no old text replaces a whole unit, so it is the same
+  operation as REENACT. It is keyed as REENACT, and the reader's label is kept as `ledger_label`.
+- *Copies.* Operations on the same (instrument, carrier section, Mt. unit, operation) are grouped.
+  A group holds as many distinct operations as the largest number any single packet recorded for
+  it, so an instrument read twice (segmented and unsegmented) is not counted twice. Within one
+  packet, operations that differ in old text (two substitutions in one paragraph) stay distinct.
+  Decisions (no § carrier) are grouped without the carrier.
+- Scope wording no longer splits a group: readers describe the same scope in different words.
+
+  tools/mt_ledger_consolidate.py LEDGER_DIR OUT_JSON [--second-order SECOND_ORDER_DIR] [--v2]
 """
 import glob
 import json
@@ -67,6 +78,61 @@ def section(text):
 
 def norm_unit(u):
     return re.sub(r"\s+", " ", (u or "").replace("–", "-")).strip()
+
+
+def norm_op(op, old):
+    return "REENACT" if op == "REPLACE_TEXT" and not (old or "").strip() else op
+
+
+def regroup_v2(first_v1, answers):
+    """Rebuild the first-order list under rules v2 from the raw answers (see the docstring)."""
+    per = {}
+    order = []
+    meta = {(e["instrument"], e["carrier"], norm_unit(e["mt_unit"]), e["operation"]): e for e in first_v1}
+    for e in first_v1:
+        inst = e["instrument"]
+        sec = e["section"] or ("" if inst.startswith("H/") else e["carrier"])
+        g = (inst, sec, norm_unit(e["mt_unit"]), norm_op(e["operation"], e["old_text"]))
+        if g not in per:
+            per[g] = {}
+            order.append(g)
+        # one slot per (packet, old text): distinct substitutions within a packet stay distinct
+        for p in e["packets"]:
+            per[g].setdefault(p, [])
+    # count each packet's distinct operations in the group from the raw answers
+    for a in answers:
+        p = a["packet"]
+        for ins in a.get("instructions", []):
+            for op in ins.get("operations", []):
+                if ins.get("kind") == "second_order" or op.get("amended_amender"):
+                    continue
+                for g in order:
+                    if p in per[g] and norm_unit(op.get("mt_unit")) == g[2] \
+                            and norm_op(op.get("operation"), op.get("old_text")) == g[3]:
+                        key = ((ins.get("where") or {}).get("carrier"), (op.get("old_text") or "").strip())
+                        if key not in per[g][p]:
+                            per[g][p].append(key)
+    out = []
+    for g in order:
+        members = [e for e in first_v1
+                   if (e["instrument"], e["section"] or ("" if e["instrument"].startswith("H/") else e["carrier"]),
+                       norm_unit(e["mt_unit"]), norm_op(e["operation"], e["old_text"])) == g]
+        n = max((len(v) for v in per[g].values()), default=1) or 1
+        best = max(per[g], key=lambda p: len(per[g][p]))
+        base = members[0]
+        for i in range(n):
+            e = dict(base)
+            e["operation"] = g[3]
+            if base["operation"] != g[3]:
+                e["ledger_label"] = base["operation"]
+            e["packets"] = sorted({p for m in members for p in m["packets"]})
+            e["copies"] = len(members)
+            if n > 1:
+                e["carrier"], e["old_text"] = per[g][best][i]
+                e["split_from_packet"] = best
+            e["count"] = 1
+            out.append(e)
+    return out
 
 
 def load(d):
@@ -126,6 +192,8 @@ def main():
                     e["count"] = max(e["count"], count)
                 e["packets"].append(a["packet"])
     first = sorted(ops.values(), key=lambda e: (e["instrument"], str(e["section"]), str(e["mt_unit"])))
+    if "--v2" in sys.argv:
+        first = regroup_v2(first, answers)
     carriers = {}
     for e in first:
         if e["section"]:

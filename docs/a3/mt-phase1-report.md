@@ -3,6 +3,12 @@
 Status: **experimental, internal.** No qualification claim, no production claim, and no
 external publication. The procedure, seals and digests are in [mt-ledger-log.md](mt-ledger-log.md).
 
+> **Superseded counts.** The counts below are as first reported: ledger v1, matching rules v1. The
+> reconciliation ([mt-reconciliation.md](mt-reconciliation.md)) corrects the ledger consolidation
+> and the matching rules. Ledger v2 has **384** operations: 276 applied (71.9%), 104 held, 1
+> visible but unsupported, 3 silent. Frozen and Phase 0 are still identical. This section is kept
+> as reported.
+
 **Target.** The Labour Code, *2012. évi I. törvény a munka törvénykönyvéről* (`TV/2012/1`,
 "the Mt."). It was promulgated in MK 2012/2 and took effect on 2012-07-01.
 
