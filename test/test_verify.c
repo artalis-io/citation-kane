@@ -1047,8 +1047,16 @@ static void test_step4(void) {
     /* only a court annuls (R/2025/IM/12: "megsemmisíti" the documents) */
     const char *ann = "18. megsemmisíti a Ve. 267/A. §-a szerinti jegyzéket.\n";
     CHECK(op_check(ann, K4, "18.", NULL, "267/A.", AM_ANNUL, NULL, NULL) == VF_CONTRADICTED);
+    /* … and even a court's "megsemmisíti … 267/A. §-a szerinti jegyzéket" has the list as its
+     * object, the section only as its criterion (A3 phase 0b; a court's annulment of the unit
+     * itself is confirmed in test_phase0b, H/2015/AB/32) */
     CHECK(op_check(ann, "H/2026/AB/1", "18.", NULL, "267/A.", AM_ANNUL, NULL, NULL) ==
+          VF_CONTRADICTED);
+    const char *ann2 = "18. megsemmisíti a Ve. 267/A. §-át.\n";
+    CHECK(op_check(ann2, "H/2026/AB/1", "18.", NULL, "267/A.", AM_ANNUL, NULL, NULL) ==
           VF_CONFIRMED);
+    /* the court gate on its own: the unit as the object, by an instrument that is no court */
+    CHECK(op_check(ann2, K4, "18.", NULL, "267/A.", AM_ANNUL, NULL, NULL) == VF_CONTRADICTED);
 
     /* quotation recovery: an inline quotation never swallows the own next paragraph
      * (R/2012/KORM/23); the operation whose quotation never closed is unread */
@@ -1112,7 +1120,596 @@ static void test_step4(void) {
     }
 }
 
+/* ---- A3 phase 0b: the destructive predicate's subject ---------------------------------------- */
+
+/* The operation status of a destructive edit of `key` whose carrier is the whole of `text` and
+ * whose one target from[–to] is evidenced at `ev` (of kind `kind`); *subject: what the verifier
+ * read the target to be to the destructive predicate (vf_subject). */
+static uint8_t subj_check(const char *key, const char *text, const char *ev, uint8_t kind,
+                          const char *from, const char *to, am_operation op, uint8_t *subject) {
+    size_t n = strlen(text);
+    vf_context c;
+    CHECK(cik_vf_prepare(&A, (const unsigned char *)text, n, &c) == CIK_OK);
+    am_edit e;
+    memset(&e, 0, sizeof e);
+    e.operation = op;
+    e.carrier_span.begin = 0;
+    e.carrier_span.end = n;
+    snprintf(e.carrier, sizeof e.carrier, "%s \xC2\xA7 1", key);
+    e.target_count = 1;
+    e.targets[0].ev_kind = kind;
+    const char *p = strstr(text, ev);
+    CHECK(p != NULL);
+    e.targets[0].ev.begin = p ? (uint64_t)(p - text) : 0;
+    e.targets[0].ev.end = e.targets[0].ev.begin + strlen(ev);
+    snprintf(e.targets[0].from, sizeof e.targets[0].from, "%s", from);
+    snprintf(e.targets[0].to, sizeof e.targets[0].to, "%s", to);
+    vf_result r;
+    cik_vf_edit(&c, NULL, key, &e, &r);
+    cik_vf_free(&A, &c);
+    *subject = r.subject;
+    return r.status[4];
+}
+
+/* As subj_check, with the carrier starting at `carrier` (NULL: the whole text) and a second
+ * target from2 evidenced at ev2 (NULL: none). */
+static uint8_t subj_check2(const char *key, const char *text, const char *carrier, const char *ev,
+                           const char *from, const char *ev2, const char *from2, am_operation op,
+                           uint8_t *subject) {
+    size_t n = strlen(text);
+    vf_context c;
+    CHECK(cik_vf_prepare(&A, (const unsigned char *)text, n, &c) == CIK_OK);
+    am_edit e;
+    memset(&e, 0, sizeof e);
+    e.operation = op;
+    const char *cb = carrier ? strstr(text, carrier) : text;
+    CHECK(cb != NULL);
+    e.carrier_span.begin = cb ? (uint64_t)(cb - text) : 0;
+    e.carrier_span.end = n;
+    snprintf(e.carrier, sizeof e.carrier, "%s \xC2\xA7 1", key);
+    const char *evs[2] = {ev, ev2}, *froms[2] = {from, from2};
+    for (unsigned k = 0; k < 2 && evs[k]; k++) {
+        const char *p = strstr(text, evs[k]);
+        CHECK(p != NULL);
+        e.targets[k].ev_kind = AC_EV_CITED;
+        e.targets[k].ev.begin = p ? (uint64_t)(p - text) : 0;
+        e.targets[k].ev.end = e.targets[k].ev.begin + strlen(evs[k]);
+        snprintf(e.targets[k].from, sizeof e.targets[k].from, "%s", froms[k]);
+        e.target_count = k + 1;
+    }
+    vf_result r;
+    cik_vf_edit(&c, NULL, key, &e, &r);
+    cik_vf_free(&A, &c);
+    *subject = r.subject;
+    return r.status[4];
+}
+
+typedef struct {
+    const char *key, *text, *ev;
+    uint8_t kind;
+    const char *from, *to;
+    am_operation op;
+    uint8_t status, subject;
+} subj_case;
+
+/* Real gazette text: each carrier as the view of its issue holds it (eval/a2c6/devq/views),
+ * with the issue and the carrier's bytes in the issue text (mk/text-raw). Positive controls
+ * first (genuine repeals, text deletions, cancelled commencements and annulments, some with
+ * transitional language), then the negative controls (a provision cited as a criterion, a
+ * locator or a time, never the predicate's subject). The corpus cases are
+ * test/regress/a3-phase0b-destructive.json. */
+static const subj_case subj_cases[] = {
+    /* 2009-184 TV/2009/141 § 77 (2) (issue bytes 87279–87355): subject first, a date before the
+       predicate */
+    {"TV/2009/141", "(2) A Hszt. 325. § (2) bekezdése 2010. április 30-án hatályát veszti.\n",
+     "Hszt. 325. § (2) bekezdése", AC_EV_CITED, "TV/1996/43 § 325 (2)", "", AM_REPEAL, VF_CONFIRMED,
+     VD_UNIT},
+    /* 2011-165 TV/2011/202 § 33 (3) (issue bytes 690590–690925): nem lép hatályba, a second-order
+       provision ("…-t megállapító rendelkezésében") */
+    {"TV/2011/202",
+     "(3) Nem lép hatályba a sportról szóló 2004. évi I. törvény módosításáról szóló 2011. évi "
+     "CLXXII. törvény 35. §-ának\n"
+     "a sportról szóló 2004. évi I. törvény 38. § (1) bekezdését megállapító rendelkezésében az „A "
+     "MOB jogosult\n"
+     "Magyarország címerének és zászlajának használatára.” szövegrész.\n",
+     "2011. évi CLXXII. törvény 35. §-ának", AC_EV_CITED, "TV/2011/172 § 35", "",
+     AM_CANCEL_COMMENCEMENT, VF_CONFIRMED, VD_UNIT},
+    /* 2012-024 R/2012/KORM/22 § 32 (4) (issue bytes 180332–180558): a repeal with transitional
+       language ("azzal, hogy … alkalmazni kell") */
+    {"R/2012/KORM/22",
+     "(4) E rendelet 4. § (5) bekezdése 2012. augusztus 1. napjával hatályát veszti azzal, hogy az "
+     "abban foglaltakat a 2012. július\n"
+     "31. napjáig megállapított igazgatási szolgáltatási díjra vonatkozóan alkalmazni kell.\n",
+     "E rendelet 4. § (5) bekezdése", AC_EV_CITED, "R/2012/KORM/22 § 4 (5)", "", AM_REPEAL,
+     VF_CONFIRMED, VD_UNIT},
+    /* 2012-036 TV/2012/18 § 46 (3) (issue bytes 84393–84679): a list repeal with a proviso ("azzal,
+       hogy") */
+    {"TV/2012/18",
+     "(3) Hatályát veszti a bortörvény 24/A. § (3)–(9) bekezdése, a 44. § (1) bekezdés i) pontja, "
+     "valamint az 57. § (1) bekezdés\n"
+     "l) pontja azzal, hogy a 2011. november 30. után forgalomba hozott bor vonatkozásában a bor "
+     "forgalombahozatali\n"
+     "járulékot már nem kell megfizetni.\n",
+     "24/A. § (3)–(9) bekezdése, a 44. § (1) bekezdés i) pontja, valamint az 57. § (1) bekezdés\n"
+     "l) pontja",
+     AC_EV_CONTEXT, "TV/2004/18 § 57 (1) l)", "", AM_REPEAL, VF_CONFIRMED, VD_UNIT},
+    /* 2012-036 TV/2012/18 § 46 (3) (issue bytes 84393–84679): the list's first conjunct inherits
+       the last one's reading */
+    {"TV/2012/18",
+     "(3) Hatályát veszti a bortörvény 24/A. § (3)–(9) bekezdése, a 44. § (1) bekezdés i) pontja, "
+     "valamint az 57. § (1) bekezdés\n"
+     "l) pontja azzal, hogy a 2011. november 30. után forgalomba hozott bor vonatkozásában a bor "
+     "forgalombahozatali\n"
+     "járulékot már nem kell megfizetni.\n",
+     "24/A. § (3)–(9) bekezdése, a 44. § (1) bekezdés i) pontja, valamint az 57. § (1) bekezdés\n"
+     "l) pontja",
+     AC_EV_CONTEXT, "TV/2004/18 § 24/A (3)", "", AM_REPEAL, VF_CONFIRMED, VD_UNIT},
+    /* 2012-118 R/2012/NFM/52 § 11 (2) (issue bytes 134197–134281): coordinated labels, a date
+       before the predicate */
+    {"R/2012/NFM/52",
+     "(2) Az R2. 2. melléklet 19. és 20. pontja 2013. január 1-jén hatályát veszti.\n",
+     "R2. 2. melléklet 19. és 20. pontja", AC_EV_CITED, "R/2006/GKM/72 melleklet:2 19.", "",
+     AM_REPEAL, VF_CONFIRMED, VD_UNIT},
+    /* 2012-182 R/2012/BM/81 § 26 (3) (issue bytes 191022–191099): a range beside a locator ("a 47.
+       §-t megelőző alcím") */
+    {"R/2012/BM/81", "(3) Hatályát veszti az R5. 47–50. §-a és a 47. §-t megelőző alcím.\n",
+     "R5. 47–50. §-a és a 47. §-t", AC_EV_CITED, "R/2011/BM/64 § 47", "R/2011/BM/64 § 50",
+     AM_REPEAL, VF_CONFIRMED, VD_UNIT},
+    /* 2012-182 R/2012/BM/81 § 26 (3) (issue bytes 191022–191099): a unit named both in the range
+       and as a locator */
+    {"R/2012/BM/81", "(3) Hatályát veszti az R5. 47–50. §-a és a 47. §-t megelőző alcím.\n",
+     "R5. 47–50. §-a és a 47. §-t", AC_EV_CITED, "R/2011/BM/64 § 47", "", AM_REPEAL, VF_CONFIRMED,
+     VD_UNIT},
+    /* 2013-120 TV/2013/132 § 2 (issue bytes 40581–40974): words in an annex, other words before the
+       quotation */
+    {"TV/2013/132",
+     "2. §		\n"
+     "Hatályát veszti a Vjt. 2. számú mellékletében a Budapest 08. számú országgyűlési egyéni "
+     "választókerületének\n"
+     "területét meghatározó leírásban az „a rákosszentmihályi körvasút sor vonalát követve, a "
+     "Vezseny utcán, a Rákospalotai\n"
+     "határúton a XIV.–XV.–XVI. kerületek hármas határpontjáig, ezután a rákospalotai körvasút "
+     "sorig,” szövegrész.\n",
+     "Vjt. 2. számú mellékletében", AC_EV_CITED, "TV/2011/203 melleklet:2", "", AM_REPEAL_TEXT,
+     VF_CONFIRMED, VD_UNIT},
+    /* 2015-060 R/2015/EMMI/24 § 18 (issue bytes 115094–115453): a long locative list sharing one
+       quotation */
+    {"R/2015/EMMI/24",
+     "18. §		\n"
+     "Hatályát veszti az R2. 17. § (1) bekezdés b) és c) pontjában, 17. § (4) és (5) bekezdésében, "
+     "21. § (1) bekezdésében,\n"
+     "36. § (1) és (2) bekezdésében, 38. § (3) és (4) bekezdésében, 40. § (2) bekezdésében, 46. § "
+     "(5) bekezdésében, 48. §\n"
+     "(3) bekezdés a) és b) pontjában a „járási (fővárosi kerületi)” szövegrész.\n",
+     "R2. 17. § (1) bekezdés b) és c) pontjában, 17. § (4) és (5) bekezdésében, 21. § (1) "
+     "bekezdésében,\n"
+     "36. § (1) és (2) bekezdésében, 38. § (3) és (4) bekezdésében, 40. § (2) bekezdésében, 46. § "
+     "(5) bekezdésében, 48. §\n"
+     "(3) bekezdés a) és b) pontjában",
+     AC_EV_CITED, "R/2015/EMMI/1 § 38 (3)", "", AM_REPEAL_TEXT, VF_CONFIRMED, VD_UNIT},
+    /* 2015-177 H/2015/AB/32 2. (issue bytes 117766–118623): a court: "alaptörvény- ellenesek, ezért
+       azokat megsemmisíti" */
+    {"H/2015/AB/32",
+     "2. Az Alkotmánybíróság megállapítja, hogy a Quaestor károsultak kárrendezését biztosító "
+     "követeléskezelő alap\n"
+     "létrehozásáról szóló 2015. évi XXXIX. törvény 4. § (5)–(9) bekezdése, a 6. § d) pontja és a "
+     "13. §-a alaptörvény-\n"
+     "ellenesek, ezért azokat megsemmisíti.\n"
+     "3. Az Alkotmánybíróság a Quaestor károsultak kárrendezését biztosító követeléskezelő alap "
+     "létrehozásáról\n"
+     "szóló 2015. évi XXXIX. törvény egésze, 4. § (1)–(4) és (10) bekezdései, a 10. § (6)–(7) "
+     "bekezdései és a 11. §\n"
+     "(1)–(3) bekezdései alaptörvény-ellenességének megállapítására és megsemmisítésére irányuló "
+     "alkotmányjogi\n"
+     "panaszokat elutasítja.\n"
+     "4. Az Alkotmánybíróság az alkotmányjogi panaszokat egyebekben visszautasítja.\n"
+     "Az Alkotmánybíróság e határozatát a Magyar Közlönyben közzé kell tenni.\n",
+     "2015. évi XXXIX. törvény 4. § (5)–(9) bekezdése, a 6. § d) pontja és a 13. §-a", AC_EV_CITED,
+     "TV/2015/39 § 6 d)", "", AM_ANNUL, VF_CONFIRMED, VD_UNIT},
+    /* 2026-080 TV/2026/18 § 142 (issue bytes 209190–209354): a whole act, a dash in its title ("MOL
+       – Új Európa Alapítvány") */
+    {"TV/2026/18",
+     "142. §		\n"
+     "Hatályát veszti a MOL – Új Európa Alapítvány létrehozásáról és a részére történő "
+     "vagyonjuttatásról szóló 2021. évi\n"
+     "XIX. törvény.\n",
+     "2021. évi\n"
+     "XIX. törvény",
+     AC_EV_INSTRUMENT, "TV/2021/19", "", AM_REPEAL, VF_CONFIRMED, VD_UNIT},
+    /* 2009-181 TV/2009/134 § 22 (6) (issue bytes 124811–125019): a list, subject first, "nem lép
+       hatályba" */
+    {"TV/2009/134",
+     "(6) A közteherviselés rendszerének átalakítását célzó törvénymódosításokról szóló 2009. évi "
+     "LXXVII. törvény 125. §-a,\n"
+     "129. §-a, valamint 225. §-ának (1) bekezdése nem lép hatályba.\n",
+     "2009. évi LXXVII. törvény 125. §-a,\n"
+     "129. §-a, valamint 225. §-ának (1) bekezdése",
+     AC_EV_CITED, "TV/2009/77 § 225 (1)", "", AM_CANCEL_COMMENCEMENT, VF_CONFIRMED, VD_UNIT},
+    /* 2011-141 R/2011/NFM/66 § 5 (4) (issue bytes 321736–321783): "Nem lép hatályba az
+       Árrendelet 7. §-a." */
+    {"R/2011/NFM/66", "(4) Nem lép hatályba az Árrendelet 7. §-a.\n", "Árrendelet 7. §-a",
+     AC_EV_CITED, "R/2011/NFM/50 § 7", "", AM_CANCEL_COMMENCEMENT, VF_CONFIRMED, VD_UNIT},
+    /* 2012-182 R/2012/NFM/82 § 19 b) (issue bytes 808791–808834): "az R. 15. §-a és a § előtti
+       alcím": the next conjunct only locates the subtitle */
+    {"R/2012/NFM/82", "b) az R. 15. §-a és a § előtti alcím,\n", "R. 15. §-a", AC_EV_CITED,
+     "R/2010/KHEM/10 § 15", "", AM_REPEAL, VF_CONFIRMED, VD_UNIT},
+    /* 2013-190 TV/2013/186 § 86 (issue bytes 85961–86319): a criterion word after the list has
+       ended ("… 207. §-ával megállapított „…” szövegrész") */
+    {"TV/2013/186",
+     "86. §		\n"
+     "Hatályát veszti a Bnytv. 44. § (1) bekezdésében a Büntető Törvénykönyvről szóló 2012. évi C. "
+     "törvény hatályba\n"
+     "lépéséhez kapcsolódó átmeneti rendelkezésekről és egyes törvények módosításáról szóló 2012. "
+     "évi CCXXIII. törvény\n"
+     "207. §-ával megállapított „miatt büntetőeljárás alá vontak.” szövegrész.\n",
+     "Bnytv. 44. § (1) bekezdésében", AC_EV_CITED, "TV/2009/47 § 44 (1)", "", AM_REPEAL_TEXT,
+     VF_CONFIRMED, VD_UNIT},
+    /* 2014-093 TV/2014/30 § 9 (4) (issue bytes 12389–12646): designations continued by labels ("b)
+       pont bd) alpontjában") */
+    {"TV/2014/30",
+     "(4) Hatályát veszti az Atv. 73/A. § (2) bekezdés d) pontjában, 73/A. § (3) bekezdés b) pont "
+     "bd) alpontjában, 73/A. §\n"
+     "(4) bekezdés b) pont bd) alpontjában és 73/A. § (5) bekezdés a) pont af) pontjában a "
+     "„megszerzését vagy”\n"
+     "szövegrész.\n",
+     "Atv. 73/A. § (2) bekezdés d) pontjában, 73/A. § (3) bekezdés b) pont bd) alpontjában, 73/A. "
+     "§\n"
+     "(4) bekezdés b) pont bd) alpontjában és 73/A. § (5) bekezdés a) pont",
+     AC_EV_CITED, "TV/2010/1 § 73/A (4) b) bd)", "", AM_REPEAL_TEXT, VF_CONFIRMED, VD_UNIT},
+    /* 2015-043 R/2015/KORM/70 § 140 (2) b) (issue bytes 443267–443546): "11. §-a és az azt megelőző
+       alcím megjelölése": a noun without a label is no designation */
+    {"R/2015/KORM/70",
+     "b) 11. §-a és az azt megelőző alcím megjelölése.\n"
+     "141. Az igazságügyi szakértői névjegyzékbe való felvételi eljárás során szükséges "
+     "szakhatósági\n"
+     "állásfoglalás kiadásának eljárási szabályairól szóló 208/2009. (IX. 29.) Korm. rendelet "
+     "módosítása\n",
+     "11. §-a", AC_EV_CITED, "R/2009/KORM/194 § 11", "", AM_REPEAL, VF_CONFIRMED, VD_UNIT},
+    /* 2019-109 R/2019/KORM/152 § 21 (issue bytes 44845–45302): a title's words ("… vásárlásához
+       kapcsolódó …") govern no designation */
+    {"R/2019/KORM/152",
+     "21. §		\n"
+     "Nem lép hatályba az egyes otthonteremtési tárgyú kormányrendeletek módosításáról szóló "
+     "46/2019. (III. 12.)\n"
+     "Korm. rendelet 1. §-ában az új lakások építéséhez, vásárlásához kapcsolódó lakáscélú "
+     "támogatásról szóló\n"
+     "16/2016. (II. 10.) Korm. rendelet 3. § (1) bekezdés 9. pont a) alpontját módosító "
+     "rendelkezésében az „a meglévő\n"
+     "épület vagy épületrész átalakításának kivételével” szövegrész.\n",
+     "46/2019. (III. 12.)\n"
+     "Korm. rendelet 1. §-ában",
+     AC_EV_CITED, "R/2019/KORM/46 § 1", "", AM_CANCEL_COMMENCEMENT, VF_CONFIRMED, VD_UNIT},
+    /* 2012-080 TV/2012/86 § 15 (1) (issue bytes 10684–11041): Mth. 15. § (1): a collective
+       agreement loses effect; Mt. 276. § (2)–(3) is its criterion */
+    {"TV/2012/86",
+     "(1) A kollektív szerződés – ha a kollektív szerződést kötő szakszervezet vagy a "
+     "szakszervezeti szövetség az Mt. 276. §\n"
+     "(2)–(3) bekezdése alapján nem jogosult kollektív szerződés kötésére – 2013. január 1. napján "
+     "hatályát veszti.\n"
+     "A szerződéskötési jogosultság tekintetében a 2012. január 1-jei taglétszám az irányadó.\n",
+     "Mt. 276. §\n"
+     "(2)–(3) bekezdése",
+     AC_EV_CITED, "TV/2012/1 § 276 (2)", "", AM_REPEAL, VF_CONTRADICTED, VD_CRITERION},
+    /* 2012-080 TV/2012/86 § 15 (1) (issue bytes 10684–11041): Mth. 15. § (1), the range's second
+       paragraph */
+    {"TV/2012/86",
+     "(1) A kollektív szerződés – ha a kollektív szerződést kötő szakszervezet vagy a "
+     "szakszervezeti szövetség az Mt. 276. §\n"
+     "(2)–(3) bekezdése alapján nem jogosult kollektív szerződés kötésére – 2013. január 1. napján "
+     "hatályát veszti.\n"
+     "A szerződéskötési jogosultság tekintetében a 2012. január 1-jei taglétszám az irányadó.\n",
+     "Mt. 276. §\n"
+     "(2)–(3) bekezdése",
+     AC_EV_CITED, "TV/2012/1 § 276 (3)", "", AM_REPEAL, VF_CONTRADICTED, VD_CRITERION},
+    /* 2019-119 TV/2019/61 § 2 (issue bytes 3771–3916): declarations made under three provisions
+       lose effect: coordinated criteria */
+    {"TV/2019/61",
+     "2. §		\n"
+     "Az Átmtv. 2. § (1) bekezdése, 6. § (1) bekezdése, valamint 7. § (1) bekezdése alapján "
+     "megtett nyilatkozatok\n"
+     "hatályukat vesztik.\n",
+     "Átmtv. 2. § (1) bekezdése, 6. § (1) bekezdése, valamint 7. § (1) bekezdése", AC_EV_CITED,
+     "TV/2018/131 § 2 (1)", "", AM_REPEAL, VF_CONTRADICTED, VD_CRITERION},
+    /* 2020-263 R/2020/KORM/530 § 6 (issue bytes 102007–102125): "… bekezdése szerinti kollektív
+       szerződések … hatályukat vesztik" */
+    {"R/2020/KORM/530",
+     "6. §		\n"
+     "Az Eszjtv. 19. § (17) bekezdése szerinti kollektív szerződések 2021. január 1-jén hatályukat "
+     "vesztik.\n",
+     "Eszjtv. 19. § (17) bekezdése", AC_EV_CITED, "TV/2020/100 § 19 (17)", "", AM_REPEAL,
+     VF_CONTRADICTED, VD_CRITERION},
+    /* 2024-069 R/2024/KORM/137 § 32 (10) (issue bytes 143315–143564): "A Hjt. 44/A. §-a alapján
+       megkötött … megállapodás hatályát veszti" */
+    {"R/2024/KORM/137",
+     "(10) A Hjt. 44/A. §-a alapján megkötött, a szolgálati viszony fenntartására vonatkozó "
+     "megállapodás hatályát veszti,\n"
+     "a megállapodásból adódóan jogok és kötelezettségek e rendelet hatálybalépését követően nem "
+     "származhatnak.\n",
+     "Hjt. 44/A. §-a", AC_EV_CITED, "TV/2012/205 § 44/A", "", AM_REPEAL, VF_CONTRADICTED,
+     VD_CRITERION},
+    /* 2016-060 R/2016/NGM/12 § 10 (1) (issue bytes 307835–308052): "2. §-a alapján megadottnak
+       tekintett engedélyek … hatályukat vesztik" */
+    {"R/2016/NGM/12",
+     "(1) A vámmentes vámkezelésre jogosultak köréről szóló 18/2011. (IV. 19.) NGM rendelet 2. §-a "
+     "alapján megadottnak\n"
+     "tekintett engedélyek e rendelet hatálybalépését követő 181. napon hatályukat vesztik.\n",
+     "18/2011. (IV. 19.) NGM rendelet 2. §-a", AC_EV_CITED, "R/2011/NGM/18 § 2", "", AM_REPEAL,
+     VF_CONTRADICTED, VD_CRITERION},
+    /* 2026-135 TV/2026/51 § 18 (1) (issue bytes 47053–47373): "6. §-a alapján tett … nyilatkozatok
+       … hatályukat vesztik" */
+    {"TV/2026/51",
+     "(1) Az elmúlt rendszer titkosszolgálati tevékenységének feltárásáról és az Állambiztonsági "
+     "Szolgálatok Történeti\n"
+     "Levéltára létrehozásáról szóló 2003. évi III. törvény 6. §-a alapján tett, az adatok "
+     "kutathatóságára vonatkozó tiltó\n"
+     "nyilatkozatok 2026. október 20-án hatályukat vesztik.\n",
+     "2003. évi III. törvény 6. §-a", AC_EV_CITED, "TV/2003/3 § 6", "", AM_REPEAL, VF_CONTRADICTED,
+     VD_CRITERION},
+    /* 2023-123 R/2023/MK/22 § 11 (2) (issue bytes 607970–608494): "6. §-a és … 2. § (7) bekezdése
+       alapján kiállított igazolványok": coordinated across an instrument title */
+    {"R/2023/MK/22",
+     "(2) Az Információs Hivatal járműveinek üzemben tartásával és használatával kapcsolatos egyes "
+     "szabályokról szóló\n"
+     "131/2013. (V. 2.) Korm. rendelet 6. §-a és a belügyminiszter irányítása alá tartozó "
+     "rendvédelmi szervek által üzemben\n"
+     "tartott szolgálati járművekre, azok forgalomba helyezésére, időszakos vizsgálatára vonatkozó "
+     "különös szabályokról\n"
+     "szóló 58/2015. (X. 27.) BM rendelet 2. § (7) bekezdése alapján kiállított igazolványok 2024. "
+     "január 1. napján\n"
+     "hatályukat vesztik.\n",
+     "131/2013. (V. 2.) Korm. rendelet 6. §-a", AC_EV_CITED, "R/2013/KORM/131 § 6", "", AM_REPEAL,
+     VF_CONTRADICTED, VD_CRITERION},
+    /* 2014-077 R/2014/MNB/18 § 14 (4) (issue bytes 44632–44761): "a Kbftv. 122. § (2) bekezdésével
+       egyidejűleg hatályát veszti": a time */
+    {"R/2014/MNB/18",
+     "(4) A 8. § (1) bekezdés i) pontja és az 50. melléklet a Kbftv. 122. § (2) bekezdésével "
+     "egyidejűleg hatályát veszti.\n"
+     "		 ",
+     "Kbftv. 122. § (2) bekezdésével", AC_EV_CITED, "TV/2014/16 § 122 (2)", "", AM_REPEAL,
+     VF_CONTRADICTED, VD_CRITERION},
+    /* 2023-090 R/2023/KORM/245 § 3 (9) (issue bytes 514789–515560): "… bekezdésében foglaltaktól
+       eltérően": applicability */
+    {"R/2023/KORM/245",
+     "(9) A Fémtv. 3. § (7b) bekezdésében foglaltaktól eltérően, a fémkereskedelmi hatóság a (7) "
+     "és (8) bekezdésben\n"
+     "foglaltaknak megfelelő bejelentés alapján a visszaigazolást megadja, ha nem merül fel adat a "
+     "(4) bekezdésben\n"
+     "meghatározott fémkereskedelmi engedélyköteles anyag jogellenes származására. A "
+     "visszaigazolás kizárólag\n"
+     "egyszer, a visszaigazolás kiállításától számított 45 napon belül használható fel. A 45 nap "
+     "elteltével a visszaigazolás\n"
+     "hatályát veszti. A visszaigazolás felhasználása során nem értékesített vagy át nem adott, "
+     "visszaigazolással érintett\n"
+     "fémkereskedelmi engedélyköteles anyag későbbi értékesítéséhez vagy átadásához újabb, a (7) "
+     "bekezdés szerinti\n"
+     "előzetes bejelentést kell tenni.\n",
+     "Fémtv. 3. § (7b) bekezdésében", AC_EV_CITED, "TV/2013/140 § 3 (7b)", "", AM_REPEAL,
+     VF_CONTRADICTED, VD_CRITERION},
+    /* 2016-130 R/2016/KORM/257 § 17 (issue bytes 23906–24237): a contract "nem lép hatályba"; "… e)
+       pontjára tekintettel" */
+    {"R/2016/KORM/257",
+     "17. §		\n"
+     "Ha a szerződés a csatlakozási határidőig a helyi önkormányzat mulasztása miatt nem lép "
+     "hatályba, a Kincstár\n"
+     "a mulasztásról a törvényességi felügyeleti eljárás lefolytatása érdekében – az Mötv. 132. § "
+     "(1) bekezdés e) pontjára\n"
+     "tekintettel – értesíti a fővárosi és megyei kormányhivatalt.\n",
+     "Mötv. 132. § (1) bekezdés e) pontjára", AC_EV_CITED, "TV/2011/189 § 132 (1) e)", "",
+     AM_CANCEL_COMMENCEMENT, VF_CONTRADICTED, VD_CRITERION},
+    /* 2012-182 R/2012/VM/150 § 29 a) (issue bytes 934903–935471): transitional applicability: "…
+       rendelkezéseit 2013. június 30-ig alkalmazni kell" */
+    {"R/2012/VM/150",
+     "a) a zöldség-gyümölcs termeli csoportok és termelői szervezetek nemzeti szabályozásáról "
+     "szóló 67/2009. (VI. 9.)\n"
+     "FVM rendelet azzal, hogy e rendelet hatálybalépésekor már elismert termelői szervezet, "
+     "termelői szervezet\n"
+     "társulása vagy zöldség-gyümölcs termelői csoport vonatkozásában a zöldség-gyümölcs termeli "
+     "csoportok és\n"
+     "termelői szervezetek nemzeti szabályozásáról szóló 67/2009. (VI. 9.) FVM rendelet 4–6. "
+     "§-ának, 7. § (1) és\n"
+     "(3) bekezdésének, valamint 9. §-ának rendelkezéseit 2013. június 30-ig alkalmazni kell;\n",
+     "67/2009. (VI. 9.) FVM rendelet 4–6. §-ának, 7. § (1) és\n"
+     "(3) bekezdésének, valamint 9. §-ának",
+     AC_EV_CITED, "R/2009/FVM/67 § 7 (1)", "", AM_REPEAL, VF_CONTRADICTED, VD_CRITERION},
+    /* 2024-117 R/2024/KKM/15 § 1 (issue bytes 91471–91706): a decree repealed by its title, which
+       cites "5. § (7) bekezdése szerinti országok" */
+    {"R/2024/KKM/15",
+     "1. §		\n"
+     "Hatályát veszti a veszélyhelyzet megszűnésével összefüggő szabályozási kérdésekről szóló "
+     "2022. évi V. törvény\n"
+     "5. § (7) bekezdése szerinti országok megjelöléséről szóló 9/2022. (VI. 7.) KKM rendelet.\n",
+     "2022. évi V. törvény\n"
+     "5. § (7) bekezdése",
+     AC_EV_CITED, "TV/2022/5 § 5 (7)", "", AM_REPEAL, VF_CONTRADICTED, VD_CRITERION},
+    /* 2020-282 TV/2020/150 § 23 1. (issue bytes 374475–374511): a locator: "10/A. §-át megelőző
+       alcíme" */
+    {"TV/2020/150", "1. 10/A. §-át megelőző alcíme,\n", "10/A. §-át", AC_EV_CITED,
+     "TV/2013/240 § 10/A", "", AM_REPEAL, VF_CONTRADICTED, VD_CRITERION},
+    /* 2022-122 R/2022/KORM/260 § 7 (2) (issue bytes 12647–13205): "a 6. § szerinti rendeletben dönt
+       …": the decree itself loses effect */
+    {"R/2022/KORM/260",
+     "(2) A miniszter az (1) bekezdésben meghatározott eseten kívül a 6. § szerinti rendeletben "
+     "dönt a teljes különleges\n"
+     "földgázkészlet értékesítéséről és annak feltételeiről, amennyiben a szomszédos országban "
+     "fennálló fegyveres\n"
+     "konfliktus, illetve humanitárius katasztrófa magyarországi következményeinek elhárításáról "
+     "szóló 2022. évi\n"
+     "VI. törvény hatályvesztésére tekintettel e rendelet is hatályát veszti, azzal, hogy az "
+     "igénybevételre jogosult a Get.\n"
+     "szerinti egyetemes szolgáltatót ellátó földgázkereskedő.\n",
+     "6. §", AC_EV_CONTEXT, "TV/2022/6 § 6", "", AM_REPEAL, VF_CONTRADICTED, VD_CRITERION},
+    /* 2011-155 H/2011/AB/165 5. (issue bytes 344780–346800): a court: the ground of the decision
+       ("az Alkotmány 61. § (2) bekezdésére tekintettel") */
+    {"H/2011/AB/165",
+     "5. Az Alkotmánybíróság megállapítja, hogy a médiaszolgáltatásokról és a tömegkommunikációról "
+     "szóló 2010. évi\n"
+     "CLXXXV. törvény 175. §-a az Alkotmány 61. § (2) bekezdésére tekintettel alkotmányellenes, "
+     "ezért azt megsemmisíti.\n"
+     "A megsemmisített rendelkezés e határozat közzétételét követő napon veszti hatályát.\n"
+     "6. Az Alkotmánybíróság megállapítja, hogy a médiaszolgáltatásokról és a tömegkommunikációról "
+     "szóló 2010. évi\n"
+     "CLXXXV. törvény Negyedik Rész III. Fejezetének 139–143. §-a az Alkotmány 61. § (2) bekezdése "
+     "alapján\n"
+     "alkotmányellenes, ezért azokat 2012. május 31. napjával megsemmisíti.\n"
+     "7. Az Alkotmánybíróság a médiaszolgáltatásokról és a tömegkommunikációról szóló 2010. évi "
+     "CLXXXV. törvény\n"
+     "155. §-ának az Alkotmány 59. § (1) bekezdése szerinti alkotmányellenességének "
+     "megállapítására irányuló indítványt\n"
+     "elutasítja.\n"
+     "8. Az Alkotmánybíróság a médiaszolgáltatásokról és a tömegkommunikációról szóló 2010. évi "
+     "CLXXXV. törvény\n"
+     "egészének, valamint a 204. § (1) bekezdésének az Alkotmány 2. § (1) bekezdése szerinti "
+     "alkotmányellenességének\n"
+     "megállapítására irányuló indítványokat elutasítja.\n"
+     "9. Az Alkotmánybíróság a sajtószabadságról és a médiatartalmak alapvető szabályairól szóló "
+     "2010. évi CIV. törvény 5. §\n"
+     "(1) bekezdésének, valamint a médiaszolgáltatásokról és a tömegkommunikációról szóló 2010. "
+     "évi CLXXXV. törvény\n"
+     "41. § (4) bekezdésének és 46. §-ának az Alkotmány 61. § (2) bekezdése szerinti "
+     "alkotmányellenességének\n"
+     "megállapítására irányuló indítványokat elutasítja.\n"
+     "10. Az Alkotmánybíróság a sajtószabadságról és a médiatartalmak alapvető szabályairól szóló "
+     "2010. évi CIV. törvény 6. §\n"
+     "(1) és (3) bekezdése alkotmányellenességének megállapítására irányuló indítványokat és "
+     "alkotmányjogi panaszt\n"
+     "elutasítja.\n"
+     "Az Alkotmánybíróság határozatát a Magyar Közlönyben közzéteszi.\n",
+     "61. § (2) bekezdésére", AC_EV_CITED, "TV/2010/185 § 61 (2)", "", AM_ANNUL, VF_CONTRADICTED,
+     VD_CRITERION},
+};
+
+static void test_phase0b(void) {
+    for (size_t k = 0; k < sizeof subj_cases / sizeof subj_cases[0]; k++) {
+        const subj_case *s = &subj_cases[k];
+        uint8_t subject = 255;
+        uint8_t st = subj_check(s->key, s->text, s->ev, s->kind, s->from, s->to, s->op, &subject);
+        if (st != s->status || subject != s->subject) {
+            fprintf(stderr, "phase0b case %zu (%s, %s): status %u subject %u\n", k, s->key, s->from,
+                    st, subject);
+            failures++;
+        }
+    }
+    uint8_t su;
+    /* Mth. 15. § (2) (2012-080): no destructive verb, so the parser proposes no record; were
+     * one proposed, the paragraph would be a criterion ("bekezdése alapján") */
+    const char *mth2 = "(2) Az (1) bekezdést több szakszervezet által kötött kollektív szerződés "
+                       "esetén akkor kell alkalmazni, ha az Mt. 276. §\n(2) bekezdése alapján "
+                       "egyik szakszervezet sem jogosult kollektív szerződés kötésére.\n";
+    CHECK(subj_check("TV/2012/86", mth2, "Mt. 276. \xC2\xA7\n(2) bekezdése", AC_EV_CITED,
+                     "TV/2012/1 \xC2\xA7 276 (2)", "", AM_REPEAL, &su) == VF_CONTRADICTED &&
+          su == VD_CRITERION);
+    /* a genuine repeal with transitional language, quoted as new wording in 2011-157 (bytes
+     * 377997–): Kbt. 181. § (1) as enacted by the Mth.-era amendment */
+    const char *kbt =
+        "181. \xC2\xA7 (1) A közbeszerzésekrõl szóló 2003. évi CXXIX. törvény 2012. január 1-jén "
+        "hatályát veszti, rendelkezéseit a 2012.\njanuár 1. napját megelõzõen megkezdett "
+        "beszerzésekre, közbeszerzési eljárások alapján megkötött szerzõdésekre,\ntervpályázati "
+        "eljárásokra és az azokkal kapcsolatban kérelmezett, kezdeményezett vagy hivatalból "
+        "indított jogorvoslati\neljárásokra és elõzetes vitarendezési eljárásokra alkalmazni "
+        "kell.\n";
+    CHECK(subj_check("TV/2011/108", kbt, "2003. évi CXXIX. törvény", AC_EV_INSTRUMENT,
+                     "TV/2003/129", "", AM_REPEAL, &su) == VF_CONFIRMED &&
+          su == VD_UNIT);
+    /* a unit repeal read from a list item whose words are the list's quotation (2014-161,
+     * R/2014/KORM/292 § 38 (3) 4.: "4. 82. § (2) bekezdésében és 5. … a „szakigazgatási”
+     * szövegrész"): the unit is not established as the subject */
+    const char *item = "4. 82. \xC2\xA7 (2) bekezdésében és\n";
+    CHECK(subj_check("R/2014/KORM/292", item, "82. \xC2\xA7 (2) bekezdésében", AC_EV_CITED,
+                     "R/2013/KORM/58 \xC2\xA7 82 (2)", "", AM_REPEAL, &su) == VF_UNREAD &&
+          su == VD_UNREAD);
+    /* a court's ground among the annulled units (2011-155, H/2011/AB/165 5., issue bytes
+     * 344780–): every target is read, the second is the criterion */
+    const char *ab5 = "5. Az Alkotmánybíróság megállapítja, hogy a médiaszolgáltatásokról és a "
+                      "tömegkommunikációról szóló 2010. évi\nCLXXXV. törvény 175. \xC2\xA7-a az "
+                      "Alkotmány 61. \xC2\xA7 (2) bekezdésére tekintettel alkotmányellenes, ezért "
+                      "azt megsemmisíti.\n";
+    CHECK(subj_check2("H/2011/AB/165", ab5, NULL, "2010. évi\nCLXXXV. törvény 175. \xC2\xA7-a",
+                      "TV/2010/185 \xC2\xA7 175", "61. \xC2\xA7 (2) bekezdésére",
+                      "TV/2010/185 \xC2\xA7 61 (2)", AM_ANNUL, &su) == VF_CONTRADICTED &&
+          su == VD_CRITERION);
+    CHECK(subj_check2("H/2011/AB/165", ab5, NULL, "2010. évi\nCLXXXV. törvény 175. \xC2\xA7-a",
+                      "TV/2010/185 \xC2\xA7 175", NULL, NULL, AM_ANNUL, &su) == VF_CONFIRMED &&
+          su == VD_UNIT);
+    /* an oblique case alone (H/2011/AB/165 1., issue bytes 342425–): "a 14. § (1) bekezdésére,
+     * a 15. §-ára, …" is the ground, never the object */
+    const char *ab1 =
+        "1. Az Alkotmánybíróság megállapítja, hogy a sajtószabadságról és a médiatartalmak "
+        "alapvető szabályairól szóló 2010. évi\nCIV. törvény 2. \xC2\xA7 (1) bekezdésének „és "
+        "kiadott sajtótermékre” fordulata – a 14. \xC2\xA7 (1) bekezdésére, a 15. \xC2\xA7-ára, "
+        "a 16. \xC2\xA7\nmásodik fordulatára, valamint a 18. \xC2\xA7-ára tekintettel – az "
+        "Alkotmány 61. \xC2\xA7 (2) bekezdése alapján alkotmányellenes,\nezért azt 2012. május "
+        "31. napjával megsemmisíti.\n";
+    CHECK(subj_check2("H/2011/AB/165", ab1, NULL, "14. \xC2\xA7 (1) bekezdésére",
+                      "TV/2010/104 \xC2\xA7 14 (1)", NULL, NULL, AM_ANNUL,
+                      &su) == VF_CONTRADICTED &&
+          su == VD_CRITERION);
+    CHECK(subj_check2("H/2011/AB/165", ab1, NULL,
+                      "2010. évi\nCIV. törvény 2. \xC2\xA7 (1) bekezdésének",
+                      "TV/2010/104 \xC2\xA7 2 (1)", NULL, NULL, AM_ANNUL, &su) == VF_CONFIRMED &&
+          su == VD_UNIT);
+    /* an unknown continuation: the whole section recorded where its point r), established by
+     * another decree, is repealed (2021-085, R/2021/BM/12 § 4, issue bytes 7998–) */
+    const char *bm =
+        "4. \xC2\xA7\t\t\nHatályát veszti az R1. 2. \xC2\xA7-ának az egyes szervezetek "
+        "működéséhez szükséges informatikai támogatás, valamint\negyéb szakrendszerek "
+        "tekintetében üzemeltetési és fejlesztési szolgáltatások központi szolgáltató általi "
+        "nyújtása\nérdekében a központosított informatikai és elektronikus hírközlési "
+        "szolgáltatásokat egyedi szolgáltatási\nmegállapodás útján igénybe vevő szervezetekről, "
+        "valamint a központi szolgáltató által üzemeltetett vagy fejlesztett\ninformatikai "
+        "rendszerekről szóló 7/2013. (II. 26.) NFM rendelet módosításáról szóló 4/2020. (III. 3.) "
+        "BM rendelet 1. \xC2\xA7\n(2) bekezdésével megállapított r) pontja.\n";
+    CHECK(subj_check2("R/2021/BM/12", bm, NULL, "R1. 2. \xC2\xA7-ának", "R/2013/NFM/7 \xC2\xA7 2",
+                      NULL, NULL, AM_REPEAL, &su) == VF_UNREAD &&
+          su == VD_UNREAD);
+    /* … and the same for a cancelled commencement (2011-163, TV/2011/193 § 184) */
+    const char *szja = "184. \xC2\xA7 Nem lép hatályba az Szja tv. 84/T. \xC2\xA7-ának az egyes "
+                       "adótörvények és az azzal összefüggő egyéb törvények\nmódosításáról szóló "
+                       "2011. évi CLVI. törvénnyel megállapított (5) és (7) bekezdése.\n";
+    CHECK(subj_check2("TV/2011/193", szja, NULL, "Szja tv. 84/T. \xC2\xA7-ának",
+                      "TV/1995/117 \xC2\xA7 84/T", NULL, NULL, AM_CANCEL_COMMENCEMENT,
+                      &su) == VF_UNREAD &&
+          su == VD_UNREAD);
+    /* a boundary: the designation outside the carrier's own words is not established (the Mth.
+     * text, the carrier set to its second sentence) */
+    const char *mth1 =
+        "(1) A kollektív szerződés – ha a kollektív szerződést kötő szakszervezet vagy "
+        "a szakszervezeti szövetség az Mt. 276. \xC2\xA7\n(2)–(3) bekezdése alapján "
+        "nem jogosult kollektív szerződés kötésére – 2013. január 1. napján hatályát "
+        "veszti.\nA szerződéskötési jogosultság tekintetében a 2012. január 1-jei "
+        "taglétszám az irányadó.\n";
+    CHECK(subj_check2("TV/2012/86", mth1, "A szerződéskötési",
+                      "Mt. 276. \xC2\xA7\n(2)–(3) bekezdése", "TV/2012/1 \xC2\xA7 276 (2)", NULL,
+                      NULL, AM_REPEAL, &su) == VF_UNREAD &&
+          su == VD_UNREAD);
+    /* the same words as a non-destructive operation are not read for a subject */
+    CHECK(subj_check("TV/2012/86", mth2, "Mt. 276. \xC2\xA7\n(2) bekezdése", AC_EV_CITED,
+                     "TV/2012/1 \xC2\xA7 276 (2)", "", AM_REPLACE_TEXT, &su) == VF_CONFIRMED &&
+          su == VD_UNIT);
+
+    /* the decision (formal/destructive): a criterion contradicts, an unestablished subject
+     * leaves the operation unread, for each destructive operation and no other */
+    vf_op_facts f;
+    memset(&f, 0, sizeof f);
+    const uint8_t ops[] = {AM_REPEAL, AM_REPEAL_TEXT, AM_CANCEL_COMMENCEMENT, AM_ANNUL};
+    for (size_t k = 0; k < sizeof ops; k++) {
+        f.op = ops[k];
+        f.court = true;
+        f.pairing = VP_OWN;
+        f.subject = VD_UNIT;
+        CHECK(cik_vf_op_decide(&f) == VF_CONFIRMED);
+        f.subject = VD_CRITERION;
+        CHECK(cik_vf_op_decide(&f) == VF_CONTRADICTED);
+        f.subject = VD_UNREAD;
+        CHECK(cik_vf_op_decide(&f) == VF_UNREAD);
+    }
+    f.op = AM_INSERT;
+    f.subject = VD_CRITERION;
+    f.verb_insert = true;
+    CHECK(cik_vf_op_decide(&f) == VF_CONFIRMED);
+}
+
 int main(void) {
+    test_phase0b();
     test_step4();
     test_c2();
     test_chain();

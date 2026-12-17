@@ -1,9 +1,9 @@
 /* Exports the operation decision (src/verify/opdecide.c) for formal/destructive.
  *
  *   driver   DestructiveData.lean: the C's decision on every combination of the facts
- *            (operation 0-10, six flags, pairing 0-3), as rows
+ *            (operation 0-10, six flags, pairing 0-3, subject 0-2), as rows
  *            [op, court, orphan, target_quoted, payload, pairing, verb_insert, verb_replace,
- *             result]; DestructiveDefs.lean's `decide` must agree on every row */
+ *             subject, result]; DestructiveDefs.lean's `decide` must agree on every row */
 #include <stdio.h>
 #include <string.h>
 
@@ -16,22 +16,24 @@ int main(void) {
     int first = 1;
     for (unsigned op = 0; op <= 10; op++)
         for (unsigned bits = 0; bits < 64; bits++)
-            for (unsigned pr = 0; pr < 4; pr++) {
-                vf_op_facts f;
-                memset(&f, 0, sizeof f);
-                f.op = (uint8_t)op;
-                f.court = bits & 1;
-                f.orphan = (bits >> 1) & 1;
-                f.target_quoted = (bits >> 2) & 1;
-                f.payload_in_item = (bits >> 3) & 1;
-                f.verb_insert = (bits >> 4) & 1;
-                f.verb_replace = (bits >> 5) & 1;
-                f.pairing = (uint8_t)pr;
-                printf("%s  [%u,%u,%u,%u,%u,%u,%u,%u,%u]", first ? "" : ",\n", op, f.court,
-                       f.orphan, f.target_quoted, f.payload_in_item, pr, f.verb_insert,
-                       f.verb_replace, (unsigned)cik_vf_op_decide(&f));
-                first = 0;
-            }
+            for (unsigned pr = 0; pr < 4; pr++)
+                for (unsigned su = 0; su < 3; su++) {
+                    vf_op_facts f;
+                    memset(&f, 0, sizeof f);
+                    f.op = (uint8_t)op;
+                    f.court = bits & 1;
+                    f.orphan = (bits >> 1) & 1;
+                    f.target_quoted = (bits >> 2) & 1;
+                    f.payload_in_item = (bits >> 3) & 1;
+                    f.verb_insert = (bits >> 4) & 1;
+                    f.verb_replace = (bits >> 5) & 1;
+                    f.pairing = (uint8_t)pr;
+                    f.subject = (uint8_t)su;
+                    printf("%s  [%u,%u,%u,%u,%u,%u,%u,%u,%u,%u]", first ? "" : ",\n", op, f.court,
+                           f.orphan, f.target_quoted, f.payload_in_item, pr, f.verb_insert,
+                           f.verb_replace, su, (unsigned)cik_vf_op_decide(&f));
+                    first = 0;
+                }
     printf("\n]\n\nend CikDestructive\n");
     return 0;
 }

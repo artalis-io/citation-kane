@@ -10,12 +10,16 @@
       "reenact_verb", "no_quoted_target", "annul_court", "stray_unread",
       "witness_payload_repeal", "witness_payload_text", "witness_quoted_target",
       "witness_other_pair", "witness_reenact_as_insert", "witness_reenact", "witness_annul",
-      "witness_court_annul", "witness_stray"
+      "witness_court_annul", "witness_stray", "subject_established", "criterion_contradicted",
+      "witness_criterion_repeal", "witness_criterion_cancel", "witness_criterion_text",
+      "witness_subject_unread", "witness_subject_insert"
     ],
     "axiom_free": [
       "table", "coverage", "witness_payload_repeal", "witness_payload_text",
       "witness_quoted_target", "witness_other_pair", "witness_reenact_as_insert",
-      "witness_reenact", "witness_annul", "witness_court_annul", "witness_stray"
+      "witness_reenact", "witness_annul", "witness_court_annul", "witness_stray",
+      "witness_criterion_repeal", "witness_criterion_cancel", "witness_criterion_text",
+      "witness_subject_unread", "witness_subject_insert"
     ],
     "c_mutants": [
       {"name": "payload-repealed", "file": "src/verify/opdecide.c",
@@ -25,7 +29,14 @@
       {"name": "quoted-target", "file": "src/verify/opdecide.c",
        "from": "    if (f->target_quoted)", "to": "    if (0)", "theorem": "table"},
       {"name": "annul-anyone", "file": "src/verify/opdecide.c",
-       "from": "    if (f->op == AM_ANNUL && !f->court)", "to": "    if (0)", "theorem": "table"}
+       "from": "    if (f->op == AM_ANNUL && !f->court)", "to": "    if (0)", "theorem": "table"},
+      {"name": "criterion-confirmed", "file": "src/verify/opdecide.c",
+       "from": "    if (destructive && f->subject == VD_CRITERION)", "to": "    if (0)", "theorem": "table"},
+      {"name": "subject-unread-confirmed", "file": "src/verify/opdecide.c",
+       "from": "    if (destructive && f->subject != VD_UNIT)", "to": "    if (0)", "theorem": "table"},
+      {"name": "cancel-not-destructive", "file": "src/verify/opdecide.c",
+       "from": "                       f->op == AM_CANCEL_COMMENCEMENT || f->op == AM_ANNUL;",
+       "to": "                       f->op == AM_ANNUL;", "theorem": "table"}
     ]
   }
 }
