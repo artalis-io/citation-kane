@@ -7,18 +7,33 @@
 #include <string.h>
 
 void cik_q_payloads(const unsigned char *t, size_t n, const am_edit *e, const pl_lexicon *lx,
-                    q_payloads *out) {
-    cik_pl_read(t, n, &e->old_text, lx, &out->field[0]);
-    cik_pl_read(t, n, &e->new_text, lx, &out->field[1]);
-    cik_pl_read(t, n, &e->opening, lx, &out->field[2]);
-    cik_pl_read(t, n, &e->closing, lx, &out->field[3]);
+                    const pl_repairs *rp, q_payloads *out) {
+    const am_text_ref *f[4] = {&e->old_text, &e->new_text, &e->opening, &e->closing};
+    for (unsigned k = 0; k < 4; k++) {
+        cik_pl_read(t, n, f[k], lx, &out->field[k]);
+        cik_pl_provenance(t, n, f[k], rp, &out->prov[k]);
+    }
+    memset(out->repair_digest, 0, sizeof out->repair_digest);
+    if (rp)
+        memcpy(out->repair_digest, rp->digest, sizeof out->repair_digest);
 }
 
 uint32_t cik_q_payload_pre(const q_payloads *p) {
-    for (unsigned k = 0; k < 4; k++)
+    uint32_t pre = 0;
+    for (unsigned k = 0; k < 4; k++) {
         if (p->field[k].cls == PL_AMBIGUOUS_PAYLOAD)
-            return Q_PRE_PAYLOAD_JOIN;
-    return 0;
+            pre |= Q_PRE_PAYLOAD_JOIN;
+        if (p->prov[k].unsafe)
+            pre |= Q_PRE_PAYLOAD_REPAIR;
+    }
+    return pre;
+}
+
+bool cik_q_payload_repaired(const q_payloads *p) {
+    for (unsigned k = 0; k < 4; k++)
+        if (p->prov[k].n)
+            return true;
+    return false;
 }
 
 bool cik_q_payload_lexicon(const q_payloads *p) {
@@ -93,6 +108,22 @@ void cik_q_ids3(const am_edits *edits, size_t i, const uint32_t *inst, const q_p
         static const uint8_t none[32] = {0};
         put(&s, lx ? lx->digest : none, 32);
     }
+    /* the repair evidence, only for a record that has some: every other record keeps its
+     * digest */
+    if (cik_q_payload_repaired(p)) {
+        put(&s, PL_REPAIR_POLICY, sizeof PL_REPAIR_POLICY - 1);
+        put(&s, p->repair_digest, 32);
+        for (unsigned k = 0; k < 4; k++) {
+            const pl_provenance *v = &p->prov[k];
+            put_u64(&s, v->n);
+            put_u64(&s, v->overflow);
+            for (uint32_t m = 0; m < v->n && m < PL_INS_MAX; m++) {
+                put_u64(&s, v->i[m].at);
+                put_u64(&s, v->i[m].cls);
+                put_u64(&s, v->i[m].safe);
+            }
+        }
+    }
     cik_sha256_final(&s, ids->record);
 }
 
@@ -112,7 +143,7 @@ q_verdict cik_q_qualify3(const am_edit *e, const char *own, const q_ids *ids, co
 }
 
 /* scratch bits in an instruction's first record: one, or more than one, of its records is
- * below application (the reasons use bits 0-28) */
+ * below application (the reasons use bits 0-29) */
 #define Q_ATOMIC_ONE (1u << 30)
 #define Q_ATOMIC_MORE (1u << 31)
 

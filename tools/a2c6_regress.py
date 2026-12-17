@@ -18,7 +18,13 @@ run, the identity witnesses) and judges the carrier's records:
                           several kernel groups; every record qualified for application in
                           stage 5 must stay qualified (no collateral)
 
-Without --witnesses no record reaches identity, so the levels are compared through the
+  payload_provenance      the records whose payload rests on a space the extraction repair
+                          inserted unsafely (R/2016/EMMI/21 § 2): each must fail Q_PRE_PAYLOAD_REPAIR
+                          on an unsafe insertion of the class the case names, and stay below
+                          application; being held by another reason does not pass
+
+Each issue's repair map (mk/text-repair/ISSUE.json beside the issue text) is passed to amend-dump
+(--repair). Without --witnesses no record reaches identity, so the levels are compared through the
 integrity reasons (the "all" bits) instead: a record is "held" when an integrity precondition
 other than atomicity (Q_PRE_PAYLOAD_JOIN, Q_PRE_SEMANTICS, Q_PRE_INV_*) fails; atomicity needs
 the levels, so only a run with witnesses judges it.
@@ -39,9 +45,18 @@ Q_PRE_INSTRUCTION = 1 << 23
 Q_PRE_PAYLOAD_JOIN = 1 << 24
 Q_PRE_SEMANTICS = 1 << 25
 Q_PRE_INV = (1 << 26) | (1 << 27) | (1 << 28)
-INTEGRITY = Q_PRE_INSTRUCTION | Q_PRE_PAYLOAD_JOIN | Q_PRE_SEMANTICS | Q_PRE_INV
+Q_PRE_PAYLOAD_REPAIR = 1 << 29
+INTEGRITY = Q_PRE_INSTRUCTION | Q_PRE_PAYLOAD_JOIN | Q_PRE_SEMANTICS | Q_PRE_INV | Q_PRE_PAYLOAD_REPAIR
 NAMES = {Q_PRE_INSTRUCTION: "instruction", Q_PRE_PAYLOAD_JOIN: "payload_join", Q_PRE_SEMANTICS: "semantics",
-         1 << 26: "inv_missing", 1 << 27: "inv_surplus", 1 << 28: "inv_unresolved"}
+         1 << 26: "inv_missing", 1 << 27: "inv_surplus", 1 << 28: "inv_unresolved",
+         Q_PRE_PAYLOAD_REPAIR: "payload_repair"}
+
+
+def repair_map(issue_text):
+    """the issue's repair map (tools/mk_text.py --respace) beside its text, or None"""
+    p = Path(issue_text)
+    m = p.parent.parent / "text-repair" / (p.stem + ".json")
+    return m if m.exists() else None
 
 
 def bits(all_):
@@ -85,6 +100,8 @@ def main():
                 continue
             args = [a.dump, "--region", str(r["region"]), "--policy", "3", "--lexicon", a.lexicon,
                     "--source", str(r.get("source_receipt", 0))]
+            if repair_map(r["issue_text"]):  # the payloads know their inserted spaces (§ 3 A7)
+                args += ["--repair", str(repair_map(r["issue_text"]))]
             if wit and (wit[0] / "partitions.txt").exists():
                 args += ["--partitions", str(wit[0] / "partitions.txt")]
             args += [r["key"], r["date"], r["issue_text"]]
@@ -102,7 +119,8 @@ def main():
         q = x["qualification"]
         return {"level": q["level"], "integrity": bits(q.get("all", 0)), "operation": x["operation"],
                 "targets": x["targets"], "semantics": x.get("semantics", {}).get("bits"),
-                "payload": {f: v["class"] for f, v in x.get("payload", {}).items()}}
+                "payload": {f: v["class"] for f, v in x.get("payload", {}).items()},
+                "inserted": {f: v["inserted"] for f, v in x.get("payload", {}).items() if v.get("inserted")}}
 
     def held(x):
         q = x["qualification"]
@@ -131,10 +149,21 @@ def main():
     report["payload_provenance"] = []
     for c in cases.get("payload_provenance", []):
         recs = [x for x in records(c["instrument"], c["issue"]) if x["carrier"] == c["carrier"]]
-        ok = bool(recs) and all(held(x) for x in recs)
+        # held by the provenance rule itself, not by coincidence (another integrity reason, or no
+        # witness): every record fails Q_PRE_PAYLOAD_REPAIR on an unsafe insertion of the class
+        # the case names, and is below application
+        want = set(c.get("expect_insertion_classes", []))
+
+        def by_rule(x):
+            ins = [i for v in x.get("payload", {}).values() for i in v.get("inserted", [])]
+            return (bool(x["qualification"].get("all", 0) & Q_PRE_PAYLOAD_REPAIR)
+                    and x["qualification"]["level"] != APP
+                    and any(not i[2] and (not want or i[1] in want) for i in ins))
+        ok = bool(recs) and all(by_rule(x) for x in recs)
         if not ok:
-            fails["critical"] += 1
-        report["payload_provenance"].append({"case": c["case"], "pass": ok, "records": [summary(x) for x in recs]})
+            fails["critical_payload"] += 1
+        report["payload_provenance"].append({"case": c["case"], "pass": ok, "rule": "payload_repair",
+                                             "records": [summary(x) for x in recs]})
     report["retrospective_policy3"] = []
     for c in cases.get("retrospective_policy3", {}).get("cases", []):
         recs = [x for x in records(c["instrument"], c["issue"]) if x["carrier"] == c["carrier"]]

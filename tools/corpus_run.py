@@ -2,6 +2,7 @@
 """Run an amend-dump build over every instrument of the local corpus.
 
 Usage: corpus_run.py --dump AMEND_DUMP --out DIR [--data DIR] [--jobs N] [--witnesses DIR] [--identity IDENT.json] [--regions]
+                     [--policy 3 --lexicon FILE [--no-repairs]]
        corpus_run.py --diff OLD_DIR NEW_DIR [--json] [--sample N --seed S]
 
 Run: writes DIR/records.jsonl (each dump line with "instrument" added, in
@@ -19,7 +20,9 @@ such a key, is refused (identity_own_key, identity_target_key). --witnesses
 gives each text the identity witnesses tools/identity_witness.py issued for it:
 the library qualifies every record (structurally_verified, identity_verified,
 qualified_for_application), and counts are kept per level. --sample draws a
-seeded, reproducible sample of the newly refused records for audit.
+seeded, reproducible sample of the newly refused records for audit. Under --policy 3 each
+issue's repair map (mk/text-repair/ISSUE.json beside the issue text) is passed to amend-dump
+(--repair), so the payloads know their inserted spaces (A2c.6 § 3 A7); --no-repairs omits it.
 Python standard library only.
 """
 import argparse
@@ -35,6 +38,15 @@ from pathlib import Path
 
 
 POLICY = []  # A2c.6: ["--policy", "3", "--lexicon", FILE] for amend-dump --region
+REPAIRS = []  # A2c.6 § 3 A7: [True] to pass each issue's repair map (--repair) under policy 3
+
+
+def repair_map(issue_text):
+    """the issue's repair map (tools/mk_text.py --respace): mk/text-repair/ISSUE.json beside
+    mk/text-raw/ISSUE.txt, or None when the issue text has no repair"""
+    p = Path(issue_text)
+    m = p.parent.parent / "text-repair" / (p.stem + ".json")
+    return m if m.exists() else None
 
 
 def run_one(dump, key, date, path, file, wit=None, source=None, region=None):
@@ -43,6 +55,8 @@ def run_one(dump, key, date, path, file, wit=None, source=None, region=None):
     # reads the region's view of the issue text at path (amend-dump --region)
     args = ([dump] + (["--region", str(region)] + POLICY if region is not None else ["--baseline"])
             + (["--source", str(source)] if source is not None else []))
+    if region is not None and POLICY and REPAIRS and repair_map(path):
+        args += ["--repair", str(repair_map(path))]
     if region is not None and wit and (wit[0] / "partitions.txt").exists():
         # version-2 witnesses: the expected partition digests of every issue (stage 3)
         args += ["--partitions", str(wit[0] / "partitions.txt")]
@@ -117,6 +131,8 @@ def do_run(a):
                 f.write(json.dumps(x, ensure_ascii=False) + "\n")
     sha = hashlib.sha256(open(a.dump, "rb").read()).hexdigest()
     pol = {"policy": "cik-qualify/3" if POLICY else ("cik-qualify/2" if a.regions else "baseline")}
+    if POLICY:
+        pol["repair_maps"] = bool(REPAIRS)
     if a.lexicon:
         pol["lexicon_sha256"] = hashlib.sha256(open(a.lexicon, "rb").read()).hexdigest()
     json.dump({"dump_sha256": sha, "instruments": len(idx), "failures": fails, "counts": dict(counts),
@@ -205,6 +221,9 @@ def main():
     ap.add_argument("--policy", choices=["2", "3"], default="2",
                     help="A2c.6: the qualification policy of --regions (3: transformation integrity)")
     ap.add_argument("--lexicon", help="A2c.6: the payload lexicon (tools/payload_lexicon.py) for --policy 3")
+    ap.add_argument("--no-repairs", action="store_true",
+                    help="A2c.6: under --policy 3, do not pass the issues' repair maps (reproduces runs "
+                         "made before the repair provenance)")
     ap.add_argument("--regions", action="store_true",
                     help="A2c.5 stage 2: amend-dump --region on each row's issue text (view_run.py's index)")
     ap.add_argument("--diff", nargs=2)
@@ -215,6 +234,8 @@ def main():
         if not a.regions:
             ap.error("--policy 3 needs --regions")
         POLICY.extend(["--policy", "3"] + (["--lexicon", a.lexicon] if a.lexicon else []))
+        if not a.no_repairs:
+            REPAIRS.append(True)
     if a.diff:
         do_diff(a)
     elif a.dump and a.out:

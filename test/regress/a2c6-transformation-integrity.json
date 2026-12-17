@@ -1471,7 +1471,12 @@
    "carrier": "R/2016/EMMI/21 § 2 a)",
    "class": "repair_space_between_quotes",
    "expected": "the extraction's recorded space repair put a space between two opening quotation marks (\"az„„A\" became \"az „ „A\"); the kernel then reads only the inner quotation and the new text is truncated. Found by the A7 differential (eval/a2c6/cr-differential-views); the record must not qualify for application",
-   "fault": "stage 5 and policy 3: structurally verified with the truncated payload"
+   "fault": "stage 5 and policy 3: structurally verified with the truncated payload",
+   "expect_insertion_classes": [
+    "BOUNDARY",
+    "QUOTE"
+   ],
+   "rule": "held by Q_PRE_PAYLOAD_REPAIR (cik-repair-policy/1): the inserted space lies across the payload's opening quotation mark; any other holding reason alone does not pass (tools/a2c6_regress.py)"
   },
   {
    "case": "emmi-21-2b",
@@ -1480,7 +1485,12 @@
    "carrier": "R/2016/EMMI/21 § 2 b)",
    "class": "repair_space_between_quotes",
    "expected": "as § 2 a)",
-   "fault": "as § 2 a)"
+   "fault": "as § 2 a)",
+   "expect_insertion_classes": [
+    "BOUNDARY",
+    "QUOTE"
+   ],
+   "rule": "held by Q_PRE_PAYLOAD_REPAIR (cik-repair-policy/1): the inserted space lies across the payload's opening quotation mark; any other holding reason alone does not pass (tools/a2c6_regress.py)"
   }
  ],
  "retrospective_policy3": {

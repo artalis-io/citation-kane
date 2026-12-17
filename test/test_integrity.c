@@ -5,7 +5,10 @@
  * Payload: every join class, each with an adversarial case and a positive control; the
  * rendering against the joins; recovery of the view bytes from the rendering (F1); the lexicon
  * as versioned evidence (malformed files refused, its digest bound into cik-record/3 only for
- * the records an entry decided). Atomicity: instructions across several kernel groups, a
+ * the records an entry decided). Repair provenance (A2c.6 § 3 A7): the repair map mapped to the
+ * view, every inserted space a field rests on classified, the unsafe ones refused
+ * (Q_PRE_PAYLOAD_REPAIR) and the map bound into cik-record/3 only for the records that have
+ * one. Atomicity: instructions across several kernel groups, a
  * refused sibling holding its instruction, singletons, overlapping relations.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  */
@@ -13,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../src/ingest/ingest.h"
 #include "../src/integrity/integrity.h"
 #include "../src/qualify/qualify3.h"
 
@@ -310,7 +314,7 @@ static void test_ids3(void) {
     pl_lexicon other = LX;
     other.digest[0] ^= 1;
     q_payloads p;
-    cik_q_payloads((const unsigned char *)t, strlen(t), &e, &LX, &p);
+    cik_q_payloads((const unsigned char *)t, strlen(t), &e, &LX, NULL, &p);
     q_ids a, b;
     memset(&a, 0, sizeof a);
     memset(&b, 0, sizeof b);
@@ -320,12 +324,252 @@ static void test_ids3(void) {
     const char *u = "A víziközmű\nszolgáltató";
     e.new_text = one_span(u);
     e.carrier_span.end = strlen(u);
-    cik_q_payloads((const unsigned char *)u, strlen(u), &e, &LX, &p);
+    cik_q_payloads((const unsigned char *)u, strlen(u), &e, &LX, NULL, &p);
     memset(&a, 0, sizeof a);
     memset(&b, 0, sizeof b);
     cik_q_ids3(&ed, 0, &inst, &p, &LX, &a);
     cik_q_ids3(&ed, 0, &inst, &p, &other, &b);
     EXPECT(!memcmp(a.record, b.record, 32), "a record no entry decided does not depend on it");
+}
+
+/* ---- repair provenance (A2c.6 § 3 A7) ------------------------------------------------------- */
+
+/* the byte offset of the n-th (0-based) occurrence of needle in t */
+static uint64_t at_of(const char *t, const char *needle, unsigned nth) {
+    const char *p = t;
+    for (;;) {
+        const char *q = strstr(p, needle);
+        if (!q)
+            return UINT64_MAX;
+        if (!nth--)
+            return (uint64_t)(q - t);
+        p = q + 1;
+    }
+}
+
+/* the field [b, e) of t with the inserted spaces ins[0..m): the provenance of the field */
+static pl_provenance prov(const char *t, uint64_t b, uint64_t e, const uint64_t *ins, size_t m) {
+    am_text_ref r;
+    memset(&r, 0, sizeof r);
+    r.count = 1;
+    r.spans[0].begin = b;
+    r.spans[0].end = e;
+    pl_repairs rp = {ins, m, {0}};
+    pl_provenance v;
+    cik_pl_provenance((const unsigned char *)t, strlen(t), &r, &rp, &v);
+    return v;
+}
+
+static void test_provenance(void) {
+    /* R/2016/EMMI/21 § 2 (issue 2016-125): the repair put a space between two opening
+     * quotation marks ("az„„A" became "az „ „A"); the kernel read only the inner quotation.
+     * The insertion is outside the payload, across its quotation mark: a boundary, refused */
+    const char *q = "helyébe az „ „A családi napközi\nműködésének követelményei”című "
+                    "módszertani útmutatóban” szöveg lép";
+    uint64_t b = at_of(q, "A csal", 0), e = at_of(q,
+                                                  "\xe2\x80\x9d"
+                                                  "c",
+                                                  0);
+    uint64_t ins[2] = {at_of(q,
+                             " \xe2\x80\x9e"
+                             "A",
+                             0),
+                       at_of(q, "az \xe2\x80\x9e", 0) + 2};
+    uint64_t sorted[2] = {ins[1], ins[0]};
+    pl_provenance v = prov(q, b, e, sorted, 2);
+    EXPECT(v.n == 2 && v.unsafe && v.i[0].cls == PL_INS_BOUNDARY && v.i[1].cls == PL_INS_BOUNDARY &&
+               !v.i[0].safe && !v.i[1].safe,
+           "a space between quotation marks: %u insertions, unsafe %d, classes %s %s", v.n,
+           v.unsafe, cik_pl_ins_class_name(v.i[0].cls), cik_pl_ins_class_name(v.i[1].cls));
+    /* the same insertion with the payload the whole outer quotation: next to a quotation
+     * mark inside the payload, refused */
+    b = at_of(q,
+              "\xe2\x80\x9e"
+              " \xe2\x80\x9e",
+              0);
+    e = at_of(q,
+              "\xe2\x80\x9d"
+              " sz",
+              0);
+    v = prov(q, b, e, &ins[0], 1);
+    EXPECT(v.n == 1 && v.unsafe && v.i[0].cls == PL_INS_QUOTE,
+           "a space next to an inner quotation mark: class %s", cik_pl_ins_class_name(v.i[0].cls));
+    /* a space inside a payload word ("szakképzettséggel" split): two lower-case letters,
+     * and nothing but the extraction says the print has a space there */
+    const char *w = "„a szak képzettséggel rendelkező”";
+    uint64_t sp = at_of(w, "k k", 0) + 1;
+    v = prov(w, at_of(w, "a szak", 0), at_of(w, "\xe2\x80\x9d", 0), &sp, 1);
+    EXPECT(v.n == 1 && v.unsafe && v.i[0].cls == PL_INS_WORD && !v.i[0].safe,
+           "a space inside a payload word: class %s safe %d", cik_pl_ins_class_name(v.i[0].cls),
+           v.i[0].safe);
+    /* after punctuation, and between a digit and a letter: refused */
+    const char *u = "a 2.pontja, és a 3 b) alpontja";
+    uint64_t pu[2] = {at_of(u, ", ", 0) + 1, at_of(u, "3 b", 0) + 1};
+    v = prov(u, 0, strlen(u), pu, 2);
+    EXPECT(v.n == 2 && v.unsafe && v.i[0].cls == PL_INS_PUNCT && v.i[1].cls == PL_INS_OTHER,
+           "punctuation and a digit: classes %s %s", cik_pl_ins_class_name(v.i[0].cls),
+           cik_pl_ins_class_name(v.i[1].cls));
+    /* at the payload's edge, before its first token: a boundary */
+    const char *g = "az „ A szöveg”";
+    uint64_t gl = at_of(g, " A", 0);
+    v = prov(g, gl, at_of(g, "\xe2\x80\x9d", 0), &gl, 1);
+    EXPECT(v.n == 1 && v.unsafe && v.i[0].cls == PL_INS_BOUNDARY, "leading space: %s",
+           cik_pl_ins_class_name(v.i[0].cls));
+    /* the safe case: outside the payload, beyond an intact run of delimiting marks
+     * ("a„P”szöveg" became "a „P” szöveg"); the commonest insertion of the corpus */
+    const char *o = "helyébe a „hivatalos honlap” szöveg lép";
+    uint64_t oi[2] = {at_of(o, " \xe2\x80\x9e", 0), at_of(o, "\xe2\x80\x9d ", 0) + 3};
+    v = prov(o, at_of(o, "hivatalos", 0), at_of(o, "\xe2\x80\x9d", 0), oi, 2);
+    EXPECT(v.n == 2 && !v.unsafe && v.i[0].cls == PL_INS_OUTSIDE && v.i[1].cls == PL_INS_OUTSIDE &&
+               v.i[0].safe && v.i[1].safe,
+           "outside the marks: %u, unsafe %d, %s %s", v.n, v.unsafe,
+           cik_pl_ins_class_name(v.i[0].cls), cik_pl_ins_class_name(v.i[1].cls));
+    /* outside a run of two marks, the run intact: still outside */
+    const char *o2 = "az „„A szöveg”";
+    uint64_t o2i = at_of(o2, " \xe2\x80\x9e", 0);
+    v = prov(o2, at_of(o2, "A sz", 0), at_of(o2, "\xe2\x80\x9d", 0), &o2i, 1);
+    EXPECT(v.n == 1 && !v.unsafe && v.i[0].cls == PL_INS_OUTSIDE, "outside a run of marks: %s",
+           cik_pl_ins_class_name(v.i[0].cls));
+    /* between two closing marks ("alkalmatlan””" became "alkalmatlan” ”"): a boundary */
+    const char *cc = "„a „szolgálatra alkalmatlan” ” szöveg lép";
+    uint64_t cci = at_of(cc, "\xe2\x80\x9d \xe2\x80\x9d", 0) + 3;
+    v = prov(cc, at_of(cc, "a \xe2\x80\x9e", 0), at_of(cc, "alkalmatlan", 0) + 11, &cci, 1);
+    EXPECT(v.n == 1 && v.unsafe && v.i[0].cls == PL_INS_BOUNDARY, "between closing marks: %s",
+           cik_pl_ins_class_name(v.i[0].cls));
+    /* a mark, whitespace, then the payload ("az„ , illetve" became "az „ , illetve"): the
+     * run between the insertion and the payload is not marks alone */
+    const char *ws2 = "az „ , illetve” szövegrész";
+    uint64_t wsi = at_of(ws2, " \xe2\x80\x9e", 0);
+    v = prov(ws2, at_of(ws2, ",", 0), at_of(ws2, "\xe2\x80\x9d", 0), &wsi, 1);
+    EXPECT(v.n == 1 && v.unsafe && v.i[0].cls == PL_INS_BOUNDARY, "mark and whitespace: %s",
+           cik_pl_ins_class_name(v.i[0].cls));
+    /* an insertion far from the field is not the field's */
+    const char *f = "a payload here, and far away glued words";
+    uint64_t fa = at_of(f, " words", 0);
+    v = prov(f, 0, at_of(f, ",", 0), &fa, 1);
+    EXPECT(v.n == 0 && !v.unsafe, "a remote insertion: %u", v.n);
+    /* positive control: a payload without insertions, and no repair map at all */
+    v = prov(w, 0, strlen(w), NULL, 0);
+    EXPECT(v.n == 0 && !v.unsafe, "no insertions");
+    am_text_ref r = one_span(w);
+    cik_pl_provenance((const unsigned char *)w, strlen(w), &r, NULL, &v);
+    EXPECT(v.n == 0 && !v.unsafe, "no repair map");
+    /* a byte that is not a space: the map does not fit the text */
+    uint64_t nb = at_of(w, "szak", 0);
+    v = prov(w, 0, strlen(w), &nb, 1);
+    EXPECT(v.n == 1 && v.unsafe && v.i[0].cls == PL_INS_OTHER, "not a space: %s",
+           cik_pl_ins_class_name(v.i[0].cls));
+    /* the bound: more than PL_INS_MAX insertions are unsafe whatever their class */
+    char many[512] = "";
+    uint64_t mi[PL_INS_MAX + 2];
+    for (unsigned k = 0; k < PL_INS_MAX + 2; k++) {
+        size_t at = strlen(many);
+        strcat(many, k ? " ab" : "ab");
+        if (k)
+            mi[k - 1] = at;
+    }
+    v = prov(many, 0, strlen(many), mi, PL_INS_MAX + 1);
+    EXPECT(v.n == PL_INS_MAX + 1 && v.overflow && v.unsafe, "the bound: %u overflow %d", v.n,
+           v.overflow);
+}
+
+/* the repair map through the view's source map */
+static void test_repairs_view(void) {
+    cik_options o = CIK_OPTIONS_INIT;
+    cik_context *ctx = NULL;
+    const char *t = "Elso sor ez\nMasodik sor az ott\nHarmadik\n";
+    size_t start = at_of(t, "Masodik", 0);
+    cik_ing_view *v = NULL;
+    if (cik_context_create(&o, &ctx) ||
+        cik_ing_view_make(ctx, t, strlen(t), start, strlen(t), 2016, 0, &v)) {
+        EXPECT(0, "view: %s", cik_last_error());
+        cik_context_free(ctx);
+        return;
+    }
+    /* one before the region (not in the view), two inside */
+    uint64_t issue[3] = {at_of(t, " sor ez", 0), at_of(t, " sor az", 0), at_of(t, " ott", 0)};
+    uint64_t out[3];
+    size_t n = 9;
+    EXPECT(cik_pl_repairs_view(v, issue, 3, out, &n) == CIK_OK && n == 2, "mapped %zu", n);
+    EXPECT(n == 2 && v->text[out[0]] == ' ' && v->text[out[1]] == ' ' &&
+               !memcmp(v->text + out[0], " sor az", 7) && !memcmp(v->text + out[1], " ott", 4),
+           "the view offsets");
+    /* not ascending, and a byte that is no space: the map is not this text's */
+    uint64_t back[2] = {issue[2], issue[1]};
+    EXPECT(cik_pl_repairs_view(v, back, 2, out, &n) == CIK_ERROR_INVALID_ARGUMENT, "not ascending");
+    uint64_t letter = at_of(t, "sor az", 0);
+    EXPECT(cik_pl_repairs_view(v, &letter, 1, out, &n) == CIK_ERROR_INVALID_ARGUMENT,
+           "not a space");
+    EXPECT(cik_pl_repairs_view(v, NULL, 0, out, &n) == CIK_OK && n == 0, "no insertions");
+    cik_ing_view_free(v);
+    cik_context_free(ctx);
+}
+
+/* Q_PRE_PAYLOAD_REPAIR, and cik-record/3 binding the repair map only where a field has an
+ * insertion */
+static void test_repair_qualify(void) {
+    const char *t = "az „ „A családi napközi”című";
+    uint64_t sp = at_of(t, "az \xe2\x80\x9e", 0) + 2;
+    am_edit e = edit(0, strlen(t), 0, 0);
+    e.new_text.count = 1;
+    e.new_text.spans[0].begin = at_of(t, "A csal", 0);
+    e.new_text.spans[0].end = at_of(t, "\xe2\x80\x9d", 0);
+    am_edits ed = {&e, 1, 1, NULL, 0, 0, NULL, 0, 0};
+    uint32_t inst = 0;
+    pl_repairs rp = {&sp, 1, {1}}, rq = {&sp, 1, {2}};
+    q_payloads p, p0;
+    cik_q_payloads((const unsigned char *)t, strlen(t), &e, &LX, &rp, &p);
+    EXPECT(cik_q_payload_pre(&p) == Q_PRE_PAYLOAD_REPAIR && cik_q_payload_repaired(&p),
+           "the EMMI boundary insertion is refused");
+    cik_q_payloads((const unsigned char *)t, strlen(t), &e, &LX, NULL, &p0);
+    EXPECT(cik_q_payload_pre(&p0) == 0 && !cik_q_payload_repaired(&p0), "without a map");
+    q_ids a, b, c;
+    memset(&a, 0, sizeof a);
+    memset(&b, 0, sizeof b);
+    memset(&c, 0, sizeof c);
+    cik_q_ids3(&ed, 0, &inst, &p, &LX, &a);
+    cik_q_payloads((const unsigned char *)t, strlen(t), &e, &LX, &rq, &p);
+    cik_q_ids3(&ed, 0, &inst, &p, &LX, &b);
+    cik_q_ids3(&ed, 0, &inst, &p0, &LX, &c);
+    EXPECT(memcmp(a.record, b.record, 32), "a new repair map changes a record that has one");
+    EXPECT(memcmp(a.record, c.record, 32), "the insertion is bound");
+    /* a record with no insertion keeps its digest under any map */
+    const char *u = "az „A családi napközi” című";
+    e.new_text.spans[0].begin = at_of(u, "A csal", 0);
+    e.new_text.spans[0].end = at_of(u, "\xe2\x80\x9d", 0);
+    e.carrier_span.end = strlen(u);
+    uint64_t far = at_of(u, " c\xc3\xadm", 0) + 0;
+    pl_repairs rf = {&far, 0, {1}};
+    cik_q_payloads((const unsigned char *)u, strlen(u), &e, &LX, &rf, &p);
+    memset(&a, 0, sizeof a);
+    memset(&b, 0, sizeof b);
+    cik_q_ids3(&ed, 0, &inst, &p, &LX, &a);
+    cik_q_payloads((const unsigned char *)u, strlen(u), &e, &LX, NULL, &p);
+    cik_q_ids3(&ed, 0, &inst, &p, &LX, &b);
+    EXPECT(!memcmp(a.record, b.record, 32) && cik_q_payload_pre(&p) == 0,
+           "a record without insertions does not depend on the map");
+    /* an accepted insertion (outside the marks) qualifies, and is still bound */
+    const char *w = "az „A családi napközi” című";
+    uint64_t ws_ = at_of(w, " \xe2\x80\x9e", 0);
+    e.new_text.spans[0].begin = at_of(w, "A csal", 0);
+    e.new_text.spans[0].end = at_of(w, "\xe2\x80\x9d", 0);
+    e.carrier_span.end = strlen(w);
+    pl_repairs ro = {&ws_, 1, {1}}, ro2 = {&ws_, 1, {2}};
+    cik_q_payloads((const unsigned char *)w, strlen(w), &e, &LX, &ro, &p);
+    EXPECT(cik_q_payload_pre(&p) == 0 && cik_q_payload_repaired(&p), "outside: accepted, recorded");
+    memset(&a, 0, sizeof a);
+    memset(&b, 0, sizeof b);
+    cik_q_ids3(&ed, 0, &inst, &p, &LX, &a);
+    cik_q_payloads((const unsigned char *)w, strlen(w), &e, &LX, &ro2, &p);
+    cik_q_ids3(&ed, 0, &inst, &p, &LX, &b);
+    EXPECT(memcmp(a.record, b.record, 32), "a new map changes a record with an accepted insertion");
+    /* the precondition holds an identity-qualified record at identity, like the others */
+    e.operation = AM_REPLACE_TEXT;
+    e.commences.kind = AM_TIME_ABSOLUTE;
+    q_ids ids;
+    memset(&ids, 0, sizeof ids);
+    q_verdict v = cik_q_qualify3(&e, "TV/2020/1", &ids, NULL, NULL, 0, Q_PRE_PAYLOAD_REPAIR);
+    EXPECT((v.all & Q_PRE_PAYLOAD_REPAIR) && v.level != Q_APPLICATION, "counted, not applied");
 }
 
 /* ---- the independent operation reading ----------------------------------------------------- */
@@ -690,6 +934,9 @@ int main(void) {
     test_atomic();
     test_qualify3();
     test_ids3();
+    test_provenance();
+    test_repairs_view();
+    test_repair_qualify();
     test_labels();
     test_semantics();
     test_inventory();

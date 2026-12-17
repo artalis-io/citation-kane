@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "../core/sha256.h"
+#include "../ingest/ingest.h"
 
 /* ---- the lexicon ------------------------------------------------------------------------- */
 
@@ -399,4 +400,213 @@ const char *cik_pl_class_name(uint8_t cls) {
     default:
         return "AMBIGUOUS_PAYLOAD";
     }
+}
+
+/* ---- repair provenance ------------------------------------------------------------------ */
+
+cik_status cik_pl_repairs_view(const cik_ing_view *v, const uint64_t *issue, size_t n,
+                               uint64_t *out, size_t *nout) {
+    *nout = 0;
+    if (!v || (n && (!issue || !out)))
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "repairs: no view or offsets");
+    size_t k = 0; /* the first segment whose issue range may hold the offset */
+    for (size_t i = 0; i < n; i++) {
+        uint64_t off = issue[i];
+        if (i && off <= issue[i - 1])
+            return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "repairs: offsets not ascending");
+        while (k < v->nseg && (uint64_t)v->seg[k].istart + v->seg[k].ilen <= off)
+            k++;
+        if (k == v->nseg || off < v->seg[k].istart)
+            continue; /* outside the region, or removed: no view byte */
+        const cik_ing_seg *g = &v->seg[k];
+        if (g->kind == ING_SEG_MARKER)
+            continue; /* a garbled page's bytes: the view holds its marker, not its text */
+        size_t at = g->vstart + (size_t)(off - g->istart);
+        if (g->kind != ING_SEG_COPY || at >= v->length || v->text[at] != ' ')
+            return cik_fail(CIK_ERROR_INVALID_ARGUMENT,
+                            "repairs: issue offset %llu is no copied space of the view",
+                            (unsigned long long)off);
+        out[(*nout)++] = at;
+    }
+    return CIK_OK;
+}
+
+/* the code point at t[b..n) and its length (0 when not well formed: the view is valid UTF-8,
+ * so only a cut at n gives 0) */
+static uint32_t cp_at(const unsigned char *t, size_t b, size_t n, size_t *len) {
+    *len = 0;
+    if (b >= n)
+        return 0;
+    unsigned char c = t[b];
+    size_t m = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : 4;
+    if (n - b < m)
+        return 0;
+    uint32_t v = m == 1 ? c : m == 2 ? c & 0x1Fu : m == 3 ? c & 0x0Fu : c & 0x07u;
+    for (size_t i = 1; i < m; i++)
+        v = (v << 6) | (t[b + i] & 0x3Fu);
+    *len = m;
+    return v;
+}
+
+/* the code point ending at t[e - 1], and its length */
+static uint32_t cp_before(const unsigned char *t, size_t e, size_t *len) {
+    size_t b = e;
+    while (b > 0 && e - b < 4) {
+        b--;
+        if ((t[b] & 0xC0) != 0x80)
+            break;
+    }
+    uint32_t v = cp_at(t, b, e, len);
+    if (b + *len != e)
+        *len = 0;
+    return *len ? v : 0;
+}
+
+static bool quote_cp(uint32_t c) {
+    return c == '"' || c == '\'' || c == 0x201E || c == 0x201D || c == 0x201C || c == 0x2018 ||
+           c == 0x2019 || c == 0x201A || c == 0xAB || c == 0xBB || c == 0x2039 || c == 0x203A;
+}
+
+static bool ascii_ws(uint32_t c) {
+    return c < 0x80 && ws((unsigned char)c);
+}
+
+static bool bracket_cp(uint32_t c) {
+    return c == '(' || c == ')' || c == '[' || c == ']';
+}
+
+/* a Latin letter: ASCII, Latin-1 Supplement, Latin Extended-A and -B */
+static bool letter_cp(uint32_t c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= 0xC0 && c <= 0x24F && c != 0xD7 && c != 0xF7);
+}
+
+#define PL_ENVELOPE_MAX 64u
+
+/* an insertion at t[s] outside the payload's tokens [ft, lt): PL_INS_OUTSIDE when a run of
+ * quotation marks (one or more, nothing else) lies between it and the payload's token, and on
+ * its other side is a character that is neither whitespace nor a mark; PL_INS_BOUNDARY
+ * otherwise */
+static uint8_t outside_class(const unsigned char *t, size_t n, size_t s, size_t ft, size_t lt,
+                             bool have) {
+    size_t len = 0;
+    if (!have || t[s] != ' ')
+        return PL_INS_BOUNDARY;
+    size_t b, e; /* the run between the insertion and the token */
+    uint32_t x;  /* the character on the insertion's other side */
+    if (s < ft) {
+        b = s + 1;
+        e = ft;
+        x = s ? cp_before(t, s, &len) : 0;
+    } else if (s >= lt) {
+        b = lt;
+        e = s;
+        x = cp_at(t, s + 1, n, &len);
+    } else
+        return PL_INS_BOUNDARY;
+    if (!len || ascii_ws(x) || quote_cp(x) || b >= e)
+        return PL_INS_BOUNDARY;
+    for (size_t p = b; p < e; p += len) {
+        uint32_t c = cp_at(t, p, e, &len);
+        if (!len || !quote_cp(c))
+            return PL_INS_BOUNDARY;
+    }
+    return PL_INS_OUTSIDE;
+}
+
+/* the class of the insertion at t[s], inside the payload's tokens; *safe: the policy (no
+ * insertion inside a payload is accepted) */
+static uint8_t ins_class(const unsigned char *t, size_t n, size_t s, uint8_t *safe) {
+    *safe = 0;
+    size_t ll = 0, rl = 0;
+    uint32_t l = s ? cp_before(t, s, &ll) : 0, r = cp_at(t, s + 1, n, &rl);
+    if (t[s] != ' ' || !ll || !rl || ascii_ws(l) || ascii_ws(r))
+        return PL_INS_OTHER;
+    if (quote_cp(l) || quote_cp(r))
+        return PL_INS_QUOTE;
+    if (letter_cp(l) && letter_cp(r))
+        return PL_INS_WORD;
+    if ((l == ',' || l == ';' || l == ':' || l == '.' || l == '!' || l == '?' || l == ')' ||
+         l == ']') &&
+        (letter_cp(r) || (r >= '0' && r <= '9')))
+        return PL_INS_PUNCT;
+    return PL_INS_OTHER;
+}
+
+void cik_pl_provenance(const unsigned char *t, size_t n, const am_text_ref *r, const pl_repairs *rp,
+                       pl_provenance *out) {
+    memset(out, 0, sizeof *out);
+    uint32_t count = r->count < AM_SPANS_MAX ? r->count : AM_SPANS_MAX;
+    if (!rp || !rp->n || !count)
+        return;
+    size_t first = (size_t)r->spans[0].begin, last = (size_t)r->spans[count - 1].end;
+    if (last > n)
+        last = n;
+    if (first > last)
+        first = last;
+    /* the payload's first and last token */
+    size_t ft = last, lt = first;
+    bool have = false;
+    for (uint32_t k = 0; k < count; k++) {
+        size_t b = (size_t)r->spans[k].begin, e = (size_t)r->spans[k].end;
+        if (e > n)
+            e = n;
+        for (size_t p = b; p < e; p++)
+            if (!ws(t[p])) {
+                if (!have)
+                    ft = p;
+                have = true;
+                lt = p + 1;
+            }
+    }
+    /* the envelope: outwards across whitespace, quotation marks and brackets */
+    size_t lo = first, hi = last, len;
+    while (lo > 0 && first - lo < PL_ENVELOPE_MAX) {
+        uint32_t c = cp_before(t, lo, &len);
+        if (!len || !(ws(t[lo - 1]) || quote_cp(c) || bracket_cp(c)))
+            break;
+        lo -= len;
+    }
+    while (hi < n && hi - last < PL_ENVELOPE_MAX) {
+        uint32_t c = cp_at(t, hi, n, &len);
+        if (!len || !(ws(t[hi]) || quote_cp(c) || bracket_cp(c)))
+            break;
+        hi += len;
+    }
+    /* the first insertion at or after lo */
+    size_t a = 0, z = rp->n;
+    while (a < z) {
+        size_t mid = a + (z - a) / 2;
+        if (rp->at[mid] < lo)
+            a = mid + 1;
+        else
+            z = mid;
+    }
+    for (size_t i = a; i < rp->n && rp->at[i] < hi; i++) {
+        size_t s = (size_t)rp->at[i];
+        bool inside = false;
+        for (uint32_t k = 0; k < count && !inside; k++)
+            inside = s >= r->spans[k].begin && s < r->spans[k].end;
+        inside = inside && have && s > ft && s < lt;
+        uint8_t safe = 0, cls;
+        if (inside)
+            cls = ins_class(t, n, s, &safe);
+        else {
+            cls = outside_class(t, n, s, ft, lt, have);
+            safe = cls == PL_INS_OUTSIDE;
+        }
+        out->unsafe |= !safe;
+        if (out->n < PL_INS_MAX)
+            out->i[out->n] = (pl_insertion){s, cls, safe};
+        else
+            out->overflow = out->unsafe = true;
+        if (out->n < UINT32_MAX)
+            out->n++;
+    }
+}
+
+const char *cik_pl_ins_class_name(uint8_t cls) {
+    static const char *const names[] = {"",      "WORD",  "QUOTE",  "BOUNDARY",
+                                        "PUNCT", "OTHER", "OUTSIDE"};
+    return cls <= PL_INS_OUTSIDE ? names[cls] : "?";
 }

@@ -30,6 +30,15 @@
  * clauses) is mapped back to the issue: one outside the region marks the record
  * Q_SRC_OWNER. Each line adds "issue_span", the carrier's bytes in the issue.
  *
+ * --repair FILE (policy 3; A2c.6 § 3 A7): the issue's repair map (tools/mk_text.py --respace,
+ * DIR/mk/text-repair/ISSUE.json): its "repaired_sha256" must be the issue text's SHA-256, and
+ * its "inserted_spaces_at" (characters of the newline-normalised source text) are converted
+ * here to byte offsets of the issue text, each checked to be a space, then mapped to the view
+ * (cik_pl_repairs_view). The map's digest is the SHA-256 of FILE. Each field's payload line
+ * then lists its insertions ("inserted": [offset, class, safe]), and a record with any binds
+ * "repair" (the map's digest) and PL_REPAIR_POLICY into cik-record/3. Without --repair the
+ * issue text is taken to have no repair: the caller passes the map whenever the issue has one.
+ *
  * Every record carries its identities (the source text's digest, its group and its
  * member, the record digest) and its qualification (src/qualify): structural at most,
  * unless an identity witness from WITNESSES, issued for this exact record against the
@@ -127,7 +136,8 @@ static void text_field3(const char *name, const unsigned char *t, size_t n, cons
 }
 
 /* the joins of a field: [left, right, reason, by, kept, dropped] each */
-static void payload_field(const char *name, const pl_payload *p, int first) {
+static void payload_field(const char *name, const pl_payload *p, const pl_provenance *v,
+                          int first) {
     printf("%s\"%s\":{\"class\":\"%s\",\"breaks\":%u,\"lexicon\":%s,\"joins\":[", first ? "" : ",",
            name, cik_pl_class_name(p->cls), p->breaks, p->lexicon ? "true" : "false");
     for (uint32_t k = 0; k < p->n; k++)
@@ -135,7 +145,15 @@ static void payload_field(const char *name, const pl_payload *p, int first) {
                (unsigned long long)p->j[k].right, cik_pl_reason_name(p->j[k].reason),
                p->j[k].by == PL_BY_LEXICON ? "lexicon" : "characters", p->j[k].kept,
                p->j[k].dropped);
-    printf("]%s}", p->overflow ? ",\"overflow\":true" : "");
+    printf("]%s", p->overflow ? ",\"overflow\":true" : "");
+    if (v->n) { /* the repair's inserted spaces in the field's envelope (A2c.6 § 3 A7) */
+        printf(",\"inserted\":[");
+        for (uint32_t k = 0; k < v->n && k < PL_INS_MAX; k++)
+            printf("%s[%llu,\"%s\",%s]", k ? "," : "", (unsigned long long)v->i[k].at,
+                   cik_pl_ins_class_name(v->i[k].cls), v->i[k].safe ? "true" : "false");
+        printf("]%s", v->overflow ? ",\"inserted_overflow\":true" : "");
+    }
+    putchar('}');
 }
 
 static void text_field(const char *name, const unsigned char *t, const am_text_ref *r) {
@@ -398,11 +416,112 @@ static bool owned(const cik_ing_view *v, const am_edit *e, size_t rs, size_t re)
            text_owned(v, &e->stated_result, rs, re);
 }
 
+/* the repair map's inserted spaces as byte offsets of the issue text t[0..n) (--repair) */
+static uint64_t *load_repair(const char *path, const unsigned char *t, size_t n, size_t *count,
+                             uint8_t digest[32]) {
+    *count = 0;
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    size_t cap = 1 << 16, len = 0, got;
+    char *j = malloc(cap + 1);
+    while (j && (got = fread(j + len, 1, cap - len, f)) > 0) {
+        len += got;
+        if (len == cap) {
+            char *u = realloc(j, cap * 2 + 1);
+            if (!u) {
+                free(j);
+                j = NULL;
+                break;
+            }
+            j = u;
+            cap *= 2;
+        }
+    }
+    fclose(f);
+    if (!j)
+        return NULL;
+    j[len] = '\0';
+    cik_sha256 s;
+    cik_sha256_init(&s);
+    cik_sha256_update(&s, j, len);
+    cik_sha256_final(&s, digest);
+    /* the repaired text's digest must be the issue text's */
+    uint8_t want[32], have[32];
+    const char *h = strstr(j, "\"repaired_sha256\"");
+    char hex[65];
+    if (!h || sscanf(h, "\"repaired_sha256\" : \"%64[0-9a-f]\"", hex) != 1) {
+        free(j);
+        return NULL;
+    }
+    cik_sha256_init(&s);
+    cik_sha256_update(&s, t, n);
+    cik_sha256_final(&s, have);
+    if (!unhex(hex, want) || memcmp(want, have, 32)) {
+        fprintf(stderr, "amend-dump: %s is not the repair map of this issue text\n", path);
+        free(j);
+        return NULL;
+    }
+    const char *a = strstr(j, "\"inserted_spaces_at\"");
+    a = a ? strchr(a, '[') : NULL;
+    if (!a) {
+        free(j);
+        return NULL;
+    }
+    size_t m = 0;
+    for (const char *p = a; *p && *p != ']'; p++)
+        m += *p == ',';
+    uint64_t *out = malloc((m + 1) * sizeof *out);
+    if (!out) {
+        free(j);
+        return NULL;
+    }
+    /* the k-th insertion is character ins[k] + k of the repaired text */
+    size_t k = 0, b = 0, c = 0;
+    const char *p = a + 1;
+    for (;;) {
+        while (*p == ' ' || *p == '\n')
+            p++;
+        if (*p == ']')
+            break;
+        char *end = NULL;
+        unsigned long long v = strtoull(p, &end, 10);
+        if (end == p || k > m) {
+            free(out);
+            free(j);
+            return NULL;
+        }
+        unsigned long long want_c = v + k;
+        while (c < want_c && b < n) {
+            b++;
+            while (b < n && (t[b] & 0xC0) == 0x80)
+                b++;
+            c++;
+        }
+        if (c != want_c || b >= n || t[b] != ' ') {
+            fprintf(stderr, "amend-dump: %s: insertion %zu is no space of the issue text\n", path,
+                    k);
+            free(out);
+            free(j);
+            return NULL;
+        }
+        out[k++] = b;
+        p = end;
+        while (*p == ' ' || *p == '\n')
+            p++;
+        if (*p == ',')
+            p++;
+    }
+    free(j);
+    *count = k;
+    return out;
+}
+
 int main(int argc, char **argv) {
     long source = -1; /* -1: none given */
     long region = -1; /* -1: FILE is the instrument's text */
     bool baseline = false;
-    const char *partitions = NULL, *lexicon_path = NULL;
+    const char *partitions = NULL, *lexicon_path = NULL, *repair_path = NULL;
     int policy = 2;
     for (;;) {
         if (argc > 1 && !strcmp(argv[1], "--baseline")) {
@@ -413,6 +532,12 @@ int main(int argc, char **argv) {
         }
         if (argc > 2 && !strcmp(argv[1], "--lexicon")) {
             lexicon_path = argv[2];
+            argv += 2;
+            argc -= 2;
+            continue;
+        }
+        if (argc > 2 && !strcmp(argv[1], "--repair")) {
+            repair_path = argv[2];
             argv += 2;
             argc -= 2;
             continue;
@@ -446,11 +571,13 @@ int main(int argc, char **argv) {
     }
     /* the mode is explicit (A2c.5 stage 3): policy 2 on a region's view, or the baseline */
     if ((argc != 4 && argc != 6) || baseline == (region >= 0) || (baseline && partitions) ||
-        (policy != 2 && policy != 3) || (lexicon_path && policy != 3)) {
-        fprintf(stderr, "usage: amend-dump --region R [--policy 2|3] [--lexicon FILE] [--source N] "
-                        "[--partitions FILE] KEY DATE ISSUE [WITNESSES INDEX_DIGEST]\n"
-                        "       amend-dump --baseline [--source N] KEY DATE FILE "
-                        "[WITNESSES INDEX_DIGEST]\n");
+        (policy != 2 && policy != 3) || ((lexicon_path || repair_path) && policy != 3)) {
+        fprintf(stderr,
+                "usage: amend-dump --region R [--policy 2|3] [--lexicon FILE] [--repair FILE] "
+                "[--source N] "
+                "[--partitions FILE] KEY DATE ISSUE [WITNESSES INDEX_DIGEST]\n"
+                "       amend-dump --baseline [--source N] KEY DATE FILE "
+                "[WITNESSES INDEX_DIGEST]\n");
         return 2;
     }
     if (partitions && !load_partitions(partitions)) {
@@ -493,6 +620,17 @@ int main(int argc, char **argv) {
     /* --region: the region's view, and its source conditions from the partition */
     cik_ing_view *view = NULL;
     cik_context *vctx = NULL;
+    pl_repairs repairs;
+    memset(&repairs, 0, sizeof repairs);
+    uint64_t *rep_issue = NULL, *rep_view = NULL;
+    size_t rep_n = 0;
+    if (repair_path) {
+        rep_issue = load_repair(repair_path, t, n, &rep_n, repairs.digest);
+        if (!rep_issue) {
+            fprintf(stderr, "amend-dump: cannot read the repair map %s\n", repair_path);
+            return 2;
+        }
+    }
     uint8_t own_partition[32];
     size_t r_start = 0, r_end = 0;
     if (region >= 0) {
@@ -528,6 +666,14 @@ int main(int argc, char **argv) {
         }
         if (view->garbled)
             src |= Q_SRC_GARBLED;
+        if (repair_path) {
+            rep_view = malloc((rep_n + 1) * sizeof *rep_view);
+            if (!rep_view || cik_pl_repairs_view(view, rep_issue, rep_n, rep_view, &repairs.n)) {
+                fprintf(stderr, "amend-dump: %s: %s\n", repair_path, cik_last_error());
+                return 2;
+            }
+            repairs.at = rep_view;
+        }
         source = (long)src;
         free(t);
         n = view->length;
@@ -678,7 +824,7 @@ int main(int argc, char **argv) {
         free((void *)grp);
         for (size_t i = 0; i < ed.n; i++) {
             const am_edit *e = &ed.e[i];
-            cik_q_payloads(t, n, e, lx, &pay3[i]);
+            cik_q_payloads(t, n, e, lx, repair_path ? &repairs : NULL, &pay3[i]);
             cik_q_ids(t, n, &ed, i, argv[1], text_digest, &ids3[i]);
             cik_q_ids3(&ed, i, inst3, &pay3[i], lx, &ids3[i]);
             const q_witness *w = NULL;
@@ -781,7 +927,7 @@ int main(int argc, char **argv) {
             for (unsigned k = 0, first = 1; k < 4; k++)
                 if ((k == 0 && e->old_text.count) || (k == 1 && e->new_text.count) ||
                     (k == 2 && e->opening.count) || (k == 3 && e->closing.count)) {
-                    payload_field(fields[k], &pay3[i].field[k], first);
+                    payload_field(fields[k], &pay3[i].field[k], &pay3[i].prov[k], first);
                     first = 0;
                 }
             putchar('}');
@@ -805,6 +951,12 @@ int main(int argc, char **argv) {
                 char lh[65];
                 cik_sha256_hex(lex.digest, lh);
                 printf(",\"lexicon\":\"sha256:%s\"", lh);
+            }
+            if (cik_q_payload_repaired(&pay3[i])) {
+                char rh2[65];
+                cik_sha256_hex(repairs.digest, rh2);
+                printf(",\"repair\":{\"map\":\"sha256:%s\",\"policy\":\"%s\"}", rh2,
+                       PL_REPAIR_POLICY);
             }
         }
         printf(",\"carrier\":");
@@ -950,6 +1102,8 @@ int main(int argc, char **argv) {
     cik_seg_free(&a, &s);
     free(t);
     free(wit);
+    free(rep_issue);
+    free(rep_view);
     cik_ing_view_free(view);
     cik_context_free(vctx);
     return 0;
