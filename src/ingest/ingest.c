@@ -10,7 +10,8 @@
  *   3. body headings: part headings, the imprint, acts, decrees and
  *      resolutions, each with its structural evidence;
  *   4. reconciliation by address key; contents items without a key located
- *      by their designation on their page;
+ *      by their designation on their page, never at the caption of the
+ *      preceding instrument's own annex;
  *   5. regions from the boundaries; entries without a heading make every
  *      region on their page unresolved; an annex caption naming another
  *      instrument of the issue makes its region unresolved;
@@ -511,6 +512,8 @@ static const part_t PARTS[] = {
     {"Határozatok tára", SUF_NONE},
     {"A Nemzeti Választási Bizottság határozatai", SUF_NONE},
     {"A fővárosi és megyei kormányhivatal vezetőjének", SUF_NONE},
+    /* the same part after the 2023 rename of the counties ("vármegye"; 2023-175) */
+    {"A fővárosi és vármegyei kormányhivatal vezetőjének", SUF_NONE},
 };
 
 static bool is_part(const char *s, size_t n) {
@@ -692,6 +695,45 @@ static cik_status key_of(const ing_t *g, const char *desig, char *out) {
     return CIK_OK;
 }
 
+/* An annex caption on line i, "[N. ][számú ](melléklet|függelék) a(z) DESIG(-hez)", naming an
+ * instrument by an address key: *named is set and key holds it; a caption whose designation
+ * the scanner does not resolve, or no caption, leaves *named false. */
+static cik_status annex_caption(const ing_t *g, size_t i, char *key, bool *named) {
+    *named = false;
+    const char *s = NS(g, i);
+    size_t n = g->L[i].nlen, q = 0;
+    size_t dk = digits(s, n, 0);
+    if (dk && dk + 1 < n && s[dk] == '.' && s[dk + 1] == ' ')
+        q = dk + 2;
+    if (starts(s + q, n - q, "számú "))
+        q += strlen("számú ");
+    if (starts(s + q, n - q, "melléklet "))
+        q += strlen("melléklet ");
+    else if (starts(s + q, n - q, "függelék "))
+        q += strlen("függelék ");
+    else
+        return CIK_OK;
+    if (starts(s + q, n - q, "az "))
+        q += 3;
+    else if (starts(s + q, n - q, "a "))
+        q += 2;
+    else
+        return CIK_OK;
+    if (!(ends(s, n, "rendelethez") || ends(s, n, "határozathoz") || ends(s, n, "törvényhez")))
+        return CIK_OK;
+    size_t dl = n - q - 3; /* without "hez" */
+    char d[ING_KEY_MAX];
+    if (dl == 0 || dl >= ING_KEY_MAX)
+        return CIK_OK;
+    memcpy(d, s + q, dl);
+    d[dl] = 0;
+    cik_status st = key_of(g, d, key);
+    if (st != CIK_OK)
+        return st;
+    *named = strncmp(key, "D:", 2) != 0;
+    return CIK_OK;
+}
+
 /* ---- contents entries and headings ---------------------------------------------------------- */
 
 typedef struct {
@@ -715,6 +757,50 @@ typedef struct {
     char desig[ING_KEY_MAX];
     char key[ING_KEY_MAX];
 } head_t;
+
+/* Whether a heading starts a region: part headings, the imprint, located items and every
+ * act or decree heading that reconciliation did not set aside as a citation. */
+static bool head_bounds(const head_t *h) {
+    if (h->kind == H_PART || h->kind == H_EDITORIAL || h->kind == H_OTHER)
+        return true;
+    return h->status == S_ESTABLISHED || h->status == S_AMBIGUOUS || h->status == S_UNSUPPORTED ||
+           h->status == S_NO_ENTRY;
+}
+
+/* Line i is the caption of an annex of the instrument whose region it would fall in: the
+ * caption names an instrument by key, and the nearest heading before it that starts a region
+ * is that instrument's, established, with nothing between. A caption naming any other
+ * instrument, one of another issue, or an instrument not established, is not its own. */
+static cik_status own_annex_caption(const ing_t *g, const head_t *H, size_t nh, size_t i,
+                                    bool *own) {
+    *own = false;
+    char key[ING_KEY_MAX];
+    bool named;
+    cik_status st = annex_caption(g, i, key, &named);
+    if (st != CIK_OK || !named)
+        return st;
+    size_t at = SIZE_MAX; /* the line of the nearest region start before i */
+    for (size_t t = 0; t < nh; t++) {
+        if (!head_bounds(&H[t]))
+            continue;
+        if (H[t].line <= i && i <= H[t].last)
+            return CIK_OK; /* inside a heading */
+        if (H[t].line < i && (at == SIZE_MAX || H[t].line > at))
+            at = H[t].line;
+    }
+    if (at == SIZE_MAX)
+        return CIK_OK;
+    /* every region start on that line must be the named instrument's */
+    for (size_t t = 0; t < nh; t++) {
+        if (!head_bounds(&H[t]) || H[t].line != at)
+            continue;
+        if (!((H[t].kind == H_ACT || H[t].kind == H_DEC) && H[t].status == S_ESTABLISHED &&
+              !strcmp(H[t].key, key)))
+            return CIK_OK;
+    }
+    *own = true;
+    return CIK_OK;
+}
 
 /* ---- the verifier ------------------------------------------------------------------------ */
 
@@ -1452,11 +1538,21 @@ cik_status cik_ing_partition_build(const cik_context *context, const char *text,
                 for (size_t q = 0; q < n && m < sizeof tight; q++)
                     if (s[q] != ' ')
                         tight[m++] = s[q];
-                for (size_t q = 0; q + tl <= m; q++)
-                    if (!memcmp(tight + q, tok, tl)) {
-                        hit = i;
-                        break;
-                    }
+                bool match = false;
+                for (size_t q = 0; q + tl <= m && !match; q++)
+                    if (!memcmp(tight + q, tok, tl))
+                        match = true;
+                if (!match)
+                    continue;
+                /* the caption of the preceding instrument's own annex is that instrument's
+                 * text, not a heading: "1/2020." matched "1. melléklet az 1/2020. (X. 8.)
+                 * PTNM rendelethez" (2020-221), and the annex became an other region */
+                bool own;
+                st = own_annex_caption(&g, H, nh, i, &own);
+                if (st != CIK_OK)
+                    goto fail;
+                if (!own)
+                    hit = i;
             }
         }
         if (hit == SIZE_MAX) {
@@ -1667,38 +1763,12 @@ cik_status cik_ing_partition_build(const cik_context *context, const char *text,
             if (rg->cls != ING_INSTRUMENT)
                 continue;
             for (size_t i = line_at(&g, rg->start); i < g.nl && g.L[i].start < rg->end; i++) {
-                const char *s = NS(&g, i);
-                size_t n = g.L[i].nlen, q = 0;
-                size_t dk = digits(s, n, 0);
-                if (dk && dk + 1 < n && s[dk] == '.' && s[dk + 1] == ' ')
-                    q = dk + 2;
-                if (starts(s + q, n - q, "számú "))
-                    q += strlen("számú ");
-                if (starts(s + q, n - q, "melléklet "))
-                    q += strlen("melléklet ");
-                else if (starts(s + q, n - q, "függelék "))
-                    q += strlen("függelék ");
-                else
-                    continue;
-                if (starts(s + q, n - q, "az "))
-                    q += 3;
-                else if (starts(s + q, n - q, "a "))
-                    q += 2;
-                else
-                    continue;
-                if (!(ends(s, n, "rendelethez") || ends(s, n, "határozathoz") ||
-                      ends(s, n, "törvényhez")))
-                    continue;
-                size_t dl = n - q - 3; /* without "hez" */
-                char d[ING_KEY_MAX], k2[ING_KEY_MAX];
-                if (dl == 0 || dl >= ING_KEY_MAX)
-                    continue;
-                memcpy(d, s + q, dl);
-                d[dl] = 0;
-                st = key_of(&g, d, k2);
+                char k2[ING_KEY_MAX];
+                bool named;
+                st = annex_caption(&g, i, k2, &named);
                 if (st != CIK_OK)
                     goto fail;
-                if (!strncmp(k2, "D:", 2) || !strcmp(k2, rg->key))
+                if (!named || !strcmp(k2, rg->key))
                     continue;
                 for (size_t r2 = 0; r2 < nr; r2++)
                     if (r2 != r && !strcmp(R[r2].key, k2)) {

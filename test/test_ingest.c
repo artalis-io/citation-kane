@@ -7,7 +7,8 @@
  *   instrument turns unresolved, never concatenated into its neighbour;
  * - a heading without a contents entry, an entry without a heading, the first instrument's
  *   heading unreadable, false headings inside an instrument, an annex of another
- *   instrument;
+ *   instrument; an instrument's own annex after its region, and the captions that are
+ *   not its own; the county part heading in both forms;
  * - metamorphic: an entry removed, a heading removed, two instruments exchanged;
  * - conservation on random and truncated texts; invalid input; digests.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
@@ -371,6 +372,170 @@ static void test_annex_owner(void) {
     p = verify(&b, 0);
     if (p) {
         EXPECT(established(p, BASIC[0].key), "its own annex");
+        cik_ing_free(p);
+    }
+    free(b.s);
+}
+
+/* Two decrees, 31/2014 and 41/2014, and a Kúria decision whose contents entry has no key
+ * ("1/2014. JEH határozat": located by its identifier "1/2014." on its page). `caption`
+ * opens an annex printed on a page without a running header, after decree `after` (31 or
+ * 41). Every caption below contains "1/2014." ("31/2014.", "41/2014.", "21/2014."), so the
+ * keyless entry's identifier matches it as it matched "1. melléklet az 1/2020. (X. 8.) PTNM
+ * rendelethez" (2020-221). */
+static void build_annex_issue(buf *b, const char *caption, int after) {
+    b->n = 0;
+    put(b, "MAGYAR KÖZLÖNY 41. szám\n");
+    put(b, "M A G YA R O R S Z ÁG H I VATA LO S L A PJ A\n");
+    put(b, "2014. március 20., csütörtök\n");
+    put(b, "Tartalomjegyzék\n");
+    put(b, "31/2014. (III. 20.) Korm. rendelet A próbaszabályok egyes kérdéseiről 4252\n");
+    put(b, "41/2014. (III. 20.) Korm. rendelet A próbaeljárás egyes kérdéseiről 4254\n");
+    put(b, "1/2014. JEH határozat A Kúria jogegységi határozata 4256\n");
+    static const char *const DEC[2][2] = {
+        {"A Kormány 31/2014. (III. 20.) Korm. rendelete\n", "a próbaszabályok egyes kérdéseiről\n"},
+        {"A Kormány 41/2014. (III. 20.) Korm. rendelete\n", "a próbaeljárás egyes kérdéseiről\n"}};
+    for (int d = 0; d < 2; d++) {
+        if (d == 0)
+            put(b,
+                "\f4252 M A G YA R K Ö Z L Ö N Y • 2014. évi 41. szám\nIII. Kormányrendeletek\n");
+        else
+            put(b, "\fM A G YA R K Ö Z L Ö N Y • 2014. évi 41. szám 4254\n");
+        put(b, DEC[d][0]);
+        put(b, DEC[d][1]);
+        put(b, "1. § (1) E rendelet hatálya a próbaeljárásokra terjed ki.\n");
+        put(b, "2. § Ez a rendelet a kihirdetését követő napon lép hatályba.\n");
+        put(b, "\t\t Próba Péter s. k.,\n\t\t miniszterelnök\n");
+        if ((d == 0 && after == 31) || (d == 1 && after == 41)) {
+            put(b, "\f"); /* the annex's page: no running header, no page number */
+            put(b, caption);
+            put(b, "\nA próbatáblázat első sora\nA próbatáblázat második sora\n");
+        }
+    }
+    put(b, "\f4256 M A G YA R K Ö Z L Ö N Y • 2014. évi 41. szám\n");
+    put(b, "VIII. A Kúria határozatai\n");
+    put(b, "A Kúria 1/2014. JEH határozata\n");
+    put(b, "a próbaeljárásban hozott döntés elleni jogorvoslatról\n");
+    put(b, "A Kúria Jogegységi Panasz Tanácsa meghozta a következő határozatot.\n");
+    put(b, "A Magyar Közlönyt a Próbaminisztérium szerkeszti.\n");
+    put(b, "A szerkesztésért felelős: dr. Próba Pál.\n");
+    put(b, "Felelős kiadó: Próba Kiadó.\n");
+}
+
+/* An annex caption naming the instrument whose region it follows, with no other instrument
+ * between, belongs to that instrument (A2c.6 D; R/2020/PTNM/1). Any weaker evidence leaves
+ * the caption where it was: an `other` region owned by no instrument. */
+static void test_own_annex(void) {
+    buf b = {0};
+    const char *own = "1. melléklet a 31/2014. (III. 20.) Korm. rendelethez";
+    build_annex_issue(&b, own, 31);
+    cik_ing_partition *p = verify(&b, 0);
+    if (p) {
+        check_tiles(p, b.n);
+        size_t cap = offset_of(&b, own);
+        const ing_region *r = region_at(p, cap);
+        EXPECT(r && r->cls == ING_INSTRUMENT && !strcmp(r->key, "R/2014/KORM/31"),
+               "its own annex belongs to the decree: class %u key %s", r ? r->cls : 0,
+               r ? r->key : "-");
+        const ing_region *k = region_at(p, offset_of(&b, "A Kúria 1/2014. JEH határozata"));
+        EXPECT(k && k->cls == ING_OTHER && k->start == offset_of(&b, "A Kúria 1/2014. JEH"),
+               "the decision is located at its own heading: class %u", k ? k->cls : 0);
+        EXPECT(established(p, "R/2014/KORM/41"), "the next decree is established");
+        EXPECT(p->missing == 0, "nothing missing: %zu", p->missing);
+        cik_ing_free(p);
+    }
+
+    /* adversarial: the caption names the other decree of the issue, not the preceding one */
+    static const struct {
+        const char *caption;
+        int after;
+        const char *why;
+    } NOT_OWN[] = {
+        {"1. melléklet a 41/2014. (III. 20.) Korm. rendelethez", 31,
+         "a later instrument of the issue"},
+        {"1. melléklet a 21/2014. (II. 10.) Korm. rendelethez", 31,
+         "an instrument of another issue"},
+        {"1. melléklet a 31/2014. (III. 20.) Korm. rendelethez", 41,
+         "an instrument with another between"},
+        {"1. melléklet a 31/2014. (III. 20.) rendelethez", 31, "a designation without a key"},
+    };
+
+    for (size_t c = 0; c < sizeof NOT_OWN / sizeof NOT_OWN[0]; c++) {
+        build_annex_issue(&b, NOT_OWN[c].caption, NOT_OWN[c].after);
+        p = verify(&b, 0);
+        if (!p)
+            continue;
+        check_tiles(p, b.n);
+        /* the caption's line starts with its page's form feed */
+        size_t cap = offset_of(&b, NOT_OWN[c].caption) - 1;
+        const ing_region *r = region_at(p, cap);
+        EXPECT(r && r->cls == ING_OTHER && r->start == cap,
+               "a caption naming %s stays an other region: class %u", NOT_OWN[c].why,
+               r ? r->cls : 0);
+        const char *prev = NOT_OWN[c].after == 31 ? "R/2014/KORM/31" : "R/2014/KORM/41";
+        const ing_region *a = find_key(p, prev);
+        EXPECT(a && a->cls == ING_INSTRUMENT && a->end == cap,
+               "%s is established and ends at the caption (%s)", prev, NOT_OWN[c].why);
+        cik_ing_free(p);
+    }
+    free(b.s);
+}
+
+/* The part heading of the government offices' decrees in both forms: "megyei" (to 2022) and,
+ * after the 2023 rename, "vármegyei" (2023-175: its two lines ended R/2023/IM/18's region). A
+ * body line in the same words is not a heading. */
+static void test_county_part_heading(void) {
+    static const char *const FORMS[] = {"VI. A fővárosi és vármegyei kormányhivatal vezetőjének",
+                                        "X. A fővárosi és megyei kormányhivatal vezetőjének"};
+    for (size_t f = 0; f < 2; f++) {
+        buf b = {0};
+        build(&b, BASIC, 2, 2014);
+        size_t at = offset_of(&b, "A Magyar Közlönyt a Próbaminisztérium");
+        EXPECT(at != (size_t)-1, "layout");
+        if (at == (size_t)-1) {
+            free(b.s);
+            return;
+        }
+        buf c = {0};
+        char *head = malloc(at + 1);
+        if (!head)
+            exit(1);
+        memcpy(head, b.s, at);
+        head[at] = 0;
+        put(&c, head);
+        free(head);
+        size_t heading = c.n;
+        put(&c, FORMS[f]);
+        put(&c, "\na helyi önkormányzat nevében megalkotott rendeletei\n");
+        put(&c, b.s + at);
+        cik_ing_partition *p = verify(&c, 0);
+        if (p) {
+            check_tiles(p, c.n);
+            const ing_region *r = region_at(p, heading);
+            EXPECT(r && r->cls == ING_PART && r->start == heading, "%s: a part heading, class %u",
+                   FORMS[f], r ? r->cls : 0);
+            const ing_region *a = find_key(p, BASIC[1].key);
+            EXPECT(a && a->cls == ING_INSTRUMENT && a->end == heading,
+                   "%s: the decree ends at the part heading", FORMS[f]);
+            cik_ing_free(p);
+        }
+        free(c.s);
+        free(b.s);
+    }
+    /* adversarial: the same words as body text, and the heading with words after it */
+    item it[2] = {{BASIC[0].entry, BASIC[0].heading, BASIC[0].key,
+                   "fővárosi és vármegyei kormányhivatal vezetőjének\n"
+                   "VI. A fővárosi és vármegyei kormányhivatal vezetőjének döntése\n"
+                   "A fővárosi és vármegyei kormányhivatal vezetőjének\n"},
+                  BASIC[1]};
+    buf b = {0};
+    build(&b, it, 2, 2014);
+    cik_ing_partition *p = verify(&b, 0);
+    if (p) {
+        check_tiles(p, b.n);
+        const ing_region *r = find_key(p, BASIC[0].key);
+        EXPECT(r && r->cls == ING_INSTRUMENT && r->end == offset_of(&b, BASIC[1].heading),
+               "body lines in the heading's words do not split the decree");
         cik_ing_free(p);
     }
     free(b.s);
@@ -747,6 +912,8 @@ int main(void) {
     test_first_heading_unreadable();
     test_false_headings();
     test_annex_owner();
+    test_own_annex();
+    test_county_part_heading();
     test_metamorphic();
     test_conservation();
     test_line_terminators();
