@@ -50,6 +50,11 @@ def wilson(k, n, z=1.959963984540054):
 
 def main():
     audit, out = sys.argv[1], sys.argv[2]
+    worst_held = "--worst-held" in sys.argv          # held recorded_wrong do not count as discovery
+    vis_override = None
+    for a_ in sys.argv:
+        if a_.startswith("--vis-rate="):
+            vis_override = float(a_.split("=", 1)[1])
     man = json.load(open(os.path.join(audit, "manifest-2.json")))
     sample = {s["case"].split("-")[1]: s for s in man["instrument_sample"]}
     decisions = {}
@@ -66,6 +71,8 @@ def main():
     vis = [decisions[i]["decision"] for i, it in items.items()
            if it["kind"] == "not_recorded" and it.get("visible") and i in decisions]
     vis_real_rate = (sum(1 for d in vis if d in ("real", "partly")) / len(vis)) if vis else 1.0
+    if vis_override is not None:
+        vis_real_rate = vis_override
 
     views = {}
     for num, s in sample.items():
@@ -99,9 +106,11 @@ def main():
                 except (TypeError, ValueError):
                     c = 1.0
                 oc = op.get("outcome")
-                if oc in ("recorded", "recorded_wrong"):
+                if oc == "recorded" or (oc == "recorded_wrong" and not worst_held):
                     real_ops += c
                     rec_ops += c
+                elif oc == "recorded_wrong":
+                    real_ops += c
                 elif oc == "not_recorded":
                     if visible:
                         real_ops += c * vis_real_rate
@@ -110,7 +119,8 @@ def main():
             ins_real = real_ops > 0
             if ins_real:
                 ins_total += 1
-                if ii.get("record_idx") or ii.get("status") == "discovered":
+                held_only = worst_held and all(op.get("outcome") != "recorded" for op in ops)
+                if (ii.get("record_idx") or ii.get("status") == "discovered") and not held_only:
                     ins_disc += 1
                 else:
                     ins_zero += 1
