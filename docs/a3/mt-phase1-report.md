@@ -190,7 +190,29 @@ Every non-applied ledger operation, with its specific evidence; the full list is
     of the INSERT it times.
 - They are listed on the rows (`op_mismatch`) for Phase 2 reconciliation.
 
-## 4. Phase 0 differential
+## 4. Phase 0 differential (mode B)
 
-Pending: the Phase 0 corpus run. The same tool, rules and ledger will be applied to it, and
-the result will be added here as mode B.
+**Run.** `fix/a2c6-phase0` at a006b4a (binding dd749cd), on the frozen inputs, with witnesses
+re-issued. Records: `eval/a3/phase0/run/records.jsonl`, SHA-256 `77215a85…d6e2d6`. The
+same tool, matching rules (v1) and sealed ledger (`27f74b24…`) were used. The output is
+`differential/phase0.json`.
+
+**Result: identical to the frozen run.**
+- 385 operations: applied 276, held 105, visible but unsupported 1, silent 3.
+- Every row has the same class, record and blockers as in the frozen run.
+- The same 2 pipeline-only records remain.
+
+**Why there is no difference.** Phase 0 changed 7,856 records across the corpus
+(`eval/a3/phase0/differential-records.jsonl`), and none of them targets the Mt. This was
+checked on the changed-record list, not inferred. Which property of the Mt.'s amending
+instructions keeps them clear of the corrected mechanisms has not been analysed.
+
+**Consequences.**
+- Phase 0 is a corpus-level correction. For the Mt., modes A and B start from the same records.
+  Phase 2 still runs both modes, since the experiment design requires it. This result predicts
+  they will agree on the Mt.
+- **The false repeal from Mth. 15. § (1) persists in mode B.** It is outside Phase 0's scope,
+  which was limited to scope binding and typography.
+- **The Mt.'s remaining blocker distribution is unchanged** (§ 3). Phase 0's own open issues
+  (semantics holds on list instructions, bare "(2) bekezdés" after a qualifier, lists over
+  eight designations) do not appear on Mt. operations.
