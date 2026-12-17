@@ -2,7 +2,7 @@
 """The A2c.6 regression material against a build (test/regress/a2c6-transformation-integrity.json).
 
 Usage: a2c6_regress.py --dump AMEND_DUMP --views DIR --lexicon FILE [--witnesses DIR]
-                       [--cases FILE] [--json OUT] [--strict STAGE]
+                       [--cases FILE] [--phase0 FILE] [--json OUT] [--strict STAGE]
 
 Runs amend-dump --region R --policy 3 on the instrument of every case (the views' index,
 tools/view_run.py, gives the region; --witnesses, tools/identity_witness.py --v2 on a policy-3
@@ -22,6 +22,17 @@ run, the identity witnesses) and judges the carrier's records:
                           inserted unsafely (R/2016/EMMI/21 § 2): each must fail Q_PRE_PAYLOAD_REPAIR
                           on an unsafe insertion of the class the case names, and stay below
                           application; being held by another reason does not pass
+
+A3 phase 0 (--phase0, default test/regress/a3-phase0-corrective.json; "" skips it):
+
+  phase0_scope_binding    every record of the audited list instructions (records a6r-*,
+                          instruments a6i-*) has the scope its own designation carries
+                          (expect_scope; null for the whole unit), or is refused with the scope
+                          unbound; a record with another scope fails, whatever its level
+  phase0_typography       a superscript or subscript payload is rendered with its script
+                          (expect_new_text_contains, none of forbid_new_text_contains) or held;
+                          a case with expect_held_by must be held by payload_join on an
+                          undecided script site
 
 Each issue's repair map (mk/text-repair/ISSUE.json beside the issue text) is passed to amend-dump
 (--repair). Without --witnesses no record reaches identity, so the levels are compared through the
@@ -75,6 +86,8 @@ def main():
     ap.add_argument("--witnesses")
     ap.add_argument("--cases", default=str(Path(__file__).resolve().parents[1]
                                            / "test/regress/a2c6-transformation-integrity.json"))
+    ap.add_argument("--phase0", default=str(Path(__file__).resolve().parents[1]
+                                            / "test/regress/a3-phase0-corrective.json"))
     ap.add_argument("--json")
     ap.add_argument("--strict", type=int, default=0)
     a = ap.parse_args()
@@ -192,13 +205,57 @@ def main():
         # informational: "pass" means the correct record is qualified again
         report["known_collateral_policy3"].append({"case": c["case"], "pass": bool(same) and not any(
             held(x) for x in same), "records": [summary(x) for x in same]})
+    p0 = json.load(open(a.phase0, encoding="utf-8")) if a.phase0 else {}
+    report["phase0_scope_binding"] = []
+    for c in p0.get("scope_binding", []):
+        recs = [x for x in records(c["instrument"], c["issue"]) if x["carrier"] == c["carrier"]]
+        same = [x for x in recs if x["operation"] == c["operation"]
+                and targets_key(x["targets"]) == targets_key(c["targets"])]
+        right = [x for x in same if x.get("scope") == c["expect_scope"]]
+        refused = [x for x in same if x.get("scope") == "unbound" and x.get("support") != "supported"]
+        ok = bool(same) and len(right) + len(refused) == len(same)
+        if not ok:
+            fails["phase0"] += 1
+        report["phase0_scope_binding"].append({
+            "case": c["case"], "target": c["targets"][0], "pass": ok,
+            "outcome": "bound" if ok and right else "refused" if ok else "absent" if not same else "wrong_scope",
+            "scope": [x.get("scope") for x in same], "binding": [x.get("scope_binding") for x in same],
+            "levels": [x["qualification"]["level"] for x in same]})
+    report["phase0_typography"] = []
+    for c in p0.get("typography", []):
+        recs = [x for x in records(c["instrument"], c["issue"]) if x["carrier"] == c["carrier"]]
+        same = [x for x in recs if x["operation"] == c["operation"]
+                and targets_key(x["targets"]) == targets_key(c["targets"])]
+        scripts = [k for x in same for v in x.get("payload", {}).values() for k in v.get("scripts", [])]
+        if c.get("expect_held_by") == "payload_join":
+            ok = bool(same) and all(held(x) and x["qualification"].get("all", 0) & Q_PRE_PAYLOAD_JOIN
+                                    for x in same) and any(k[2] == "UNDECIDED" for k in scripts)
+            how = "held" if ok else "not_held"
+        else:
+            def fine(x):
+                t = x.get("new_text") or ""
+                return all(w in t for w in c["expect_new_text_contains"]) and not any(
+                    w in t for w in c.get("forbid_new_text_contains", []))
+            ok = bool(same) and all(held(x) or fine(x) for x in same)
+            how = "rendered" if same and all(fine(x) for x in same) else "held" if ok else "wrong"
+        if not ok:
+            fails["phase0"] += 1
+        report["phase0_typography"].append({"case": c["case"], "pass": ok, "outcome": how,
+                                            "scripts": scripts, "records": [summary(x) for x in same]})
     for c in cases["incomplete_carriers"]:
         recs = [x for x in records(c["instrument"], c["issue"]) if x["carrier"] == c["carrier"]]
         ok = all(held(x) for x in recs)
+        done = c.get("completed_by")
+        if not ok and done:
+            # a later change produced the missing records (its recorded reason): the instruction
+            # passes as complete when each named target now has its record, with its scope
+            have = {(t, x.get("scope")) for x in recs for t in x["targets"]}
+            ok = all((t, done.get("scope")) in have for t in done["targets"])
         if not ok:
             fails["incomplete"] += 1
         # no record under the carrier: nothing to hold, so the case tests nothing here (vacuous)
         report["incomplete_carriers"].append({"case": c["case"], "pass": ok, "records": len(recs),
+                                              "completed": bool(done) and not all(held(x) for x in recs),
                                               "vacuous": not recs,
                                               "qualified": sum(not held(x) for x in recs)})
     for c in cases["complete_across_groups"]:
@@ -226,7 +283,7 @@ def main():
             if not x["pass"] and k != "known_collateral_policy3":
                 print(f"FAIL {k} {x['case']}: {json.dumps(x, ensure_ascii=False)[:400]}")
     gate = {1: ["critical_payload", "control"], 2: ["critical_payload", "critical", "control"],
-            3: ["critical_payload", "critical", "control", "incomplete", "retrospective"]}.get(a.strict, [])
+            3: ["critical_payload", "critical", "control", "incomplete", "retrospective", "phase0"]}.get(a.strict, [])
     if any(fails[g] for g in gate):
         sys.exit(1)
 

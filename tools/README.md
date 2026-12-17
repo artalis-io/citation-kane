@@ -24,6 +24,8 @@ lives outside the repository, by default in `~/artalis.io/data/citation-kane`.
 | `qualification_waterfall.py` | A2c.5 stage 3: where each record stops under policy 2: the cumulative tiers, each tier alone, every overlap, identity by reason |
 | `witness_invalidation.py` | A2c.5 stage 3: version-1 witnesses, re-segmented issues and moved intervals invalidate every dependent witness, on a corpus sample |
 | `uncovered_accounting.py` | A2c.6: classify every amendment formula with no parser record (amend-dump's `uncovered_formula` lines) into non-amendment, missed, unsupported, ambiguous or unknown target; write the reconstruction-dependency artefact; draw and score an adjudicated sample |
+| `a3_phase0_differential.py` | A3 phase 0: two corpus runs compared record by record; every record whose level, support, scope, sentences or text changed, classified by mechanism (scope binding, pair frame, sentences, typography, atomicity), with the unexplained ones listed |
+| `typography_mutants.py` | A3 phase 0: mutants of `src/payload/typography.c` that `test_integrity` must reject (`make check`) |
 | `a2c6_audit_sample.py` | A2c.6: the independent audit's freeze record, sampling manifest and blind packets (record strata U, D, E, C, R; instrument-level representative and targeted), deterministic, fixed before any reading ([pre-registration](../docs/design/a2c6-audit-preregistration.md)) |
 | `label_mk.py` | Build gold records from labelled Magyar Közlöny excerpts (by exact substring) |
 | `harvest_short_titles.py` | Collect `(a továbbiakban: …)` definitions of laws as abbreviation-table candidates |

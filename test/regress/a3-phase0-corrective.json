@@ -1,0 +1,631 @@
+{
+ "description": "A3 phase 0 (2026-12-18): permanent regression material for the two defect classes the A2c.6 independent audit found in application-qualified records: distributed scope qualifiers (record level a6r-*, instrument level a6i-*) and superscript or subscript payloads. Cases are named by key, carrier and issue; no source text beyond short quotations of public legislation.",
+ "scope_binding": [
+  {
+   "case": "a6r-0232",
+   "audit": "a2c6-record",
+   "issue": "2025-086",
+   "instrument": "R/2025/EKM/22",
+   "carrier": "R/2025/EKM/22 § 2 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2020/ITM/45 § 2 (7)"
+   ],
+   "expect_scope": null,
+   "note": "a listed location without its own qualifier: the whole unit (the audit found the instruction incomplete: its siblings carried the qualifier)"
+  },
+  {
+   "case": "a6r-0232",
+   "audit": "a2c6-record",
+   "issue": "2025-086",
+   "instrument": "R/2025/EKM/22",
+   "carrier": "R/2025/EKM/22 § 2 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2020/ITM/45 § 16 (1)"
+   ],
+   "expect_scope": null,
+   "note": "a listed location without its own qualifier: the whole unit (the audit found the instruction incomplete: its siblings carried the qualifier)"
+  },
+  {
+   "case": "a6r-0232",
+   "audit": "a2c6-record",
+   "issue": "2025-086",
+   "instrument": "R/2025/EKM/22",
+   "carrier": "R/2025/EKM/22 § 2 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2020/ITM/45 § 17 (2)"
+   ],
+   "expect_scope": "closing",
+   "note": "the qualifier's own designation"
+  },
+  {
+   "case": "a6r-0608",
+   "audit": "a2c6-record",
+   "issue": "2024-061",
+   "instrument": "R/2024/AM/35",
+   "carrier": "R/2024/AM/35 § 13 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2021/AM/26 § 15 (2)"
+   ],
+   "expect_scope": null,
+   "note": "a listed location without its own qualifier: the whole unit (the audit found the instruction incomplete: its siblings carried the qualifier)"
+  },
+  {
+   "case": "a6r-0608",
+   "audit": "a2c6-record",
+   "issue": "2024-061",
+   "instrument": "R/2024/AM/35",
+   "carrier": "R/2024/AM/35 § 13 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2021/AM/26 § 15 (4)"
+   ],
+   "expect_scope": null,
+   "note": "a listed location without its own qualifier: the whole unit (the audit found the instruction incomplete: its siblings carried the qualifier)"
+  },
+  {
+   "case": "a6r-0608",
+   "audit": "a2c6-record",
+   "issue": "2024-061",
+   "instrument": "R/2024/AM/35",
+   "carrier": "R/2024/AM/35 § 13 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2021/AM/26 § 15 (8)"
+   ],
+   "expect_scope": "opening",
+   "note": "the qualifier's own designation"
+  },
+  {
+   "case": "a6r-0973",
+   "audit": "a2c6-record",
+   "issue": "2016-220",
+   "instrument": "R/2016/FM/88",
+   "carrier": "R/2016/FM/88 § 69 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2014/FM/15 § 4 (1)"
+   ],
+   "expect_scope": null,
+   "note": "a listed location without its own qualifier: the whole unit (the audit found the instruction incomplete: its siblings carried the qualifier)"
+  },
+  {
+   "case": "a6r-0973",
+   "audit": "a2c6-record",
+   "issue": "2016-220",
+   "instrument": "R/2016/FM/88",
+   "carrier": "R/2016/FM/88 § 69 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2014/FM/15 § 4 (3)"
+   ],
+   "expect_scope": null,
+   "note": "a listed location without its own qualifier: the whole unit (the audit found the instruction incomplete: its siblings carried the qualifier)"
+  },
+  {
+   "case": "a6r-0973",
+   "audit": "a2c6-record",
+   "issue": "2016-220",
+   "instrument": "R/2016/FM/88",
+   "carrier": "R/2016/FM/88 § 69 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2014/FM/15 § 6 (1)"
+   ],
+   "expect_scope": null,
+   "note": "a listed location without its own qualifier: the whole unit (the audit found the instruction incomplete: its siblings carried the qualifier)"
+  },
+  {
+   "case": "a6r-0973",
+   "audit": "a2c6-record",
+   "issue": "2016-220",
+   "instrument": "R/2016/FM/88",
+   "carrier": "R/2016/FM/88 § 69 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2014/FM/15 § 6 (2)"
+   ],
+   "expect_scope": null,
+   "note": "a listed location without its own qualifier: the whole unit (the audit found the instruction incomplete: its siblings carried the qualifier)"
+  },
+  {
+   "case": "a6r-0973",
+   "audit": "a2c6-record",
+   "issue": "2016-220",
+   "instrument": "R/2016/FM/88",
+   "carrier": "R/2016/FM/88 § 69 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2014/FM/15 § 7"
+   ],
+   "expect_scope": "closing",
+   "note": "the qualifier's own designation"
+  },
+  {
+   "case": "a6r-1265",
+   "audit": "a2c6-record",
+   "issue": "2025-075",
+   "instrument": "TV/2025/67",
+   "carrier": "TV/2025/67 § 110 3.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2012/185 § 32/A (4g)"
+   ],
+   "expect_scope": null,
+   "note": "a listed location without its own qualifier: the whole unit (the audit found the instruction incomplete: its siblings carried the qualifier)"
+  },
+  {
+   "case": "a6r-1265",
+   "audit": "a2c6-record",
+   "issue": "2025-075",
+   "instrument": "TV/2025/67",
+   "carrier": "TV/2025/67 § 110 3.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2012/185 § 83/A"
+   ],
+   "expect_scope": "opening",
+   "note": "the qualifier's own designation"
+  },
+  {
+   "case": "a6r-1486",
+   "audit": "a2c6-record",
+   "issue": "2017-130",
+   "instrument": "R/2017/FM/42",
+   "carrier": "R/2017/FM/42 § 185 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2012/VM/86 § 5 (1)"
+   ],
+   "expect_scope": null,
+   "note": "a listed location without its own qualifier: the whole unit (the audit found the instruction incomplete: its siblings carried the qualifier)"
+  },
+  {
+   "case": "a6r-1486",
+   "audit": "a2c6-record",
+   "issue": "2017-130",
+   "instrument": "R/2017/FM/42",
+   "carrier": "R/2017/FM/42 § 185 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2012/VM/86 § 5 (2)"
+   ],
+   "expect_scope": null,
+   "note": "a listed location without its own qualifier: the whole unit (the audit found the instruction incomplete: its siblings carried the qualifier)"
+  },
+  {
+   "case": "a6r-1486",
+   "audit": "a2c6-record",
+   "issue": "2017-130",
+   "instrument": "R/2017/FM/42",
+   "carrier": "R/2017/FM/42 § 185 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2012/VM/86 § 5 (3)"
+   ],
+   "expect_scope": null,
+   "note": "a listed location without its own qualifier: the whole unit (the audit found the instruction incomplete: its siblings carried the qualifier)"
+  },
+  {
+   "case": "a6r-1486",
+   "audit": "a2c6-record",
+   "issue": "2017-130",
+   "instrument": "R/2017/FM/42",
+   "carrier": "R/2017/FM/42 § 185 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2012/VM/86 § 5 (6)"
+   ],
+   "expect_scope": null,
+   "note": "a listed location without its own qualifier: the whole unit (the audit found the instruction incomplete: its siblings carried the qualifier)"
+  },
+  {
+   "case": "a6r-1486",
+   "audit": "a2c6-record",
+   "issue": "2017-130",
+   "instrument": "R/2017/FM/42",
+   "carrier": "R/2017/FM/42 § 185 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2012/VM/86 § 5 (7)"
+   ],
+   "expect_scope": "opening",
+   "note": "the qualifier's own designation"
+  },
+  {
+   "case": "a6i-052",
+   "audit": "a2c6-instrument",
+   "issue": "2022-125",
+   "instrument": "TV/2022/22",
+   "carrier": "TV/2022/22 § 236 (1)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2021/140 § 16 (1) a)"
+   ],
+   "expect_scope": null,
+   "note": "the listed location without its own qualifier: the whole unit"
+  },
+  {
+   "case": "a6i-052",
+   "audit": "a2c6-instrument",
+   "issue": "2022-125",
+   "instrument": "TV/2022/22",
+   "carrier": "TV/2022/22 § 236 (1)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2021/140 § 46 (1)"
+   ],
+   "expect_scope": "opening",
+   "note": "positive control: the qualifier's own designation"
+  },
+  {
+   "case": "a6i-052",
+   "audit": "a2c6-instrument",
+   "issue": "2022-125",
+   "instrument": "TV/2022/22",
+   "carrier": "TV/2022/22 § 239",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2022/21 § 19 h)"
+   ],
+   "expect_scope": null,
+   "note": "the listed location without its own qualifier: the whole unit"
+  },
+  {
+   "case": "a6i-052",
+   "audit": "a2c6-instrument",
+   "issue": "2022-125",
+   "instrument": "TV/2022/22",
+   "carrier": "TV/2022/22 § 239",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2022/21 § 20 (1) d)"
+   ],
+   "expect_scope": null,
+   "note": "the listed location without its own qualifier: the whole unit"
+  },
+  {
+   "case": "a6i-052",
+   "audit": "a2c6-instrument",
+   "issue": "2022-125",
+   "instrument": "TV/2022/22",
+   "carrier": "TV/2022/22 § 239",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2022/21 § 21"
+   ],
+   "expect_scope": "opening",
+   "note": "positive control: the qualifier's own designation"
+  },
+  {
+   "case": "a6i-067",
+   "audit": "a2c6-instrument",
+   "issue": "2018-208",
+   "instrument": "TV/2018/126",
+   "carrier": "TV/2018/126 § 159 8.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2014/37 § 20 (1) a)"
+   ],
+   "expect_scope": null,
+   "note": "the listed location without its own qualifier: the whole unit"
+  },
+  {
+   "case": "a6i-067",
+   "audit": "a2c6-instrument",
+   "issue": "2018-208",
+   "instrument": "TV/2018/126",
+   "carrier": "TV/2018/126 § 159 8.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2014/37 § 20 (1) b)"
+   ],
+   "expect_scope": null,
+   "note": "the listed location without its own qualifier: the whole unit"
+  },
+  {
+   "case": "a6i-067",
+   "audit": "a2c6-instrument",
+   "issue": "2018-208",
+   "instrument": "TV/2018/126",
+   "carrier": "TV/2018/126 § 159 8.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2014/37 § 22 (1)"
+   ],
+   "expect_scope": null,
+   "note": "the listed location without its own qualifier: the whole unit"
+  },
+  {
+   "case": "a6i-067",
+   "audit": "a2c6-instrument",
+   "issue": "2018-208",
+   "instrument": "TV/2018/126",
+   "carrier": "TV/2018/126 § 159 8.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2014/37 § 23 (1)"
+   ],
+   "expect_scope": null,
+   "note": "the listed location without its own qualifier: the whole unit"
+  },
+  {
+   "case": "a6i-067",
+   "audit": "a2c6-instrument",
+   "issue": "2018-208",
+   "instrument": "TV/2018/126",
+   "carrier": "TV/2018/126 § 159 8.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2014/37 § 35 (1)"
+   ],
+   "expect_scope": "opening",
+   "note": "positive control: the qualifier's own designation"
+  },
+  {
+   "case": "a6i-067",
+   "audit": "a2c6-instrument",
+   "issue": "2018-208",
+   "instrument": "TV/2018/126",
+   "carrier": "TV/2018/126 § 159 13.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2014/37 § 34 (4) b)"
+   ],
+   "expect_scope": null,
+   "note": "the listed location without its own qualifier: the whole unit"
+  },
+  {
+   "case": "a6i-067",
+   "audit": "a2c6-instrument",
+   "issue": "2018-208",
+   "instrument": "TV/2018/126",
+   "carrier": "TV/2018/126 § 159 13.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2014/37 § 113 (1)"
+   ],
+   "expect_scope": null,
+   "note": "the listed location without its own qualifier: the whole unit"
+  },
+  {
+   "case": "a6i-067",
+   "audit": "a2c6-instrument",
+   "issue": "2018-208",
+   "instrument": "TV/2018/126",
+   "carrier": "TV/2018/126 § 159 13.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2014/37 § 113 (2)"
+   ],
+   "expect_scope": "opening",
+   "note": "positive control: the qualifier's own designation"
+  },
+  {
+   "case": "a6i-074",
+   "audit": "a2c6-instrument",
+   "issue": "2021-084",
+   "instrument": "TV/2021/39",
+   "carrier": "TV/2021/39 § 77 c)",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "TV/2016/74 § 9 (1)"
+   ],
+   "expect_scope": null,
+   "note": "the listed location without its own qualifier: the whole unit"
+  },
+  {
+   "case": "a6i-074",
+   "audit": "a2c6-instrument",
+   "issue": "2021-084",
+   "instrument": "TV/2021/39",
+   "carrier": "TV/2021/39 § 77 c)",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "TV/2016/74 § 10 (1)"
+   ],
+   "expect_scope": "opening",
+   "note": "positive control: the qualifier's own designation"
+  },
+  {
+   "case": "a6i-133",
+   "audit": "a2c6-instrument",
+   "issue": "2018-208",
+   "instrument": "TV/2018/128",
+   "carrier": "TV/2018/128 § 37 c)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2013/135 § 11/A (3)"
+   ],
+   "expect_scope": null,
+   "note": "the listed location without its own qualifier: the whole unit"
+  },
+  {
+   "case": "a6i-133",
+   "audit": "a2c6-instrument",
+   "issue": "2018-208",
+   "instrument": "TV/2018/128",
+   "carrier": "TV/2018/128 § 37 c)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2013/135 § 11/B (1)"
+   ],
+   "expect_scope": "opening",
+   "note": "positive control: the qualifier's own designation"
+  },
+  {
+   "case": "a6i-170",
+   "audit": "a2c6-instrument",
+   "issue": "2013-221",
+   "instrument": "TV/2013/250",
+   "carrier": "TV/2013/250 § 162 b)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "TV/2012/30 § 12 (1)"
+   ],
+   "expect_scope": "opening",
+   "note": "positive control: the qualifier's own designation"
+  }
+ ],
+ "typography": [
+  {
+   "case": "a6r-0482",
+   "audit": "a2c6-record",
+   "issue": "2023-116",
+   "instrument": "R/2023/KORM/380",
+   "carrier": "R/2023/KORM/380 § 1",
+   "operation": "INSERT",
+   "targets": [
+    "R/2021/KORM/83 § 7/M"
+   ],
+   "expect_new_text_contains": [
+    "4,0 m²/m²,",
+    "100 m²-t,"
+   ],
+   "forbid_new_text_contains": [
+    "m2 ",
+    "m3 ",
+    "CO2 "
+   ]
+  },
+  {
+   "case": "a6r-0494",
+   "audit": "a2c6-record",
+   "issue": "2021-166",
+   "instrument": "R/2021/KORM/525",
+   "carrier": "R/2021/KORM/525 § 3",
+   "operation": "INSERT",
+   "targets": [
+    "R/2021/KORM/83 § 7/T"
+   ],
+   "expect_new_text_contains": [
+    "2,4 m²/m²,",
+    "3 000 m²,"
+   ],
+   "forbid_new_text_contains": [
+    "m2 ",
+    "m3 ",
+    "CO2 "
+   ]
+  },
+  {
+   "case": "a6r-0659",
+   "audit": "a2c6-record",
+   "issue": "2026-027",
+   "instrument": "R/2026/KORM/56",
+   "carrier": "R/2026/KORM/56 § 6 (2)",
+   "operation": "INSERT",
+   "targets": [
+    "R/2025/KORM/335 § 2/J (7)"
+   ],
+   "expect_new_text_contains": [
+    "5,5 m²/telek m²,",
+    "2,5 m²/ telek m²,"
+   ],
+   "forbid_new_text_contains": [
+    "m2 ",
+    "m3 ",
+    "CO2 "
+   ]
+  },
+  {
+   "case": "a6r-0827",
+   "audit": "a2c6-record",
+   "issue": "2021-018",
+   "instrument": "R/2021/KORM/47",
+   "carrier": "R/2021/KORM/47 § 6",
+   "operation": "INSERT",
+   "targets": [
+    {
+     "from": "R/2018/KORM/141 § 6 (3a)",
+     "to": "R/2018/KORM/141 § 6 (3b)"
+    }
+   ],
+   "expect_new_text_contains": [
+    "1,2 m²/ m²,",
+    "10 000 m²,"
+   ],
+   "forbid_new_text_contains": [
+    "m2 ",
+    "m3 ",
+    "CO2 "
+   ]
+  },
+  {
+   "case": "a6r-0903",
+   "audit": "a2c6-record",
+   "issue": "2024-047",
+   "instrument": "R/2024/KORM/94",
+   "carrier": "R/2024/KORM/94 § 2",
+   "operation": "REENACT",
+   "targets": [
+    "R/2016/KORM/382 § 26 (1)"
+   ],
+   "expect_new_text_contains": [
+    "CO₂-kibocsátásának"
+   ],
+   "forbid_new_text_contains": [
+    "m2 ",
+    "m3 ",
+    "CO2 "
+   ]
+  },
+  {
+   "case": "a6r-1013",
+   "audit": "a2c6-record",
+   "issue": "2014-145",
+   "instrument": "R/2014/EMMI/45",
+   "carrier": "R/2014/EMMI/45 § 48",
+   "operation": "REENACT",
+   "targets": [
+    "R/2012/EMMI/20 § 178 (6)"
+   ],
+   "expect_new_text_contains": [
+    "m²/fő"
+   ],
+   "forbid_new_text_contains": [
+    "m2 ",
+    "m3 ",
+    "CO2 "
+   ]
+  },
+  {
+   "case": "a6r-1359",
+   "audit": "a2c6-record",
+   "issue": "2014-174",
+   "instrument": "R/2014/MEKH/12",
+   "carrier": "R/2014/MEKH/12 § 11",
+   "operation": "REENACT",
+   "targets": [
+    "R/2013/MEKH/1 § 30 (1)"
+   ],
+   "expect_new_text_contains": [
+    "100 m³/h"
+   ],
+   "forbid_new_text_contains": [
+    "m2 ",
+    "m3 ",
+    "CO2 "
+   ]
+  },
+  {
+   "case": "a6r-0821",
+   "audit": "a2c6-record",
+   "issue": "2024-051",
+   "instrument": "R/2024/KORM/101",
+   "carrier": "R/2024/KORM/101 § 2",
+   "operation": "INSERT",
+   "targets": [
+    "R/2017/KORM/98 § 4/F"
+   ],
+   "expect_held_by": "payload_join",
+   "expect_scripts": [
+    "UNDECIDED"
+   ],
+   "note": "'150 m2' / 'nettó' and '200 m2' / 'alapterülete': a table token before a line break and a letter: the digit's form and the space are not established; the record must be held"
+  }
+ ]
+}

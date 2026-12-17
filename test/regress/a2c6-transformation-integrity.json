@@ -370,7 +370,15 @@
    ],
    "level": "qualified_for_application",
    "missing_operations": 1,
-   "expected": "33. § a) also replaces „kedvezményezettek” in 4. § (1) bekezdés nyitó szövegrésze; no record for that target (records exist for 10. § (2), 11. § (1) j) and q), 11. § (3), 17. § (1))."
+   "expected": "33. § a) also replaces „kedvezményezettek” in 4. § (1) bekezdés nyitó szövegrésze; no record for that target (records exist for 10. § (2), 11. § (1) j) and q), 11. § (3), 17. § (1)).",
+   "completed_by": {
+    "change": "a3-phase0",
+    "targets": [
+     "R/2017/FM/21 § 4 (1)"
+    ],
+    "scope": "opening",
+    "reason": "A3 phase 0: the qualifier word „nyitó szövegrészében” no longer moves the pair frame past the first listed designation, so the missing record (4. § (1), opening words) is produced and the instruction is complete; docs/validation/a3-phase0-corrective-2026-12-18.md"
+   }
   },
   {
    "case": "rc-0074",
