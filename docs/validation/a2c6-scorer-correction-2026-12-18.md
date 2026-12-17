@@ -117,11 +117,13 @@ That gives 14 cases. The preserved judgements stand until the re-adjudication de
 
 **Address matches the corrected rule still judges wrong.** Edits whose address the record
 matches but whose scope it does not hold go to `scope-for-adjudication.json`:
-- baseline: 114 edits in 80 cases (67 unclassified, 42 row, cell or part, 5 classified but
-  not held);
+- baseline: 114 edits in 85 cases:
+  - 80 cases with an unclassified scope or a row, cell or part (67 and 42 edits);
+  - 5 cases (qa-0045, 0052, 0129, 0209, 1248) whose scope is classified but not held by
+    the record;
 - stage 5: 10 edits in 10 cases.
 
-They are listed, not re-scored.
+They are listed, not re-scored. They are packet set (d), § 4.
 
 ## 3. Headline figures, original and provisional
 
@@ -176,6 +178,14 @@ verdict.
   drawn with seed 20261218 from 1,940 such cases (32 baseline, 8 stage 5), to detect scorer
   false negatives.
 
+- **(d) the 95 cases of `scope-for-adjudication.json`** (85 baseline, 10 stage 5). They
+  were added after registration, at the coordinator's request:
+  - packets R-064 to R-158, shuffled with seed 20261219;
+  - files `batch-04` to `batch-07` and `packets-d.json`;
+  - the key is `internal/key-d.json`; no positive controls.
+
+  The original files were not changed.
+
 **Positive controls.** The 40 sample cases are the positive controls. Their markings and the
 set memberships are only in `internal/key.json`.
 
@@ -187,13 +197,17 @@ set memberships are only in `internal/key.json`.
 
 The file's own SHA-256 is `2fc2a933…`.
 
+Set (d) is registered separately, in `registered-d.sha256` (`f384327a…`):
+- `packets-d.json` `bd7bc13b…`;
+- `batch-04` to `batch-07`;
+- `internal/key-d.json` `6f58c5c3…`.
+
 ## 5. Limits
 
 - **The re-adjudication is pending.** Until it is run, the preserved figures stand and the
   provisional ones are a hypothesis.
-- **The 80 baseline and 10 stage-5 cases listed in § 2 are not in the packets.** These are
-  the unclassified scopes, rows, cells and parts. Their verdicts stay those of the original
-  adjudication.
+- **Set (d) was registered after sets (a)–(c).** Its 95 cases keep the original
+  adjudication's verdicts until it is adjudicated.
 - **The reverse case is not re-scored.** An auditor who gives no scope while the record has
   one may mean a narrower record. Sample (c) is there to detect that.
 - **Packets in set (a) show a current record; the others do not.** Presence of a current

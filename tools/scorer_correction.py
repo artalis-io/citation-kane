@@ -29,6 +29,10 @@ packets   writes the independent re-adjudication packets to OUT, blind to every 
           cases the original rule judged right in every field. Packets are shuffled with the
           seed; set membership and the positive controls are in OUT/internal/key.json only.
           INSTRUCTIONS.md is written by hand; registered.sha256 is written afterwards.
+packets-d (--baseline, --stage5, --rescored, --out as above; --seed, default 20261219) adds set
+          (d), every case of the re-scoring's scope-for-adjudication.json, shuffled, as new
+          batches after the existing ones, with packets-d.json and internal/key-d.json; it
+          refuses to overwrite any file.
 
 Python standard library only.
 """
@@ -297,6 +301,44 @@ def packets(a):
                      indent=1))
 
 
+def packets_d(a):
+    """set (d): every case of scope-for-adjudication.json, as new batches beside the registered ones"""
+    out = Path(a.out)
+    existing = json.load(open(out / "packets.json", encoding="utf-8"))
+    nb = len(sorted(out.glob("batch-*.json")))
+    audits = {"baseline": Path(a.baseline), "stage5": Path(a.stage5)}
+    man, pk = {}, {}
+    for name, d in audits.items():
+        for s in json.load(open(d / "manifest.json", encoding="utf-8"))["sample"]:
+            man[s["case"]] = (name, s)
+        for p in json.load(open(d / "packets.json", encoding="utf-8")):
+            pk[p["case"]] = p
+    cases = sorted({x["case"] for name in audits
+                    for x in json.load(open(Path(a.rescored) / name / "scope-for-adjudication.json", encoding="utf-8"))})
+    random.Random(a.seed).shuffle(cases)
+    plist, key = [], []
+    for i, c in enumerate(cases, len(existing) + 1):
+        name, s = man[c]
+        p = pk[c]
+        pid = f"R-{i:03d}"
+        plist.append({"packet": pid, "case": c, "audit": name, "instrument": p["instrument"],
+                      "promulgated": p.get("promulgated"),
+                      "source": {"file": p["file"], "line": p["line"], "opening_words": p.get("opening_words")},
+                      "record_as_audited": audited_record(s)})
+        key.append({"packet": pid, "case": c, "audit": name, "sets": ["d"], "positive_control": False,
+                    "basis": "address matches a scoped auditor edit the corrected rule still judges wrong"})
+    files = {"packets-d.json": plist, "internal/key-d.json": {"seed": a.seed, "packets": key}}
+    for i in range(0, len(plist), 25):
+        files[f"batch-{nb + i // 25 + 1:02d}.json"] = plist[i:i + 25]
+    clash = [f for f in files if (out / f).exists()]
+    if clash:
+        raise SystemExit(f"scorer_correction: {clash} exist; registered files are never overwritten")
+    for f, v in files.items():
+        (out / f).write_text(json.dumps(v, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(json.dumps({"packets": len(plist), "files": sorted(files),
+                      "by_audit": dict(collections.Counter(k["audit"] for k in key))}, indent=1))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="mode", required=True)
@@ -310,8 +352,12 @@ def main():
         p.add_argument(k, required=True)
     p.add_argument("--seed", type=int, default=20261218)
     p.add_argument("--sample", type=int, default=40)
+    q = sub.add_parser("packets-d")
+    for k in ("--baseline", "--stage5", "--rescored", "--out"):
+        q.add_argument(k, required=True)
+    q.add_argument("--seed", type=int, default=20261219)
     a = ap.parse_args()
-    rescore(a) if a.mode == "rescore" else packets(a)
+    {"rescore": rescore, "packets": packets, "packets-d": packets_d}[a.mode](a)
 
 
 if __name__ == "__main__":
