@@ -1,0 +1,130 @@
+{
+  "lean": {
+    "driver": "driver.c",
+    "sources": [
+      "src/integrity/semantics.c",
+      "src/integrity/inventory.c",
+      "src/verify/verify.c",
+      "src/verify/scope.c",
+      "src/verify/commence.c",
+      "src/verify/opdecide.c",
+      "src/verify/bind.c",
+      "src/verify/clauses.c",
+      "src/verify/civil.c",
+      "src/addr/addr.c",
+      "src/core/foundation.c"
+    ],
+    "defs": "CompletenessDefs.lean",
+    "data": "CompletenessData.lean",
+    "main": "Completeness.lean",
+    "namespace": "CikCompleteness",
+    "run": {
+      "main": "CompletenessRun.lean",
+      "cases": 100000
+    },
+    "theorems": [
+      "matchTable",
+      "granTable1",
+      "granTable2",
+      "granTable3",
+      "granTable4",
+      "granTable5",
+      "granTable6",
+      "opTable",
+      "scopeTable1",
+      "scopeTable2",
+      "coverage",
+      "perfect_iff",
+      "assign_iff",
+      "mem_rm",
+      "rm_le",
+      "rm_lt",
+      "nodup_sub_length",
+      "perfect_bijection",
+      "assign_le_best",
+      "checkMatch_spec",
+      "correspondence",
+      "witness_rows",
+      "granularity_sound",
+      "subtitle_sound",
+      "heading_refused",
+      "part_never_whole",
+      "no_broadening",
+      "whole_instrument_refused",
+      "whole_instrument_sound",
+      "commencement_words",
+      "insert_with_text",
+      "phrase_part",
+      "operation_sound",
+      "witness_granularity",
+      "witness_scope"
+    ],
+    "axiom_free": [
+      "matchTable",
+      "granTable1",
+      "granTable2",
+      "granTable3",
+      "granTable4",
+      "granTable5",
+      "granTable6",
+      "opTable",
+      "scopeTable1",
+      "scopeTable2",
+      "coverage",
+      "witness_rows",
+      "witness_granularity",
+      "witness_scope"
+    ],
+    "c_mutants": [
+      {
+        "name": "greedy-first-fit",
+        "file": "src/integrity/inventory.c",
+        "from": "        if (owner[i] < 0 || augment(ni, rel, ctx, owner[i], owner, seen, depth + 1)) {",
+        "to": "        if (owner[i] < 0) {",
+        "theorem": "matchTable"
+      },
+      {
+        "name": "granularity-label-ignored",
+        "file": "src/integrity/semantics.c",
+        "from": "        if (f->lead_kind == f->target_kind && f->label_equal)",
+        "to": "        if (f->lead_kind == f->target_kind)",
+        "theorem": "granTable2"
+      },
+      {
+        "name": "heading-passes",
+        "file": "src/integrity/semantics.c",
+        "from": "        return f->heading ? SEM_HEADING : SEM_GRANULARITY;",
+        "to": "        return f->heading ? 0 : SEM_GRANULARITY;",
+        "theorem": "granTable2"
+      },
+      {
+        "name": "sentence-as-whole-unit",
+        "file": "src/integrity/semantics.c",
+        "from": "    if ((words & SEM_W_SENTENCE) && !f->sentences)",
+        "to": "    if (0)",
+        "theorem": "scopeTable1"
+      },
+      {
+        "name": "whole-instrument-unit-named-ignored",
+        "file": "src/integrity/semantics.c",
+        "from": "        return f->unit_named || (words & SEM_W_PARTS) ? SEM_SCOPE : 0;",
+        "to": "        return (words & SEM_W_PARTS) ? SEM_SCOPE : 0;",
+        "theorem": "scopeTable1"
+      },
+      {
+        "name": "phrase-opening-words-ignored",
+        "file": "src/integrity/semantics.c",
+        "from": "    if (op == AM_REPLACE_TEXT || op == AM_REPEAL_TEXT) {",
+        "to": "    if (0) {",
+        "theorem": "scopeTable1"
+      },
+      {
+        "name": "commencement-old-text-ignored",
+        "file": "src/integrity/semantics.c",
+        "from": "        return (words & (SEM_W_PHRASE | SEM_W_SENTENCE)) && !f->has_old && !f->sentences ? SEM_SCOPE",
+        "to": "        return (words & (SEM_W_PHRASE | SEM_W_SENTENCE)) && !f->sentences ? SEM_SCOPE",
+        "theorem": "scopeTable2"
+      }
+    ]
+  }
+}

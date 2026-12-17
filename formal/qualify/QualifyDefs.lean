@@ -243,4 +243,237 @@ def checkRow (row : List Nat) : Bool :=
   | some (e, own, ids, w, x, src, v) => decide (qualify2 e own ids w x src = v)
   | none => false
 
+/-! ## Policy 3 (cik_q_qualify3, cik_q_atomic, cik_q_instructions, cik_q_ids3,
+cik_q_payload_pre; src/qualify/qualify3.c, A2c.6) -/
+
+def hasBit (v k : Nat) : Bool := v / 2 ^ k % 2 == 1
+
+/-- Q_PRE_INSTRUCTION, bit 23: atomicity's alone -/
+def INSTRUCTION := 23
+/-- the integrity preconditions a caller sets (qualify3.h): 24 a payload join, 25 the
+semantics, 26 a missing obligation, 27 a surplus target, 28 an unresolved inventory -/
+def callerBits : List Nat := [24, 25, 26, 27, 28]
+
+/-- the integrity preconditions a caller's bits hold; every other bit is ignored -/
+def intFails (integ : Nat) : List Nat := callerBits.filter (hasBit integ)
+
+/-- the C's bits of a list of reasons, up to the integrity preconditions -/
+def maskW (l : List Nat) : Nat := sumR ((List.range 29).map (fun k => if l.contains k then 2 ^ k else 0))
+
+/-- Policy 3: policy 2, then the integrity preconditions, which hold a record qualified for
+application or identity at identity; a refused or structural record keeps identity's reasons,
+and every failing precondition is counted in `all` (policy 2's reasons are bits 0-22). -/
+def qualify3 (e : Edit) (own : Nat) (ids : Ids) (w : Option Wit) (x : Expect) (source integ : Nat) :
+    Verdict :=
+  let v := qualify2 e own ids w x source
+  let b := intFails integ
+  if b.isEmpty || v.level == 0 || v.level == 1 then ⟨v.level, v.reasons, v.all + maskW b⟩
+  else ⟨2, (if v.level == 3 then 0 else v.reasons) + maskW b, v.all + maskW b⟩
+
+/-- a policy-3 row: the integrity bits and the C's policy-3 verdict, then a policy-2 row -/
+def check3 (row : List Nat) : Bool :=
+  match row with
+  | integ :: lv :: rsn :: al :: r =>
+    match parseRow r with
+    | some (e, own, ids, w, x, src, v) =>
+      decide (qualify2 e own ids w x src = v) && decide (qualify3 e own ids w x src integ = ⟨lv, rsn, al⟩)
+    | none => false
+  | _ => false
+
+/-! ### Atomicity -/
+
+def vz : Verdict := ⟨0, 0, 0⟩
+
+/-- the bits with Q_PRE_INSTRUCTION set -/
+def orI (x : Nat) : Nat := if hasBit x INSTRUCTION then x else x + 2 ^ INSTRUCTION
+
+/-- another record of record i's instruction (the same instruction index) is below
+application -/
+def other (vs : List Verdict) (inst : List Nat) (i : Nat) : Bool :=
+  (List.range vs.length).any (fun j =>
+    j != i && inst.getD j 0 == inst.getD i 0 && (vs.getD j vz).level != 3)
+
+def atomic1 (vs : List Verdict) (inst : List Nat) (i : Nat) : Verdict :=
+  let v := vs.getD i vz
+  if other vs inst i then
+    if v.level == 3 then ⟨2, 2 ^ INSTRUCTION, orI v.all⟩
+    else if v.level == 2 then ⟨2, orI v.reasons, orI v.all⟩
+    else ⟨v.level, v.reasons, orI v.all⟩
+  else v
+
+/-- cik_q_atomic over an instrument's verdicts -/
+def atomic (vs : List Verdict) (inst : List Nat) : List Verdict :=
+  (List.range vs.length).map (atomic1 vs inst)
+
+def readVs : Nat → List Nat → Option (List Verdict × List Nat)
+  | 0, l => some ([], l)
+  | k + 1, a :: b :: c :: l =>
+    match readVs k l with
+    | some (vs, r) => some (⟨a, b, c⟩ :: vs, r)
+    | none => none
+  | _ + 1, _ => none
+
+/-- an atomicity row: n, the instruction indexes, the verdicts in, the C's verdicts out -/
+def checkAtomic (row : List Nat) : Bool :=
+  match row with
+  | n :: r =>
+    let inst := r.take n
+    match readVs n (r.drop n) with
+    | some (vs, r2) =>
+      match readVs n r2 with
+      | some (out, []) => inst.length == n && decide (atomic vs inst = out)
+      | _ => false
+    | none => false
+  | [] => false
+
+/-- cik_q_dependent's step for record i: a record qualified for application whose dependency
+(the first record of the instruction it depends on; any index past the records: none) has a
+record of its instruction below application, in the verdicts as they stand, is held at
+identity with Q_PRE_INSTRUCTION -/
+def depStep (inst dep : List Nat) (vs : List Verdict) (i : Nat) : List Verdict :=
+  let d := dep.getD i 0
+  if vs.length ≤ d || (vs.getD i vz).level != 3 then vs
+  else if (List.range vs.length).any (fun j => inst.getD j 0 == inst.getD d 0 && (vs.getD j vz).level != 3) then
+    vs.set i ⟨2, 2 ^ INSTRUCTION, orI (vs.getD i vz).all⟩
+  else vs
+
+/-- cik_q_dependent: one pass over the records in order, in place -/
+def dependent (vs : List Verdict) (inst dep : List Nat) : List Verdict :=
+  (List.range vs.length).foldl (depStep inst dep) vs
+
+/-- a dependency row: n, the instruction indexes, the dependencies, the verdicts in, the C's
+verdicts out -/
+def checkDep (row : List Nat) : Bool :=
+  match row with
+  | n :: r =>
+    let inst := r.take n
+    let dep := (r.drop n).take n
+    match readVs n ((r.drop n).drop n) with
+    | some (vs, r2) =>
+      match readVs n r2 with
+      | some (out, []) => inst.length == n && dep.length == n && decide (dependent vs inst dep = out)
+      | _ => false
+    | none => false
+  | [] => false
+
+/-- cik_q_instructions: each record's instruction is the first record with its carrier -/
+def instructions (sp : List (Nat × Nat)) : List Nat :=
+  (List.range sp.length).map (fun i =>
+    ((List.range i).find? (fun k => sp.getD k (0, 0) == sp.getD i (0, 0))).getD i)
+
+def readSpans : Nat → List Nat → Option (List (Nat × Nat) × List Nat)
+  | 0, l => some ([], l)
+  | k + 1, b :: e :: l =>
+    match readSpans k l with
+    | some (s, r) => some ((b, e) :: s, r)
+    | none => none
+  | _ + 1, _ => none
+
+def checkInst (row : List Nat) : Bool :=
+  match row with
+  | n :: r =>
+    match readSpans n r with
+    | some (sp, inst) => decide (instructions sp = inst)
+    | none => false
+  | [] => false
+
+/-! ### The record-3 identity -/
+
+/-- a payload field as cik-record/3 binds it: class, overflow, and each join's (left, right,
+reason, by) -/
+structure PField where
+  cls : Nat
+  ovf : Nat
+  joins : List (Nat × Nat × Nat × Nat)
+deriving DecidableEq, Repr
+
+/-- some join was decided by the lexicon (by = 1) -/
+def lexJoin (fs : List PField) : Bool := fs.any (fun f => f.joins.any (fun j => j.2.2.2 == 1))
+
+/-- What cik-record/3 binds, as an injective encoding: the policy-1 record digest, the
+instruction's carrier, the fields' joins, and the lexicon's digest only when a lexicon entry
+decided a join (0: none). The C hashes exactly these fields, length-prefixed, with SHA-256;
+equal digests stand for equal encodings (collision resistance, assumed). -/
+structure Rec3 where
+  record : Nat
+  cb : Nat
+  ce : Nat
+  fields : List PField
+  lexicon : Bool
+  digest : Nat
+deriving DecidableEq, Repr
+
+def enc3 (r cb ce d : Nat) (fs : List PField) : Rec3 :=
+  ⟨r, cb, ce, fs, lexJoin fs, if lexJoin fs then d else 0⟩
+
+def readJ4 : Nat → List Nat → Option (List (Nat × Nat × Nat × Nat) × List Nat)
+  | 0, l => some ([], l)
+  | k + 1, a :: b :: c :: d :: l =>
+    match readJ4 k l with
+    | some (js, r) => some ((a, b, c, d) :: js, r)
+    | none => none
+  | _ + 1, _ => none
+
+def readFields : Nat → List Nat → Option (List PField × List Nat)
+  | 0, l => some ([], l)
+  | k + 1, c :: o :: n :: l =>
+    match readJ4 n l with
+    | some (js, r) =>
+      match readFields k r with
+      | some (fs, r2) => some (⟨c, o, js⟩ :: fs, r2)
+      | none => none
+    | none => none
+  | _ + 1, _ => none
+
+def readEnc (l : List Nat) : Option (Rec3 × List Nat) :=
+  match l with
+  | r :: cb :: ce :: d :: l2 =>
+    match readFields 4 l2 with
+    | some (fs, rest) => some (enc3 r cb ce d fs, rest)
+    | none => none
+  | _ => none
+
+/-- an identity row: the C's digests equal, then the two records' bound fields -/
+def checkIds (row : List Nat) : Bool :=
+  match row with
+  | eq :: l =>
+    match readEnc l with
+    | some (a, l2) =>
+      match readEnc l2 with
+      | some (b, []) => decide (a = b) == (eq == 1)
+      | _ => false
+    | none => false
+  | [] => false
+
+/-! ### The payload precondition -/
+
+/-- cik_q_payload_pre: Q_PRE_PAYLOAD_JOIN when a field is ambiguous (class 2) -/
+def payloadPre (cls : List Nat) : Nat := if cls.any (· == 2) then 2 ^ 24 else 0
+
+/-- cik_q_payload_lexicon: some field rests on the lexicon -/
+def payloadLex (lex : List Nat) : Bool := lex.any (· == 1)
+
+def checkPayload : List Nat → Bool
+  | [c0, c1, c2, c3, l0, l1, l2, l3, pre, lx] =>
+    payloadPre [c0, c1, c2, c3] == pre && payloadLex [l0, l1, l2, l3] == (lx == 1)
+  | _ => false
+
+/-- The integrity preconditions test/amend_dump.c composes for a record: an ambiguous field
+(cik_q_payload_pre), a disagreement of the operation reading (its SEM_DISAGREE bits), and the
+inventory's result (INV_MISSING, INV_SURPLUS, INV_UNRESOLVED: bits 0-2). Modelled from the
+source; amend_dump is a tool, not exported to a table. -/
+def integrityOf (cls : List Nat) (sem inv : Nat) : Nat :=
+  payloadPre cls + (if sem != 0 then 2 ^ 25 else 0) + (if hasBit inv 0 then 2 ^ 26 else 0) +
+    (if hasBit inv 1 then 2 ^ 27 else 0) + (if hasBit inv 2 then 2 ^ 28 else 0)
+
+/-- a random line of QualifyRun.lean: 7 a policy-3 row, 8 an atomicity row, 9 an identity
+row, 10 a dependency row; anything else a policy-2 row -/
+def checkTagged (row : List Nat) : Bool :=
+  match row with
+  | 7 :: r => check3 r
+  | 8 :: r => checkAtomic r
+  | 9 :: r => checkIds r
+  | 10 :: r => checkDep r
+  | r => checkRow r
+
 end CikQualify

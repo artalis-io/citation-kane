@@ -1,0 +1,81 @@
+{
+  "lean": {
+    "driver": "driver.c",
+    "sources": [
+      "src/core/foundation.c",
+      "src/core/sha256.c"
+    ],
+    "defs": "PayloadDefs.lean",
+    "data": "PayloadData.lean",
+    "main": "Payload.lean",
+    "namespace": "CikPayload",
+    "run": {
+      "main": "PayloadRun.lean",
+      "cases": 100000
+    },
+    "theorems": [
+      "pairTable1", "pairTable2", "fieldTable", "overflowTable", "coverage",
+      "keep_justified", "drop_justified", "none_justified", "suspended_justified",
+      "both_attested_undecided", "classify_reason", "no_lexicon",
+      "walk_chain", "render_matches", "undo_main", "conservation", "render_local",
+      "join_classified", "join_keep", "join_drop", "join_none", "join_frequency",
+      "ambiguous_iff", "undecided_ambiguous", "exact_source",
+      "witness_joins", "witness_classes", "overlap_witness"
+    ],
+    "axiom_free": [
+      "pairTable1", "pairTable2", "fieldTable", "overflowTable", "coverage",
+      "witness_joins", "witness_classes", "overlap_witness"
+    ],
+    "c_mutants": [
+      {
+        "name": "lexicon-threshold-one",
+        "file": "src/payload/payload.h",
+        "from": "#define PL_LEXICON_MIN_ISSUES 2u",
+        "to": "#define PL_LEXICON_MIN_ISSUES 1u",
+        "theorem": "pairTable1"
+      },
+      {
+        "name": "drop-without-lower-case",
+        "file": "src/payload/payload.c",
+        "from": "        else if (j.dropped >= PL_LEXICON_MIN_ISSUES && !j.kept && lower_start(t, tb, te))",
+        "to": "        else if (j.dropped >= PL_LEXICON_MIN_ISSUES && !j.kept)",
+        "theorem": "pairTable1"
+      },
+      {
+        "name": "keep-on-one-digit-side",
+        "file": "src/payload/payload.c",
+        "from": "        if (digit(t[ce - 1]) && rlb < re && digit(t[rlb])) {",
+        "to": "        if (digit(t[ce - 1]) || (rlb < re && digit(t[rlb]))) {",
+        "theorem": "pairTable1"
+      },
+      {
+        "name": "suspended-without-comma",
+        "file": "src/payload/payload.c",
+        "from": "        if (t[rb] == ',' || coordinating(t, rb, re)) {",
+        "to": "        if (coordinating(t, rb, re)) {",
+        "theorem": "pairTable1"
+      },
+      {
+        "name": "dropped-hyphen-offset",
+        "file": "src/payload/payload.c",
+        "from": "    j.at = w < 0 ? c->len - 1 : c->len;",
+        "to": "    j.at = c->len;",
+        "theorem": "pairTable1"
+      },
+      {
+        "name": "render-ignores-offsets",
+        "file": "src/payload/payload.c",
+        "from": "    if (line && c->next < c->p->n && c->p->j[c->next].left == le && c->p->j[c->next].right == rb)",
+        "to": "    if (line && c->next < c->p->n)",
+        "theorem": "fieldTable"
+      },
+      {
+        "name": "overflow-not-ambiguous",
+        "file": "src/payload/payload.c",
+        "from": "    bool normalised = false, undecided = out->overflow;",
+        "to": "    bool normalised = false, undecided = false;",
+        "theorem": "overflowTable"
+      }
+    ]
+  }
+}

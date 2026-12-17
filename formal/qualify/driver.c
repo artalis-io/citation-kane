@@ -1,10 +1,15 @@
-/* Exports qualification policy 2 (cik_q_qualify2, src/qualify/qualify.c) for
- * formal/qualify/Qualify.lean.
+/* Exports qualification policy 2 (cik_q_qualify2, src/qualify/qualify.c) and policy 3
+ * (cik_q_qualify3, cik_q_atomic, cik_q_dependent, cik_q_instructions, cik_q_ids3, cik_q_payload_pre
+ * and cik_q_payload_lexicon, src/qualify/qualify3.c) for formal/qualify/Qualify.lean.
  *
  *   driver           QualifyData.lean: the real C over a bounded domain, as Lean rows;
- *                    QualifyDefs.lean's `qualify2` must give the C's verdict on every row
+ *                    QualifyDefs.lean's `qualify2` must give the C's verdict on every row of
+ *                    `rows`, and its policy-3 functions the C's results on every row of
+ *                    `rows3`, `atomicRows`, `depRows`, `instRows`, `idsRows` and `payloadRows`
  *                    (`decide`)
- *   driver random N  N random cases as number lines, for QualifyRun.lean
+ *   driver random N  N random cases of policy 2 as number lines (as before), then N of
+ *                    policy 3, N of atomicity, N of the dependency pass and N / 5 identity
+ *                    pairs, each line tagged (7, 8, 10, 9), for QualifyRun.lean
  *
  * The abstract inputs map onto the C's: a digest d onto 32 bytes (d in the first two, the
  * rest zero, so 0 is the zero digest); a key k onto "K<k>" (a target, read from its address
@@ -21,7 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../src/qualify/qualify.h"
+#include "../../src/qualify/qualify3.h"
 
 typedef struct {
     unsigned sup, n, keys[9], time, pre, so, dv, gp;
@@ -52,7 +57,7 @@ static bool issue_partition(void *ctx, const char *issue, uint8_t out[32]) {
     return false;
 }
 
-static q_verdict run(const qcase *c) {
+static q_verdict run_with(const qcase *c, bool three, uint32_t integrity) {
     static am_edit e;
     memset(&e, 0, sizeof e);
     e.support = c->sup ? AM_SUPPORTED : AM_REFUSED;
@@ -111,7 +116,12 @@ static q_verdict run(const qcase *c) {
     x.ctx = (void *)c;
     x.catalogue = c->ca ? cat : NULL;
     x.corrections = c->co ? cor : NULL;
-    return cik_q_qualify2(&e, own, &ids, c->hw ? &w : NULL, &x, c->src);
+    return three ? cik_q_qualify3(&e, own, &ids, c->hw ? &w : NULL, &x, c->src, integrity)
+                 : cik_q_qualify2(&e, own, &ids, c->hw ? &w : NULL, &x, c->src);
+}
+
+static q_verdict run(const qcase *c) {
+    return run_with(c, false, 0);
 }
 
 static char sep = ' ';
@@ -125,9 +135,8 @@ static void N(unsigned long v) {
     at_start = 0;
 }
 
-static void row(const qcase *c) {
+static void row_body(const qcase *c) {
     q_verdict v = run(c);
-    at_start = 1;
     N(c->sup);
     N(c->n);
     for (unsigned k = 0; k < c->n; k++)
@@ -182,6 +191,23 @@ static void row(const qcase *c) {
     N(v.level);
     N(v.reasons);
     N(v.all);
+}
+
+static void row(const qcase *c) {
+    at_start = 1;
+    row_body(c);
+}
+
+/* A policy-3 row: the integrity preconditions and the C's policy-3 verdict, then the
+ * policy-2 row (QualifyDefs.check3). */
+static void row3(const qcase *c, uint32_t integrity) {
+    q_verdict v = run_with(c, true, integrity);
+    at_start = 1;
+    N(integrity);
+    N(v.level);
+    N(v.reasons);
+    N(v.all);
+    row_body(c);
 }
 
 /* A record qualified for application: two targets confirmed by the index in their issues'
@@ -241,6 +267,420 @@ static void trow(const qcase *c) {
     first = 0;
     row(c);
     putchar(']');
+}
+
+/* ---- policy 3 ------------------------------------------------------------------------------ */
+
+static const uint32_t INTEGRITY_BITS[6] = {Q_PRE_INSTRUCTION, Q_PRE_PAYLOAD_JOIN,
+                                           Q_PRE_SEMANTICS,   Q_PRE_INV_MISSING,
+                                           Q_PRE_INV_SURPLUS, Q_PRE_INV_UNRESOLVED};
+
+/* the policy-2 situations policy 3 starts from: qualified, structural (a target known by its
+ * designation only), identity (an incomplete group), refused */
+static qcase situation(unsigned k) {
+    qcase c = base();
+    if (k == 1)
+        c.tev[0] = 4;
+    else if (k == 2)
+        c.gp = 1;
+    else if (k == 3)
+        c.sup = 0;
+    return c;
+}
+
+static void trow3(const qcase *c, uint32_t integrity) {
+    printf("%s\n  [", first ? "" : ",");
+    first = 0;
+    row3(c, integrity);
+    putchar(']');
+}
+
+/* an input verdict for atomicity, by level: what policy 3 gives at each */
+static q_verdict verdict_of(unsigned level) {
+    q_verdict v = {Q_REFUSED, 0, Q_PRE_TIME};
+    if (level == 1)
+        v = (q_verdict){Q_STRUCTURAL, Q_NO_WITNESS, Q_NO_WITNESS | Q_PRE_TIME};
+    else if (level == 2)
+        v = (q_verdict){Q_IDENTITY, Q_PRE_PAYLOAD_JOIN, Q_PRE_PAYLOAD_JOIN};
+    else if (level == 3)
+        v = (q_verdict){Q_APPLICATION, 0, 0};
+    return v;
+}
+
+/* [n, inst[n], (level, reasons, all)[n] in, (level, reasons, all)[n] out] */
+static void atomic_row(unsigned n, const uint32_t *inst, const q_verdict *in) {
+    q_verdict v[16];
+    memcpy(v, in, n * sizeof *v);
+    cik_q_atomic(v, inst, n);
+    N(n);
+    for (unsigned i = 0; i < n; i++)
+        N(inst[i]);
+    for (unsigned i = 0; i < n; i++) {
+        N(in[i].level);
+        N(in[i].reasons);
+        N(in[i].all);
+    }
+    for (unsigned i = 0; i < n; i++) {
+        N(v[i].level);
+        N(v[i].reasons);
+        N(v[i].all);
+    }
+}
+
+/* [n, inst[n], dep[n] (UINT32_MAX: none), (level, reasons, all)[n] in, the same out]: the
+ * dependency pass after atomicity */
+static void dep_row(unsigned n, const uint32_t *inst, const uint32_t *dep, const q_verdict *in) {
+    q_verdict v[16];
+    memcpy(v, in, n * sizeof *v);
+    cik_q_dependent(v, inst, dep, n);
+    N(n);
+    for (unsigned i = 0; i < n; i++)
+        N(inst[i]);
+    for (unsigned i = 0; i < n; i++)
+        N(dep[i]);
+    for (unsigned i = 0; i < n; i++) {
+        N(in[i].level);
+        N(in[i].reasons);
+        N(in[i].all);
+    }
+    for (unsigned i = 0; i < n; i++) {
+        N(v[i].level);
+        N(v[i].reasons);
+        N(v[i].all);
+    }
+}
+
+/* the record-3 identity's inputs: the policy-1 record digest, the first record's carrier, the
+ * lexicon's digest (0: none), and the four fields' class, overflow and joins (left, right,
+ * reason, by) */
+typedef struct {
+    unsigned r, cb, ce, d;
+    unsigned cls[4], ovf[4], n[4];
+    unsigned jl[4][4], jr[4][4], jre[4][4], jb[4][4];
+} icase;
+
+static void ids_run(const icase *c, uint8_t out[32]) {
+    static am_edit e;
+    memset(&e, 0, sizeof e);
+    e.carrier_span.begin = c->cb;
+    e.carrier_span.end = c->ce;
+    am_edits ed;
+    memset(&ed, 0, sizeof ed);
+    ed.e = &e;
+    ed.n = ed.cap = 1;
+    uint32_t inst = 0;
+    static q_payloads p;
+    memset(&p, 0, sizeof p);
+    for (unsigned k = 0; k < 4; k++) {
+        pl_payload *f = &p.field[k];
+        f->cls = (uint8_t)c->cls[k];
+        f->overflow = c->ovf[k] != 0;
+        f->n = c->n[k];
+        for (unsigned m = 0; m < c->n[k]; m++) {
+            f->j[m].left = c->jl[k][m];
+            f->j[m].right = c->jr[k][m];
+            f->j[m].reason = (uint8_t)c->jre[k][m];
+            f->j[m].by = (uint8_t)c->jb[k][m];
+            f->lexicon |= c->jb[k][m] == PL_BY_LEXICON; /* as cik_pl_read sets it */
+        }
+    }
+    static pl_lexicon lx;
+    memset(&lx, 0, sizeof lx);
+    dig(c->d, lx.digest);
+    q_ids ids;
+    memset(&ids, 0, sizeof ids);
+    dig(c->r, ids.record);
+    cik_q_ids3(&ed, 0, &inst, &p, c->d ? &lx : NULL, &ids);
+    memcpy(out, ids.record, 32);
+}
+
+static void ids_enc(const icase *c) {
+    N(c->r);
+    N(c->cb);
+    N(c->ce);
+    N(c->d);
+    for (unsigned k = 0; k < 4; k++) {
+        N(c->cls[k]);
+        N(c->ovf[k]);
+        N(c->n[k]);
+        for (unsigned m = 0; m < c->n[k]; m++) {
+            N(c->jl[k][m]);
+            N(c->jr[k][m]);
+            N(c->jre[k][m]);
+            N(c->jb[k][m]);
+        }
+    }
+}
+
+/* [equal digests, a, b] */
+static void ids_row(const icase *a, const icase *b) {
+    uint8_t da[32], db[32];
+    ids_run(a, da);
+    ids_run(b, db);
+    N(memcmp(da, db, 32) == 0);
+    ids_enc(a);
+    ids_enc(b);
+}
+
+/* a record whose new text has a join the lexicon decided, and an old text with a join the
+ * characters decided */
+static icase ids_base(int lexicon) {
+    icase c;
+    memset(&c, 0, sizeof c);
+    c.r = 11;
+    c.cb = 10;
+    c.ce = 50;
+    c.d = 7;
+    c.cls[0] = PL_VERIFIED_NORMALISATION;
+    c.n[0] = 1;
+    c.jl[0][0] = 5;
+    c.jr[0][0] = 6;
+    c.jre[0][0] = PL_KEEP_HYPHEN;
+    c.cls[1] = PL_VERIFIED_NORMALISATION;
+    c.n[1] = 2;
+    c.jl[1][0] = 20;
+    c.jr[1][0] = 21;
+    c.jre[1][0] = lexicon ? PL_DROP_HYPHEN : PL_NONE;
+    c.jb[1][0] = lexicon ? PL_BY_LEXICON : PL_BY_CHARACTERS;
+    c.jl[1][1] = 30;
+    c.jr[1][1] = 31;
+    c.jre[1][1] = PL_NONE;
+    return c;
+}
+
+static int at_row_start(void) {
+    printf("%s\n  [", first ? "" : ",");
+    first = 0;
+    at_start = 1;
+    return 0;
+}
+
+static void policy3_tables(void) {
+    /* every integrity precondition set, in each policy-2 situation; stray bits outside them */
+    printf("def rows3 : List (List Nat) := [");
+    first = 1;
+    for (unsigned k = 0; k < 4; k++) {
+        qcase c = situation(k);
+        for (unsigned set = 0; set < 64; set++) {
+            uint32_t integ = 0;
+            for (unsigned b = 0; b < 6; b++)
+                if (set >> b & 1)
+                    integ |= INTEGRITY_BITS[b];
+            trow3(&c, integ);
+        }
+        trow3(&c, 1u);
+        trow3(&c, 1u << 22);
+        trow3(&c, (1u << 29) | Q_PRE_SEMANTICS);
+    }
+    printf("\n]\n\n");
+    /* every grouping of up to two records (any instruction index below n), and of three
+     * records every partition and two indexes naming another record, at every level */
+    printf("def atomicRows : List (List Nat) := [");
+    first = 1;
+    static const uint32_t THREE[7][3] = {{0, 0, 0}, {0, 0, 2}, {0, 1, 0}, {0, 1, 1},
+                                         {0, 1, 2}, {2, 2, 0}, {1, 1, 1}};
+    for (unsigned n = 0; n <= 3; n++) {
+        unsigned ninst = n == 3 ? 7 : 1, nlev = 1;
+        for (unsigned i = 0; i < n; i++) {
+            if (n < 3)
+                ninst *= n;
+            nlev *= 4;
+        }
+        for (unsigned a = 0; a < ninst; a++)
+            for (unsigned l = 0; l < nlev; l++) {
+                uint32_t inst[3];
+                q_verdict in[3];
+                unsigned x = a, y = l;
+                for (unsigned i = 0; i < n; i++) {
+                    inst[i] = n == 3 ? THREE[a][i] : x % n;
+                    x /= n;
+                    in[i] = verdict_of(y % 4);
+                    y /= 4;
+                }
+                at_row_start();
+                atomic_row(n, inst, in);
+                putchar(']');
+            }
+    }
+    printf("\n]\n\n");
+    /* the dependency pass: up to two records at every level (structural, identity,
+     * application), three records at identity or application, every dependency or none */
+    printf("def depRows : List (List Nat) := [");
+    first = 1;
+    static const uint32_t DEPINST[2][3] = {{0, 1, 2}, {0, 0, 2}};
+    for (unsigned n = 0; n <= 3; n++) {
+        unsigned ninst = n == 3 ? 2 : 1, ndep = 1, nlev = 1, levels = n == 3 ? 2 : 3;
+        for (unsigned i = 0; i < n; i++) {
+            ndep *= n + 1;
+            nlev *= levels;
+        }
+        for (unsigned a = 0; a < ninst; a++)
+            for (unsigned d = 0; d < ndep; d++)
+                for (unsigned l = 0; l < nlev; l++) {
+                    uint32_t inst[3], dep[3];
+                    q_verdict in[3];
+                    unsigned x = d, y = l;
+                    for (unsigned i = 0; i < n; i++) {
+                        inst[i] = n == 3 ? DEPINST[a][i] : i;
+                        dep[i] = x % (n + 1) == n ? UINT32_MAX : x % (n + 1);
+                        x /= n + 1;
+                        in[i] = verdict_of(3 - levels + 1 + y % levels);
+                        y /= levels;
+                    }
+                    at_row_start();
+                    dep_row(n, inst, dep, in);
+                    putchar(']');
+                }
+    }
+    printf("\n]\n\n");
+    /* the instructions of up to four records: carriers from three spans */
+    printf("def instRows : List (List Nat) := [");
+    first = 1;
+    static const uint64_t SPANS[3][2] = {{10, 50}, {60, 70}, {10, 51}};
+    for (unsigned n = 0; n <= 4; n++) {
+        unsigned count = 1;
+        for (unsigned i = 0; i < n; i++)
+            count *= 3;
+        for (unsigned a = 0; a < count; a++) {
+            static am_edit e[4];
+            memset(e, 0, sizeof e);
+            unsigned x = a;
+            for (unsigned i = 0; i < n; i++) {
+                e[i].carrier_span.begin = SPANS[x % 3][0];
+                e[i].carrier_span.end = SPANS[x % 3][1];
+                x /= 3;
+            }
+            am_edits ed;
+            memset(&ed, 0, sizeof ed);
+            ed.e = e;
+            ed.n = ed.cap = n;
+            uint32_t inst[4];
+            cik_q_instructions(&ed, inst);
+            at_row_start();
+            N(n);
+            for (unsigned i = 0; i < n; i++) {
+                N(e[i].carrier_span.begin);
+                N(e[i].carrier_span.end);
+            }
+            for (unsigned i = 0; i < n; i++)
+                N(inst[i]);
+            putchar(']');
+        }
+    }
+    printf("\n]\n\n");
+    /* the record-3 identity: pairs differing in one bound field, or in none */
+    printf("def idsRows : List (List Nat) := [");
+    first = 1;
+    for (int lexicon = 1; lexicon >= 0; lexicon--) {
+        icase a = ids_base(lexicon);
+        for (unsigned v = 0; v < 22; v++) {
+            icase b = a;
+            switch (v) {
+            case 0:
+                break;
+            case 1:
+                b.r = 12;
+                break;
+            case 2:
+                b.cb = 11;
+                break;
+            case 3:
+                b.ce = 51;
+                break;
+            case 4:
+                b.d = 8; /* a new lexicon */
+                break;
+            case 5:
+                b.d = 0; /* none */
+                break;
+            case 6:
+                b.jl[1][0] = 19;
+                break;
+            case 7:
+                b.jr[1][0] = 22;
+                break;
+            case 8:
+                b.jre[1][0] = PL_UNDECIDED;
+                break;
+            case 9:
+                b.jb[1][0] ^= 1;
+                break;
+            case 10:
+                b.jl[0][0] = 4;
+                break;
+            case 11:
+                b.jre[0][0] = PL_SUSPENDED;
+                break;
+            case 12:
+                b.cls[1] = PL_AMBIGUOUS_PAYLOAD;
+                break;
+            case 13:
+                b.ovf[2] = 1;
+                break;
+            case 14:
+                b.n[1] = 1; /* a join removed */
+                break;
+            case 15:
+                b.n[3] = 1; /* a join added */
+                b.jl[3][0] = 40;
+                b.jr[3][0] = 41;
+                b.jre[3][0] = PL_SUSPENDED;
+                break;
+            case 16: /* the same join in another field */
+                b.n[0] = 0;
+                b.n[2] = 1;
+                b.jl[2][0] = 5;
+                b.jr[2][0] = 6;
+                b.jre[2][0] = PL_KEEP_HYPHEN;
+                break;
+            case 17:
+                b.jb[1][1] = 1; /* a second join now by the lexicon */
+                break;
+            case 18:
+                b.d = 8;
+                b.r = 12;
+                break;
+            case 19:
+                b.jre[1][1] = PL_KEEP_HYPHEN;
+                break;
+            case 20:
+                b.cls[0] = PL_EXACT_SOURCE;
+                break;
+            default:
+                b.jl[1][1] = 29;
+                break;
+            }
+            at_row_start();
+            ids_row(&a, &b);
+            putchar(']');
+        }
+    }
+    printf("\n]\n\n");
+    /* the payload precondition and the lexicon dependence over the four fields' classes */
+    printf("def payloadRows : List (List Nat) := [");
+    first = 1;
+    for (unsigned a = 0; a < 81 + 16; a++) {
+        q_payloads p;
+        memset(&p, 0, sizeof p);
+        unsigned x = a;
+        for (unsigned k = 0; k < 4; k++) {
+            if (a < 81) {
+                p.field[k].cls = (uint8_t)(x % 3);
+                p.field[k].lexicon = ((x % 3) + k) & 1;
+                x /= 3;
+            } else
+                p.field[k].lexicon = ((a - 81) >> k) & 1;
+        }
+        at_row_start();
+        for (unsigned k = 0; k < 4; k++)
+            N(p.field[k].cls);
+        for (unsigned k = 0; k < 4; k++)
+            N(p.field[k].lexicon);
+        N(cik_q_payload_pre(&p));
+        N(cik_q_payload_lexicon(&p));
+        putchar(']');
+    }
+    printf("\n]\n\n");
 }
 
 static void table(void) {
@@ -403,7 +843,9 @@ static void table(void) {
         c.src = 1u << s;
         trow(&c);
     }
-    printf("\n]\n\nend CikQualify\n");
+    printf("\n]\n\n");
+    policy3_tables();
+    printf("end CikQualify\n");
 }
 
 static unsigned long long rng = 88172645463325252ull;
@@ -466,6 +908,102 @@ static void random_cases(unsigned count) {
         c.co = rnd(2);
         c.src = rnd(4) ? 0 : rnd(64);
         row(&c);
+        putchar('\n');
+    }
+    /* policy 3: a random policy-2 case under random integrity bits */
+    for (unsigned i = 0; i < count; i++) {
+        qcase c = situation(rnd(4));
+        c.n = rnd(4) ? c.n : rnd(3);
+        c.nt = rnd(4) ? c.n : rnd(3);
+        c.src = rnd(6) ? 0 : 1u << rnd(6);
+        c.time = rnd(5) ? c.time : rnd(7);
+        uint32_t integ = 0;
+        for (unsigned b = 0; b < 6; b++)
+            if (rnd(4) == 0)
+                integ |= INTEGRITY_BITS[b];
+        if (rnd(20) == 0)
+            integ |= 1u << rnd(32);
+        printf("7 ");
+        sep = ' ';
+        row3(&c, integ);
+        putchar('\n');
+    }
+    /* atomicity: up to eight records, instructions in order of their first record (as
+     * cik_q_instructions gives) or any index below n */
+    for (unsigned i = 0; i < count; i++) {
+        unsigned n = 1 + rnd(8);
+        uint32_t inst[8];
+        q_verdict in[8];
+        bool any = rnd(3) == 0;
+        for (unsigned k = 0; k < n; k++) {
+            if (any)
+                inst[k] = rnd(n);
+            else {
+                unsigned j = rnd(k + 1);
+                inst[k] = inst[j < k ? j : k];
+                if (j == k)
+                    inst[k] = k;
+            }
+            in[k] = verdict_of(rnd(4) ? 3 : rnd(4));
+        }
+        printf("8 ");
+        at_start = 1;
+        atomic_row(n, inst, in);
+        putchar('\n');
+    }
+    /* the dependency pass: up to eight records, after atomicity */
+    for (unsigned i = 0; i < count; i++) {
+        unsigned n = 1 + rnd(8);
+        uint32_t inst[8], dep[8];
+        q_verdict in[8];
+        for (unsigned k = 0; k < n; k++) {
+            unsigned j = rnd(k + 1);
+            inst[k] = j < k ? inst[j] : k;
+            dep[k] = rnd(3) ? UINT32_MAX : rnd(n + 1) == n ? n + rnd(3) : rnd(n);
+            in[k] = verdict_of(rnd(3) ? 3 : rnd(4));
+        }
+        cik_q_atomic(in, inst, n);
+        printf("10 ");
+        at_start = 1;
+        dep_row(n, inst, dep, in);
+        putchar('\n');
+    }
+    /* the record-3 identity: random pairs, mostly one field apart */
+    for (unsigned i = 0; i < count / 5; i++) {
+        icase a = ids_base(rnd(2));
+        for (unsigned k = 0; k < 4; k++)
+            if (rnd(3) == 0) {
+                a.n[k] = rnd(5);
+                a.cls[k] = rnd(3);
+                for (unsigned m = 0; m < a.n[k]; m++) {
+                    a.jl[k][m] = 10 * m + rnd(3);
+                    a.jr[k][m] = 10 * m + 3 + rnd(3);
+                    a.jre[k][m] = 2 + rnd(5);
+                    a.jb[k][m] = rnd(3) == 0;
+                }
+            }
+        icase b = a;
+        unsigned what = rnd(9);
+        unsigned k = rnd(4);
+        if (what == 0)
+            b.d = rnd(3);
+        else if (what == 1)
+            b.r = 11 + rnd(2);
+        else if (what == 2 && b.n[k])
+            b.jl[k][rnd(b.n[k])] += rnd(2);
+        else if (what == 3 && b.n[k])
+            b.jb[k][rnd(b.n[k])] = rnd(2);
+        else if (what == 4 && b.n[k])
+            b.jre[k][rnd(b.n[k])] = 2 + rnd(5);
+        else if (what == 5)
+            b.ovf[k] = rnd(2);
+        else if (what == 6)
+            b.cb += rnd(2);
+        else if (what == 7)
+            b.n[k] = b.n[k] ? b.n[k] - 1 : 0;
+        printf("9 ");
+        at_start = 1;
+        ids_row(&a, &b);
         putchar('\n');
     }
 }

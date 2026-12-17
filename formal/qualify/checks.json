@@ -3,7 +3,10 @@
     "driver": "driver.c",
     "sources": [
       "src/qualify/qualify.c",
-      "src/core/sha256.c"
+      "src/qualify/qualify3.c",
+      "src/payload/payload.c",
+      "src/core/sha256.c",
+      "src/core/foundation.c"
     ],
     "defs": "QualifyDefs.lean",
     "data": "QualifyData.lean",
@@ -36,13 +39,75 @@
       "source_blocks",
       "unverified_blocks",
       "witness_levels",
-      "resegmentation_witness"
+      "resegmentation_witness",
+      "table3",
+      "atomicTable",
+      "instTable",
+      "idsTable",
+      "payloadTable",
+      "coverage3",
+      "intFails_caller",
+      "instruction_not_caller",
+      "maskW_nil",
+      "fail_closed",
+      "qualify3_le",
+      "qualify3_conservative",
+      "bit_blocks",
+      "payload_blocks",
+      "semantics_blocks",
+      "missing_blocks",
+      "surplus_blocks",
+      "unresolved_blocks",
+      "integrity_fails",
+      "atomic_length",
+      "atomic_getD",
+      "other_iff",
+      "atomic1_level",
+      "atomic_app_iff",
+      "atomic_union",
+      "atomic_blocks_instruction",
+      "atomic_level",
+      "never_alone",
+      "atomic_local",
+      "instructions_carrier",
+      "instructions_sound",
+      "ids3_joins",
+      "ids3_lexicon",
+      "ids3_invalidation",
+      "join_invalidates",
+      "lexicon_invalidates",
+      "lexicon_irrelevant",
+      "witness_groups",
+      "witness_duplicates",
+      "witness_integrity",
+      "depTable",
+      "getD_set_self",
+      "getD_set_ne",
+      "depInv_step",
+      "depInv_fold",
+      "dependent_sound",
+      "dependent_level",
+      "both_passes_fail_closed",
+      "dependent_not_closed",
+      "witness_dependency"
     ],
     "axiom_free": [
       "table",
       "coverage",
       "witness_levels",
-      "resegmentation_witness"
+      "resegmentation_witness",
+      "table3",
+      "atomicTable",
+      "instTable",
+      "idsTable",
+      "payloadTable",
+      "coverage3",
+      "witness_groups",
+      "witness_duplicates",
+      "witness_integrity",
+      "depTable",
+      "dependent_not_closed",
+      "witness_dependency"
     ],
     "c_mutants": [
       {
@@ -93,6 +158,62 @@
         "from": "    else if (w->version != 2)",
         "to": "    else if (0)",
         "theorem": "table"
+      },
+      {
+        "name": "integrity-ignored-at-application",
+        "file": "src/qualify/qualify3.c",
+        "from": "    if (v.level == Q_APPLICATION) {",
+        "to": "    if (0) {",
+        "theorem": "table3"
+      },
+      {
+        "name": "caller-sets-instruction",
+        "file": "src/qualify/qualify3.c",
+        "from": "    integrity &= Q_PRE_INTEGRITY & ~(uint32_t)Q_PRE_INSTRUCTION;",
+        "to": "    integrity &= Q_PRE_INTEGRITY;",
+        "theorem": "table3"
+      },
+      {
+        "name": "held-by-itself",
+        "file": "src/qualify/qualify3.c",
+        "from": "            v[i].level == Q_APPLICATION ? (m & Q_ATOMIC_ONE) != 0 : (m & Q_ATOMIC_MORE) != 0;",
+        "to": "            v[i].level == Q_APPLICATION ? (m & Q_ATOMIC_ONE) != 0 : (m & Q_ATOMIC_ONE) != 0;",
+        "theorem": "atomicTable"
+      },
+      {
+        "name": "dependency-ignored",
+        "file": "src/qualify/qualify3.c",
+        "from": "            open = inst[j] == inst[dep[i]] && v[j].level != Q_APPLICATION;",
+        "to": "            open = false;",
+        "theorem": "depTable"
+      },
+      {
+        "name": "lexicon-digest-always-bound",
+        "file": "src/qualify/qualify3.c",
+        "from": "    if (lexicon) {",
+        "to": "    if (1) {",
+        "theorem": "idsTable"
+      },
+      {
+        "name": "lexicon-digest-unbound",
+        "file": "src/qualify/qualify3.c",
+        "from": "        put(&s, lx ? lx->digest : none, 32);",
+        "to": "        put(&s, none, 32);",
+        "theorem": "idsTable"
+      },
+      {
+        "name": "join-decider-unbound",
+        "file": "src/qualify/qualify3.c",
+        "from": "            put_u64(&s, f->j[m].by);",
+        "to": "            put_u64(&s, 0);",
+        "theorem": "idsTable"
+      },
+      {
+        "name": "ambiguous-payload-ignored",
+        "file": "src/qualify/qualify3.c",
+        "from": "        if (p->field[k].cls == PL_AMBIGUOUS_PAYLOAD)",
+        "to": "        if (0)",
+        "theorem": "payloadTable"
       }
     ]
   }

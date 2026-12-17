@@ -1,0 +1,7 @@
+{
+  "scope": "cik_pl_read and cik_pl_render (src/payload/payload.c): payload joins and their rendering (A2c.6 A1-A3), against PayloadDefs.lean (stage 4: F1, F2).",
+  "files": {
+    "src/payload/payload.c": "48c946242fe444b8cb0918b1baeb4289d3b406c5058f17777f56bfcd9570ca19",
+    "src/payload/payload.h": "76324a6ccde28406671e086a95c839aa0758ffef7e4450273d6304853cabd64e"
+  }
+}

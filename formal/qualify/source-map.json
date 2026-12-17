@@ -1,7 +1,9 @@
 {
-  "scope": "cik_q_qualify2 (src/qualify/qualify.c): qualification policy 2 (A2c.5 stage 3), against QualifyDefs.lean (stage 4).",
+  "scope": "cik_q_qualify2 (src/qualify/qualify.c): qualification policy 2 (A2c.5 stage 3), against QualifyDefs.lean (stage 4); policy 3 (src/qualify/qualify3.c: cik_q_qualify3, cik_q_atomic, cik_q_dependent, cik_q_instructions, cik_q_ids3, cik_q_payload_pre; A2c.6 stage 4: F4, F5).",
   "files": {
     "src/qualify/qualify.c": "b816ab09cd7220fee59f9df63e3024e0acee9889767c5a62d7da903eb9013938",
-    "src/qualify/qualify.h": "f7d390f59fe58243528555874fba7c789a48fc6141e0d0fef30eb24f63b05752"
+    "src/qualify/qualify.h": "f7d390f59fe58243528555874fba7c789a48fc6141e0d0fef30eb24f63b05752",
+    "src/qualify/qualify3.c": "281d6db7dfacede0b9a7668768f72f4d48de70a0a45cadb58a94b09b3fbc786f",
+    "src/qualify/qualify3.h": "25955695224f628d8e1c29075b068f2d222eeb302b2f9d1fdb307d1e5ce4abae"
   }
 }

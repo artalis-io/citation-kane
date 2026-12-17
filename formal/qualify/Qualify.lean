@@ -376,4 +376,471 @@ theorem resegmentation_witness :
     (qualify2 exEdit 7 exIds (some { exWit with part := 44 }) { exExp with part := some 44 } 0).level = 3 := by
   decide
 
+/-! # Policy 3 (A2c.6 stage 4: F4, F5, the record-3 identity)
+
+The C is tied to the model by QualifyData.lean (`decide`, no axioms): `table3` (268 rows:
+every set of the six integrity bits, and stray bits, over a record qualified, structural,
+identity and refused), `depTable` (1,112 rows: the dependency pass over every dependency of up to
+three records), `atomicTable` (517 rows: every grouping of up to two records by any
+instruction index, and of three records every partition and two indexes naming another
+record, at every level), `instTable` (121 rows: the instructions of up to four
+records over three carriers), `idsTable` (44 pairs of records one bound field apart, or none,
+with and without a lexicon join), `payloadTable` (97 rows); and by QualifyRun.lean (100,000
+random cases each of policy 3, atomicity and the dependency pass after atomicity, 20,000
+identity pairs). -/
+
+theorem table3 : rows3.all check3 = true := by decide +kernel
+theorem atomicTable : atomicRows.all checkAtomic = true := by decide +kernel
+theorem depTable : depRows.all checkDep = true := by decide +kernel
+theorem instTable : instRows.all checkInst = true := by decide +kernel
+theorem idsTable : idsRows.all checkIds = true := by decide +kernel
+theorem payloadTable : payloadRows.all checkPayload = true := by decide +kernel
+
+theorem coverage3 :
+    rows3.length = 268 ∧ atomicRows.length = 517 ∧ depRows.length = 1112 ∧ instRows.length = 121 ∧ idsRows.length = 44 ∧
+    payloadRows.length = 97 ∧
+    [0, 1].all (fun b => idsRows.any (fun r => r.head? == some b)) = true := by
+  decide +kernel
+
+/-! ## F4, fail-closed -/
+
+theorem intFails_caller {integ k : Nat} (h : k ∈ intFails integ) : k ∈ callerBits :=
+  (List.mem_filter.mp h).1
+
+/-- The instruction's precondition is never a caller's: atomicity alone sets it. -/
+theorem instruction_not_caller (integ : Nat) : INSTRUCTION ∉ intFails integ := by
+  intro h
+  have := intFails_caller h
+  simp [callerBits, INSTRUCTION] at this
+
+theorem maskW_nil : maskW [] = 0 := by decide
+
+/-- Any integrity precondition holds the record below application. -/
+theorem fail_closed {e : Edit} {own : Nat} {ids : Ids} {w : Option Wit} {x : Expect} {source integ : Nat}
+    (h : intFails integ ≠ []) : (qualify3 e own ids w x source integ).level ≠ 3 := by
+  have hb : (intFails integ).isEmpty = false := by
+    cases hl : intFails integ with
+    | nil => exact absurd hl h
+    | cons _ _ => rfl
+  unfold qualify3
+  simp only [hb, Bool.false_or]
+  split
+  · rename_i hc
+    simp only [Bool.or_eq_true, beq_iff_eq] at hc
+    rcases hc with hc | hc <;> simp [hc]
+  · simp
+
+/-- Policy 3 never raises a level, and is policy 2 when no precondition fails. -/
+theorem qualify3_le (e : Edit) (own : Nat) (ids : Ids) (w : Option Wit) (x : Expect) (source integ : Nat) :
+    (qualify3 e own ids w x source integ).level ≤ (qualify2 e own ids w x source).level := by
+  unfold qualify3
+  simp only []
+  split
+  · exact Nat.le_refl _
+  · rename_i hc
+    simp only [Bool.or_eq_true, beq_iff_eq, not_or] at hc
+    show 2 ≤ _
+    omega
+
+theorem qualify3_conservative (e : Edit) (own : Nat) (ids : Ids) (w : Option Wit) (x : Expect) (source integ : Nat)
+    (h : intFails integ = []) : qualify3 e own ids w x source integ = qualify2 e own ids w x source := by
+  unfold qualify3
+  simp [h, maskW_nil]
+
+theorem bit_blocks {e : Edit} {own : Nat} {ids : Ids} {w : Option Wit} {x : Expect} {source integ k : Nat}
+    (hk : k ∈ callerBits) (h : hasBit integ k = true) : (qualify3 e own ids w x source integ).level ≠ 3 := by
+  apply fail_closed
+  intro hn
+  have : k ∈ intFails integ := List.mem_filter.mpr ⟨hk, h⟩
+  rw [hn] at this
+  simp at this
+
+/-- An ambiguous payload, a disagreeing operation reading, an obligation no target meets, a
+target no obligation accounts for, an unread instruction: each holds the record below
+application. -/
+theorem payload_blocks {e : Edit} {own : Nat} {ids : Ids} {w : Option Wit} {x : Expect} {source integ : Nat}
+    (h : hasBit integ 24 = true) : (qualify3 e own ids w x source integ).level ≠ 3 := bit_blocks (by decide) h
+theorem semantics_blocks {e : Edit} {own : Nat} {ids : Ids} {w : Option Wit} {x : Expect} {source integ : Nat}
+    (h : hasBit integ 25 = true) : (qualify3 e own ids w x source integ).level ≠ 3 := bit_blocks (by decide) h
+theorem missing_blocks {e : Edit} {own : Nat} {ids : Ids} {w : Option Wit} {x : Expect} {source integ : Nat}
+    (h : hasBit integ 26 = true) : (qualify3 e own ids w x source integ).level ≠ 3 := bit_blocks (by decide) h
+theorem surplus_blocks {e : Edit} {own : Nat} {ids : Ids} {w : Option Wit} {x : Expect} {source integ : Nat}
+    (h : hasBit integ 27 = true) : (qualify3 e own ids w x source integ).level ≠ 3 := bit_blocks (by decide) h
+theorem unresolved_blocks {e : Edit} {own : Nat} {ids : Ids} {w : Option Wit} {x : Expect} {source integ : Nat}
+    (h : hasBit integ 28 = true) : (qualify3 e own ids w x source integ).level ≠ 3 := bit_blocks (by decide) h
+
+/-- The composition of test/amend_dump.c: an ambiguous field (class 2, formal/payload
+`ambiguous_iff`), a disagreement of the operation reading (formal/completeness), or any
+inventory finding sets a caller precondition. -/
+theorem integrity_fails {cls : List Nat} {sem inv : Nat}
+    (h : cls.any (· == 2) = true ∨ sem ≠ 0 ∨ hasBit inv 0 = true ∨ hasBit inv 1 = true ∨ hasBit inv 2 = true) :
+    intFails (integrityOf cls sem inv) ≠ [] := by
+  unfold integrityOf payloadPre
+  have hs : (sem != 0) = !(sem == 0) := rfl
+  generalize ha : cls.any (· == 2) = a at h ⊢
+  generalize hb : (sem != 0) = b at h ⊢
+  have hb' : (sem ≠ 0) ↔ b = true := by rw [← hb]; simp
+  rw [hb'] at h
+  generalize hc : hasBit inv 0 = c at h ⊢
+  generalize hd : hasBit inv 1 = d at h ⊢
+  generalize he : hasBit inv 2 = f at h ⊢
+  cases a <;> cases b <;> cases c <;> cases d <;> cases f <;> simp at h <;> decide
+
+/-! ## F5, atomicity -/
+
+theorem atomic_length (vs : List Verdict) (inst : List Nat) : (atomic vs inst).length = vs.length := by
+  simp [atomic]
+
+theorem atomic_getD (vs : List Verdict) (inst : List Nat) {i : Nat} (hi : i < vs.length) :
+    (atomic vs inst).getD i vz = atomic1 vs inst i := by
+  simp [atomic, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi]
+
+theorem other_iff (vs : List Verdict) (inst : List Nat) (i : Nat) :
+    other vs inst i = true ↔
+      ∃ j, j < vs.length ∧ j ≠ i ∧ inst.getD j 0 = inst.getD i 0 ∧ (vs.getD j vz).level ≠ 3 := by
+  simp [other, List.any_eq_true, List.mem_range, and_assoc]
+
+theorem atomic1_level (vs : List Verdict) (inst : List Nat) (i : Nat) :
+    (atomic1 vs inst i).level = (vs.getD i vz).level ∨
+      ((vs.getD i vz).level = 3 ∧ (atomic1 vs inst i).level = 2) := by
+  unfold atomic1
+  simp only []
+  split
+  · split
+    · rename_i h; right; simp at h; exact ⟨h, rfl⟩
+    · split
+      · rename_i _ h; left; simp at h; simp [h]
+      · left; rfl
+  · left; rfl
+
+/-- After atomicity a record is qualified for application exactly when every record of its
+instruction was. -/
+theorem atomic_app_iff (vs : List Verdict) (inst : List Nat) {i : Nat} (hi : i < vs.length) :
+    ((atomic vs inst).getD i vz).level = 3 ↔
+      ∀ j, j < vs.length → inst.getD j 0 = inst.getD i 0 → (vs.getD j vz).level = 3 := by
+  rw [atomic_getD vs inst hi]
+  unfold atomic1
+  simp only []
+  constructor
+  · intro h
+    split at h
+    · split at h
+      · simp at h
+      · split at h <;> simp_all
+    · rename_i ho
+      intro j hj hs
+      by_cases hji : j = i
+      · subst hji; exact h
+      · have : ¬ (vs.getD j vz).level ≠ 3 := fun hn => ho ((other_iff vs inst i).mpr ⟨j, hj, hji, hs, hn⟩)
+        exact Decidable.not_not.mp this
+  · intro h
+    have ho : other vs inst i = false := by
+      cases hc : other vs inst i
+      · rfl
+      · obtain ⟨j, hj, _, hs, hn⟩ := (other_iff vs inst i).mp hc
+        exact absurd (h j hj hs) hn
+    simp only [ho, Bool.false_eq_true, if_false]
+    exact h i hi rfl
+
+/-- The records qualified for application are a union of whole instructions. -/
+theorem atomic_union (vs : List Verdict) (inst : List Nat) {i j : Nat} (hi : i < vs.length) (hj : j < vs.length)
+    (hs : inst.getD i 0 = inst.getD j 0) :
+    ((atomic vs inst).getD i vz).level = 3 ↔ ((atomic vs inst).getD j vz).level = 3 := by
+  rw [atomic_app_iff vs inst hi, atomic_app_iff vs inst hj, hs]
+
+/-- A record whose own verdict is below application holds every record of its instruction:
+with `fail_closed`, a failing integrity precondition holds the whole instruction. -/
+theorem atomic_blocks_instruction (vs : List Verdict) (inst : List Nat) {i j : Nat} (hi : i < vs.length)
+    (hj : j < vs.length) (hs : inst.getD i 0 = inst.getD j 0) (h : (vs.getD i vz).level ≠ 3) :
+    ((atomic vs inst).getD j vz).level ≠ 3 := by
+  intro ha
+  exact h ((atomic_app_iff vs inst hj).mp ha i hi hs)
+
+/-- Atomicity only lowers application to identity; it never raises a level and leaves refused,
+structural and identity levels as they were. -/
+theorem atomic_level (vs : List Verdict) (inst : List Nat) {i : Nat} (hi : i < vs.length) :
+    ((atomic vs inst).getD i vz).level = (vs.getD i vz).level ∨
+      ((vs.getD i vz).level = 3 ∧ ((atomic vs inst).getD i vz).level = 2) := by
+  rw [atomic_getD vs inst hi]; exact atomic1_level vs inst i
+
+/-- A record is never held by itself alone: when atomicity changes it, another record of its
+instruction is below application. -/
+theorem never_alone (vs : List Verdict) (inst : List Nat) {i : Nat} (hi : i < vs.length)
+    (h : (atomic vs inst).getD i vz ≠ vs.getD i vz) :
+    ∃ j, j < vs.length ∧ j ≠ i ∧ inst.getD j 0 = inst.getD i 0 ∧ (vs.getD j vz).level ≠ 3 := by
+  rw [atomic_getD vs inst hi] at h
+  unfold atomic1 at h
+  cases ho : other vs inst i
+  · simp [ho] at h
+  · exact (other_iff vs inst i).mp ho
+
+/-- Determinism and locality: a record's result depends only on its own verdict and the
+levels of its instruction's records. -/
+theorem atomic_local (vs vs' : List Verdict) (inst : List Nat) {i : Nat} (hl : vs'.length = vs.length)
+    (hv : vs'.getD i vz = vs.getD i vz)
+    (hg : ∀ j, j < vs.length → inst.getD j 0 = inst.getD i 0 → (vs'.getD j vz).level = (vs.getD j vz).level) :
+    atomic1 vs' inst i = atomic1 vs inst i := by
+  have ho : other vs' inst i = other vs inst i := by
+    cases h1 : other vs inst i <;> cases h2 : other vs' inst i
+    · rfl
+    · obtain ⟨j, hj, hji, hs, hn⟩ := (other_iff vs' inst i).mp h2
+      have := (other_iff vs inst i).mpr ⟨j, by omega, hji, hs, by rw [← hg j (by omega) hs]; exact hn⟩
+      rw [h1] at this; simp at this
+    · obtain ⟨j, hj, hji, hs, hn⟩ := (other_iff vs inst i).mp h1
+      have := (other_iff vs' inst i).mpr ⟨j, by omega, hji, hs, by rw [hg j hj hs]; exact hn⟩
+      rw [h2] at this; simp at this
+    · rfl
+  unfold atomic1
+  rw [ho, hv]
+
+/-! ## F5, dependencies across instructions (cik_q_dependent) -/
+
+theorem getD_set_self {vs : List Verdict} {i : Nat} {v : Verdict} (h : i < vs.length) :
+    (vs.set i v).getD i vz = v := by
+  simp [List.getD_eq_getElem?_getD, h]
+
+theorem getD_set_ne {vs : List Verdict} {i j : Nat} {v : Verdict} (h : j ≠ i) :
+    (vs.set i v).getD j vz = vs.getD j vz := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm h)]
+
+/-- The invariant of the pass after k records: the verdicts keep their number; a level is
+unchanged or application lowered to identity; the records not yet visited are unchanged; and
+a visited record still qualified for application had every record of its dependency
+instruction qualified for application before the pass. -/
+structure DepInv (vs : List Verdict) (inst dep : List Nat) (k : Nat) (s : List Verdict) : Prop where
+  length : s.length = vs.length
+  level : ∀ j, (s.getD j vz).level = (vs.getD j vz).level ∨
+    ((vs.getD j vz).level = 3 ∧ (s.getD j vz).level = 2)
+  later : ∀ j, k ≤ j → s.getD j vz = vs.getD j vz
+  sound : ∀ i, i < k → (s.getD i vz).level = 3 → dep.getD i 0 < vs.length →
+    ∀ j, j < vs.length → inst.getD j 0 = inst.getD (dep.getD i 0) 0 → (vs.getD j vz).level = 3
+
+theorem depInv_step {vs : List Verdict} {inst dep : List Nat} {k : Nat} {s : List Verdict}
+    (h : DepInv vs inst dep k s) : DepInv vs inst dep (k + 1) (depStep inst dep s k) := by
+  unfold depStep
+  simp only []
+  split
+  · -- no dependency, or not qualified: unchanged
+    rename_i hc
+    refine ⟨h.length, h.level, fun j hj => h.later j (by omega), ?_⟩
+    intro i hi hl hd j hj hs
+    by_cases hik : i < k
+    · exact h.sound i hik hl hd j hj hs
+    · have : i = k := by omega
+      subst this
+      simp only [Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hc
+      rcases hc with hc | hc
+      · rw [h.length] at hc; omega
+      · exact absurd hl hc
+  · split
+    · -- held
+      rename_i _ hany
+      have hk : k < s.length := by
+        rename_i hc
+        simp only [Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, not_or, Decidable.not_not] at hc
+        by_cases hks : k < s.length
+        · exact hks
+        · have : s.getD k vz = vz := by
+            simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hks)]
+          have h2 := hc.2
+          rw [this] at h2; simp [vz] at h2
+      refine ⟨by simp [h.length], ?_, ?_, ?_⟩
+      · intro j
+        by_cases hj : j = k
+        · subst hj
+          rw [getD_set_self hk]
+          rename_i hc
+          simp only [Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, not_or, Decidable.not_not] at hc
+          right
+          refine ⟨?_, rfl⟩
+          rcases h.level j with e | ⟨e, _⟩
+          · rw [← e]; exact hc.2
+          · exact e
+        · rw [getD_set_ne hj]; exact h.level j
+      · intro j hj
+        rw [getD_set_ne (by omega)]
+        exact h.later j (by omega)
+      · intro i hi hl hd j hj hs
+        by_cases hik : i = k
+        · subst hik; rw [getD_set_self hk] at hl; simp at hl
+        · rw [getD_set_ne hik] at hl
+          exact h.sound i (by omega) hl hd j hj hs
+    · -- not held: every record of the dependency's instruction qualified as the pass found it
+      rename_i hc hany
+      refine ⟨h.length, h.level, fun j hj => h.later j (by omega), ?_⟩
+      intro i hi hl hd j hj hs
+      by_cases hik : i < k
+      · exact h.sound i hik hl hd j hj hs
+      · have : i = k := by omega
+        subst this
+        have hnot := hany
+        simp only [Bool.not_eq_true, List.any_eq_false, List.mem_range, Bool.and_eq_true, beq_iff_eq,
+          bne_iff_ne, ne_eq, not_and, Decidable.not_not] at hnot
+        have hsj := hnot j (by rw [h.length]; exact hj) hs
+        rcases h.level j with e | ⟨_, e⟩
+        · rw [← e]; exact hsj
+        · rw [e] at hsj; simp at hsj
+
+theorem depInv_fold (vs : List Verdict) (inst dep : List Nat) :
+    ∀ k, k ≤ vs.length → DepInv vs inst dep k ((List.range k).foldl (depStep inst dep) vs)
+  | 0, _ => ⟨rfl, fun _ => Or.inl rfl, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+  | k + 1, hk => by
+    rw [List.range_succ, List.foldl_append]
+    exact depInv_step (depInv_fold vs inst dep k (by omega))
+
+/-- After the dependency pass a record is qualified for application only if every record of
+the instruction it depends on was qualified for application when the pass began (after
+atomicity). -/
+theorem dependent_sound (vs : List Verdict) (inst dep : List Nat) {i : Nat} (hi : i < vs.length)
+    (hl : ((dependent vs inst dep).getD i vz).level = 3) (hd : dep.getD i 0 < vs.length) :
+    ∀ j, j < vs.length → inst.getD j 0 = inst.getD (dep.getD i 0) 0 → (vs.getD j vz).level = 3 :=
+  (depInv_fold vs inst dep vs.length (Nat.le_refl _)).sound i hi hl hd
+
+/-- The pass only lowers application to identity. -/
+theorem dependent_level (vs : List Verdict) (inst dep : List Nat) (j : Nat) :
+    ((dependent vs inst dep).getD j vz).level = (vs.getD j vz).level ∨
+      ((vs.getD j vz).level = 3 ∧ ((dependent vs inst dep).getD j vz).level = 2) :=
+  (depInv_fold vs inst dep vs.length (Nat.le_refl _)).level j
+
+/-- With the integrity preconditions: a record that fails one, or whose instruction or
+dependency instruction has a record that does, is never applied after both passes. -/
+theorem both_passes_fail_closed (vs : List Verdict) (inst dep : List Nat) {i j : Nat} (hi : i < vs.length)
+    (hj : j < vs.length) (h : (vs.getD j vz).level ≠ 3)
+    (hrel : inst.getD j 0 = inst.getD i 0 ∨
+      (dep.getD i 0 < vs.length ∧ inst.getD j 0 = inst.getD (dep.getD i 0) 0)) :
+    ((dependent (atomic vs inst) inst dep).getD i vz).level ≠ 3 := by
+  intro hl
+  have hlen : (atomic vs inst).length = vs.length := atomic_length vs inst
+  rcases hrel with hs | ⟨hd, hs⟩
+  · rcases dependent_level (atomic vs inst) inst dep i with e | ⟨_, e⟩
+    · rw [e] at hl
+      exact atomic_blocks_instruction vs inst hj hi hs h hl
+    · rw [e] at hl; simp at hl
+  · have := dependent_sound (atomic vs inst) inst dep (by rw [hlen]; exact hi) hl (by rw [hlen]; exact hd)
+      j (by rw [hlen]; exact hj) hs
+    rcases atomic_level vs inst hj with e | ⟨e, _⟩
+    · rw [e] at this; exact h this
+    · exact h e
+
+/-- The pass reads the verdicts as they stand, in one pass, and holds only the dependent
+record: the application-qualified set is not closed in general. Two rows of the C's table
+(`depTable`): a record held for its dependency while another record of its instruction
+without that dependency stays qualified (instruction 0 applied in part); and a chain, where
+record 0 depends on record 1's instruction, held later in the same pass for its own
+dependency, so record 0 stays qualified beside an unqualified dependency. -/
+theorem dependent_not_closed :
+    depRows.contains [3, 0, 0, 2, 2, 4294967295, 4294967295, 3, 0, 0, 3, 0, 0, 2, 16777216, 16777216,
+      2, 8388608, 8388608, 3, 0, 0, 2, 16777216, 16777216] = true ∧
+    depRows.contains [3, 0, 1, 2, 1, 2, 4294967295, 3, 0, 0, 3, 0, 0, 2, 16777216, 16777216,
+      3, 0, 0, 2, 8388608, 8388608, 2, 16777216, 16777216] = true := by
+  decide +kernel
+
+/-- The control of test/test_integrity.c: an insertion (record 1) depending on a renumbering
+(record 0, its own instruction) is held while the renumbering is not qualified, and released
+when it is. -/
+theorem witness_dependency :
+    (dependent [⟨2, 2 ^ 19, 2 ^ 19⟩, ⟨3, 0, 0⟩] [0, 1] [4294967295, 0]).map (·.level) = [2, 2] ∧
+    (dependent [⟨3, 0, 0⟩, ⟨3, 0, 0⟩] [0, 1] [4294967295, 0]).map (·.level) = [3, 3] := by
+  decide
+
+theorem instructions_carrier (sp : List (Nat × Nat)) {m : Nat} (hm : m < sp.length) :
+    sp.getD ((instructions sp).getD m 0) (0, 0) = sp.getD m (0, 0) := by
+  unfold instructions
+  have hl : ((List.range sp.length).map (fun i =>
+      ((List.range i).find? (fun k => sp.getD k (0, 0) == sp.getD i (0, 0))).getD i)).getD m 0 =
+      ((List.range m).find? (fun k => sp.getD k (0, 0) == sp.getD m (0, 0))).getD m := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hm]
+    rfl
+  rw [hl]
+  generalize hF : (List.range m).find? (fun k => sp.getD k (0, 0) == sp.getD m (0, 0)) = F
+  cases F with
+  | none => rfl
+  | some k =>
+    have hk := List.find?_some hF
+    simp only [beq_iff_eq] at hk
+    exact hk
+
+/-- cik_q_instructions unites records only when they share a carrier (the converse, that it
+unites every pair sharing one, is `instTable`'s on its domain and the differential's). -/
+theorem instructions_sound (sp : List (Nat × Nat)) {i j : Nat} (hi : i < sp.length) (hj : j < sp.length)
+    (h : (instructions sp).getD i 0 = (instructions sp).getD j 0) : sp.getD i (0, 0) = sp.getD j (0, 0) := by
+  rw [← instructions_carrier sp hi, ← instructions_carrier sp hj, h]
+
+/-! ## The record-3 identity -/
+
+/-- A changed join, in any field, changes cik-record/3. -/
+theorem ids3_joins {r cb ce d d' : Nat} {fs fs' : List PField} (h : enc3 r cb ce d fs = enc3 r cb ce d' fs') :
+    fs = fs' := by
+  unfold enc3 at h
+  injection h
+
+/-- The lexicon's digest is bound exactly when a lexicon entry decided a join. -/
+theorem ids3_lexicon (r cb ce d d' : Nat) (fs : List PField) :
+    enc3 r cb ce d fs = enc3 r cb ce d' fs ↔ d = d' ∨ lexJoin fs = false := by
+  unfold enc3
+  cases hl : lexJoin fs <;> simp
+
+/-- With digests standing for their encodings (`code` injective: SHA-256 collision
+resistance), a witness issued for one cik-record/3 stops qualifying the record when its joins
+change, or the lexicon changes under a lexicon join. -/
+theorem ids3_invalidation {e : Edit} {own : Nat} {ids : Ids} {wt : Wit} {x : Expect} {source integ : Nat}
+    (code : Rec3 → Nat) (hc : ∀ a b, code a = code b → a = b) (A B : Rec3) (hAB : A ≠ B)
+    (hw : wt.record = code A) (hr : ids.record = code B) :
+    (qualify3 e own ids (some wt) x source integ).level ≤ 1 := by
+  have h2 := invalidation_record (e := e) (own := own) (x := x) (source := source) (ids := ids) (wt := wt)
+    (Or.inl (fun he => hAB (hc _ _ (by rw [← hw, ← hr, he]))))
+  exact Nat.le_trans (qualify3_le _ _ _ _ _ _ _) h2
+
+theorem join_invalidates {e : Edit} {own : Nat} {ids : Ids} {wt : Wit} {x : Expect} {source integ : Nat}
+    (code : Rec3 → Nat) (hc : ∀ a b, code a = code b → a = b) {r cb ce d d' : Nat} {fs fs' : List PField}
+    (hf : fs ≠ fs') (hw : wt.record = code (enc3 r cb ce d fs)) (hr : ids.record = code (enc3 r cb ce d' fs')) :
+    (qualify3 e own ids (some wt) x source integ).level ≤ 1 :=
+  ids3_invalidation code hc _ _ (fun h => hf (ids3_joins h)) hw hr
+
+theorem lexicon_invalidates {e : Edit} {own : Nat} {ids : Ids} {wt : Wit} {x : Expect} {source integ : Nat}
+    (code : Rec3 → Nat) (hc : ∀ a b, code a = code b → a = b) {r cb ce d d' : Nat} {fs : List PField}
+    (hl : lexJoin fs = true) (hd : d ≠ d') (hw : wt.record = code (enc3 r cb ce d fs))
+    (hr : ids.record = code (enc3 r cb ce d' fs)) :
+    (qualify3 e own ids (some wt) x source integ).level ≤ 1 :=
+  ids3_invalidation code hc _ _ (fun h => by
+    rcases (ids3_lexicon r cb ce d d' fs).mp h with h | h
+    · exact hd h
+    · rw [hl] at h; simp at h) hw hr
+
+/-- A record no lexicon entry decided keeps its identity under a new lexicon. -/
+theorem lexicon_irrelevant (r cb ce d d' : Nat) (fs : List PField) (hl : lexJoin fs = false) :
+    enc3 r cb ce d fs = enc3 r cb ce d' fs := (ids3_lexicon r cb ce d d' fs).mpr (Or.inr hl)
+
+/-! ## Witnesses (decide, no axioms) -/
+
+/-- One instruction expanded into three kernel groups (records 0, 1 and 3 share a carrier),
+and an unrelated one: a refused record holds its siblings in the other groups at identity,
+itself refused; the other instruction qualifies whole. -/
+theorem witness_groups :
+    instructions [(10, 50), (10, 50), (60, 70), (10, 50)] = [0, 0, 2, 0] ∧
+    (atomic [⟨3, 0, 0⟩, ⟨0, 0, 2 ^ 19⟩, ⟨3, 0, 0⟩, ⟨3, 0, 0⟩] [0, 0, 2, 0]).map (·.level) = [2, 0, 3, 2] ∧
+    (atomic [⟨3, 0, 0⟩, ⟨0, 0, 2 ^ 19⟩, ⟨3, 0, 0⟩, ⟨3, 0, 0⟩] [0, 0, 2, 0]).getD 1 vz = ⟨0, 0, 2 ^ 19⟩ := by
+  decide
+
+/-- Duplicated records of one instruction qualify together; two records below application
+hold each other. -/
+theorem witness_duplicates :
+    (atomic [⟨3, 0, 0⟩, ⟨3, 0, 0⟩] [0, 0]).map (·.level) = [3, 3] ∧
+    atomic [⟨2, 2 ^ 19, 2 ^ 19⟩, ⟨1, 1, 1⟩] [0, 0] =
+      [⟨2, 2 ^ 19 + 2 ^ 23, 2 ^ 19 + 2 ^ 23⟩, ⟨1, 1, 1 + 2 ^ 23⟩] := by
+  decide
+
+/-- A missing obligation (an instruction whose obligation has no record target: a zero-output
+instruction), a surplus target, normalisation ambiguity (a field of class 2) and the
+operation reading's disagreement each hold a record qualified under policy 2 at identity;
+the instruction bit from a caller is ignored. -/
+theorem witness_integrity :
+    (qualify3 exEdit 7 exIds (some exWit) exExp 0 0).level = 3 ∧
+    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (integrityOf [0, 0, 0, 0] 0 1)).level = 2 ∧
+    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (integrityOf [0, 0, 0, 0] 0 2)).level = 2 ∧
+    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (integrityOf [0, 2, 0, 0] 0 0)).level = 2 ∧
+    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (integrityOf [0, 0, 0, 0] 4 0)).level = 2 ∧
+    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (2 ^ 23)).level = 3 := by
+  decide
+
 end CikQualify
