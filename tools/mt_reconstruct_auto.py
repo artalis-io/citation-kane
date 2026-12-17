@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Experimental A3, Phase 2: modes A and B. Turn a corpus run's records into engine events for the Mt.
+
+**Isolation.** This is the automatic path. It reads only:
+- the records file of a corpus run;
+- the views index (promulgation dates);
+- the promulgated Mt. view, for its own commencement clause.
+
+It refuses any input under `eval/a3/mt-ledger/` and writes the SHA-256 of every input it opened
+to the manifest.
+
+**Selection.** Every record with a target in the Mt. (`TV/2012/1`), except the Mt.'s own
+records.
+
+**Events** follow the engine's event format (docs/design/mt-phase2-design.md):
+
+| Record | Event |
+| --- | --- |
+| `qualified_for_application` | `certain: true` |
+| any other level | `certain: false`, with a blocker naming the level, the reason bits, the refusal and the verifier's verdicts |
+| PRE_COMMENCEMENT_CHANGE | a pre-commencement REENACT, or a pre-commencement REPLACE_TEXT when it has old text |
+| time `target_commencement` | the Mt.'s own commencement date, read from 298. § (1) by `base_commencement` |
+| time `conditional` or unresolved | `effective: null` (time unresolved) |
+| `sentences` | one event per sentence, in the same instruction |
+| parent opening and closing words | `context` |
+
+**Uncovered formulas** (an amending formula the parser saw but produced no record for). For an
+instrument with Mt. records, its **Mt. region** is the issue interval from the first to the last
+carrier span of those records.
+- **Inside the region:** the formula becomes an `UNKNOWN` event. It is always uncertain, and
+  targets every Mt. unit that the instrument's records touch.
+- **Outside the region:** it is an act-level **open item**. It is listed in the manifest with its
+  position, but attached to no unit. An omnibus act amends many laws, and a formula outside the
+  Mt.'s run of carriers is evidence about another law.
+
+Whether an open item hid an Mt. change is scored against the ledger as a silent omission. It is
+never assumed away.
+
+**The base.** The Mt.'s commencement is a COMMENCE event for the whole act, at the date of the
+act's own clause. The clause is read mechanically: "E törvény <date> lép hatályba", with no
+exception. If the clause has any exception, the driver stops: the base commencement is then
+not established.
+
+  tools/mt_reconstruct_auto.py --records R --index INDEX --mt-view VIEW --out EVENTS.jsonl --manifest M.json [--label L]
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+
+MT = "TV/2012/1"
+REASONS = {0: "no_witness", 1: "witness_record", 2: "witness_text", 3: "witness_place",
+           4: "witness_instrument", 5: "witness_stale", 6: "own_not_unique", 7: "own_date",
+           8: "targets_differ", 9: "target_ambiguous", 10: "target_unknown", 11: "witness_version",
+           12: "witness_partition", 13: "witness_interval", 14: "id_designation_only",
+           15: "target_unestablished", 16: "pre_target_commencement", 17: "pre_second_order",
+           18: "pre_division", 19: "pre_time", 20: "pre_group", 21: "pre_source",
+           22: "evidence_untrusted", 23: "pre_instruction", 24: "pre_payload_join",
+           25: "pre_semantics", 26: "pre_inv_missing", 27: "pre_inv_surplus",
+           28: "pre_inv_unresolved", 29: "pre_payload_repair"}
+MONTHS = {"január": 1, "február": 2, "március": 3, "április": 4, "május": 5, "június": 6,
+          "július": 7, "augusztus": 8, "szeptember": 9, "október": 10, "november": 11, "december": 12}
+
+
+def reasons(bits):
+    return [REASONS.get(i, f"bit{i}") for i in range(32) if (bits or 0) >> i & 1]
+
+
+def guard(path):
+    p = os.path.realpath(path)
+    if "/eval/a3/mt-ledger" in p or "/mt-ledger/" in p:
+        sys.exit(f"refused: {path} is under the reference ledger; modes A and B never read it")
+    return p
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def mt_targets(r):
+    out = []
+    for t in r.get("targets") or []:
+        if isinstance(t, dict):
+            a, b = t.get("from", ""), t.get("to", "")
+            if a.startswith(MT + " "):
+                out.append({"from": a[len(MT) + 1:], "to": b[len(MT) + 1:]})
+        elif t.startswith(MT + " "):
+            out.append(t[len(MT) + 1:])
+    return out
+
+
+def base_commencement(view):
+    text = open(view, encoding="utf-8").read()
+    m = re.findall(r"E törvény\s+(\d{4})\.\s*(\w+)\s+(\d{1,2})\.\s*napján\s+lép\s+hatályba\.", text)
+    exc = re.search(r"E törvény\s*[–-]\s*[^.]{0,200}kivétel", text)
+    if len(m) != 1 or exc:
+        sys.exit("base commencement not established: the act's commencement clause is not a single unconditional date")
+    y, mon, d = m[0]
+    return f"{int(y):04d}-{MONTHS[mon]:02d}-{int(d):02d}", m[0]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--records", required=True)
+    ap.add_argument("--index", required=True)
+    ap.add_argument("--mt-view", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--manifest", required=True)
+    ap.add_argument("--label", default="auto")
+    a = ap.parse_args()
+    for p in (a.records, a.index, a.mt_view, a.out, a.manifest):
+        guard(p)
+    prom = {}
+    for line in open(a.index, encoding="utf-8"):
+        x = json.loads(line)
+        prom[x["key"]] = x["date"]
+    base_date, clause = base_commencement(a.mt_view)
+    events = [{"id": "base:commence", "instruction": "base", "op": "COMMENCE", "pre_commencement": False,
+               "target": None, "scope": {"kind": "whole", "n": None}, "all_occurrences": False,
+               "old": None, "new": None, "effective": base_date, "promulgated": prom[MT],
+               "instrument": MT, "position": [0, 0], "certain": True, "blockers": [],
+               "provenance": {"clause": "298. § (1)", "read": " ".join(clause)}}]
+    recs, unc, touched = [], {}, {}
+    for line in open(a.records, encoding="utf-8"):
+        r = json.loads(line)
+        inst = r.get("instrument")
+        if "uncovered_formula" in r:
+            unc.setdefault(inst, []).append(r)
+            continue
+        if "ids" not in r or inst == MT:
+            continue
+        ts = mt_targets(r)
+        if ts:
+            recs.append((r, ts))
+            touched.setdefault(inst, []).extend(ts)
+    for r, ts in recs:
+        q = r["qualification"]
+        op = r["operation"]
+        pre = op == "PRE_COMMENCEMENT_CHANGE"
+        if pre:
+            op = "REPLACE_TEXT" if r.get("old_text") else "REENACT"
+        c = r.get("commences") or {}
+        eff = c.get("date")
+        if c.get("kind") == "target_commencement":
+            eff = base_date
+        certain = q["level"] == "qualified_for_application"
+        blockers = [] if certain else [{"code": "held:" + q["level"], "evidence": {
+            "record": r["ids"]["record"], "reasons": reasons(q.get("reasons")), "all": reasons(q.get("all")),
+            "refusal": r.get("refusal"), "verify": r.get("verify")}}]
+        if eff is None and certain:
+            blockers.append({"code": "time_unresolved", "evidence": {"record": r["ids"]["record"], "commences": c}})
+        sents = r.get("sentences") or [None]
+        for k, n in enumerate(sents):
+            events.append({
+                "id": r["ids"]["record"] + (f":s{n}" if n else ""),
+                "instruction": f'{r["file"]}#{r["instruction"]}',
+                "op": op, "pre_commencement": pre,
+                "targets": ts,
+                "scope": {"kind": "sentence", "n": n} if n else {"kind": "whole", "n": None},
+                "all_occurrences": False,
+                "old": r.get("old_text"), "new": r.get("new_text"),
+                "context": {"opening": r.get("opening"), "closing": r.get("closing")}
+                if (r.get("opening") or r.get("closing")) else None,
+                "effective": eff, "promulgated": prom.get(r["instrument"]),
+                "instrument": r["instrument"],
+                "position": [r["issue_span"][0], r["ids"]["member"] * 16 + k],
+                "certain": certain and eff is not None, "blockers": blockers,
+                "provenance": {"record": r["ids"]["record"], "carrier": r.get("carrier"), "file": r["file"],
+                               "issue_span": r.get("issue_span"), "level": q["level"],
+                               "commences": c, "acceptance": r.get("acceptance")}})
+    region = {}
+    for r, ts in recs:
+        cs = r.get("issue_span") or [0, 0]
+        lo, hi = region.get(r["instrument"], (cs[0], cs[1]))
+        region[r["instrument"]] = (min(lo, cs[0]), max(hi, cs[1]))
+    open_items = []
+    for inst, us in sorted(unc.items()):
+        if inst not in touched:
+            continue
+        tg = []
+        for t in touched[inst]:
+            if t not in tg:
+                tg.append(t)
+        lo, hi = region[inst]
+        for u in us:
+            pos = u["uncovered_formula"]["issue_pos"]
+            if not lo <= pos <= hi:
+                open_items.append({"instrument": inst, "file": u["file"], "issue_pos": pos,
+                                   "mt_region": [lo, hi], "code": "uncovered_formula_outside_mt_region"})
+                continue
+            events.append({"id": f'uncovered:{inst}:{u["uncovered_formula"]["issue_pos"]}',
+                           "instruction": f'uncovered:{inst}:{u["uncovered_formula"]["issue_pos"]}',
+                           "op": "UNKNOWN", "pre_commencement": False, "targets": tg,
+                           "scope": {"kind": "whole", "n": None}, "all_occurrences": False, "old": None,
+                           "new": None, "effective": None, "promulgated": prom.get(inst), "instrument": inst,
+                           "position": [u["uncovered_formula"]["issue_pos"], 0], "certain": False,
+                           "blockers": [{"code": "uncovered_formula",
+                                         "evidence": {"instrument": inst, "file": u["file"],
+                                                      "issue_pos": u["uncovered_formula"]["issue_pos"]}}],
+                           "provenance": {"file": u["file"]}})
+    with open(a.out, "w", encoding="utf-8") as f:
+        for e in events:
+            f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
+    man = {"version": "cik-a3-mt-auto/1", "label": a.label, "base_commencement": base_date,
+           "inputs": {k: {"path": os.path.realpath(p), "sha256": sha(p)}
+                      for k, p in (("records", a.records), ("index", a.index), ("mt_view", a.mt_view))},
+           "open_items": open_items,
+           "output": {"path": os.path.realpath(a.out), "sha256": sha(a.out), "events": len(events),
+                      "certain": sum(e["certain"] for e in events),
+                      "uncertain": sum(not e["certain"] for e in events)}}
+    json.dump(man, open(a.manifest, "w"), indent=1)
+    print(json.dumps(man["output"]))
+
+
+if __name__ == "__main__":
+    main()
