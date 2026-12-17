@@ -12,8 +12,9 @@ On the first run OUT/freeze.json is written with every input's SHA-256 (and aggr
 of the view, witness and repair-map files); every run, the first included, re-hashes the
 inputs and refuses to draw if any differs from the freeze record.
 
-Record-level audit, 1,400 records. Each application-qualified record (or, for R, held record)
-is in exactly one stratum, by the precedence C > R > D > U:
+Record-level audit, 1,600 records (second registration: E added by the lead before any
+reading). Each application-qualified record (or, for R, held record) is in at most one
+stratum, by the precedence C > R > D > E > U:
   C  corrected, application-qualified now:
        C1 payload-repaired (a text field VERIFIED_NORMALISATION)                       100
        C2 other changed: stage-5 level differed, or recovered by A2c.5 (the stage-5
@@ -22,12 +23,14 @@ is in exactly one stratum, by the precedence C > R > D > U:
      integrity reason (qualification bits 23-29); strata by primary reason
      (PRIMARY order), proportional with a minimum of 15 each                             200
   D  development: in the 1,007 guard-development instruments                             400
+  E  earlier-audited: in an instrument of an earlier audit sample, outside the guard
+     set, and not itself an earlier audit case (those are counted, not sampled)          200
   U  untouched: outside the guard-development instruments and outside every
      instrument of an earlier audit sample                                               600
-Application-qualified records in earlier-audited instruments outside the guard set and C
-(the residual E) are counted and not sampled. A sampled record that was itself an earlier
-audit case, or lies in an earlier-audited or guard instrument, is flagged in the manifest,
-never excluded. Within every stratum (or R reason stratum):
+A sampled record that was itself an earlier audit case (possible in C, R and D), or lies in
+an earlier-audited or guard instrument, is flagged in the manifest, never excluded. Every
+stratum draws from its own stream, so adding E left C, R, D and U as first drawn. Within
+every stratum (or R reason stratum):
 systematic PPS over the instruments (their records in the stratum, seeded order), one
 record uniformly per hit, so every record's inclusion probability is n / N and its weight
 N / n (an instrument larger than N / n receives several hits; its instrument probability is
@@ -46,11 +49,14 @@ Packets are blind. Record packets: the record as the frozen run holds it, withou
 pipeline's verdict fields (WITHHELD), and every record of its carrier the same way, with the
 view file, the carrier's line, its opening words and the issue PDF's pages. Instrument
 packets: the instrument key, the view file and the issue PDF with its pages; no record.
-Cases are shuffled across strata before numbering. Outputs (OUT, default
-eval/a2c6/audit): freeze.json, manifest.json, manifest.sha256, records/batch-NN.json (25
-each), instruments/I-NNN.json; and registered.sha256 over all of them and the two
-INSTRUCTIONS-*.md once both exist. A rerun reproduces every file byte for byte and refuses to
-overwrite one that would differ. Python standard library only.
+The first registration's 1,400 cases are shuffled across strata before numbering
+(a6r-0001..1400, batches 01-56, unchanged); E's 200 follow, shuffled among themselves
+(a6r-1401..1600, batches 57-64). Outputs (OUT, default eval/a2c6/audit): freeze.json,
+manifest-2.json, manifest-2.sha256, records/batch-NN.json (25 each), instruments/I-NNN.json;
+and registered-2.sha256 over all of them and the two INSTRUCTIONS-*.md once both exist. The
+first registration's manifest.json and registered.sha256 (REGISTRATION_1, tool at 8066034)
+are never written. A rerun reproduces every file byte for byte and refuses to overwrite one
+that would differ. Python standard library only.
 """
 import argparse
 import collections
@@ -68,7 +74,10 @@ POLICY = "cik-qualify/3"
 LEXICON = "9c19f4f17b8a3a026f15d70bb08c356f3917877c6a0838cf6177152fd4910e93"
 APP = "qualified_for_application"
 APP_RECORDS = 124117
-SIZES = {"C1": 100, "C2": 100, "R": 200, "D": 400, "U": 600}
+SIZES = {"C1": 100, "C2": 100, "R": 200, "D": 400, "E": 200, "U": 600}
+# the first registration (commit 8066034), kept unchanged; this tool writes the second
+REGISTRATION_1 = {"manifest.json": "47d46ff9ff1e2d72c8fc052781180aab17bb351bda1281e0ddfb6f2f67784847",
+                  "registered.sha256": "0be2addac4b2ad28083289627804efdff69177e6ab684e4b3b5f48fe93a2c66b"}
 REPRESENTATIVE = {"U": 60, "D": 60}
 BITS = {23: "instruction", 24: "payload_join", 25: "semantics", 26: "inventory_missing",
         27: "inventory_surplus", 28: "inventory_unresolved", 29: "payload_repair"}
@@ -437,7 +446,7 @@ def main():
     recs, accounts = load_runs(files)
     rec_set, rec_listed, rec_ambiguous = recovered(files, recs)
 
-    # strata, precedence C > R > D > U
+    # strata, precedence C > R > D > E > U; an earlier audit case itself is in no stratum (X)
     stratum = {}
     for i, r in enumerate(recs):
         app, app5 = r["level"] == APP, r["level5"] == APP
@@ -449,10 +458,12 @@ def main():
             stratum[i] = ("R", primary(r["bits"]))
         elif app and r["instrument"] in guard:
             stratum[i] = ("D", "D")
-        elif app and r["instrument"] not in earlier:
-            stratum[i] = ("U", "U")
-        elif app:
+        elif app and r["instrument"] in earlier and r["ikey"] in earlier_cases:
+            stratum[i] = ("X", "earlier_case")
+        elif app and r["instrument"] in earlier:
             stratum[i] = ("E", "E")
+        elif app:
+            stratum[i] = ("U", "U")
     n_app = sum(1 for r in recs if r["level"] == APP)
     if n_app != APP_RECORDS:
         raise SystemExit(f"a2c6_audit_sample: {n_app} application-qualified records, expected {APP_RECORDS}")
@@ -464,7 +475,8 @@ def main():
         cells[(s, sub)].append(i)
     r_sizes = {h: len(cells[("R", h)]) for h in PRIMARY if cells[("R", h)]}
     r_alloc = allocate_min(r_sizes, SIZES["R"], R_MIN)
-    quota = {("C", "C1"): SIZES["C1"], ("C", "C2"): SIZES["C2"], ("D", "D"): SIZES["D"], ("U", "U"): SIZES["U"]}
+    quota = {("C", "C1"): SIZES["C1"], ("C", "C2"): SIZES["C2"], ("D", "D"): SIZES["D"], ("E", "E"): SIZES["E"],
+             ("U", "U"): SIZES["U"]}
     quota.update({("R", h): n for h, n in r_alloc.items()})
 
     draws, reserves, cell_info = [], [], {}
@@ -578,11 +590,16 @@ def main():
         if (r["file"], r["carrier"]) in want:
             by_carrier[(r["file"], r["carrier"])].append(i)
 
-    order = list(range(len(final)))
+    # the first registration's strata keep their order and numbering; E follows, shuffled alone
+    first = [x for x in final if x[0][0] != "E"]
+    order = list(range(len(first)))
     stream("records/order").shuffle(order)
+    added = [x for x in final if x[0][0] == "E"]
+    eorder = list(range(len(added)))
+    stream("records/order/E").shuffle(eorder)
     sample, packets = [], []
-    for c, k in enumerate(order, 1):
-        cell, i, size, hits, N, n = final[k]
+    for c, x in enumerate([first[k] for k in order] + [added[k] for k in eorder], 1):
+        cell, i, size, hits, N, n = x
         r = recs[i]
         row = idx[r["file"]]
         case = f"a6r-{c:04d}"
@@ -638,11 +655,12 @@ def main():
 
     pops = collections.Counter(s for s, _ in stratum.values())
     manifest = {
-        "version": "cik-a2c6-audit/1", "seed": a.seed, "commit": COMMIT, "policy": POLICY,
+        "version": "cik-a2c6-audit/2", "registration": 2, "registration_1": REGISTRATION_1,
+        "seed": a.seed, "commit": COMMIT, "policy": POLICY,
         "freeze_sha256": freeze_sha, "tool_sha256": tool_sha,
         "python": f"{sys.version_info[0]}.{sys.version_info[1]}",
         "populations": {"application_qualified": n_app, "C": pops["C"], "D": pops["D"], "U": pops["U"],
-                        "E_residual_unsampled": pops["E"], "R": pops["R"],
+                        "E": pops["E"], "earlier_cases_unsampled": pops["X"], "R": pops["R"],
                         "stage5_application_now_held": len(held5),
                         "a2c5_recovered_listed": rec_listed, "a2c5_recovered_keys_with_spare_matches": rec_ambiguous,
                         "guard_instruments": len(guard), "earlier_audit_instruments": len(earlier)},
@@ -657,21 +675,21 @@ def main():
                     for cell, k, i, size, hits, N, n in reserves],
         "instrument_sample": isample}
 
-    outs = {"manifest.json": json.dumps(manifest, ensure_ascii=False, indent=1) + "\n"}
+    outs = {"manifest-2.json": json.dumps(manifest, ensure_ascii=False, indent=1) + "\n"}
     for b in range(0, len(packets), BATCH):
         outs[f"records/batch-{b // BATCH + 1:02d}.json"] = json.dumps(packets[b:b + BATCH], ensure_ascii=False,
                                                                        indent=1) + "\n"
     for p in ipackets:
         outs[f"instruments/{p['packet'].replace('a6i-', 'I-')}.json"] = json.dumps(p, ensure_ascii=False,
                                                                                     indent=1) + "\n"
-    msha = hashlib.sha256(outs["manifest.json"].encode()).hexdigest()
-    outs["manifest.sha256"] = f"{msha}  manifest.json\n"
+    msha = hashlib.sha256(outs["manifest-2.json"].encode()).hexdigest()
+    outs["manifest-2.sha256"] = f"{msha}  manifest-2.json\n"
     instr = ["INSTRUCTIONS-records.md", "INSTRUCTIONS-instruments.md"]
     if all((out / n).exists() for n in instr):
-        reg = {n: hashlib.sha256(t.encode()).hexdigest() for n, t in outs.items() if n != "manifest.sha256"}
+        reg = {n: hashlib.sha256(t.encode()).hexdigest() for n, t in outs.items() if n != "manifest-2.sha256"}
         for n in instr + ["freeze.json"]:
             reg[n] = sha_file(out / n)
-        outs["registered.sha256"] = "".join(f"{h}  {n}\n" for n, h in sorted(reg.items()))
+        outs["registered-2.sha256"] = "".join(f"{h}  {n}\n" for n, h in sorted(reg.items()))
     clash = [n for n, t in outs.items() if (out / n).exists() and (out / n).read_text(encoding="utf-8") != t]
     if clash:
         raise SystemExit(f"a2c6_audit_sample: would overwrite registered files {clash[:5]}")
@@ -681,7 +699,7 @@ def main():
     print(json.dumps({"freeze_sha256": freeze_sha, "manifest_sha256": msha, "populations": manifest["populations"],
                       "record_strata": cell_info, "r_allocation": r_alloc, "replacements": len(replaced),
                       "instrument_strata": inst_info, "records": len(sample), "instruments": len(isample),
-                      "registered": "registered.sha256" in outs}, indent=1))
+                      "registered": "registered-2.sha256" in outs}, indent=1))
 
 
 if __name__ == "__main__":
