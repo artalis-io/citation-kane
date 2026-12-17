@@ -1939,6 +1939,480 @@ static bool says(const vf_context *c, size_t p, size_t q, const char *s) {
     return false;
 }
 
+/* ---- the destructive predicate's subject (A3 phase 0b) ------------------------------------- */
+
+/* Words after a designation that make it a criterion or a locator of something else: a
+ * postposition ("alapján", "szerint"), a participle that the designation modifies ("szerinti",
+ * "meghatározott", "megelőző", "követő", "megállapító"), an exception ("kivételével"), or the
+ * provision's application or commencement ("alkalmazásában", "hatálybalépésével"). */
+static const char *const subj_criterion[] = {
+    "alapj\xC3\xA1n", /* alapján */
+    "szerint",
+    "szerinti",
+    "\xC3\xA9rtelm\xC3\xA9\x62\x65n",     /* értelmében */
+    "tekintet\xC3\xA9\x62\x65n",          /* tekintetében */
+    "vonatkoz\xC3\xA1s\xC3\xA1\x62\x61n", /* vonatkozásában */
+    "tekintettel",
+    "alapul\xC3\xB3", /* alapuló */
+    "foglalt",
+    "foglaltak",
+    "foglaltakat",
+    "meghat\xC3\xA1rozott",    /* meghatározott */
+    "megjel\xC3\xB6lt",        /* megjelölt */
+    "eml\xC3\xADtett",         /* említett */
+    "el\xC5\x91\xC3\xADrt",    /* előírt */
+    "r\xC3\xB6gz\xC3\xADtett", /* rögzített */
+    "felsorolt",
+    "kiv\xC3\xA9tel\xC3\xA9vel",           /* kivételével */
+    "alkalmaz\xC3\xA1s\xC3\xA1\x62\x61n",  /* alkalmazásában */
+    "alkalmaz\xC3\xA1sakor",               /* alkalmazásakor */
+    "alkalmaz\xC3\xA1s\xC3\xA1r\xC3\xB3l", /* alkalmazásáról */
+    "alkalmaz\xC3\xA1sa",                  /* alkalmazása */
+    "alkalmazni",
+    "alkalmazand\xC3\xB3",                           /* alkalmazandó */
+    "rendelkez\xC3\xA9seit",                         /* rendelkezéseit */
+    "rendelkez\xC3\xA9seinek",                       /* rendelkezéseinek */
+    "el\xC5\x91tti",                                 /* előtti */
+    "ut\xC3\xA1ni",                                  /* utáni */
+    "megel\xC5\x91z\xC5\x91",                        /* megelőző */
+    "megel\xC5\x91z\xC5\x91\x65n",                   /* megelőzően */
+    "k\xC3\xB6vet\xC5\x91",                          /* követő */
+    "k\xC3\xB6vet\xC5\x91\x65n",                     /* követően */
+    "tartoz\xC3\xB3",                                /* tartozó */
+    "kapcsol\xC3\xB3\x64\xC3\xB3",                   /* kapcsolódó */
+    "meg\xC3\xA1llap\xC3\xADtott",                   /* megállapított */
+    "meg\xC3\xA1llap\xC3\xADt\xC3\xB3",              /* megállapító */
+    "m\xC3\xB3\x64os\xC3\xADtott",                   /* módosított */
+    "m\xC3\xB3\x64os\xC3\xADt\xC3\xB3",              /* módosító */
+    "hat\xC3\xA1lya",                                /* hatálya */
+    "hat\xC3\xA1ly\xC3\xA1n",                        /* hatályán */
+    "hat\xC3\xA1lybal\xC3\xA9p\xC3\xA9s\xC3\xA9vel", /* hatálybalépésével */
+    "hat\xC3\xA1lybal\xC3\xA9p\xC3\xA9sekor",        /* hatálybalépésekor */
+    "hat\xC3\xA1lyveszt\xC3\xA9s\xC3\xA9vel",        /* hatályvesztésével */
+    "egyidej\xC5\xB1leg",                            /* egyidejűleg */
+    "magában",
+    "foglaltakt\xC3\xB3l",        /* foglaltaktól */
+    "elt\xC3\xA9r\xC5\x91\x65n"}; /* eltérően */
+
+/* A unit's head noun, as a designation's last word ("§-a", "bekezdésében", "pontja",
+ * "mellékletének", "alcíme"). */
+static const char *const subj_head[] = {"bekezd",           "pont",         "alpont",
+                                        "mell\xC3\xA9klet", "alc\xC3\xADm", "fejezet",
+                                        "Fejezet",          "r\xC3\xA9sz",  "cikk"};
+/* bare heads, which a further label may continue ("1. melléklet 5. pontja", "6. § (2)") */
+static const char *const subj_bare[] = {"bekezd\xC3\xA9s",  "pont",         "alpont",
+                                        "mell\xC3\xA9klet", "alc\xC3\xADm", "fejezet",
+                                        "Fejezet",          "r\xC3\xA9sz",  "cikk"};
+
+/* Positional words: the designation locates another unit ("a 8. §-t megelőző alcím"); they
+ * govern only the designation before them, never earlier conjuncts. */
+static const char *const subj_positional[] = {
+    "megel\xC5\x91z\xC5\x91", "megel\xC5\x91z\xC5\x91\x65n",
+    "k\xC3\xB6vet\xC5\x91",   "k\xC3\xB6vet\xC5\x91\x65n",
+    "el\xC5\x91tti",          "ut\xC3\xA1ni",
+    "tartoz\xC3\xB3",         "mag\xC3\xA1\x62\x61n"};
+
+/* The words that coordinate designations in a list. */
+static const char *const subj_coord[] = {
+    "\xC3\xA9s", "valamint", "tov\xC3\xA1\x62\x62\xC3\xA1", "illetve", "illet\xC5\x91leg",
+    "s",         "ill"};
+
+/* The words naming a part of the designated unit, which the destructive predicate may have
+ * as its subject ("bekezdésének második mondata", "bekezdés nyitó szövegrésze"). */
+static const char *const subj_part[] = {"els\xC5\x91",
+                                        "m\xC3\xA1sodik",
+                                        "harmadik",
+                                        "negyedik",
+                                        "\xC3\xB6t\xC3\xB6\x64ik",
+                                        "hatodik",
+                                        "hetedik",
+                                        "nyolcadik",
+                                        "kilencedik",
+                                        "tizedik",
+                                        "utols\xC3\xB3",
+                                        "nyit\xC3\xB3",
+                                        "z\xC3\xA1r\xC3\xB3",
+                                        "\x62\x65vezet\xC5\x91",
+                                        "felvezet\xC5\x91"};
+/* prefixes of such parts' nouns */
+static const char *const subj_part_noun[] = {
+    "mondat", "fordulat", "sz\xC3\xB6vegr\xC3\xA9sz", "c\xC3\xADm", "rendelkez\xC3\xA9se",
+    /* a table's or an annex's parts ("2. melléklet 5. sora", "6. számú melléklet függeléke"):
+     * their addresses are the scope check's (formal/scope), not this reading's */
+    "sor", "t\xC3\xA1\x62l\xC3\xA1", "f\xC3\xBCgg\xC3\xA9l\xC3\xA9k", "oszlop", "mez\xC5\x91",
+    "pont", "alpont", "alc\xC3\xADm", "r\xC3\xA9sz", "fejezet", "v\xC3\xA9gjegyzet"};
+
+static bool word_of(const unsigned char *t, size_t b, size_t e, const char *const *list, size_t n) {
+    for (size_t k = 0; k < n; k++) {
+        size_t l = strlen(list[k]);
+        if (e - b == l && memcmp(t + b, list[k], l) == 0)
+            return true;
+        /* a capital first letter (sentence-initial) */
+        if (e - b == l && l > 0 && upper(t[b]) && t[b] + 32 == (unsigned char)list[k][0] &&
+            memcmp(t + b + 1, list[k] + 1, l - 1) == 0)
+            return true;
+    }
+    return false;
+}
+
+static bool prefix_of(const unsigned char *t, size_t b, size_t e, const char *const *list,
+                      size_t n) {
+    for (size_t k = 0; k < n; k++) {
+        size_t l = strlen(list[k]);
+        if (e - b >= l && memcmp(t + b, list[k], l) == 0)
+            return true;
+    }
+    return false;
+}
+
+#define NOF(a) (sizeof(a) / sizeof(a)[0])
+
+/* The case a designation's head noun carries, from its ending ("bekezdés|ében", "§-|ára"). */
+typedef enum {
+    HC_NOM = 0, /* unmarked: "bekezdése", "§-a", "pontja", "§", "melléklet", "rendelet" */
+    HC_LOC,     /* "bekezdésében", "§-ában": the words inside it */
+    HC_ELA,     /* "bekezdéséből" */
+    HC_GEN,     /* "bekezdésének": the possessor of a part */
+    HC_ACC,     /* "§-át", "bekezdését": a court's object, or a locator's */
+    HC_OBLIQUE  /* "bekezdésére", "§-ával", "§-ához", "§-ától", "§-áig": never a subject */
+} head_case;
+
+static bool ends(const unsigned char *t, size_t b, size_t e, const char *s) {
+    size_t l = strlen(s);
+    return e - b >= l && memcmp(t + e - l, s, l) == 0;
+}
+
+static uint8_t head_case_of(const unsigned char *t, size_t b, size_t e) {
+    size_t h = e;
+    while (h > b && !ws(t[h - 1]))
+        h--;
+    for (size_t k = e; k > h; k--)
+        if (t[k - 1] == '-') { /* "§-ára": the suffix after the hyphen */
+            h = k;
+            break;
+        }
+    if (h == e)
+        return HC_NOM;
+    if (ends(t, h, e, "ban") || ends(t, h, e, "ben"))
+        return HC_LOC;
+    if (ends(t, h, e, "b\xC3\xB3l") || ends(t, h, e, "b\xC5\x91l"))
+        return HC_ELA;
+    if (ends(t, h, e, "nak") || ends(t, h, e, "nek"))
+        return HC_GEN;
+    if (ends(t, h, e, "ra") || ends(t, h, e, "re") || ends(t, h, e, "val") ||
+        ends(t, h, e, "vel") || ends(t, h, e, "hoz") || ends(t, h, e, "hez") ||
+        ends(t, h, e, "h\xC3\xB6z") || ends(t, h, e, "t\xC3\xB3l") || ends(t, h, e, "t\xC5\x91l") ||
+        ends(t, h, e, "ig"))
+        return HC_OBLIQUE;
+    if (ends(t, h, e, "\xC3\xA1t") || ends(t, h, e, "\xC3\xA9t") || ends(t, h, e, "ait") ||
+        ends(t, h, e, "eit") || ends(t, h, e, "okat") || ends(t, h, e, "eket") ||
+        (h > b && t[h - 1] == '-' && t[e - 1] == 't'))
+        return HC_ACC;
+    return HC_NOM;
+}
+
+/* The next word of t[i, lim) outside white space: [*b, *e), or false at lim. A punctuation
+ * mark, a quotation mark or a dash is a word of its own. */
+static bool next_word(const unsigned char *t, size_t lim, size_t i, size_t *b, size_t *e) {
+    i = skip_ws(t, lim, i);
+    if (i >= lim)
+        return false;
+    *b = i;
+    size_t k;
+    if ((k = at(t, lim, i, QOPEN)) || (k = at(t, lim, i, QCLOSE)) || (k = at(t, lim, i, DASH)) ||
+        (k = at(t, lim, i, "\xE2\x88\x92"))) {
+        *e = k;
+        return true;
+    }
+    if (wordc(t[i]) || digit(t[i])) {
+        k = i;
+        while (k < lim && (wordc(t[k]) || digit(t[k]) || t[k] == '-' || t[k] == '/') &&
+               !at(t, lim, k, QOPEN) && !at(t, lim, k, QCLOSE) && !at(t, lim, k, DASH))
+            k++;
+        *e = k;
+        return true;
+    }
+    *e = i + 1;
+    return true;
+}
+
+/* t[b, e) is the word w exactly */
+static bool span_is(const unsigned char *t, size_t b, size_t e, const char *w) {
+    size_t l = strlen(w);
+    return e - b == l && memcmp(t + b, w, l) == 0;
+}
+
+/* the word [b, e) ends the clause: ";" or a sentence's full stop (not an ordinal's: "1. §") */
+static bool clause_end(const unsigned char *t, size_t lim, size_t b, size_t e) {
+    if (e != b + 1)
+        return false;
+    if (t[b] == ';')
+        return true;
+    if (t[b] != '.' || (b > 0 && digit(t[b - 1])))
+        return false;
+    size_t k = skip_ws(t, lim, e);
+    /* "évi I. törvény", "Korm. rendelet": a lower-case word goes on */
+    return k >= lim || upper(t[k]) || (t[k] == 0xC3 && k + 1 < lim && t[k + 1] < 0xA0) ||
+           (t[k] == 0xC5 && k + 1 < lim && (t[k + 1] == 0x90 || t[k + 1] == 0xB0));
+}
+
+static bool punct_end(const unsigned char *t, size_t b, size_t e) {
+    return e == b + 1 && (t[b] == ',' || t[b] == ';' || t[b] == '.' || t[b] == ':');
+}
+
+/* Looks on from i (after coordinated designations in an oblique or possessive case) for what
+ * the list belongs to, up to the clause's end: a quotation (the words in those units: their
+ * part), or a criterion word. */
+static uint8_t subject_ahead(const unsigned char *t, size_t lim, size_t i) {
+    size_t b, e;
+    bool left = false; /* a word that is no part of the list of designations was read */
+    for (unsigned n = 0; n < 512 && next_word(t, lim, i, &b, &e); n++, i = e) {
+        if (at(t, lim, b, QOPEN))
+            return VD_UNIT;
+        /* a criterion word governs the list it follows, not a later designation ("… 44. § (1)
+         * bekezdésében a … törvény 207. §-ával megállapított „…” szövegrész") */
+        if (!left && word_of(t, b, e, subj_criterion, NOF(subj_criterion)))
+            return VD_CRITERION;
+        if (clause_end(t, lim, b, e))
+            break;
+        bool listy = (e == b + 1 && (t[b] == ',' || t[b] == '(' || t[b] == ')')) ||
+                     word_of(t, b, e, subj_coord, NOF(subj_coord)) || span_is(t, b, e, "a") ||
+                     span_is(t, b, e, "az") || digit(t[b]) || t[e - 1] == '.' ||
+                     (e < lim && t[e] == ')') || dash(t, lim, b) || at(t, lim, b, SECT) ||
+                     prefix_of(t, b, e, subj_head, NOF(subj_head));
+        if (!listy)
+            left = true;
+    }
+    return VD_UNREAD;
+}
+
+/* The end of the next designation in [i, lim) outside quotations: just after a head noun that
+ * no further label continues; SIZE_MAX when there is none. */
+static size_t head_end(const vf_context *c, size_t i, size_t lim) {
+    const unsigned char *t = c->t;
+    size_t b, e, b2, e2, pb = 0, pe = 0;
+    for (unsigned n = 0; n < 256 && next_word(t, lim, i, &b, &e); n++, i = e, pb = b, pe = e) {
+        if (cik_vf_quoted(c, b))
+            continue;
+        bool sect = at(t, lim, b, SECT) != 0;
+        if (!sect && !prefix_of(t, b, e, subj_head, NOF(subj_head)))
+            continue;
+        /* a designation's head follows its label ("5. §-a", "(2) bekezdése", "b) pontja",
+         * "IV. Fejezete"); a noun after other words ("az azt megelőző alcím") is none */
+        bool labelled = pe > pb && (digit(t[pb]) || t[pe - 1] == ')' || t[pe - 1] == '.' ||
+                                    t[pb] == '(' || at(t, lim, pb, SECT));
+        if (!labelled && !(sect && pe > pb))
+            continue;
+        bool bare = (sect && e == b + 2) || word_of(t, b, e, subj_bare, NOF(subj_bare));
+        if (bare && next_word(t, lim, e, &b2, &e2) &&
+            (t[b2] == '(' || digit(t[b2]) || dash(t, lim, b2) || at(t, lim, b2, SECT) ||
+             (e2 - b2 <= 2 && e2 < lim && t[e2] == ')' && lower(t[b2])) ||
+             (roman(t[b2]) && e2 < lim && t[e2] == '.')))
+            continue; /* "6. § (2) bekezdése", "1. melléklet 5. pontja" */
+        return e;
+    }
+    return SIZE_MAX;
+}
+
+#define VD_HOP 3u
+static uint8_t subject_here(const vf_context *c, uint8_t op, size_t ce, size_t db, size_t de);
+
+/* What the designation [db, de) is to the destructive predicate of a carrier ending at ce.
+ * Designations coordinated in the same case share what their last conjunct is ("az Átmtv.
+ * 2. § (1) bekezdése, 6. § (1) bekezdése, valamint 7. § (1) bekezdése alapján"). */
+static uint8_t subject_of(const vf_context *c, uint8_t op, size_t ce, size_t db, size_t de) {
+    for (unsigned hop = 0; hop < 64; hop++) {
+        uint8_t r = subject_here(c, op, ce, db, de);
+        if (r != VD_HOP)
+            return r;
+        size_t nx = head_end(c, de, ce);
+        if (nx == SIZE_MAX || head_case_of(c->t, de, nx) != HC_NOM)
+            return VD_UNIT; /* the list's last conjunct, or the next is in another case */
+        size_t b, e;
+        bool stop = false;
+        for (size_t i = de; next_word(c->t, nx, i, &b, &e); i = e)
+            if (clause_end(c->t, nx, b, e))
+                stop = true;
+        /* "15. §-a és a § előtti alcím": the next conjunct locates another unit */
+        if (!stop && next_word(c->t, ce, nx, &b, &e) &&
+            word_of(c->t, b, e, subj_positional, NOF(subj_positional)))
+            stop = true;
+        if (stop)
+            return VD_UNIT;
+        db = de;
+        de = nx;
+    }
+    return VD_UNREAD;
+}
+
+/* subject_of for one designation, or VD_HOP: a nominative designation followed by a comma or
+ * a coordinator, whose class is its next conjunct's. */
+static uint8_t subject_here(const vf_context *c, uint8_t op, size_t ce, size_t db, size_t de) {
+    const unsigned char *t = c->t;
+    uint8_t hc = head_case_of(t, db, de);
+    size_t b, e, b2 = 0, e2 = 0;
+    bool any = next_word(t, ce, de, &b, &e);
+    /* "(a továbbiakban: Tv.)" after an instrument */
+    if (any && t[b] == '(' && at(t, ce, skip_ws(t, ce, b + 1), "a tov\xC3\xA1\x62\x62iakban")) {
+        size_t k = b;
+        while (k < ce && t[k] != ')')
+            k++;
+        any = next_word(t, ce, k + 1, &b, &e);
+    }
+    bool any2 = any && next_word(t, ce, e, &b2, &e2);
+    if (any && word_of(t, b, e, subj_criterion, NOF(subj_criterion)))
+        return VD_CRITERION;
+    if (hc == HC_OBLIQUE)
+        return VD_CRITERION; /* "a 14. § (1) bekezdésére, …", "2. §-ával megállapított" */
+    bool end = !any || punct_end(t, b, e) || (any && word_of(t, b, e, subj_coord, NOF(subj_coord)));
+    bool quote =
+        any && (at(t, ce, b, QOPEN) ||
+                ((span_is(t, b, e, "a") || span_is(t, b, e, "az") || span_is(t, b, e, "Az")) &&
+                 any2 && at(t, ce, b2, QOPEN)));
+    bool part = any && (word_of(t, b, e, subj_part, NOF(subj_part)) ||
+                        prefix_of(t, b, e, subj_part_noun, NOF(subj_part_noun)));
+    bool pred = any && (span_is(t, b, e, "hat\xC3\xA1ly\xC3\xA1t") ||
+                        span_is(t, b, e, "hat\xC3\xA1lyukat") ||
+                        span_is(t, b, e, "Hat\xC3\xA1ly\xC3\xA1t") ||
+                        (span_is(t, b, e, "nem") && any2 && span_is(t, b2, e2, "l\xC3\xA9p")) ||
+                        ((span_is(t, b, e, "a") || span_is(t, b, e, "az")) && any2 &&
+                         span_is(t, b2, e2, "hat\xC3\xA1ly\xC3\xA1t")));
+    /* a time before the predicate ("2013. január 1-jén hatályát veszti", "a hatálybalépését
+     * követő napon"), the next list item's label ("b)", "12."), or a proviso ("azzal, hogy") */
+    bool time_or_label =
+        any && (digit(t[b]) || (e - b <= 2 && e < ce && t[e] == ')' && lower(t[b])) ||
+                span_is(t, b, e, "azzal") ||
+                ((span_is(t, b, e, "a") || span_is(t, b, e, "az")) && any2 &&
+                 (at(t, ce, b2, "hat\xC3\xA1lyba") || at(t, ce, b2, "kihirdet") ||
+                  span_is(t, b2, e2, "e") || span_is(t, b2, e2, "ezen"))));
+    if (op == AM_ANNUL && any) {
+        /* "… 5. §-a [az Alaptörvény … alapján] alaptörvény-ellenes, ezért azt megsemmisíti" */
+        if (hc == HC_NOM || hc == HC_GEN)
+            for (size_t i = de, n = 0; n < 48 && next_word(t, ce, i, &b2, &e2); n++, i = e2) {
+                if (at(t, ce, b2, "alapt\xC3\xB6rv\xC3\xA9ny-") ||
+                    at(t, ce, b2, "alkotm\xC3\xA1nyellenes") ||
+                    span_is(t, b2, e2, "s\xC3\xA9rti") ||
+                    at(t, ce, b2, "nemzetk\xC3\xB6zi szerz\xC5\x91\x64\xC3\xA9s\x62\x65"))
+                    return VD_UNIT;
+                if (clause_end(t, ce, b2, e2))
+                    break;
+            }
+        if (hc == HC_ACC && end)
+            return VD_UNIT; /* "megsemmisíti a … 5. §-át" */
+    }
+    switch (hc) {
+    case HC_NOM:
+        if (any && e == b + 1 && t[b] == ',' && any2 &&
+            (span_is(t, b2, e2, "\xC3\xA9s") || word_of(t, b2, e2, subj_coord, NOF(subj_coord))))
+            return VD_HOP;
+        if (any && (word_of(t, b, e, subj_coord, NOF(subj_coord)) || (e == b + 1 && t[b] == ',')))
+            return VD_HOP;
+        if (end || pred || time_or_label || quote || part)
+            return VD_UNIT;
+        break;
+    case HC_GEN:
+        if (quote || part)
+            return VD_UNIT;
+        /* "35. §-ának a … 38. § (1) bekezdését megállapító rendelkezése" */
+        if (end || span_is(t, b, e, "a") || span_is(t, b, e, "az"))
+            for (size_t i = de, n = 0; n < 96 && next_word(t, ce, i, &b2, &e2); n++, i = e2) {
+                size_t b3, e3;
+                if (span_is(t, b2, e2, "meg\xC3\xA1llap\xC3\xADt\xC3\xB3") &&
+                    next_word(t, ce, e2, &b3, &e3) && at(t, ce, b3, "rendelkez"))
+                    return VD_UNIT;
+                if (clause_end(t, ce, b2, e2))
+                    break;
+            }
+        if (end)
+            return subject_ahead(t, ce, e);
+        break;
+    case HC_LOC:
+    case HC_ELA:
+        if (quote || part || pred)
+            return VD_UNIT;
+        /* "szereplő a „…” szövegrész" */
+        if ((at(t, ce, b, "szerepl\xC5\x91") || at(t, ce, b, "tal\xC3\xA1lhat\xC3\xB3")) && any2 &&
+            (at(t, ce, b2, QOPEN) || span_is(t, b2, e2, "a") || span_is(t, b2, e2, "az")))
+            return VD_UNIT;
+        /* the words in it: what follows up to its quotation ("2. számú mellékletében a … leírásban
+         * az „…” szövegrész"), unless a criterion word comes first */
+        return subject_ahead(t, ce, de);
+    default:
+        break;
+    }
+    return VD_UNREAD;
+}
+
+/* What target tg of edit e is to its destructive predicate (vf_subject). The evidence's span
+ * may hold several designations ("11–13. §-a és a 11. §-át megelőző"): each designation in it
+ * that names the target (the verifier's own chain, read up to that designation's end) is read,
+ * and the target is the subject when one of them is. */
+static uint8_t target_subject(const vf_context *c, const am_edit *e, const am_target *tg, size_t cb,
+                              size_t ce) {
+    size_t eb = (size_t)tg->ev.begin, ee = (size_t)tg->ev.end;
+    if (tg->ev_kind != AC_EV_CITED && tg->ev_kind != AC_EV_CONTEXT &&
+        tg->ev_kind != AC_EV_INSTRUMENT)
+        return VD_UNIT; /* a list parent's citation or a new unit's label: no subject here */
+    if (ee <= eb || eb < cb || ee > ce)
+        return VD_UNREAD; /* the designation is not in the carrier's own words */
+    uint8_t op = (uint8_t)e->operation;
+    if (tg->ev_kind == AC_EV_INSTRUMENT) {
+        vf_inst ins;
+        size_t d = cik_vf_designation(c->t, c->len, eb, &ins);
+        return subject_of(c, op, ce, eb, d > ee && d <= ce ? d : ee);
+    }
+    /* the evidence's end, extended by the chain where it goes on within the same designation
+     * ("a) pont af) pontjában", "146/B. §−146/D. §-a"); a chain runs on over a list's
+     * separators and over a following year, so only a label, a range dash or "§" may */
+    size_t xe = ee;
+    /* the designation's head noun after a span that stops at its label ("22. § (2)|
+     * bekezdése") */
+    {
+        size_t hb, he2;
+        if (next_word(c->t, ce, xe, &hb, &he2) && !digit(c->t[hb]) &&
+            prefix_of(c->t, hb, he2, subj_head, NOF(subj_head)))
+            xe = he2;
+    }
+    vf_chain *ch = &c->scratch[0];
+    if (cik_vf_chain(c->t, c->len, eb, ee, ch) && ch->end > xe && ch->end <= ce) {
+        size_t q = skip_ws(c->t, ce, xe);
+        bool label =
+            q + 1 < ce && lower(c->t[q]) &&
+            (c->t[q + 1] == ')' || (q + 2 < ce && lower(c->t[q + 1]) && c->t[q + 2] == ')'));
+        if (label || c->t[q] == '(' || dash(c->t, ce, q) || at(c->t, ce, q, SECT) ||
+            at(c->t, ce, q, "-"))
+            xe = ch->end;
+    }
+    cik_addr from;
+    vf_levels lv;
+    bool named = false;
+    bool crit = false;
+    if (cik_addr_parse(tg->from, strlen(tg->from), &from) && cik_vf_levels(&from, &lv)) {
+        size_t sb = eb;
+        for (unsigned n = 0; n < 64; n++) {
+            size_t he = head_end(c, sb, xe);
+            if (he == SIZE_MAX || he > xe)
+                break;
+            bool names = false;
+            if (cik_vf_chain(c->t, he, sb, he, ch) && !ch->overflow)
+                for (size_t p = 0; p < ch->n && !names; p++)
+                    names = cik_vf_names(&ch->p[p], &lv);
+            if (names) {
+                named = true;
+                uint8_t s = subject_of(c, op, ce, sb, he);
+                if (s == VD_UNIT)
+                    return VD_UNIT;
+                if (s == VD_CRITERION)
+                    crit = true;
+            }
+            sb = he;
+        }
+    }
+    if (!named)
+        return subject_of(c, op, ce, eb, xe);
+    return crit ? VD_CRITERION : VD_UNREAD;
+}
+
 /* Does the record's operation agree with the verifier's reading of the instruction?
  *   a unit repeal with a quotation in its item ("b) pontjában a „honvéd”"): a text deletion,
  *     never the unit's repeal (destructive scope)
@@ -1951,8 +2425,10 @@ static bool says(const vf_context *c, size_t p, size_t q, const char *s) {
  *   a closing mark at depth 0 in the carrier: the quotation boundary is not established
  *   an annulment by an instrument that is no court decision
  * Operations no rule covers are not contradicted (VF_CONFIRMED means no inconsistency read). */
-static uint8_t check_operation(const vf_context *c, const char *key, const am_edit *e) {
+static uint8_t check_operation(const vf_context *c, const char *key, const am_edit *e,
+                               uint8_t *subject) {
     size_t cb = (size_t)e->carrier_span.begin, ce = (size_t)e->carrier_span.end;
+    *subject = VD_UNIT;
     if (ce > c->len || ce <= cb)
         return VF_UNREAD;
     vf_op_facts f;
@@ -2049,6 +2525,15 @@ static uint8_t check_operation(const vf_context *c, const char *key, const am_ed
             f.verb_replace = says(c, ob, oe, "hely\xC3\xA9\x62\x65");
         }
     }
+    /* phase 0b: a destructive operation's every target must be the predicate's subject */
+    if (e->operation == AM_REPEAL || e->operation == AM_REPEAL_TEXT ||
+        e->operation == AM_CANCEL_COMMENCEMENT || e->operation == AM_ANNUL)
+        for (uint32_t k = 0; k < e->target_count && k < AM_TARGETS_MAX; k++) {
+            uint8_t s = target_subject(c, e, &e->targets[k], cb, ce);
+            if (s == VD_CRITERION || (s == VD_UNREAD && f.subject == VD_UNIT))
+                f.subject = s;
+        }
+    *subject = f.subject;
     return cik_vf_op_decide(&f);
 }
 
@@ -2059,7 +2544,7 @@ void cik_vf_edit(const vf_context *c, const vf_clauses *cl, const char *key, con
     out->status[1] = check_carrier(c, key, e);
     out->status[2] = check_time(c, cl, e, &out->time);
     out->status[3] = check_instrument(c, key, e, out->inst);
-    out->status[4] = check_operation(c, key, e);
+    out->status[4] = check_operation(c, key, e, &out->subject);
 }
 
 uint32_t cik_vf_confirmed(const vf_result *r) {

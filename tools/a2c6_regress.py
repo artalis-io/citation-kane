@@ -2,7 +2,7 @@
 """The A2c.6 regression material against a build (test/regress/a2c6-transformation-integrity.json).
 
 Usage: a2c6_regress.py --dump AMEND_DUMP --views DIR --lexicon FILE [--witnesses DIR]
-                       [--cases FILE] [--json OUT] [--strict STAGE]
+                       [--cases FILE] [--phase0b FILE] [--json OUT] [--strict STAGE]
 
 Runs amend-dump --region R --policy 3 on the instrument of every case (the views' index,
 tools/view_run.py, gives the region; --witnesses, tools/identity_witness.py --v2 on a policy-3
@@ -22,6 +22,18 @@ run, the identity witnesses) and judges the carrier's records:
                           inserted unsafely (R/2016/EMMI/21 § 2): each must fail Q_PRE_PAYLOAD_REPAIR
                           on an unsafe insertion of the class the case names, and stay below
                           application; being held by another reason does not pass
+
+A3 phase 0b (--phase0b, default test/regress/a3-phase0b-destructive.json; "" skips it):
+
+  phase0b_destructive_subject
+                          negative cases (a provision cited as a criterion, a locator or a time
+                          near destructive wording): no record of the operation and target is
+                          accepted, and the verifier does not confirm its operation; positive
+                          cases (genuine repeals, text deletions, cancelled commencements and
+                          annulments, some with transitional language): the record is present,
+                          its operation confirmed, its support the frozen run's and, with
+                          --witnesses, its level at least the frozen run's; no_record cases: the
+                          carrier yields no destructive record at all
 
 Each issue's repair map (mk/text-repair/ISSUE.json beside the issue text) is passed to amend-dump
 (--repair). Without --witnesses no record reaches identity, so the levels are compared through the
@@ -75,6 +87,8 @@ def main():
     ap.add_argument("--witnesses")
     ap.add_argument("--cases", default=str(Path(__file__).resolve().parents[1]
                                            / "test/regress/a2c6-transformation-integrity.json"))
+    ap.add_argument("--phase0b", default=str(Path(__file__).resolve().parents[1]
+                                             / "test/regress/a3-phase0b-destructive.json"))
     ap.add_argument("--json")
     ap.add_argument("--strict", type=int, default=0)
     a = ap.parse_args()
@@ -192,6 +206,40 @@ def main():
         # informational: "pass" means the correct record is qualified again
         report["known_collateral_policy3"].append({"case": c["case"], "pass": bool(same) and not any(
             held(x) for x in same), "records": [summary(x) for x in same]})
+    p0b = json.load(open(a.phase0b, encoding="utf-8")) if a.phase0b else {}
+    rank = {"refused": 0, "structurally_verified": 1, "identity_verified": 2, APP: 3}
+    report["phase0b_destructive_subject"] = []
+    for pol in ("negative", "positive"):
+        for c in p0b.get(pol, []):
+            same = [x for x in records(c["instrument"], c["issue"]) if x["carrier"] == c["carrier"]
+                    and x["operation"] == c["operation"] and any(t in x["targets"] for t in c["targets"])]
+            if pol == "negative":
+                ok = all(x["support"] != "supported" and x["verify"]["operation"] != "confirmed"
+                         for x in same)
+                how = "absent" if not same else "refused" if ok else "accepted"
+            else:
+                fz = c["frozen"]
+                ok = bool(same) and all(
+                    x["support"] == fz["support"] and x["verify"]["operation"] == "confirmed"
+                    and (not wit or rank[x["qualification"]["level"]] >= rank[fz["level"]])
+                    for x in same)
+                how = "kept" if ok else "absent" if not same else "lost"
+            if not ok:
+                fails["phase0b"] += 1
+            report["phase0b_destructive_subject"].append({
+                "case": c["case"], "class": pol, "carrier": c["carrier"], "target": c["targets"][0],
+                "pass": ok, "outcome": how, "subject": [x.get("destructive_subject") for x in same],
+                "levels": [x["qualification"]["level"] for x in same],
+                "frozen": c.get("frozen", {}).get("level")})
+    for c in p0b.get("no_record", []):
+        same = [x for x in records(c["instrument"], c["issue"]) if x["carrier"] == c["carrier"]
+                and x["operation"] in c["operations"]]
+        if same:
+            fails["phase0b"] += 1
+        report["phase0b_destructive_subject"].append({"case": c["case"], "class": "no_record",
+                                                      "carrier": c["carrier"], "pass": not same,
+                                                      "outcome": "absent" if not same else "present",
+                                                      "records": [summary(x) for x in same]})
     for c in cases["incomplete_carriers"]:
         recs = [x for x in records(c["instrument"], c["issue"]) if x["carrier"] == c["carrier"]]
         ok = all(held(x) for x in recs)
@@ -226,7 +274,7 @@ def main():
             if not x["pass"] and k != "known_collateral_policy3":
                 print(f"FAIL {k} {x['case']}: {json.dumps(x, ensure_ascii=False)[:400]}")
     gate = {1: ["critical_payload", "control"], 2: ["critical_payload", "critical", "control"],
-            3: ["critical_payload", "critical", "control", "incomplete", "retrospective"]}.get(a.strict, [])
+            3: ["critical_payload", "critical", "control", "incomplete", "retrospective", "phase0b"]}.get(a.strict, [])
     if any(fails[g] for g in gate):
         sys.exit(1)
 

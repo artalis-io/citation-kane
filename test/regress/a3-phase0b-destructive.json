@@ -1,0 +1,861 @@
+{
+ "description": "A3 phase 0b (2026-12-17): the destructive-subject invariant. No destructive operation (REPEAL, REPEAL_TEXT, CANCEL_COMMENCEMENT, ANNUL) is accepted unless the verifier reads its target as the destructive predicate's subject; a provision cited as a criterion, a locator or a time is never a destructive target. Negative cases must have no accepted record of that operation and target; positive cases must keep their record with the frozen run's support and at least its qualification level. Cases are named by key, carrier and issue, with the carrier's bytes in the issue text (mk/text-raw); no source text beyond short quotations of public legislation.",
+ "negative": [
+  {
+   "case": "p0b-neg-01",
+   "issue": "2012-080",
+   "instrument": "TV/2012/86",
+   "carrier": "TV/2012/86 § 15 (1)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2012/1 § 276 (2)"
+   ],
+   "source": {
+    "view": "2012-080/01.txt",
+    "issue_bytes": [
+     10684,
+     11041
+    ]
+   },
+   "note": "Mth. 15. § (1): a collective agreement loses effect; Mt. 276. § (2)–(3) is its criterion",
+   "frozen": {
+    "support": "supported",
+    "level": "qualified_for_application"
+   }
+  },
+  {
+   "case": "p0b-neg-02",
+   "issue": "2012-080",
+   "instrument": "TV/2012/86",
+   "carrier": "TV/2012/86 § 15 (1)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2012/1 § 276 (3)"
+   ],
+   "source": {
+    "view": "2012-080/01.txt",
+    "issue_bytes": [
+     10684,
+     11041
+    ]
+   },
+   "note": "Mth. 15. § (1), the range's second paragraph",
+   "frozen": {
+    "support": "supported",
+    "level": "qualified_for_application"
+   }
+  },
+  {
+   "case": "p0b-neg-03",
+   "issue": "2019-119",
+   "instrument": "TV/2019/61",
+   "carrier": "TV/2019/61 § 2",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2018/131 § 2 (1)"
+   ],
+   "source": {
+    "view": "2019-119/01.txt",
+    "issue_bytes": [
+     3771,
+     3916
+    ]
+   },
+   "note": "declarations made under three provisions lose effect: coordinated criteria",
+   "frozen": {
+    "support": "supported",
+    "level": "qualified_for_application"
+   }
+  },
+  {
+   "case": "p0b-neg-04",
+   "issue": "2020-263",
+   "instrument": "R/2020/KORM/530",
+   "carrier": "R/2020/KORM/530 § 6",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2020/100 § 19 (17)"
+   ],
+   "source": {
+    "view": "2020-263/03.txt",
+    "issue_bytes": [
+     102007,
+     102125
+    ]
+   },
+   "note": "\"… bekezdése szerinti kollektív szerződések … hatályukat vesztik\"",
+   "frozen": {
+    "support": "supported",
+    "level": "qualified_for_application"
+   }
+  },
+  {
+   "case": "p0b-neg-05",
+   "issue": "2024-069",
+   "instrument": "R/2024/KORM/137",
+   "carrier": "R/2024/KORM/137 § 32 (10)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2012/205 § 44/A"
+   ],
+   "source": {
+    "view": "2024-069/06.txt",
+    "issue_bytes": [
+     143315,
+     143564
+    ]
+   },
+   "note": "\"A Hjt. 44/A. §-a alapján megkötött … megállapodás hatályát veszti\"",
+   "frozen": {
+    "support": "supported",
+    "level": "qualified_for_application"
+   }
+  },
+  {
+   "case": "p0b-neg-06",
+   "issue": "2016-060",
+   "instrument": "R/2016/NGM/12",
+   "carrier": "R/2016/NGM/12 § 10 (1)",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2011/NGM/18 § 2"
+   ],
+   "source": {
+    "view": "2016-060/10.txt",
+    "issue_bytes": [
+     307835,
+     308052
+    ]
+   },
+   "note": "\"2. §-a alapján megadottnak tekintett engedélyek … hatályukat vesztik\"",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-neg-07",
+   "issue": "2026-135",
+   "instrument": "TV/2026/51",
+   "carrier": "TV/2026/51 § 18 (1)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2003/3 § 6"
+   ],
+   "source": {
+    "view": "2026-135/02.txt",
+    "issue_bytes": [
+     47053,
+     47373
+    ]
+   },
+   "note": "\"6. §-a alapján tett … nyilatkozatok … hatályukat vesztik\"",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-neg-08",
+   "issue": "2023-123",
+   "instrument": "R/2023/MK/22",
+   "carrier": "R/2023/MK/22 § 11 (2)",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2013/KORM/131 § 6"
+   ],
+   "source": {
+    "view": "2023-123/15.txt",
+    "issue_bytes": [
+     607970,
+     608494
+    ]
+   },
+   "note": "\"6. §-a és … 2. § (7) bekezdése alapján kiállított igazolványok\": coordinated across an instrument title",
+   "frozen": {
+    "support": "supported",
+    "level": "identity_verified"
+   }
+  },
+  {
+   "case": "p0b-neg-09",
+   "issue": "2014-077",
+   "instrument": "R/2014/MNB/18",
+   "carrier": "R/2014/MNB/18 § 14 (4)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2014/16 § 122 (2)"
+   ],
+   "source": {
+    "view": "2014-077/01.txt",
+    "issue_bytes": [
+     44632,
+     44761
+    ]
+   },
+   "note": "\"a Kbftv. 122. § (2) bekezdésével egyidejűleg hatályát veszti\": a time",
+   "frozen": {
+    "support": "supported",
+    "level": "identity_verified"
+   }
+  },
+  {
+   "case": "p0b-neg-10",
+   "issue": "2023-090",
+   "instrument": "R/2023/KORM/245",
+   "carrier": "R/2023/KORM/245 § 3 (9)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2013/140 § 3 (7b)"
+   ],
+   "source": {
+    "view": "2023-090/07.txt",
+    "issue_bytes": [
+     514789,
+     515560
+    ]
+   },
+   "note": "\"… bekezdésében foglaltaktól eltérően\": applicability",
+   "frozen": {
+    "support": "supported",
+    "level": "identity_verified"
+   }
+  },
+  {
+   "case": "p0b-neg-11",
+   "issue": "2016-130",
+   "instrument": "R/2016/KORM/257",
+   "carrier": "R/2016/KORM/257 § 17",
+   "operation": "CANCEL_COMMENCEMENT",
+   "targets": [
+    "TV/2011/189 § 132 (1) e)"
+   ],
+   "source": {
+    "view": "2016-130/01.txt",
+    "issue_bytes": [
+     23906,
+     24237
+    ]
+   },
+   "note": "a contract \"nem lép hatályba\"; \"… e) pontjára tekintettel\"",
+   "frozen": {
+    "support": "supported",
+    "level": "identity_verified"
+   }
+  },
+  {
+   "case": "p0b-neg-12",
+   "issue": "2012-182",
+   "instrument": "R/2012/VM/150",
+   "carrier": "R/2012/VM/150 § 29 a)",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2009/FVM/67 § 7 (1)"
+   ],
+   "source": {
+    "view": "2012-182/23.txt",
+    "issue_bytes": [
+     934903,
+     935471
+    ]
+   },
+   "note": "transitional applicability: \"… rendelkezéseit 2013. június 30-ig alkalmazni kell\"",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-neg-13",
+   "issue": "2024-117",
+   "instrument": "R/2024/KKM/15",
+   "carrier": "R/2024/KKM/15 § 1",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2022/5 § 5 (7)"
+   ],
+   "source": {
+    "view": "2024-117/05.txt",
+    "issue_bytes": [
+     91471,
+     91706
+    ]
+   },
+   "note": "a decree repealed by its title, which cites \"5. § (7) bekezdése szerinti országok\"",
+   "frozen": {
+    "support": "supported",
+    "level": "qualified_for_application"
+   }
+  },
+  {
+   "case": "p0b-neg-14",
+   "issue": "2020-282",
+   "instrument": "TV/2020/150",
+   "carrier": "TV/2020/150 § 23 1.",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2013/240 § 10/A"
+   ],
+   "source": {
+    "view": "2020-282/10.txt",
+    "issue_bytes": [
+     374475,
+     374511
+    ]
+   },
+   "note": "a locator: \"10/A. §-át megelőző alcíme\"",
+   "frozen": {
+    "support": "supported",
+    "level": "qualified_for_application"
+   }
+  },
+  {
+   "case": "p0b-neg-15",
+   "issue": "2022-122",
+   "instrument": "R/2022/KORM/260",
+   "carrier": "R/2022/KORM/260 § 7 (2)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2022/6 § 6"
+   ],
+   "source": {
+    "view": "2022-122/01.txt",
+    "issue_bytes": [
+     12647,
+     13205
+    ]
+   },
+   "note": "\"a 6. § szerinti rendeletben dönt …\": the decree itself loses effect",
+   "frozen": {
+    "support": "refused",
+    "level": "refused"
+   }
+  },
+  {
+   "case": "p0b-neg-16",
+   "issue": "2011-155",
+   "instrument": "H/2011/AB/165",
+   "carrier": "H/2011/AB/165 5.",
+   "operation": "ANNUL",
+   "targets": [
+    "TV/2010/185 § 61 (2)"
+   ],
+   "source": {
+    "view": "2011-155/20.txt",
+    "issue_bytes": [
+     344780,
+     346800
+    ]
+   },
+   "note": "a court: the ground of the decision (\"az Alkotmány 61. § (2) bekezdésére tekintettel\")",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-neg-17",
+   "issue": "2011-155",
+   "instrument": "H/2011/AB/165",
+   "carrier": "H/2011/AB/165 1.",
+   "operation": "ANNUL",
+   "targets": [
+    "TV/2010/104 § 14 (1)"
+   ],
+   "source": {
+    "view": "2011-155/20.txt",
+    "issue_bytes": [
+     342425,
+     346800
+    ]
+   },
+   "note": "a court's grounds in an oblique case (\"a 14. § (1) bekezdésére, … tekintettel\")",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-neg-18",
+   "issue": "2021-085",
+   "instrument": "R/2021/BM/12",
+   "carrier": "R/2021/BM/12 § 4",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2013/NFM/7 § 2"
+   ],
+   "source": {
+    "view": "2021-085/02.txt",
+    "issue_bytes": [
+     7998,
+     8676
+    ]
+   },
+   "note": "the whole section recorded where its point r), established by another decree, is repealed: not established, held",
+   "frozen": {
+    "support": "supported",
+    "level": "identity_verified"
+   }
+  },
+  {
+   "case": "p0b-neg-19",
+   "issue": "2011-163",
+   "instrument": "TV/2011/193",
+   "carrier": "TV/2011/193 § 184",
+   "operation": "CANCEL_COMMENCEMENT",
+   "targets": [
+    "TV/1995/117 § 84/T"
+   ],
+   "source": {
+    "view": "2011-163/01.txt",
+    "issue_bytes": [
+     461991,
+     462213
+    ]
+   },
+   "note": "the whole section recorded where two paragraphs established by another act do not commence: not established, held",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  }
+ ],
+ "positive": [
+  {
+   "case": "p0b-pos-01",
+   "issue": "2009-184",
+   "instrument": "TV/2009/141",
+   "carrier": "TV/2009/141 § 77 (2)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/1996/43 § 325 (2)"
+   ],
+   "source": {
+    "view": "2009-184/02.txt",
+    "issue_bytes": [
+     87279,
+     87355
+    ]
+   },
+   "note": "subject first, a date before the predicate",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-pos-02",
+   "issue": "2011-165",
+   "instrument": "TV/2011/202",
+   "carrier": "TV/2011/202 § 33 (3)",
+   "operation": "CANCEL_COMMENCEMENT",
+   "targets": [
+    "TV/2011/172 § 35"
+   ],
+   "source": {
+    "view": "2011-165/02.txt",
+    "issue_bytes": [
+     690590,
+     690925
+    ]
+   },
+   "note": "nem lép hatályba, a second-order provision (\"…-t megállapító rendelkezésében\")",
+   "frozen": {
+    "support": "supported",
+    "level": "identity_verified"
+   }
+  },
+  {
+   "case": "p0b-pos-03",
+   "issue": "2012-024",
+   "instrument": "R/2012/KORM/22",
+   "carrier": "R/2012/KORM/22 § 32 (4)",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2012/KORM/22 § 4 (5)"
+   ],
+   "source": {
+    "view": "2012-024/04.txt",
+    "issue_bytes": [
+     180332,
+     180558
+    ]
+   },
+   "note": "a repeal with transitional language (\"azzal, hogy … alkalmazni kell\")",
+   "frozen": {
+    "support": "unsupported_target",
+    "level": "refused"
+   }
+  },
+  {
+   "case": "p0b-pos-04",
+   "issue": "2012-036",
+   "instrument": "TV/2012/18",
+   "carrier": "TV/2012/18 § 46 (3)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2004/18 § 57 (1) l)"
+   ],
+   "source": {
+    "view": "2012-036/02.txt",
+    "issue_bytes": [
+     84393,
+     84679
+    ]
+   },
+   "note": "a list repeal with a proviso (\"azzal, hogy\")",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-pos-05",
+   "issue": "2012-036",
+   "instrument": "TV/2012/18",
+   "carrier": "TV/2012/18 § 46 (3)",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2004/18 § 24/A (3)"
+   ],
+   "source": {
+    "view": "2012-036/02.txt",
+    "issue_bytes": [
+     84393,
+     84679
+    ]
+   },
+   "note": "the list's first conjunct inherits the last one's reading",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-pos-06",
+   "issue": "2012-118",
+   "instrument": "R/2012/NFM/52",
+   "carrier": "R/2012/NFM/52 § 11 (2)",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2006/GKM/72 melleklet:2 19."
+   ],
+   "source": {
+    "view": "2012-118/10.txt",
+    "issue_bytes": [
+     134197,
+     134281
+    ]
+   },
+   "note": "coordinated labels, a date before the predicate",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-pos-07",
+   "issue": "2012-182",
+   "instrument": "R/2012/BM/81",
+   "carrier": "R/2012/BM/81 § 26 (3)",
+   "operation": "REPEAL",
+   "targets": [
+    {
+     "from": "R/2011/BM/64 § 47",
+     "to": "R/2011/BM/64 § 50"
+    }
+   ],
+   "source": {
+    "view": "2012-182/05.txt",
+    "issue_bytes": [
+     191022,
+     191099
+    ]
+   },
+   "note": "a range beside a locator (\"a 47. §-t megelőző alcím\")",
+   "frozen": {
+    "support": "supported",
+    "level": "qualified_for_application"
+   }
+  },
+  {
+   "case": "p0b-pos-08",
+   "issue": "2012-182",
+   "instrument": "R/2012/BM/81",
+   "carrier": "R/2012/BM/81 § 26 (3)",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2011/BM/64 § 47"
+   ],
+   "source": {
+    "view": "2012-182/05.txt",
+    "issue_bytes": [
+     191022,
+     191099
+    ]
+   },
+   "note": "a unit named both in the range and as a locator",
+   "frozen": {
+    "support": "supported",
+    "level": "qualified_for_application"
+   }
+  },
+  {
+   "case": "p0b-pos-09",
+   "issue": "2013-120",
+   "instrument": "TV/2013/132",
+   "carrier": "TV/2013/132 § 2",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "TV/2011/203 melleklet:2"
+   ],
+   "source": {
+    "view": "2013-120/02.txt",
+    "issue_bytes": [
+     40581,
+     40974
+    ]
+   },
+   "note": "words in an annex, other words before the quotation",
+   "frozen": {
+    "support": "supported",
+    "level": "qualified_for_application"
+   }
+  },
+  {
+   "case": "p0b-pos-10",
+   "issue": "2015-060",
+   "instrument": "R/2015/EMMI/24",
+   "carrier": "R/2015/EMMI/24 § 18",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "R/2015/EMMI/1 § 38 (3)"
+   ],
+   "source": {
+    "view": "2015-060/08.txt",
+    "issue_bytes": [
+     115094,
+     115453
+    ]
+   },
+   "note": "a long locative list sharing one quotation",
+   "frozen": {
+    "support": "supported",
+    "level": "identity_verified"
+   }
+  },
+  {
+   "case": "p0b-pos-11",
+   "issue": "2015-177",
+   "instrument": "H/2015/AB/32",
+   "carrier": "H/2015/AB/32 2.",
+   "operation": "ANNUL",
+   "targets": [
+    "TV/2015/39 § 6 d)"
+   ],
+   "source": {
+    "view": "2015-177/04.txt",
+    "issue_bytes": [
+     117766,
+     118623
+    ]
+   },
+   "note": "a court: \"alaptörvény- ellenesek, ezért azokat megsemmisíti\"",
+   "frozen": {
+    "support": "supported",
+    "level": "identity_verified"
+   }
+  },
+  {
+   "case": "p0b-pos-12",
+   "issue": "2026-080",
+   "instrument": "TV/2026/18",
+   "carrier": "TV/2026/18 § 142",
+   "operation": "REPEAL",
+   "targets": [
+    "TV/2021/19"
+   ],
+   "source": {
+    "view": "2026-080/01.txt",
+    "issue_bytes": [
+     209190,
+     209354
+    ]
+   },
+   "note": "a whole act, a dash in its title (\"MOL – Új Európa Alapítvány\")",
+   "frozen": {
+    "support": "supported",
+    "level": "qualified_for_application"
+   }
+  },
+  {
+   "case": "p0b-pos-13",
+   "issue": "2009-181",
+   "instrument": "TV/2009/134",
+   "carrier": "TV/2009/134 § 22 (6)",
+   "operation": "CANCEL_COMMENCEMENT",
+   "targets": [
+    "TV/2009/77 § 225 (1)"
+   ],
+   "source": {
+    "view": "2009-181/04.txt",
+    "issue_bytes": [
+     124811,
+     125019
+    ]
+   },
+   "note": "a list, subject first, \"nem lép hatályba\"",
+   "frozen": {
+    "support": "unresolved_temporal",
+    "level": "refused"
+   }
+  },
+  {
+   "case": "p0b-pos-14",
+   "issue": "2011-141",
+   "instrument": "R/2011/NFM/66",
+   "carrier": "R/2011/NFM/66 § 5 (4)",
+   "operation": "CANCEL_COMMENCEMENT",
+   "targets": [
+    "R/2011/NFM/50 § 7"
+   ],
+   "source": {
+    "view": "2011-141/07.txt",
+    "issue_bytes": [
+     321736,
+     321783
+    ]
+   },
+   "note": "\"Nem lép hatályba az Árrendelet 7. §-a.\"",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-pos-15",
+   "issue": "2012-182",
+   "instrument": "R/2012/NFM/82",
+   "carrier": "R/2012/NFM/82 § 19 b)",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2010/KHEM/10 § 15"
+   ],
+   "source": {
+    "view": "2012-182/21.txt",
+    "issue_bytes": [
+     808791,
+     808834
+    ]
+   },
+   "note": "\"az R. 15. §-a és a § előtti alcím\": the next conjunct only locates the subtitle",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-pos-16",
+   "issue": "2013-190",
+   "instrument": "TV/2013/186",
+   "carrier": "TV/2013/186 § 86",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "TV/2009/47 § 44 (1)"
+   ],
+   "source": {
+    "view": "2013-190/01.txt",
+    "issue_bytes": [
+     85961,
+     86319
+    ]
+   },
+   "note": "a criterion word after the list has ended (\"… 207. §-ával megállapított „…” szövegrész\")",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-pos-17",
+   "issue": "2014-093",
+   "instrument": "TV/2014/30",
+   "carrier": "TV/2014/30 § 9 (4)",
+   "operation": "REPEAL_TEXT",
+   "targets": [
+    "TV/2010/1 § 73/A (4) b) bd)"
+   ],
+   "source": {
+    "view": "2014-093/01.txt",
+    "issue_bytes": [
+     12389,
+     12646
+    ]
+   },
+   "note": "designations continued by labels (\"b) pont bd) alpontjában\")",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-pos-18",
+   "issue": "2015-043",
+   "instrument": "R/2015/KORM/70",
+   "carrier": "R/2015/KORM/70 § 140 (2) b)",
+   "operation": "REPEAL",
+   "targets": [
+    "R/2009/KORM/194 § 11"
+   ],
+   "source": {
+    "view": "2015-043/01.txt",
+    "issue_bytes": [
+     443267,
+     443546
+    ]
+   },
+   "note": "\"11. §-a és az azt megelőző alcím megjelölése\": a noun without a label is no designation",
+   "frozen": {
+    "support": "supported",
+    "level": "structurally_verified"
+   }
+  },
+  {
+   "case": "p0b-pos-19",
+   "issue": "2019-109",
+   "instrument": "R/2019/KORM/152",
+   "carrier": "R/2019/KORM/152 § 21",
+   "operation": "CANCEL_COMMENCEMENT",
+   "targets": [
+    "R/2019/KORM/46 § 1"
+   ],
+   "source": {
+    "view": "2019-109/02.txt",
+    "issue_bytes": [
+     44845,
+     45302
+    ]
+   },
+   "note": "a title's words (\"… vásárlásához kapcsolódó …\") govern no designation",
+   "frozen": {
+    "support": "supported",
+    "level": "identity_verified"
+   }
+  }
+ ],
+ "no_record": [
+  {
+   "case": "p0b-nor-01",
+   "issue": "2012-080",
+   "instrument": "TV/2012/86",
+   "carrier": "TV/2012/86 § 15 (2)",
+   "operations": [
+    "REPEAL",
+    "REPEAL_TEXT",
+    "CANCEL_COMMENCEMENT",
+    "ANNUL"
+   ],
+   "note": "Mth. 15. § (2): \"… ha az Mt. 276. § (2) bekezdése alapján egyik szakszervezet sem jogosult …\": a criterion, no destructive verb; no destructive record"
+  }
+ ]
+}

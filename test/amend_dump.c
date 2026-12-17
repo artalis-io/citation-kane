@@ -1030,6 +1030,9 @@ int main(int argc, char **argv) {
             printf("%s\"%s\":\"%s\"", k ? "," : "", vchecks[k],
                    e->verify[k] < 3 ? vstat[e->verify[k]] : "?");
         putchar('}');
+        /* A3 phase 0b: a destructive record's target not established as its subject */
+        if (e->subject == 1 || e->subject == 2)
+            printf(",\"destructive_subject\":\"%s\"", e->subject == 1 ? "criterion" : "unread");
         printf(",\"acceptance\":\"%s\"", e->support != AM_SUPPORTED ? "refused"
                                          : e->corrected             ? "accepted_after_correction"
                                                                     : "accepted_as_proposed");

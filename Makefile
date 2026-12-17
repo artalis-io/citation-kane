@@ -210,6 +210,7 @@ check: all gold-check abbrev-check
 	$(BUILD)/test_addr
 	$(BUILD)/test_verify
 	$(PYTHON) -I tools/verify_mutants.py
+	$(PYTHON) -I tools/subject_mutants.py
 	$(PYTHON) -I tools/accept_mutants.py
 	$(BUILD)/test_amend
 	$(BUILD)/test_qualify

@@ -167,6 +167,9 @@ typedef struct {
      * or a unit the instruction designates is the target of no record (step 4: no group
      * applies in part) */
     bool group_incomplete;
+    /* A3 phase 0b: what the verifier read the targets to be to the destructive predicate
+     * (vf_subject: 0 the subject, 1 a criterion, 2 not established); 0 for other operations */
+    uint8_t subject;
 } am_edit;
 
 enum { AM_CORR_TIME = 1u << 0, AM_CORR_INSTRUMENT = 1u << 1, AM_CORR_CARRIER = 1u << 2 };
