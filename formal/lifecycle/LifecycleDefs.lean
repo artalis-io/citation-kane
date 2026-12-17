@@ -577,4 +577,16 @@ def check (xs : List Nat) : Bool :=
   | some (U, bs, es, t, out) => encRun U (run U (baseSt bs) es t) == out
   | none => false
 
+/-- The numbers of a table row, written as a string of decimal numbers (a
+string literal elaborates far faster than a list of numerals). -/
+def numsGo : List Char → Nat → Bool → List Nat → List Nat
+  | [], cur, inN, acc => (if inN then cur :: acc else acc).reverse
+  | c :: cs, cur, inN, acc =>
+    if '0' ≤ c && c ≤ '9' then numsGo cs (cur * 10 + (c.toNat - 48)) true acc
+    else numsGo cs 0 false (if inN then cur :: acc else acc)
+
+def nums (s : String) : List Nat := numsGo s.data 0 false []
+
+def checkRow (s : String) : Bool := check (nums s)
+
 end CikLifecycle

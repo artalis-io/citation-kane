@@ -42,14 +42,176 @@ reference semantics of the experimental reconstruction engine
   - witnesses by `decide`: resolution, the existence counterexample of the
     model notes, every refusal code, atomicity, pre-commencement, a
     same-date conflict, an unresolved time, locality.
+* Correspondence: 1,180 rows exported by driver.c from the real C
+  (`oneTable0`-`twoTable4`, `coverage`; `decide`, no axioms) and 100,000
+  random event lists run against `run` (LifecycleRun.lean, `lean --run`).
 * Not modelled (the C's, tested by test/test_apply.c): text scopes other
   than the whole subtree (opening and closing words, a sentence, a title),
   target ranges and lists, the structural splitter, the context check.
 -/
-import LifecycleDefs
+import LifecycleData
 set_option maxRecDepth 100000
 set_option maxHeartbeats 4000000
+-- one theorem at a time: the table chunks' `decide`s would otherwise run in parallel
+set_option Elab.async false
 namespace CikLifecycle
+
+/-! ## Tables: the C engine (src/apply/apply.c) equals `run` on every row
+LifecycleData.lean exports (`decide`, no axioms). Rows: 20 operation
+templates in 5 variants on two bases (`oneRows0`, `oneRows1`: certain, held,
+unresolved, pre-commencement before and after the act commences); every pair
+of 14 of the templates on one date from two instruments in reverse instrument order
+(`twoRows0`), on consecutive dates (`twoRows1`), as one instruction
+(`twoRows2`), the first held (`twoRows3`) or of unresolved time (`twoRows4`). -/
+
+/- Each table is checked in chunks of 50 rows (each `decide` stays under a
+few GB); a chunk's theorem carries its table's name, in the namespace of the
+chunk, and the table's theorem is the conjunction of its chunks. -/
+
+namespace C0
+theorem oneTable0 : ((oneRows0.drop 0).take 50).all checkRow = true := by decide
+end C0
+
+namespace C1
+theorem oneTable0 : ((oneRows0.drop 50).take 50).all checkRow = true := by decide
+end C1
+
+theorem oneTable0 :
+    ((oneRows0.drop 0).take 50).all checkRow = true ∧
+    ((oneRows0.drop 50).take 50).all checkRow = true :=
+  ⟨C0.oneTable0, C1.oneTable0⟩
+
+namespace C0
+theorem oneTable1 : ((oneRows1.drop 0).take 50).all checkRow = true := by decide
+end C0
+
+namespace C1
+theorem oneTable1 : ((oneRows1.drop 50).take 50).all checkRow = true := by decide
+end C1
+
+theorem oneTable1 :
+    ((oneRows1.drop 0).take 50).all checkRow = true ∧
+    ((oneRows1.drop 50).take 50).all checkRow = true :=
+  ⟨C0.oneTable1, C1.oneTable1⟩
+
+namespace C0
+theorem twoTable0 : ((twoRows0.drop 0).take 50).all checkRow = true := by decide
+end C0
+
+namespace C1
+theorem twoTable0 : ((twoRows0.drop 50).take 50).all checkRow = true := by decide
+end C1
+
+namespace C2
+theorem twoTable0 : ((twoRows0.drop 100).take 50).all checkRow = true := by decide
+end C2
+
+namespace C3
+theorem twoTable0 : ((twoRows0.drop 150).take 50).all checkRow = true := by decide
+end C3
+
+theorem twoTable0 :
+    ((twoRows0.drop 0).take 50).all checkRow = true ∧
+    ((twoRows0.drop 50).take 50).all checkRow = true ∧
+    ((twoRows0.drop 100).take 50).all checkRow = true ∧
+    ((twoRows0.drop 150).take 50).all checkRow = true :=
+  ⟨C0.twoTable0, C1.twoTable0, C2.twoTable0, C3.twoTable0⟩
+
+namespace C0
+theorem twoTable1 : ((twoRows1.drop 0).take 50).all checkRow = true := by decide
+end C0
+
+namespace C1
+theorem twoTable1 : ((twoRows1.drop 50).take 50).all checkRow = true := by decide
+end C1
+
+namespace C2
+theorem twoTable1 : ((twoRows1.drop 100).take 50).all checkRow = true := by decide
+end C2
+
+namespace C3
+theorem twoTable1 : ((twoRows1.drop 150).take 50).all checkRow = true := by decide
+end C3
+
+theorem twoTable1 :
+    ((twoRows1.drop 0).take 50).all checkRow = true ∧
+    ((twoRows1.drop 50).take 50).all checkRow = true ∧
+    ((twoRows1.drop 100).take 50).all checkRow = true ∧
+    ((twoRows1.drop 150).take 50).all checkRow = true :=
+  ⟨C0.twoTable1, C1.twoTable1, C2.twoTable1, C3.twoTable1⟩
+
+namespace C0
+theorem twoTable2 : ((twoRows2.drop 0).take 50).all checkRow = true := by decide
+end C0
+
+namespace C1
+theorem twoTable2 : ((twoRows2.drop 50).take 50).all checkRow = true := by decide
+end C1
+
+namespace C2
+theorem twoTable2 : ((twoRows2.drop 100).take 50).all checkRow = true := by decide
+end C2
+
+namespace C3
+theorem twoTable2 : ((twoRows2.drop 150).take 50).all checkRow = true := by decide
+end C3
+
+theorem twoTable2 :
+    ((twoRows2.drop 0).take 50).all checkRow = true ∧
+    ((twoRows2.drop 50).take 50).all checkRow = true ∧
+    ((twoRows2.drop 100).take 50).all checkRow = true ∧
+    ((twoRows2.drop 150).take 50).all checkRow = true :=
+  ⟨C0.twoTable2, C1.twoTable2, C2.twoTable2, C3.twoTable2⟩
+
+namespace C0
+theorem twoTable3 : ((twoRows3.drop 0).take 50).all checkRow = true := by decide
+end C0
+
+namespace C1
+theorem twoTable3 : ((twoRows3.drop 50).take 50).all checkRow = true := by decide
+end C1
+
+namespace C2
+theorem twoTable3 : ((twoRows3.drop 100).take 50).all checkRow = true := by decide
+end C2
+
+namespace C3
+theorem twoTable3 : ((twoRows3.drop 150).take 50).all checkRow = true := by decide
+end C3
+
+theorem twoTable3 :
+    ((twoRows3.drop 0).take 50).all checkRow = true ∧
+    ((twoRows3.drop 50).take 50).all checkRow = true ∧
+    ((twoRows3.drop 100).take 50).all checkRow = true ∧
+    ((twoRows3.drop 150).take 50).all checkRow = true :=
+  ⟨C0.twoTable3, C1.twoTable3, C2.twoTable3, C3.twoTable3⟩
+
+namespace C0
+theorem twoTable4 : ((twoRows4.drop 0).take 50).all checkRow = true := by decide
+end C0
+
+namespace C1
+theorem twoTable4 : ((twoRows4.drop 50).take 50).all checkRow = true := by decide
+end C1
+
+namespace C2
+theorem twoTable4 : ((twoRows4.drop 100).take 50).all checkRow = true := by decide
+end C2
+
+namespace C3
+theorem twoTable4 : ((twoRows4.drop 150).take 50).all checkRow = true := by decide
+end C3
+
+theorem twoTable4 :
+    ((twoRows4.drop 0).take 50).all checkRow = true ∧
+    ((twoRows4.drop 50).take 50).all checkRow = true ∧
+    ((twoRows4.drop 100).take 50).all checkRow = true ∧
+    ((twoRows4.drop 150).take 50).all checkRow = true :=
+  ⟨C0.twoTable4, C1.twoTable4, C2.twoTable4, C3.twoTable4⟩
+
+theorem coverage : oneRows0.length = 100 ∧ oneRows1.length = 100 ∧ twoRows0.length = 196 ∧
+    twoRows1.length = 196 ∧ twoRows2.length = 196 ∧ twoRows3.length = 196 ∧
+    twoRows4.length = 196 := by decide
 
 theorem isPre_refl (a : Addr) : isPre a a = true := by
   induction a with

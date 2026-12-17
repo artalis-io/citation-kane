@@ -1,0 +1,121 @@
+{
+  "lean": {
+    "driver": "driver.c",
+    "sources": [
+      "src/apply/split.c",
+      "src/apply/apply.c",
+      "src/core/foundation.c"
+    ],
+    "defs": "LifecycleDefs.lean",
+    "data": "LifecycleData.lean",
+    "main": "Lifecycle.lean",
+    "namespace": "CikLifecycle",
+    "run": {"main": "LifecycleRun.lean", "cases": 100000},
+    "theorems": [
+      "oneTable0",
+      "oneTable1",
+      "twoTable0",
+      "twoTable1",
+      "twoTable2",
+      "twoTable3",
+      "twoTable4",
+      "coverage",
+      "frame",
+      "order_independent",
+      "atomic_union",
+      "precondition_exact",
+      "refusal_named",
+      "uncertainty_sound",
+      "completion_allowed",
+      "deferred_allowed",
+      "replacement_resolves",
+      "uncertainty_monotone",
+      "commute_irrelevant",
+      "lifecycle_wf",
+      "witness_resolution",
+      "witness_existence",
+      "witness_refusals",
+      "witness_atomic",
+      "witness_precommence",
+      "witness_conflict",
+      "witness_unresolved",
+      "witness_locality"
+    ],
+    "axiom_free": [
+      "oneTable0",
+      "oneTable1",
+      "twoTable0",
+      "twoTable1",
+      "twoTable2",
+      "twoTable3",
+      "twoTable4",
+      "coverage",
+      "witness_resolution",
+      "witness_existence",
+      "witness_refusals",
+      "witness_atomic",
+      "witness_precommence",
+      "witness_conflict",
+      "witness_unresolved",
+      "witness_locality"
+    ],
+    "c_mutants": [
+      {
+        "name": "partial-instruction",
+        "file": "src/apply/apply.c",
+        "from": "    if (failed) {\n        journal_rollback(st, &j);",
+        "to": "    if (failed) {",
+        "theorem": "twoTable2"
+      },
+      {
+        "name": "exactly-once-removed",
+        "file": "src/apply/apply.c",
+        "from": "    return e->all ? c >= 1 : c == 1;",
+        "to": "    return c >= 1;",
+        "theorem": "oneTable1"
+      },
+      {
+        "name": "resolution-without-existence",
+        "file": "src/apply/apply.c",
+        "from": "    if (u && !u->det)\n        return false;\n    if (e->op == AP_OP_INSERT) {",
+        "to": "    if (u && !u->det && e->op != AP_OP_REENACT)\n        return false;\n    if (e->op == AP_OP_INSERT) {",
+        "theorem": "twoTable3"
+      },
+      {
+        "name": "resolution-over-unresolved-time",
+        "file": "src/apply/apply.c",
+        "from": "        bool nd = (ow || u->det) && !sticky_covers(st, &u->addr);",
+        "to": "        bool nd = (ow || u->det);",
+        "theorem": "twoTable4"
+      },
+      {
+        "name": "same-date-order-ignored",
+        "file": "src/apply/apply.c",
+        "from": "    for (int k = 0; k < 8; k++)\n        if (a[k] != b[k])",
+        "to": "    for (int k = 0; k < 2; k++)\n        if (a[k] != b[k])",
+        "theorem": "twoTable0"
+      },
+      {
+        "name": "pre-commencement-in-force",
+        "file": "src/apply/apply.c",
+        "from": "    if (e->pre && life != AP_AWAITING)\n        return AP_R_STATE;\n    switch (e->op) {",
+        "to": "    switch (e->op) {",
+        "theorem": "oneTable0"
+      },
+      {
+        "name": "phase-ignored",
+        "file": "src/apply/apply.c",
+        "from": "    return e->pre ? 0 : e->op == AP_OP_COMMENCE ? 1 : 2;",
+        "to": "    return e->op == AP_OP_COMMENCE ? 1 : 2;",
+        "theorem": "oneTable0"
+      },
+      {
+        "name": "conflict-check-removed",
+        "file": "src/apply/apply.c",
+        "from": "            if (ok && !c) {",
+        "to": "            if (0) {",
+        "theorem": "twoTable0"
+      }
+    ]
+  }
+}
