@@ -26,10 +26,10 @@ CPPFLAGS += -Iinclude $(HARDEN_CPPFLAGS)
 
 # The single source inventory of the library.
 LIB_SRC = src/core/foundation.c src/scan/abbrev.c src/scan/scan.c src/check/check.c \
-          src/segment/segment.c src/quote/quote.c src/accept/accept.c src/addr/addr.c src/verify/verify.c src/verify/commence.c src/verify/scope.c src/verify/opdecide.c src/verify/bind.c src/verify/clauses.c src/verify/civil.c src/amend/amend.c src/core/sha256.c src/qualify/qualify.c src/qualify/qualify3.c src/payload/payload.c src/integrity/semantics.c src/integrity/inventory.c src/ingest/ingest.c src/ingest/view.c
+          src/segment/segment.c src/quote/quote.c src/accept/accept.c src/addr/addr.c src/verify/verify.c src/verify/commence.c src/verify/scope.c src/verify/opdecide.c src/verify/bind.c src/verify/clauses.c src/verify/civil.c src/amend/amend.c src/core/sha256.c src/qualify/qualify.c src/qualify/qualify3.c src/payload/payload.c src/payload/typography.c src/integrity/semantics.c src/integrity/inventory.c src/ingest/ingest.c src/ingest/view.c
 LIB_OBJ = $(LIB_SRC:%.c=$(BUILD)/%.o)
 LIB_HDR = include/cik.h src/core/internal.h src/scan/abbrev.h src/scan/abbrev_builtin.h \
-          src/segment/segment.h src/quote/quote.h src/accept/accept.h src/addr/addr.h src/verify/verify.h src/core/sha256.h src/qualify/qualify.h src/qualify/qualify3.h src/payload/payload.h src/amend/amend.h src/integrity/integrity.h src/ingest/ingest.h
+          src/segment/segment.h src/quote/quote.h src/accept/accept.h src/addr/addr.h src/verify/verify.h src/core/sha256.h src/qualify/qualify.h src/qualify/qualify3.h src/payload/payload.h src/payload/typography.h src/amend/amend.h src/integrity/integrity.h src/ingest/ingest.h
 STATIC  = $(BUILD)/libcik.a
 
 # Shared library: ABI major $(ABI_MAJOR) (CIK_API_VERSION); exports exactly config/cik.exports.
@@ -208,6 +208,7 @@ check: all gold-check abbrev-check
 	$(BUILD)/test_isolation
 	$(PYTHON) -I tools/qualify_mutants.py
 	$(PYTHON) -I tools/amend_mutants.py
+	$(PYTHON) -I tools/typography_mutants.py
 	$(PYTHON) -I tools/find_amendments.py --self-test --scanner $(BUILD)/cik-scan$(EXE) --quote-dump $(BUILD)/quote-dump$(EXE)
 	$(PYTHON) -I tools/amend_score.py --self-test
 	$(PYTHON) -I tools/a2b_measure.py --self-test

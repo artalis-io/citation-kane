@@ -18,6 +18,7 @@
 
 #include "../src/ingest/ingest.h"
 #include "../src/integrity/integrity.h"
+#include "../src/payload/typography.h"
 #include "../src/qualify/qualify3.h"
 
 static int failures;
@@ -957,6 +958,107 @@ static void test_dependencies(void) {
     EXPECT(!cik_inv_depends(&o, &t), "only a renumbering creates the dependency");
 }
 
+/* A3 phase 0: superscripts and subscripts (src/payload/typography.h). Each fixture is a field
+ * as one span of the view and the text after it: whether it is ambiguous, and its rendering.
+ * Positive controls render the script; negative controls must be ambiguous (refused). */
+typedef struct {
+    const char *name;
+    const char *view; /* the field, then "|" and the view's bytes after the field */
+    bool ambiguous;
+    const char *rendered;
+} typo_case;
+
+static const typo_case TYPO_CASES[] = {
+    /* positive controls: established scripts (a6r-0482, 0494, 0659, 0821, 0827, 0903, 1359) */
+    {"area ratio", "értéke 4,0 m2\n/m2\n, b) belső|", false, "értéke 4,0 m²/m², b) belső"},
+    {"area, spaced slash", "értéke 1,2 m2\n/ m2\n,|", false, "értéke 1,2 m²/ m²,"},
+    {"volume per hour", "20 és 100 m3\n/h érték|", false, "20 és 100 m³/h érték"},
+    {"subscript before a hyphen", "az új nehézgépjárművek CO2\n-kibocsátásának|", false,
+     "az új nehézgépjárművek CO₂-kibocsátásának"},
+    {"suffix after a hyphen", "meghaladja a 100 m2\n-t, c) a|", false,
+     "meghaladja a 100 m²-t, c) a"},
+    {"cubic centimetre, full stop", "legfeljebb 50 cm3\n.|", false, "legfeljebb 50 cm³."},
+    {"script at the field's end, closing mark", "legalább 10 km2|\n”", false, "legalább 10 km²"},
+    {"sulphur hexafluoride", "az SF6\n, valamint|", false, "az SF₆, valamint"},
+    /* unchanged: no site */
+    {"plain digit on its line", "150 m2 nettó alapterülete|", false, "150 m2 nettó alapterülete"},
+    {"no script, a word after", "az M1\nautópálya|", false, "az M1 autópálya"},
+    {"digits only", "2020\n. évi|", false, "2020 . évi"},
+    /* negative controls: refused */
+    {"table token, a letter after (a6r-0821)", "megkezdett 150 m2\nnettó alapterülete|", true,
+     NULL},
+    {"table token at the field's end, a word after", "legalább 150 m2|\nnettó", true, NULL},
+    {"unknown script, a mark after", "a p1\n, p2 értéke|", true, NULL},
+    {"three digits", "az m222\n, x|", false, "az m222 , x"},
+    {"letters inside a word", "a CO2-ből és CH4\nmolekula|", true, NULL},
+};
+
+static void test_typography(void) {
+    size_t failed = 0, n = sizeof TYPO_CASES / sizeof TYPO_CASES[0];
+    for (size_t k = 0; k < n; k++) {
+        const typo_case *c = &TYPO_CASES[k];
+        int before = failures;
+        const char *bar = strchr(c->view, '|');
+        char view[256];
+        size_t fl = (size_t)(bar - c->view), vl = strlen(c->view) - 1;
+        memcpy(view, c->view, fl);
+        memcpy(view + fl, bar + 1, vl - fl);
+        view[vl] = '\0';
+        am_text_ref r;
+        memset(&r, 0, sizeof r);
+        r.count = 1;
+        r.spans[0].end = fl;
+        pl_payload p;
+        ty_payload y;
+        cik_pl_read((const unsigned char *)view, vl, &r, &LX, &p);
+        cik_ty_read((const unsigned char *)view, vl, &r, &y);
+        EXPECT(y.ambiguous == c->ambiguous, "typography %s: ambiguous %d", c->name, y.ambiguous);
+        char out[256], plain[256];
+        size_t len = cik_ty_render((const unsigned char *)view, vl, &r, &p, &y, out, sizeof out);
+        if (c->rendered)
+            EXPECT(len == strlen(c->rendered) && !memcmp(out, c->rendered, len),
+                   "typography %s: rendered \"%.*s\"", c->name, (int)len, out);
+        /* without an established site the rendering is payload.c's, byte for byte */
+        bool est = false;
+        for (uint32_t m = 0; m < y.n; m++)
+            est |= y.s[m].kind != TY_UNDECIDED;
+        size_t pn = cik_pl_render((const unsigned char *)view, vl, &r, &p, plain, sizeof plain);
+        if (!est)
+            EXPECT(pn == len && !memcmp(out, plain, len), "typography %s: differs from payload.c",
+                   c->name);
+        failed += failures != before;
+    }
+    if (failed)
+        fprintf(stderr, "typography: %zu of %zu fixtures failed\n", failed, n);
+    /* a field going on in another span after the break (text removed between): the glued
+     * rendering is not established */
+    {
+        const char *v = "4,0 m2\n,x] /m2";
+        am_text_ref r2;
+        memset(&r2, 0, sizeof r2);
+        r2.count = 2;
+        r2.spans[0].end = 6;
+        r2.spans[1].begin = 11;
+        r2.spans[1].end = strlen(v);
+        ty_payload y2;
+        cik_ty_read((const unsigned char *)v, strlen(v), &r2, &y2);
+        EXPECT(y2.ambiguous && y2.n >= 1 && y2.s[0].kind == TY_UNDECIDED,
+               "typography: a span boundary after the script is undecided");
+    }
+    /* identity: a record without sites keeps its digest; sites change it */
+    ty_payload none[4], some[4];
+    memset(none, 0, sizeof none);
+    memset(some, 0, sizeof some);
+    uint8_t d0[32] = {1}, d1[32] = {1};
+    cik_ty_bind(none, d0);
+    EXPECT(d0[0] == 1 && !d0[1], "no site: the digest is unchanged");
+    am_text_ref r = one_span("4,0 m2\n/m2\n,");
+    r.spans[0].end -= 1;
+    cik_ty_read((const unsigned char *)"4,0 m2\n/m2\n,", 12, &r, &some[1]);
+    cik_ty_bind(some, d1);
+    EXPECT(memcmp(d0, d1, 32) != 0 && some[1].n == 2, "sites bind the record");
+}
+
 int main(void) {
     cik_alloc_init(&A, NULL);
     if (cik_pl_lexicon_load(&A, (const unsigned char *)LEXICON, strlen(LEXICON), &LX) != CIK_OK) {
@@ -982,6 +1084,7 @@ int main(void) {
     test_dependencies();
     test_closure();
     test_span_order();
+    test_typography();
     cik_pl_lexicon_free(&A, &LX);
     if (failures) {
         fprintf(stderr, "test_integrity: %d failures\n", failures);

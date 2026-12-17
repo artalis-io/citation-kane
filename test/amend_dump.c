@@ -58,6 +58,7 @@
 #include "../src/ingest/ingest.h"
 #include "../src/integrity/integrity.h"
 #include "../src/qualify/qualify.h"
+#include "../src/payload/typography.h"
 #include "../src/qualify/qualify3.h"
 #include "../src/quote/quote.h"
 
@@ -134,26 +135,26 @@ static bool covered(void *ctx, size_t pos) {
 
 /* policy 3 (A2c.6): the field rendered with its payload joins (src/payload) */
 static void text_field3(const char *name, const unsigned char *t, size_t n, const am_text_ref *r,
-                        const pl_payload *p) {
+                        const pl_payload *p, const ty_payload *y) {
     printf(",\"%s\":", name);
     if (!r->count) {
         printf("null");
         return;
     }
-    size_t len = cik_pl_render(t, n, r, p, NULL, 0);
+    size_t len = cik_ty_render(t, n, r, p, y, NULL, 0);
     char *buf = malloc(len + 1);
     if (!buf) {
         printf("null");
         return;
     }
-    cik_pl_render(t, n, r, p, buf, len);
+    cik_ty_render(t, n, r, p, y, buf, len);
     json_str(buf, len);
     free(buf);
 }
 
 /* the joins of a field: [left, right, reason, by, kept, dropped] each */
 static void payload_field(const char *name, const pl_payload *p, const pl_provenance *v,
-                          int first) {
+                          const ty_payload *y, int first) {
     printf("%s\"%s\":{\"class\":\"%s\",\"breaks\":%u,\"lexicon\":%s,\"joins\":[", first ? "" : ",",
            name, cik_pl_class_name(p->cls), p->breaks, p->lexicon ? "true" : "false");
     for (uint32_t k = 0; k < p->n; k++)
@@ -168,6 +169,14 @@ static void payload_field(const char *name, const pl_payload *p, const pl_proven
             printf("%s[%llu,\"%s\",%s]", k ? "," : "", (unsigned long long)v->i[k].at,
                    cik_pl_ins_class_name(v->i[k].cls), v->i[k].safe ? "true" : "false");
         printf("]%s", v->overflow ? ",\"inserted_overflow\":true" : "");
+    }
+    if (y->n || y->overflow) { /* A3 phase 0: script sites (src/payload/typography.h) */
+        printf(",\"typography\":\"%s\",\"scripts\":[", TY_TABLE);
+        for (uint32_t k = 0; k < y->n; k++)
+            printf("%s[%llu,%llu,\"%s\",\"%s\"]", k ? "," : "", (unsigned long long)y->s[k].at,
+                   (unsigned long long)y->s[k].right, cik_ty_kind_name(y->s[k].kind),
+                   cik_ty_entry(y->s[k].entry));
+        printf("]%s", y->overflow ? ",\"scripts_overflow\":true" : "");
     }
     putchar('}');
 }
@@ -745,6 +754,7 @@ int main(int argc, char **argv) {
     const pl_lexicon *lx = lexicon_path ? &lex : NULL;
     uint32_t *inst3 = NULL;
     q_payloads *pay3 = NULL;
+    ty_payload(*ty3)[4] = NULL;
     q_verdict *v3 = NULL;
     q_ids *ids3 = NULL;
     uint32_t *src3 = NULL;
@@ -762,10 +772,11 @@ int main(int argc, char **argv) {
             return 1;
         inst3 = calloc(ed.n, sizeof *inst3);
         pay3 = calloc(ed.n, sizeof *pay3);
+        ty3 = calloc(ed.n, sizeof *ty3);
         v3 = calloc(ed.n, sizeof *v3);
         ids3 = calloc(ed.n, sizeof *ids3);
         src3 = calloc(ed.n, sizeof *src3);
-        if (!inst3 || !pay3 || !v3 || !ids3 || !src3)
+        if (!inst3 || !pay3 || !ty3 || !v3 || !ids3 || !src3)
             return 1;
         im3 = calloc(ed.n, sizeof *im3);
         dep3 = malloc(ed.n * sizeof *dep3);
@@ -843,6 +854,14 @@ int main(int argc, char **argv) {
             cik_q_payloads(t, n, e, lx, repair_path ? &repairs : NULL, &pay3[i]);
             cik_q_ids(t, n, &ed, i, argv[1], text_digest, &ids3[i]);
             cik_q_ids3(&ed, i, inst3, &pay3[i], lx, &ids3[i]);
+            /* A3 phase 0: the script sites of the four fields, bound into the record */
+            const am_text_ref *tf[4] = {&e->old_text, &e->new_text, &e->opening, &e->closing};
+            bool ty_ambiguous = false;
+            for (unsigned k = 0; k < 4; k++) {
+                cik_ty_read(t, n, tf[k], &ty3[i][k]);
+                ty_ambiguous |= ty3[i][k].ambiguous;
+            }
+            cik_ty_bind(ty3[i], ids3[i].record);
             const q_witness *w = NULL;
             for (size_t k = 0; k < nw && !w; k++)
                 if (!memcmp(wit[k].text, ids3[i].text, 32) &&
@@ -864,6 +883,8 @@ int main(int argc, char **argv) {
                           NULL};
             cik_sem_check(t, n, e, chain3, &sem3[i]);
             uint32_t integ = cik_q_payload_pre(&pay3[i]);
+            if (ty_ambiguous)
+                integ |= Q_PRE_PAYLOAD_JOIN; /* a script the table and the marks do not settle */
             if (sem3[i].bits & SEM_DISAGREE)
                 integ |= Q_PRE_SEMANTICS;
             if (im3[i].result & INV_MISSING)
@@ -942,7 +963,8 @@ int main(int argc, char **argv) {
             for (unsigned k = 0, first = 1; k < 4; k++)
                 if ((k == 0 && e->old_text.count) || (k == 1 && e->new_text.count) ||
                     (k == 2 && e->opening.count) || (k == 3 && e->closing.count)) {
-                    payload_field(fields[k], &pay3[i].field[k], &pay3[i].prov[k], first);
+                    payload_field(fields[k], &pay3[i].field[k], &pay3[i].prov[k], &ty3[i][k],
+                                  first);
                     first = 0;
                 }
             putchar('}');
@@ -1050,10 +1072,10 @@ int main(int argc, char **argv) {
             printf(",\"proposed_commences\":{\"date\":\"%s\",\"kind\":%u}",
                    e->proposed_commences.date, (unsigned)e->proposed_commences.kind);
         if (policy == 3) {
-            text_field3("old_text", t, n, &e->old_text, &pay3[i].field[0]);
-            text_field3("new_text", t, n, &e->new_text, &pay3[i].field[1]);
-            text_field3("opening", t, n, &e->opening, &pay3[i].field[2]);
-            text_field3("closing", t, n, &e->closing, &pay3[i].field[3]);
+            text_field3("old_text", t, n, &e->old_text, &pay3[i].field[0], ty3[i] + 0);
+            text_field3("new_text", t, n, &e->new_text, &pay3[i].field[1], ty3[i] + 1);
+            text_field3("opening", t, n, &e->opening, &pay3[i].field[2], ty3[i] + 2);
+            text_field3("closing", t, n, &e->closing, &pay3[i].field[3], ty3[i] + 3);
         } else {
             text_field("old_text", t, &e->old_text);
             text_field("new_text", t, &e->new_text);
