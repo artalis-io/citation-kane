@@ -26,10 +26,10 @@ CPPFLAGS += -Iinclude $(HARDEN_CPPFLAGS)
 
 # The single source inventory of the library.
 LIB_SRC = src/core/foundation.c src/scan/abbrev.c src/scan/scan.c src/check/check.c \
-          src/segment/segment.c src/quote/quote.c src/accept/accept.c src/addr/addr.c src/verify/verify.c src/verify/commence.c src/verify/scope.c src/verify/opdecide.c src/verify/bind.c src/verify/clauses.c src/verify/civil.c src/amend/amend.c src/core/sha256.c src/qualify/qualify.c src/ingest/ingest.c src/ingest/view.c
+          src/segment/segment.c src/quote/quote.c src/accept/accept.c src/addr/addr.c src/verify/verify.c src/verify/commence.c src/verify/scope.c src/verify/opdecide.c src/verify/bind.c src/verify/clauses.c src/verify/civil.c src/amend/amend.c src/core/sha256.c src/qualify/qualify.c src/qualify/qualify3.c src/payload/payload.c src/integrity/semantics.c src/integrity/inventory.c src/ingest/ingest.c src/ingest/view.c
 LIB_OBJ = $(LIB_SRC:%.c=$(BUILD)/%.o)
 LIB_HDR = include/cik.h src/core/internal.h src/scan/abbrev.h src/scan/abbrev_builtin.h \
-          src/segment/segment.h src/quote/quote.h src/accept/accept.h src/addr/addr.h src/verify/verify.h src/core/sha256.h src/qualify/qualify.h src/ingest/ingest.h
+          src/segment/segment.h src/quote/quote.h src/accept/accept.h src/addr/addr.h src/verify/verify.h src/core/sha256.h src/qualify/qualify.h src/qualify/qualify3.h src/payload/payload.h src/integrity/integrity.h src/ingest/ingest.h
 STATIC  = $(BUILD)/libcik.a
 
 # Shared library: ABI major $(ABI_MAJOR) (CIK_API_VERSION); exports exactly config/cik.exports.
@@ -65,7 +65,7 @@ EXE = $(if $(filter windows,$(CIK_OS)),.exe)
 PROGRAM = $(CC) $(CPPFLAGS) $(WARN) $(PROGRAM_CFLAGS) $(HARDEN_CFLAGS) $(CFLAGS)
 LINK = $(PROGRAM_LDFLAGS) $(LDFLAGS)
 TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads$(EXE) \
-        $(BUILD)/test_segment$(EXE) $(BUILD)/segment-dump$(EXE) $(BUILD)/amend-dump$(EXE) $(BUILD)/verify-dump$(EXE) $(BUILD)/quote-dump$(EXE) $(BUILD)/test_quote$(EXE) $(BUILD)/test_accept$(EXE) $(BUILD)/test_amend$(EXE) $(BUILD)/test_addr$(EXE) $(BUILD)/test_verify$(EXE) $(BUILD)/test_qualify$(EXE) \
+        $(BUILD)/test_segment$(EXE) $(BUILD)/segment-dump$(EXE) $(BUILD)/amend-dump$(EXE) $(BUILD)/verify-dump$(EXE) $(BUILD)/quote-dump$(EXE) $(BUILD)/test_quote$(EXE) $(BUILD)/test_accept$(EXE) $(BUILD)/test_amend$(EXE) $(BUILD)/test_addr$(EXE) $(BUILD)/test_verify$(EXE) $(BUILD)/test_qualify$(EXE) $(BUILD)/test_integrity$(EXE) \
         $(BUILD)/test_ingest$(EXE) $(BUILD)/test_isolation$(EXE) $(BUILD)/ingest-dump$(EXE)
 
 .PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check install \
@@ -145,6 +145,9 @@ $(BUILD)/test_amend$(EXE): test/test_amend.c $(STATIC)
 $(BUILD)/test_qualify$(EXE): test/test_qualify.c $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
+$(BUILD)/test_integrity$(EXE): test/test_integrity.c $(STATIC)
+	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
+
 $(BUILD)/test_ingest$(EXE): test/test_ingest.c test/view_check.h $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
@@ -200,6 +203,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/accept_mutants.py
 	$(BUILD)/test_amend
 	$(BUILD)/test_qualify
+	$(BUILD)/test_integrity
 	$(BUILD)/test_ingest
 	$(BUILD)/test_isolation
 	$(PYTHON) -I tools/qualify_mutants.py

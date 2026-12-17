@@ -17,7 +17,8 @@
     "new_text"
    ],
    "expected": "10. 22. § (1) bekezdésében az „A víziközmű-szolgáltató” szövegrész helyébe az „A szerződött víziközmű-/szolgáltató” szöveg: the compound is split only by the line break; the record's „A szerződött víziközmű- szolgáltató” inserts a spurious space, so the wording applied is wrong.",
-   "class": "payload_line_join"
+   "class": "payload_line_join",
+   "expect_new_text_contains": "A szerződött víziközmű-szolgáltató"
   },
   {
    "case": "rc-0100",
@@ -35,7 +36,8 @@
     "new_text"
    ],
    "expected": "Source prints '10032000-01220191-' / '51200002' across a line break; the account number is 10032000-01220191-51200002, but the record's new_text has a spurious space ('01220191- 51200002').",
-   "class": "payload_line_join"
+   "class": "payload_line_join",
+   "expect_new_text_contains": "10032000-01220191-51200002"
   },
   {
    "case": "rc-0159",
@@ -53,7 +55,8 @@
     "new_text"
    ],
    "expected": "16. § (3) prints 'amely víziközmű-' / 'szolgáltatási tevékenységet' across a line break; the law reads 'víziközmű-szolgáltatási', but the record's new_text has 'víziközmű- szolgáltatási' with a spurious space. Target, op and date (36. § (1): 16th day = 2015-07-24) are right.",
-   "class": "payload_line_join"
+   "class": "payload_line_join",
+   "expect_new_text_contains": "víziközmű-szolgáltatási"
   },
   {
    "case": "rc-0257",
@@ -71,7 +74,8 @@
     "new_text"
    ],
    "expected": "4. § (2) inserts '(1a) ... megküldi a víziközmű-szolgáltató részére.' The source breaks the genuine compound 'víziközmű-' / 'szolgáltató' across lines; the pipeline text reads 'víziközmű- szolgáltató', so applied mechanically the law gets a spurious space. Target, operation and date (30th day after 2023-05-11 = 2023-06-10) are right.",
-   "class": "payload_line_join"
+   "class": "payload_line_join",
+   "expect_new_text_contains": "víziközmű-szolgáltató"
   },
   {
    "case": "rc-0359",
@@ -89,7 +93,8 @@
     "new_text"
    ],
    "expected": "1. § (1): '... NFM igazgatás 10032000-00290713-' / '00000000 számú fizetési számlájára' is one account number broken across lines (cf. 3. § a) '10032000-00290713-00000000'); the record inserts a space, giving '10032000-00290713- 00000000'.",
-   "class": "payload_line_join"
+   "class": "payload_line_join",
+   "expect_new_text_contains": "10032000-00290713-00000000"
   },
   {
    "case": "rc-0460",
@@ -107,7 +112,8 @@
     "new_text"
    ],
    "expected": "1. § (3) c): 'helyébe az„az NFM Magyar Államkincstárnál vezetett NFM igazgatás 10032000-00290713-' / '00000000 számú” szöveg' — the account number is broken only by the line end (cf. 2. § (1) same number). Pipeline new_text '10032000-00290713- 00000000' inserts a space into the account number, so the applied text is wrong; auditor reads it as one token.",
-   "class": "payload_line_join"
+   "class": "payload_line_join",
+   "expect_new_text_contains": "10032000-00290713-00000000"
   },
   {
    "case": "rc-0011",
@@ -1389,14 +1395,14 @@
    "kind": "own_annex",
    "issue": "2020-221",
    "key": "R/2020/PTNM/1",
-   "expected": "the annex captioned \"1. melléklet az 1/2020. (X. 8.) PTNM rendelethez\" belongs to R/2020/PTNM/1; its annex replacement (§ 2) is then supported",
+   "expected": "the annex captioned \"1. melléklet az 1/2020. (X. 8.) PTNM rendelethez\" belongs to R/2020/PTNM/1 (fixed 2026-12-18, 4bad2cb); its annex replacement (§ 2) stays refused, because the kernel cannot address an annex as a target (corrected 2026-12-18: the earlier expectation that it becomes supported does not hold)",
    "fault": "stage 5: located as an other region owned by no instrument"
   },
   {
    "kind": "part_heading",
-   "issue": "2023-052",
+   "issue": "2023-175",
    "key": "R/2023/IM/18",
-   "expected": "the part heading \"fővárosi és vármegyei kormányhivatal vezetőjének …\" ends the decree's region",
+   "expected": "the part heading \"A fővárosi és vármegyei kormányhivatal vezetőjének …\" is a part region and ends R/2023/IM/18's region at its line (fixed 2026-12-18, 4bad2cb; the issue was given as 2023-052 before, corrected)",
    "fault": "stage 5: the 2023 heading form is not in the verifier's grammar; its two lines end the region"
   },
   {
@@ -1426,6 +1432,27 @@
    "2024-114",
    "2025-074",
    "2025-089"
-  ]
- }
+  ],
+  "varmegyei_heading_issues_note": "corrected 2026-12-18: the corpus has one vármegyei part heading, in 2023-175; the eight issues listed hold body lines beginning \"fővárosi és vármegyei kormányhivatal\", and none of them changed (eval/a2c6/boundary-differential)"
+ },
+ "payload_provenance": [
+  {
+   "case": "emmi-21-2a",
+   "issue": "2016-125",
+   "instrument": "R/2016/EMMI/21",
+   "carrier": "R/2016/EMMI/21 § 2 a)",
+   "class": "repair_space_between_quotes",
+   "expected": "the extraction's recorded space repair put a space between two opening quotation marks (\"az„„A\" became \"az „ „A\"); the kernel then reads only the inner quotation and the new text is truncated. Found by the A7 differential (eval/a2c6/cr-differential-views); the record must not qualify for application",
+   "fault": "stage 5 and policy 3: structurally verified with the truncated payload"
+  },
+  {
+   "case": "emmi-21-2b",
+   "issue": "2016-125",
+   "instrument": "R/2016/EMMI/21",
+   "carrier": "R/2016/EMMI/21 § 2 b)",
+   "class": "repair_space_between_quotes",
+   "expected": "as § 2 a)",
+   "fault": "as § 2 a)"
+  }
+ ]
 }

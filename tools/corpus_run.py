@@ -34,11 +34,14 @@ import sys
 from pathlib import Path
 
 
+POLICY = []  # A2c.6: ["--policy", "3", "--lexicon", FILE] for amend-dump --region
+
+
 def run_one(dump, key, date, path, file, wit=None, source=None, region=None):
     # source: the row's source conditions (A2c.5 stage 2, view_run.py); absent in the
     # splitter's index, where amend-dump qualifies as the baseline did. region: the kernel
     # reads the region's view of the issue text at path (amend-dump --region)
-    args = ([dump] + (["--region", str(region)] if region is not None else ["--baseline"])
+    args = ([dump] + (["--region", str(region)] + POLICY if region is not None else ["--baseline"])
             + (["--source", str(source)] if source is not None else []))
     if region is not None and wit and (wit[0] / "partitions.txt").exists():
         # version-2 witnesses: the expected partition digests of every issue (stage 3)
@@ -113,8 +116,11 @@ def do_run(a):
                         counts["qualification:" + x["qualification"]["level"]] += 1
                 f.write(json.dumps(x, ensure_ascii=False) + "\n")
     sha = hashlib.sha256(open(a.dump, "rb").read()).hexdigest()
+    pol = {"policy": "cik-qualify/3" if POLICY else ("cik-qualify/2" if a.regions else "baseline")}
+    if a.lexicon:
+        pol["lexicon_sha256"] = hashlib.sha256(open(a.lexicon, "rb").read()).hexdigest()
     json.dump({"dump_sha256": sha, "instruments": len(idx), "failures": fails, "counts": dict(counts),
-               "identity_gate_keys": sorted(bad_keys)},
+               "identity_gate_keys": sorted(bad_keys), **pol},
               open(out / "run.json", "w"), indent=1)
     print(json.dumps({"instruments": len(idx), "failures": len(fails), **counts}))
 
@@ -196,12 +202,19 @@ def main():
     ap.add_argument("--identity", help="tools/index_check.py --json output: the step-3 pipeline gate (item I); "
                     "superseded by the library's qualification with --witnesses")
     ap.add_argument("--witnesses", help="tools/identity_witness.py output: each record qualified by the library")
+    ap.add_argument("--policy", choices=["2", "3"], default="2",
+                    help="A2c.6: the qualification policy of --regions (3: transformation integrity)")
+    ap.add_argument("--lexicon", help="A2c.6: the payload lexicon (tools/payload_lexicon.py) for --policy 3")
     ap.add_argument("--regions", action="store_true",
                     help="A2c.5 stage 2: amend-dump --region on each row's issue text (view_run.py's index)")
     ap.add_argument("--diff", nargs=2)
     ap.add_argument("--sample", type=int, default=0)
     ap.add_argument("--seed", type=int, default=20261215)
     a = ap.parse_args()
+    if a.policy == "3":
+        if not a.regions:
+            ap.error("--policy 3 needs --regions")
+        POLICY.extend(["--policy", "3"] + (["--lexicon", a.lexicon] if a.lexicon else []))
     if a.diff:
         do_diff(a)
     elif a.dump and a.out:

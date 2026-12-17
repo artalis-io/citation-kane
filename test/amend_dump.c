@@ -47,7 +47,9 @@
 
 #include "../src/amend/amend.h"
 #include "../src/ingest/ingest.h"
+#include "../src/integrity/integrity.h"
 #include "../src/qualify/qualify.h"
+#include "../src/qualify/qualify3.h"
 #include "../src/quote/quote.h"
 
 static const char *const ops[] = {"",
@@ -89,6 +91,51 @@ static void json_str(const char *s, size_t n) {
             putchar(c);
     }
     putchar('"');
+}
+
+/* instrument completeness: a byte inside some record's carrier or opening words */
+static const am_edits *cover_ed;
+
+static bool covered(void *ctx, size_t pos) {
+    (void)ctx;
+    for (size_t i = 0; i < cover_ed->n; i++) {
+        const am_edit *e = &cover_ed->e[i];
+        if ((pos >= e->carrier_span.begin && pos < e->carrier_span.end) ||
+            (pos >= e->opening_words.begin && pos < e->opening_words.end))
+            return true;
+    }
+    return false;
+}
+
+/* policy 3 (A2c.6): the field rendered with its payload joins (src/payload) */
+static void text_field3(const char *name, const unsigned char *t, size_t n, const am_text_ref *r,
+                        const pl_payload *p) {
+    printf(",\"%s\":", name);
+    if (!r->count) {
+        printf("null");
+        return;
+    }
+    size_t len = cik_pl_render(t, n, r, p, NULL, 0);
+    char *buf = malloc(len + 1);
+    if (!buf) {
+        printf("null");
+        return;
+    }
+    cik_pl_render(t, n, r, p, buf, len);
+    json_str(buf, len);
+    free(buf);
+}
+
+/* the joins of a field: [left, right, reason, by, kept, dropped] each */
+static void payload_field(const char *name, const pl_payload *p, int first) {
+    printf("%s\"%s\":{\"class\":\"%s\",\"breaks\":%u,\"lexicon\":%s,\"joins\":[", first ? "" : ",",
+           name, cik_pl_class_name(p->cls), p->breaks, p->lexicon ? "true" : "false");
+    for (uint32_t k = 0; k < p->n; k++)
+        printf("%s[%llu,%llu,\"%s\",\"%s\",%u,%u]", k ? "," : "", (unsigned long long)p->j[k].left,
+               (unsigned long long)p->j[k].right, cik_pl_reason_name(p->j[k].reason),
+               p->j[k].by == PL_BY_LEXICON ? "lexicon" : "characters", p->j[k].kept,
+               p->j[k].dropped);
+    printf("]%s}", p->overflow ? ",\"overflow\":true" : "");
 }
 
 static void text_field(const char *name, const unsigned char *t, const am_text_ref *r) {
@@ -355,12 +402,25 @@ int main(int argc, char **argv) {
     long source = -1; /* -1: none given */
     long region = -1; /* -1: FILE is the instrument's text */
     bool baseline = false;
-    const char *partitions = NULL;
+    const char *partitions = NULL, *lexicon_path = NULL;
+    int policy = 2;
     for (;;) {
         if (argc > 1 && !strcmp(argv[1], "--baseline")) {
             baseline = true;
             argv += 1;
             argc -= 1;
+            continue;
+        }
+        if (argc > 2 && !strcmp(argv[1], "--lexicon")) {
+            lexicon_path = argv[2];
+            argv += 2;
+            argc -= 2;
+            continue;
+        }
+        if (argc > 2 && !strcmp(argv[1], "--policy")) {
+            policy = atoi(argv[2]);
+            argv += 2;
+            argc -= 2;
             continue;
         }
         if (argc > 2 && !strcmp(argv[1], "--partitions")) {
@@ -385,9 +445,10 @@ int main(int argc, char **argv) {
         argc -= 2;
     }
     /* the mode is explicit (A2c.5 stage 3): policy 2 on a region's view, or the baseline */
-    if ((argc != 4 && argc != 6) || baseline == (region >= 0) || (baseline && partitions)) {
-        fprintf(stderr, "usage: amend-dump --region R [--source N] [--partitions FILE] KEY DATE "
-                        "ISSUE [WITNESSES INDEX_DIGEST]\n"
+    if ((argc != 4 && argc != 6) || baseline == (region >= 0) || (baseline && partitions) ||
+        (policy != 2 && policy != 3) || (lexicon_path && policy != 3)) {
+        fprintf(stderr, "usage: amend-dump --region R [--policy 2|3] [--lexicon FILE] [--source N] "
+                        "[--partitions FILE] KEY DATE ISSUE [WITNESSES INDEX_DIGEST]\n"
                         "       amend-dump --baseline [--source N] KEY DATE FILE "
                         "[WITNESSES INDEX_DIGEST]\n");
         return 2;
@@ -494,6 +555,146 @@ int main(int argc, char **argv) {
     }
     uint8_t text_digest[32];
     cik_q_text_digest(t, n, text_digest);
+    /* policy 3 (A2c.6): every record's payload evidence, its instruction and cik-record/3,
+     * then instruction atomicity over the instrument's verdicts */
+    if (policy == 3 && !view) {
+        fprintf(stderr, "amend-dump: --policy 3 needs --region\n");
+        return 2;
+    }
+    pl_lexicon lex;
+    memset(&lex, 0, sizeof lex);
+    if (lexicon_path) {
+        FILE *lf = fopen(lexicon_path, "rb");
+        unsigned char *lb = NULL;
+        long ln = -1;
+        if (lf && !fseek(lf, 0, SEEK_END) && (ln = ftell(lf)) > 0 && !fseek(lf, 0, SEEK_SET) &&
+            (lb = malloc((size_t)ln)) && fread(lb, 1, (size_t)ln, lf) == (size_t)ln) {
+            if (cik_pl_lexicon_load(&a, lb, (size_t)ln, &lex)) {
+                fprintf(stderr, "amend-dump: %s: %s\n", lexicon_path, cik_last_error());
+                return 2;
+            }
+        } else {
+            fprintf(stderr, "amend-dump: cannot read %s\n", lexicon_path);
+            return 2;
+        }
+        free(lb);
+        fclose(lf);
+    }
+    const pl_lexicon *lx = lexicon_path ? &lex : NULL;
+    uint32_t *inst3 = NULL;
+    q_payloads *pay3 = NULL;
+    q_verdict *v3 = NULL;
+    q_ids *ids3 = NULL;
+    uint32_t *src3 = NULL;
+    sem_reading *sem3 = NULL;
+    vf_chain *chain3 = NULL;
+    inv_match *im3 = NULL;
+    uint32_t *why3 = NULL, *nob3 = NULL;
+    inv_instrument acct;
+    memset(&acct, 0, sizeof acct);
+    if (policy == 3 && ed.n) {
+        sem3 = calloc(ed.n, sizeof *sem3);
+        chain3 = calloc(1, sizeof *chain3);
+        if (!sem3 || !chain3)
+            return 1;
+        inst3 = calloc(ed.n, sizeof *inst3);
+        pay3 = calloc(ed.n, sizeof *pay3);
+        v3 = calloc(ed.n, sizeof *v3);
+        ids3 = calloc(ed.n, sizeof *ids3);
+        src3 = calloc(ed.n, sizeof *src3);
+        if (!inst3 || !pay3 || !v3 || !ids3 || !src3)
+            return 1;
+        im3 = calloc(ed.n, sizeof *im3);
+        why3 = calloc(ed.n, sizeof *why3);
+        nob3 = calloc(ed.n, sizeof *nob3);
+        inv_scratch *isc = calloc(1, sizeof *isc);
+        inv_reading *ird = calloc(1, sizeof *ird);
+        const am_edit **grp = calloc(ed.n, sizeof *grp);
+        if (!im3 || !why3 || !nob3 || !isc || !ird || !grp)
+            return 1;
+        cik_q_instructions(&ed, inst3);
+        /* the independent inventory of every instruction, and the correspondence of its
+         * obligations with its records' targets */
+        for (size_t i = 0; i < ed.n; i++) {
+            if (inst3[i] != i)
+                continue;
+            size_t m = 0;
+            for (size_t j = i; j < ed.n; j++)
+                if (inst3[j] == i)
+                    grp[m++] = &ed.e[j];
+            const am_edit *fe = &ed.e[i];
+            cik_inv_read(t, n, (size_t)fe->carrier_span.begin, (size_t)fe->carrier_span.end,
+                         (size_t)fe->opening_words.begin, (size_t)fe->opening_words.end, isc, ird);
+            inv_match mm;
+            cik_inv_match(ird, grp, m, &mm);
+            if (getenv("CIK_INV_DEBUG")) { /* the obligations, for development */
+                fprintf(stderr, "instruction %s: why %u result %u missing %u surplus %u\n",
+                        fe->carrier, ird->why, mm.result, mm.missing, mm.surplus);
+                for (uint32_t k = 0; k < ird->n; k++) {
+                    const inv_obligation *ob = &ird->o[k];
+                    fprintf(stderr, "  op %u%s path", ob->op, ob->instrument ? " instrument" : "");
+                    for (unsigned q = 0; q < ob->path.n; q++)
+                        fprintf(stderr, " %u:%s%s%s", ob->path.s[q].kind, ob->path.s[q].lo,
+                                ob->path.s[q].hi[0] ? "-" : "", ob->path.s[q].hi);
+                    fprintf(stderr, " unit %s old %.30s new %.30s\n", ob->unit.label,
+                            ob->old_e > ob->old_b ? (const char *)t + ob->old_b : "",
+                            ob->new_e > ob->new_b ? (const char *)t + ob->new_b : "");
+                }
+                for (size_t g = 0; g < m; g++)
+                    fprintf(stderr, "  record %u %s\n", grp[g]->operation, grp[g]->targets[0].from);
+            }
+            for (size_t j = i; j < ed.n; j++)
+                if (inst3[j] == i) {
+                    im3[j] = mm;
+                    why3[j] = ird->why;
+                    nob3[j] = ird->n;
+                }
+        }
+        free(isc);
+        free(ird);
+        free((void *)grp);
+        for (size_t i = 0; i < ed.n; i++) {
+            const am_edit *e = &ed.e[i];
+            cik_q_payloads(t, n, e, lx, &pay3[i]);
+            cik_q_ids(t, n, &ed, i, argv[1], text_digest, &ids3[i]);
+            cik_q_ids3(&ed, i, inst3, &pay3[i], lx, &ids3[i]);
+            const q_witness *w = NULL;
+            for (size_t k = 0; k < nw && !w; k++)
+                if (!memcmp(wit[k].text, ids3[i].text, 32) &&
+                    wit[k].span_begin == ids3[i].span_begin &&
+                    wit[k].span_end == ids3[i].span_end && wit[k].group == ids3[i].group &&
+                    wit[k].member == ids3[i].member)
+                    w = &wit[k];
+            uint32_t rsrc = source < 0 ? 0 : (uint32_t)source;
+            if (!owned(view, e, r_start, r_end))
+                rsrc |= Q_SRC_OWNER;
+            src3[i] = rsrc;
+            q_expect x = {argc == 6 ? index_digest : NULL,
+                          own_partition,
+                          r_start,
+                          r_end,
+                          issue_partition,
+                          NULL,
+                          NULL,
+                          NULL};
+            cik_sem_check(t, n, e, chain3, &sem3[i]);
+            uint32_t integ = cik_q_payload_pre(&pay3[i]);
+            if (sem3[i].bits & SEM_DISAGREE)
+                integ |= Q_PRE_SEMANTICS;
+            if (im3[i].result & INV_MISSING)
+                integ |= Q_PRE_INV_MISSING;
+            if (im3[i].result & INV_SURPLUS)
+                integ |= Q_PRE_INV_SURPLUS;
+            if (im3[i].result & INV_UNRESOLVED)
+                integ |= Q_PRE_INV_UNRESOLVED;
+            v3[i] = cik_q_qualify3(e, argv[1], &ids3[i], w, &x, rsrc, integ);
+        }
+        cik_q_atomic(v3, inst3, ed.n);
+    }
+    if (policy == 3) { /* instrument completeness, records or none */
+        cover_ed = &ed;
+        cik_inv_instrument(t, n, covered, NULL, &acct);
+    }
     for (size_t i = 0; i < ed.n; i++) {
         const am_edit *e = &ed.e[i];
         q_ids ids;
@@ -513,7 +714,11 @@ int main(int argc, char **argv) {
             is1 = cik_ing_view_source(view, (size_t)e->carrier_span.end, true);
         }
         q_verdict qv;
-        if (view) {
+        if (policy == 3) {
+            ids = ids3[i];
+            rsrc = src3[i];
+            qv = v3[i];
+        } else if (view) {
             q_expect x = {argc == 6 ? index_digest : NULL,
                           own_partition,
                           r_start,
@@ -535,7 +740,8 @@ int main(int argc, char **argv) {
         printf(",\"qualification\":{\"level\":\"%s\",\"reasons\":%u", cik_q_level_string(qv.level),
                qv.reasons);
         if (view)
-            printf(",\"all\":%u,\"policy\":\"%s\"", qv.all, CIK_Q_POLICY);
+            printf(",\"all\":%u,\"policy\":\"%s\"", qv.all,
+                   policy == 3 ? CIK_Q_POLICY3 : CIK_Q_POLICY);
         putchar('}');
         if (source < 0)
             printf(",\"source\":\"baseline\"");
@@ -544,6 +750,39 @@ int main(int argc, char **argv) {
         if (view)
             printf(",\"issue_span\":[%zu,%zu]", is0, is1);
         printf(",\"group_incomplete\":%s", e->group_incomplete ? "true" : "false");
+        if (policy == 3) {
+            /* the instruction (its first record) and the payload evidence of every field */
+            printf(",\"instruction\":%u,\"payload\":{", inst3[i]);
+            static const char *const fields[] = {"old_text", "new_text", "opening", "closing"};
+            for (unsigned k = 0, first = 1; k < 4; k++)
+                if ((k == 0 && e->old_text.count) || (k == 1 && e->new_text.count) ||
+                    (k == 2 && e->opening.count) || (k == 3 && e->closing.count)) {
+                    payload_field(fields[k], &pay3[i].field[k], first);
+                    first = 0;
+                }
+            putchar('}');
+            /* the independent operation reading (src/integrity) */
+            static const char *const kinds[] = {"",          "book",    "part",    "chapter",
+                                                "subtitle",  "section", "article", "annex",
+                                                "paragraph", "point"};
+            const sem_reading *r = &sem3[i];
+            printf(",\"semantics\":{\"bits\":%u,\"verbs\":%u,\"words\":%u,\"lead\":", r->bits,
+                   r->verbs, r->scope_words);
+            if (r->lead.kind && r->lead.kind < CA_KINDS)
+                printf("{\"kind\":\"%s\",\"label\":\"%s\"}", kinds[r->lead.kind], r->lead.label);
+            else
+                printf(r->lead.heading ? "\"heading\"" : "null");
+            printf(",\"clause\":[%llu,%llu]}", (unsigned long long)r->clause_begin,
+                   (unsigned long long)r->clause_end);
+            printf(",\"inventory\":{\"result\":%u,\"missing\":%u,\"surplus\":%u,\"why\":%u,"
+                   "\"obligations\":%u}",
+                   im3[i].result, im3[i].missing, im3[i].surplus, why3[i], nob3[i]);
+            if (cik_q_payload_lexicon(&pay3[i])) {
+                char lh[65];
+                cik_sha256_hex(lex.digest, lh);
+                printf(",\"lexicon\":\"sha256:%s\"", lh);
+            }
+        }
         printf(",\"carrier\":");
         json_str(e->carrier, strlen(e->carrier));
         printf(",\"operation\":\"%s\",\"source_operation\":%u,\"incomplete\":%u", ops[e->operation],
@@ -614,10 +853,17 @@ int main(int argc, char **argv) {
         if (e->corrected & AM_CORR_TIME)
             printf(",\"proposed_commences\":{\"date\":\"%s\",\"kind\":%u}",
                    e->proposed_commences.date, (unsigned)e->proposed_commences.kind);
-        text_field("old_text", t, &e->old_text);
-        text_field("new_text", t, &e->new_text);
-        text_field("opening", t, &e->opening);
-        text_field("closing", t, &e->closing);
+        if (policy == 3) {
+            text_field3("old_text", t, n, &e->old_text, &pay3[i].field[0]);
+            text_field3("new_text", t, n, &e->new_text, &pay3[i].field[1]);
+            text_field3("opening", t, n, &e->opening, &pay3[i].field[2]);
+            text_field3("closing", t, n, &e->closing, &pay3[i].field[3]);
+        } else {
+            text_field("old_text", t, &e->old_text);
+            text_field("new_text", t, &e->new_text);
+            text_field("opening", t, &e->opening);
+            text_field("closing", t, &e->closing);
+        }
         text_field("stated_result", t, &e->stated_result);
         printf(",\"sentences\":");
         if (e->sentences) {
@@ -662,6 +908,12 @@ int main(int argc, char **argv) {
         when("when", &ed.v[i].when);
         printf("}}\n");
     }
+    /* policy 3: every amendment formula of the text accounted for (instrument completeness) */
+    if (policy == 3)
+        printf("{\"instrument_account\":{\"formulas\":%u,\"covered\":%u,\"own\":%u,"
+               "\"uncovered\":%u,\"first_uncovered\":%llu}}\n",
+               acct.formulas, acct.covered, acct.own, acct.uncovered,
+               (unsigned long long)acct.first_uncovered);
     /* gaps: quotations that may hide an instruction (the edits are incomplete) */
     for (size_t i = 0; i < ed.ng; i++)
         printf("{\"gap\":{\"open\":%zu,\"close\":%zu,\"line\":%zu,\"why\":\"%s\",\"carrier\":\"%"
