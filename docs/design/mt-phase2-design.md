@@ -239,3 +239,56 @@ correctly is measured by the experiment, not proved.
 - units uncertain at the final date because nothing resolved them.
 
 **Ledger sensitivity.** The headline measures are also reported against ledger v1.
+
+## 9. Model notes (2026-12-17)
+
+Changes and precisions made while proving `formal/lifecycle` (§ 7). Each is a rule of both the
+Lean model and the C engine.
+
+1. **Completions range over every operation on the target, so an uncertain event leaves the
+   target's existence uncertain.** A completion may repeal the unit. Counterexample to resolving
+   the unit itself: a held text change on 1. § (1), then a certain re-enactment of 1. § (1). In
+   the completion that repeals (1), the re-enactment is refused (`state`) and (1) stays repealed;
+   in the completion that skips it, (1) has the new text. Rule 6's prerequisite "the unit's
+   existence is determined" therefore fails for the unit itself: its re-enactment is
+   `uncertain_input`, and its instruction is held. Resolution comes from a re-enactment of a unit
+   whose existence is determined: an ancestor (1. § re-enacted with its paragraphs), or the unit
+   when the uncertain event was on a descendant (`witness_existence`). Narrowing completions to the
+   read operation with any other text (§ 6's wording) would let the unit itself resolve; that is a
+   change of the theorem's quantifier, not made here.
+2. **An unresolved time is never resolved.** Its completion may take effect at any later step,
+   after any replacement. The target's subtree is uncertain from promulgation on, and no later
+   re-enactment determines it (`deferred_allowed`, `witness_unresolved`).
+3. **Phase in the order key.** On one effective date, pre-commencement changes come before
+   commencements, and commencements before everything else: the key is (date, phase,
+   promulgation, instrument, position), phase 0, 1, 2. The Mth.'s changes effective on
+   2012-07-01 thus apply to the awaiting Mt. before it commences. A pre-commencement change
+   effective after its target's commencement is refused (`state`), never applied as an ordinary
+   amendment (`witness_precommence`). The key stays total and `order_independent` holds.
+4. **Same-date conflicts.** The reference order is the key's (promulgation decides). The
+   conflict check only adds uncertainty: it compares two instructions of one date and phase from
+   different instruments when one touches (reads or targets) a unit in the other's targets'
+   subtrees. On the state before the block it applies both orders; they commute when every unit
+   of either subtree is determined, with the same value, in both. Comparing the values as read
+   regardless of certainty would make the check non-monotone in certainty, and
+   `uncertainty_monotone` false.
+5. **Lifecycle transitions.** Two transitions are added to § 2's: an insertion into a unit in
+   force is inserted and commenced at once (absent → in force); a re-enactment of an ancestor
+   re-occupies a repealed or never-commenced address (→ awaiting or in force, as the ancestor).
+   `lifecycle_wf` holds on coherent states (nothing in force under an awaiting unit, nothing under
+   an absent one); that runs keep states coherent is not proved.
+6. **Frame.** Re-enactment, repeal, annulment and commencement act on the target's subtree (a
+   re-enacted section's paragraphs are replaced; those the new text omits end: in force →
+   repealed, awaiting → never commenced). `frame` is stated for the target's subtree.
+7. **Text operations** count the occurrences in the own texts of the live units of the target's
+   subtree, never across a unit boundary.
+8. **Atomic groups.** Consecutive events of one instruction in the order form one group. The C
+   groups by instruction and effective date; an instruction whose operations have different
+   dates is one group per date.
+9. **The context check is outside the model.** A point-level record's printed opening and closing
+   words are checked against the parent's own text when the parent is determined (refusal
+   `context`), and skipped, with a history note, when it is not. Modelled, this breaks
+   `uncertainty_monotone`: holding an event on the parent turns a refusal (child uncertain) into a
+   skipped check (child determined). The reference semantics does not check context, so the
+   check only adds uncertainty and `uncertainty_sound` is unaffected; the monotonicity theorem
+   covers records without context.
