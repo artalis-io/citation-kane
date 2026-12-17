@@ -211,6 +211,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/find_amendments.py --self-test --scanner $(BUILD)/cik-scan$(EXE) --quote-dump $(BUILD)/quote-dump$(EXE)
 	$(PYTHON) -I tools/amend_score.py --self-test
 	$(PYTHON) -I tools/a2b_measure.py --self-test
+	$(PYTHON) -I tools/qualification_audit_score.py --self-test
 
 SCORE_SETS = $(BUILD)/gold/synthetic.jsonl $(BUILD)/gold/edge_cases.jsonl test/gold/mk_sample.jsonl
 SCORE_LEVEL ?= full

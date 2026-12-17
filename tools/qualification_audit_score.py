@@ -3,10 +3,15 @@
 (docs/validation/a2c-qualification-audit-design-2026-12-15.md).
 
 Usage: qualification_audit_score.py AUDIT_DIR [--cases]
+       qualification_audit_score.py --self-test
 
 Each record (for the collateral stratum: its step-3 version) is matched to the auditor
 edit that fits it best, and scored field by field: carrier, instrument (the target's key),
-target (with scope: an auditor scope finer than the record's target is a target error),
+target (with scope, `scope_class`: an auditor scope finer than the unit is right only when
+the record holds the same scope: opening or closing words or the title in the record's
+`scope`, a sentence in its `sentences`, or words for a text-part operation on the unit;
+rows, cells, parts and any scope not classified stay target errors; corrected 2026-12-18,
+the first version never read the record's scope),
 operation, old text, new text (first and last words), commencement. Complete record: every
 field right. Per stratum: field and complete-record proportions with Wilson 95% intervals;
 for the estimate also a cluster bootstrap by instrument and the instrument-level count;
@@ -62,6 +67,58 @@ def tstr(t):
     return t if isinstance(t, str) else (t.get("from") or "")
 
 
+# The auditors' free-text scopes, classified conservatively (both audits' answers were read,
+# 2026-12-18). The Hungarian words are the source's: "nyitó/bevezető szövegrész" and the
+# auditors' "felvezető szöveg" (opening words), "záró szövegrész" (closing words).
+SCOPE_OPENING = re.compile(r"^(?:opening (?:words|text)|(?:nyitó|bevezető) szövegrész|felvezető szöveg)"
+                           r"(?: \((?:(?:nyitó|bevezető) szövegrész|felvezető szöveg)\))?$")
+SCOPE_CLOSING = re.compile(r"^(?:closing (?:words|text)|záró szövegrész)(?: \(záró szövegrész\))?$")
+SCOPE_TITLE = re.compile(r"^(?:title|cím)$")
+SCOPE_SENTENCE = re.compile(r"^sentences? (\d+(?:(?:, | and )\d+)*)$")
+SCOPE_WORDS = re.compile(r"^(?:words|szövegrész)$")
+SCOPE_FINER = re.compile(r"\b(?:rows?|columns?|cells?|parts?|header|sora?|oszlop|cell[aá]|rész)\b")
+TEXT_OPS = ("REPLACE_TEXT", "REPEAL_TEXT")
+
+
+def scope_class(s):
+    """('whole',) for no scope or a whole unit; ('opening',), ('closing',), ('title',),
+    ('sentence', [n, ...]), ('words',); ('finer',) for what no record can hold (rows, columns,
+    cells, parts); ('unclassified',) for everything else."""
+    s = re.sub(r"\s+", " ", (s or "").strip()).lower()
+    if not s or "unit" in s or "whole" in s:
+        return ("whole",)
+    if SCOPE_OPENING.match(s):
+        return ("opening",)
+    if SCOPE_CLOSING.match(s):
+        return ("closing",)
+    if SCOPE_TITLE.match(s):
+        return ("title",)
+    m = SCOPE_SENTENCE.match(s)
+    if m:
+        return ("sentence", sorted(int(n) for n in re.findall(r"\d+", m.group(1))))
+    if SCOPE_WORDS.match(s):
+        return ("words",)
+    if SCOPE_FINER.search(s):
+        return ("finer",)
+    return ("unclassified",)
+
+
+def scope_ok(rec, ed):
+    """whether the record holds the auditor's scope (the address is judged separately)"""
+    cls = scope_class(ed.get("scope"))
+    rs = rec.get("scope") or "unit"
+    sent = sorted(int(n) for n in rec.get("sentences") or [])
+    if cls[0] == "whole":
+        return True
+    if cls[0] in ("opening", "closing", "title"):
+        return rs == cls[0] and not sent
+    if cls[0] == "sentence":
+        return rs == "unit" and sent == cls[1]
+    if cls[0] == "words":  # the words are the operation's own scope
+        return rec.get("operation") in TEXT_OPS and rs == "unit" and not sent
+    return False
+
+
 def score(rec, ed, carrier):
     f = {}
     tg = [addr(tstr(t)) for t in rec.get("targets") or []]
@@ -70,8 +127,7 @@ def score(rec, ed, carrier):
     f["instrument"] = bool(tg) and at.split(" ")[0] == tg[0].split(" ")[0]
     rng = [t for t in rec.get("targets") or [] if not isinstance(t, str)]
     f["target"] = at in tg or any(addr(r.get("from")) == at or addr(r.get("to")) == at for r in rng)
-    if (ed.get("scope") or "").strip() and not any(w in (ed.get("scope") or "").lower() for w in ("unit", "whole")):
-        f["target"] = False  # the source acts on less than the record's unit
+    f["target"] = f["target"] and scope_ok(rec, ed)
     op = ed.get("operation")
     if op == "REPLACE" or (op == "REPLACE_TEXT" and not (ed.get("old_text") or "").strip()):
         op = "REENACT"  # amendment 1: a whole-unit replacement, before operations were defined
@@ -94,7 +150,105 @@ def score(rec, ed, carrier):
     return f
 
 
+def _case(rec_scope, sentences, operation, scope, target="A § 1 (1)", old="x"):
+    rec = {"carrier": "B § 1", "targets": ["A § 1 (1)"], "operation": operation, "scope": rec_scope,
+           "sentences": sentences, "old_text": old, "new_text": "y", "commences": {"date": "2020-01-01"}}
+    ed = {"operation": operation, "target": target, "scope": scope, "old_text": old, "new_text_head": "y",
+          "new_text_tail": "y", "commences": "2020-01-01"}
+    return rec, ed
+
+
+# (name, record scope, record sentences, operation, auditor scope, auditor target, target right?)
+SELF_CASES = [
+    ("opening words", "opening", None, "REPLACE_TEXT", "opening words (nyitó szövegrész)", None, True),
+    ("opening words, felvezető", "opening", None, "REPLACE_TEXT", "opening words (felvezető szöveg)", None, True),
+    ("opening words, reenactment", "opening", None, "REENACT", "opening words", None, True),
+    ("closing words", "closing", None, "REPEAL_TEXT", "closing text (záró szövegrész)", None, True),
+    ("closing words, replacement", "closing", None, "REPLACE_TEXT", "closing words (záró szövegrész)", None, True),
+    ("title", "title", None, "REPLACE_TEXT", "title", None, True),
+    ("sentence", None, [2], "REPEAL_TEXT", "sentence 2", None, True),
+    ("sentences", None, [1, 3], "REPEAL_TEXT", "sentences 1 and 3", None, True),
+    ("text part, replacement", None, None, "REPLACE_TEXT", "words", None, True),
+    ("text part, deletion", None, None, "REPEAL_TEXT", "words", None, True),
+    ("whole unit", None, None, "REPLACE_TEXT", "whole decree", None, True),
+    ("no scope", None, None, "REPLACE_TEXT", None, None, True),
+    ("opening, record whole unit", None, None, "REPLACE_TEXT", "opening words (nyitó szövegrész)", None, False),
+    ("closing, record whole unit", None, None, "REPEAL_TEXT", "closing text (záró szövegrész)", None, False),
+    ("closing, record opening", "opening", None, "REPLACE_TEXT", "closing words (záró szövegrész)", None, False),
+    ("opening, record closing", "closing", None, "REPLACE_TEXT", "opening words (nyitó szövegrész)", None, False),
+    ("title, record whole unit", None, None, "REPLACE_TEXT", "title", None, False),
+    ("title, record opening", "opening", None, "REPLACE_TEXT", "title", None, False),
+    ("opening, record title", "title", None, "REPLACE_TEXT", "opening words", None, False),
+    ("sentence, record another", None, [1], "REPEAL_TEXT", "sentence 2", None, False),
+    ("sentence, record whole unit", None, None, "REPEAL_TEXT", "sentence 2", None, False),
+    ("whole unit, record a sentence", None, [2], "REPLACE_TEXT", "words", None, False),
+    ("opening, record opening and a sentence", "opening", [1], "REPLACE_TEXT", "opening words", None, False),
+    ("text part, whole-unit operation", None, None, "REENACT", "words", None, False),
+    ("text part, record opening", "opening", None, "REPLACE_TEXT", "words", None, False),
+    ("row", None, None, "REPLACE_TEXT", "row 4 of the table", None, False),
+    ("table cell", None, None, "REPLACE_TEXT", "table cell B:29", None, False),
+    ("part", None, None, "REPEAL", "part marked „13412”", None, False),
+    ("unclassified", None, None, "REPLACE_TEXT", "every occurrence", None, False),
+    ("unclassified sentence", None, [1], "REPEAL_TEXT", "sentence", None, False),
+    ("opening, other unit", "opening", None, "REPLACE_TEXT", "opening words", "A § 2 (1)", False),
+]
+
+# Each mutant of the correction (old text, new text in this file) must fail a case.
+SELF_MUTANTS = [
+    ("the original rule: any finer auditor scope is a target error",
+     "    if cls[0] in (\"opening\", \"closing\", \"title\"):\n        return rs == cls[0] and not sent",
+     "    if cls[0] in (\"opening\", \"closing\", \"title\"):\n        return False"),
+    ("the record's scope ignored", "return rs == cls[0] and not sent", "return not sent"),
+    ("closing read as opening", "        return (\"closing\",)", "        return (\"opening\",)"),
+    ("opening read as closing", "        return (\"opening\",)", "        return (\"closing\",)"),
+    ("the title ignored", "        return (\"title\",)", "        return (\"whole\",)"),
+    ("sentences ignored", "return rs == \"unit\" and sent == cls[1]", "return rs == \"unit\""),
+    ("a sentence-level record taken for its unit",
+     "        return rec.get(\"operation\") in TEXT_OPS and rs == \"unit\" and not sent",
+     "        return rec.get(\"operation\") in TEXT_OPS and rs == \"unit\""),
+    ("text-part words a target error", "    if cls[0] == \"words\":", "    if cls[0] == \"never\":"),
+    ("text-part operation not checked", "return rec.get(\"operation\") in TEXT_OPS and rs", "return rs"),
+    ("rows held by the unit", "        return (\"finer\",)", "        return (\"whole\",)"),
+    ("unclassified scopes right", "    return (\"unclassified\",)", "    return (\"whole\",)"),
+    ("the address ignored", "f[\"target\"] = f[\"target\"] and scope_ok(rec, ed)", "f[\"target\"] = scope_ok(rec, ed)"),
+]
+
+
+def _run_cases(ns):
+    failed = []
+    for name, rsc, sent, op, sc, tgt, want in SELF_CASES:
+        rec, ed = _case(rsc, sent, op, sc, tgt or "A § 1 (1)")
+        f = ns["score"](rec, ed, "B § 1")
+        if f["target"] != want or not all(v for k, v in f.items() if k != "target"):
+            failed.append(name)
+    return failed
+
+
+def self_test():
+    failed = _run_cases(globals())
+    for name in failed:
+        print(f"qualification_audit_score self-test: case failed: {name}")
+    src = Path(__file__).read_text(encoding="utf-8")
+    body = src[:src.index("\n# (name, record scope")]  # the scorer, without the test tables
+    survived = 0
+    for name, old, new in SELF_MUTANTS:
+        if body.count(old) != 1:
+            print(f"qualification_audit_score self-test: mutant not applicable: {name}")
+            survived += 1
+            continue
+        ns = {"__name__": "mutant"}
+        exec(compile(body.replace(old, new), "mutant", "exec"), ns)
+        if not _run_cases(ns):
+            print(f"qualification_audit_score self-test: mutant survived: {name}")
+            survived += 1
+    print(f"qualification_audit_score self-test: {len(SELF_CASES) - len(failed)}/{len(SELF_CASES)} cases, "
+          f"{len(SELF_MUTANTS) - survived}/{len(SELF_MUTANTS)} mutants caught")
+    return not failed and not survived
+
+
 def main():
+    if "--self-test" in sys.argv:
+        sys.exit(0 if self_test() else 1)
     d = Path(sys.argv[1])
     man = json.load(open(d / "manifest.json", encoding="utf-8"))
     ans = {}
