@@ -201,3 +201,19 @@ record goes to the third reader.
   `782e84bd179efffaed0f91451e767a97d5536d5300db78f85dcd285332fa8aff`. 43 fresh readers,
   seed `20261220/thirdreader`.
 - Brief: `INSTRUCTIONS-third-reader.md`, SHA-256 `0f64fbc0f4953cfd35823ed97f2e6d2a100dc7c22cb036a4804079b2ac81ff12`.
+
+## Third readers complete; instrument analysis run once
+
+**Third-reader answers.**
+- 153 answer files, every one of the 1,608 items decided.
+- Sealed and read-only: `thirdreader/answers.sha256`, SHA-256
+  `9f8d3cb1d4ef7ffbe7bfe79b098711bf4695903771f5d59fcd37dc13cb6f43d4`.
+
+**Instrument analysis.**
+- `tools/a2c6_instrument_analyse.py` was run once on the sealed matching and third-reader
+  answers. Output: `analysis/instruments-primary.json`, SHA-256
+  `787eccdd366f45b4e4a44db4d33d5bcb1d9afe2c0d3f4e0a52359a3503ebfe86`, read-only.
+- An earlier debug run on partial third-reader answers wrote only to the scratchpad. It is
+  not a result.
+
+The receipt is [a2c6-independent-audit-2026-12-18.md](a2c6-independent-audit-2026-12-18.md).
