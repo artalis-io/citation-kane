@@ -57,6 +57,7 @@
       "semantics_blocks",
       "missing_blocks",
       "surplus_blocks",
+      "repair_blocks",
       "unresolved_blocks",
       "integrity_fails",
       "atomic_length",
@@ -73,14 +74,32 @@
       "instructions_sound",
       "ids3_joins",
       "ids3_lexicon",
+      "ids3_repair",
+      "ids3_insertions",
       "ids3_invalidation",
       "join_invalidates",
       "lexicon_invalidates",
+      "repair_invalidates",
       "lexicon_irrelevant",
+      "repair_irrelevant",
+      "countP_le",
+      "countP_eq_sub",
+      "dependent_length",
+      "round_length",
+      "round_app",
+      "appCount_round",
+      "stable_same",
+      "stable_closed",
+      "appCount_le_length",
+      "closeGo_stable",
+      "close_closed",
+      "close_app",
+      "witness_close",
       "witness_groups",
       "witness_duplicates",
       "witness_integrity",
       "depTable",
+      "closeTable",
       "getD_set_self",
       "getD_set_ne",
       "depInv_step",
@@ -107,7 +126,9 @@
       "witness_integrity",
       "depTable",
       "dependent_not_closed",
-      "witness_dependency"
+      "witness_dependency",
+      "closeTable",
+      "witness_close"
     ],
     "c_mutants": [
       {
@@ -188,6 +209,13 @@
         "theorem": "depTable"
       },
       {
+        "name": "close-single-round",
+        "file": "src/qualify/qualify3.c",
+        "from": "    for (size_t round = 0; round <= n; round++) {",
+        "to": "    for (size_t round = 0; round < 1; round++) {",
+        "theorem": "closeTable"
+      },
+      {
         "name": "lexicon-digest-always-bound",
         "file": "src/qualify/qualify3.c",
         "from": "    if (lexicon) {",
@@ -214,6 +242,20 @@
         "from": "        if (p->field[k].cls == PL_AMBIGUOUS_PAYLOAD)",
         "to": "        if (0)",
         "theorem": "payloadTable"
+      },
+      {
+        "name": "unsafe-repair-ignored",
+        "file": "src/qualify/qualify3.c",
+        "from": "        if (p->prov[k].unsafe)",
+        "to": "        if (0)",
+        "theorem": "payloadTable"
+      },
+      {
+        "name": "repair-map-unbound",
+        "file": "src/qualify/qualify3.c",
+        "from": "        put(&s, p->repair_digest, 32);",
+        "to": "        put(&s, (const uint8_t[32]){0}, 32);",
+        "theorem": "idsTable"
       }
     ]
   }

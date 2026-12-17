@@ -1,8 +1,8 @@
 {
   "scope": "cik_inv_bijection (src/integrity/inventory.c), the correspondence's matching (F3), and cik_sem_decide (src/integrity/semantics.c), the operation reading's decision (F6, F7), A2c.6 stage 4, against CompletenessDefs.lean.",
   "files": {
-    "src/integrity/inventory.c": "ce28180bccf11e3e33d520613d85078d7f37f6505405de3fe8af509b0962629a",
+    "src/integrity/inventory.c": "f4891a07d2702022cb92fa75465d9b3114dc0601bfb60fa7ab20ffe5abaeadbb",
     "src/integrity/semantics.c": "4ab4b17aa93bd1895238fc68c1c165208684caf6e3bab84a463d3f58fa4aec60",
-    "src/integrity/integrity.h": "e89d5bba97aa5f403750979961eb704ffd56fb6748f81e629354656d6ca253a3"
+    "src/integrity/integrity.h": "d56ca92bfcfd8119af2abfbffe91894990c7f57597e4c881cda0624c8ae6ca71"
   }
 }

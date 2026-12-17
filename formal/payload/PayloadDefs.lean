@@ -9,7 +9,8 @@ break when its whitespace holds LF, CR or FF or it crosses a span boundary; only
 is classified (`classify`), every other break is a word break, one space. `readD` makes the
 decision of every break in text order: a stored join (`some j`), or a single space (`none`):
 a word break, a line break the rules read as a word break, and every join past the bound of
-64 (the payload then overflows and is ambiguous). `read` is the payload the C returns, `render`
+64 (the payload then overflows and is ambiguous). `read` is the payload the C returns (a field
+whose spans are out of order is refused as ambiguous before it is read), `render`
 the C's rendering, which meets the stored joins again by their (left, right) offsets.
 
 The lexicon is data: each word form with the number of issues printing it unbroken; a lookup
@@ -244,13 +245,24 @@ def classOf (ovf : Bool) (js : List Join) : Nat :=
   else if js.any (fun j => j.reason == KEEP || j.reason == DROP || j.reason == NONE) then VERIFIED
   else EXACT
 
-def read (t : Bytes) (n : Nat) (spans : List (Nat × Nat)) (lx : Lexicon) : Payload :=
+/-- the reading of a field whose spans are in order -/
+def readRaw (t : Bytes) (n : Nat) (spans : List (Nat × Nat)) (lx : Lexicon) : Payload :=
   let ks := walk t n spans
   let js := (decisions t n spans lx).filterMap id
   let ovf := match ks with
     | [] => false
     | k :: ks => readOvf t lx k ks 0 false
   ⟨countLines ks, ovf, classOf ovf js, js.any (fun j => j.by_ == 1), js⟩
+
+/-- the spans in order from lo, none reversed (am_text_ref's contract) -/
+def orderedB : Nat → List (Nat × Nat) → Bool
+  | _, [] => true
+  | lo, (b, e) :: sp => lo ≤ b && b ≤ e && orderedB e sp
+
+/-- cik_pl_read: a field whose spans are out of order or overlap is not established: ambiguous,
+with no joins -/
+def read (t : Bytes) (n : Nat) (spans : List (Nat × Nat)) (lx : Lexicon) : Payload :=
+  if orderedB 0 spans then readRaw t n spans lx else ⟨0, true, AMBIGUOUS, false, []⟩
 
 /-! ## Rendering -/
 

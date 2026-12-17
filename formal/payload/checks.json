@@ -14,17 +14,48 @@
       "cases": 100000
     },
     "theorems": [
-      "pairTable1", "pairTable2", "fieldTable", "overflowTable", "coverage",
-      "keep_justified", "drop_justified", "none_justified", "suspended_justified",
-      "both_attested_undecided", "classify_reason", "no_lexicon",
-      "walk_chain", "render_matches", "undo_main", "conservation", "render_local",
-      "join_classified", "join_keep", "join_drop", "join_none", "join_frequency",
-      "ambiguous_iff", "undecided_ambiguous", "exact_source",
-      "witness_joins", "witness_classes", "overlap_witness"
+      "pairTable1",
+      "pairTable2",
+      "fieldTable",
+      "overflowTable",
+      "coverage",
+      "keep_justified",
+      "drop_justified",
+      "none_justified",
+      "suspended_justified",
+      "both_attested_undecided",
+      "classify_reason",
+      "no_lexicon",
+      "walk_chain",
+      "render_matches",
+      "undo_main",
+      "orderedB_iff",
+      "read_ordered",
+      "unordered_ambiguous",
+      "read_cls",
+      "conservation",
+      "render_local",
+      "join_classified",
+      "join_keep",
+      "join_drop",
+      "join_none",
+      "join_frequency",
+      "ambiguous_iff",
+      "undecided_ambiguous",
+      "exact_source",
+      "witness_joins",
+      "witness_classes",
+      "overlap_witness"
     ],
     "axiom_free": [
-      "pairTable1", "pairTable2", "fieldTable", "overflowTable", "coverage",
-      "witness_joins", "witness_classes", "overlap_witness"
+      "pairTable1",
+      "pairTable2",
+      "fieldTable",
+      "overflowTable",
+      "coverage",
+      "witness_joins",
+      "witness_classes",
+      "overlap_witness"
     ],
     "c_mutants": [
       {
@@ -75,6 +106,13 @@
         "from": "    bool normalised = false, undecided = out->overflow;",
         "to": "    bool normalised = false, undecided = false;",
         "theorem": "overflowTable"
+      },
+      {
+        "name": "unordered-spans-read",
+        "file": "src/payload/payload.c",
+        "from": "        if (r->spans[k].end < r->spans[k].begin || (k && r->spans[k].begin < r->spans[k - 1].end)) {",
+        "to": "        if (0) {",
+        "theorem": "fieldTable"
       }
     ]
   }

@@ -251,14 +251,15 @@ def hasBit (v k : Nat) : Bool := v / 2 ^ k % 2 == 1
 /-- Q_PRE_INSTRUCTION, bit 23: atomicity's alone -/
 def INSTRUCTION := 23
 /-- the integrity preconditions a caller sets (qualify3.h): 24 a payload join, 25 the
-semantics, 26 a missing obligation, 27 a surplus target, 28 an unresolved inventory -/
-def callerBits : List Nat := [24, 25, 26, 27, 28]
+semantics, 26 a missing obligation, 27 a surplus target, 28 an unresolved inventory, 29 a
+payload repair the policy does not accept -/
+def callerBits : List Nat := [24, 25, 26, 27, 28, 29]
 
 /-- the integrity preconditions a caller's bits hold; every other bit is ignored -/
 def intFails (integ : Nat) : List Nat := callerBits.filter (hasBit integ)
 
 /-- the C's bits of a list of reasons, up to the integrity preconditions -/
-def maskW (l : List Nat) : Nat := sumR ((List.range 29).map (fun k => if l.contains k then 2 ^ k else 0))
+def maskW (l : List Nat) : Nat := sumR ((List.range 30).map (fun k => if l.contains k then 2 ^ k else 0))
 
 /-- Policy 3: policy 2, then the integrity preconditions, which hold a record qualified for
 application or identity at identity; a refused or structural record keeps identity's reasons,
@@ -390,10 +391,21 @@ deriving DecidableEq, Repr
 /-- some join was decided by the lexicon (by = 1) -/
 def lexJoin (fs : List PField) : Bool := fs.any (fun f => f.joins.any (fun j => j.2.2.2 == 1))
 
+/-- a field's repair provenance as cik-record/3 binds it: the overflow flag and each insertion's
+(view offset, class, safe); its count is the list's length -/
+structure PProv where
+  ovf : Nat
+  ins : List (Nat × Nat × Nat)
+deriving DecidableEq, Repr
+
+/-- some field has an inserted space in its envelope (cik_q_payload_repaired) -/
+def repaired (ps : List PProv) : Bool := ps.any (fun p => !p.ins.isEmpty)
+
 /-- What cik-record/3 binds, as an injective encoding: the policy-1 record digest, the
-instruction's carrier, the fields' joins, and the lexicon's digest only when a lexicon entry
-decided a join (0: none). The C hashes exactly these fields, length-prefixed, with SHA-256;
-equal digests stand for equal encodings (collision resistance, assumed). -/
+instruction's carrier, the fields' joins, the lexicon's digest only when a lexicon entry
+decided a join (0: none), and the repair map's digest with every insertion only when a field
+has one. The C hashes exactly these fields, length-prefixed, with SHA-256; equal digests stand
+for equal encodings (collision resistance, assumed). -/
 structure Rec3 where
   record : Nat
   cb : Nat
@@ -401,10 +413,16 @@ structure Rec3 where
   fields : List PField
   lexicon : Bool
   digest : Nat
+  repaired : Bool
+  repairDigest : Nat
+  provs : List PProv
 deriving DecidableEq, Repr
 
-def enc3 (r cb ce d : Nat) (fs : List PField) : Rec3 :=
-  ⟨r, cb, ce, fs, lexJoin fs, if lexJoin fs then d else 0⟩
+/-- the lexicon's digest bound only under a lexicon join; the repair policy (one version), the
+repair map's digest and the insertions only for a record with an insertion -/
+def enc3 (r cb ce d : Nat) (fs : List PField) (rd : Nat) (ps : List PProv) : Rec3 :=
+  ⟨r, cb, ce, fs, lexJoin fs, if lexJoin fs then d else 0,
+   repaired ps, if repaired ps then rd else 0, if repaired ps then ps else []⟩
 
 def readJ4 : Nat → List Nat → Option (List (Nat × Nat × Nat × Nat) × List Nat)
   | 0, l => some ([], l)
@@ -425,12 +443,34 @@ def readFields : Nat → List Nat → Option (List PField × List Nat)
     | none => none
   | _ + 1, _ => none
 
+def readIns : Nat → List Nat → Option (List (Nat × Nat × Nat) × List Nat)
+  | 0, l => some ([], l)
+  | k + 1, a :: b :: c :: l =>
+    match readIns k l with
+    | some (is, r) => some ((a, b, c) :: is, r)
+    | none => none
+  | _ + 1, _ => none
+
+def readProvs : Nat → List Nat → Option (List PProv × List Nat)
+  | 0, l => some ([], l)
+  | k + 1, n :: o :: l =>
+    match readIns n l with
+    | some (is, r) =>
+      match readProvs k r with
+      | some (ps, r2) => some (⟨o, is⟩ :: ps, r2)
+      | none => none
+    | none => none
+  | _ + 1, _ => none
+
 def readEnc (l : List Nat) : Option (Rec3 × List Nat) :=
   match l with
   | r :: cb :: ce :: d :: l2 =>
     match readFields 4 l2 with
-    | some (fs, rest) => some (enc3 r cb ce d fs, rest)
-    | none => none
+    | some (fs, rd :: rest) =>
+      match readProvs 4 rest with
+      | some (ps, rest2) => some (enc3 r cb ce d fs rd ps, rest2)
+      | none => none
+    | _ => none
   | _ => none
 
 /-- an identity row: the C's digests equal, then the two records' bound fields -/
@@ -447,33 +487,80 @@ def checkIds (row : List Nat) : Bool :=
 
 /-! ### The payload precondition -/
 
-/-- cik_q_payload_pre: Q_PRE_PAYLOAD_JOIN when a field is ambiguous (class 2) -/
-def payloadPre (cls : List Nat) : Nat := if cls.any (· == 2) then 2 ^ 24 else 0
+/-- cik_q_payload_pre: Q_PRE_PAYLOAD_JOIN when a field is ambiguous (class 2),
+Q_PRE_PAYLOAD_REPAIR when a field rests on an insertion the repair policy does not accept -/
+def payloadPre (cls : List Nat) (uns : List Nat) : Nat :=
+  (if cls.any (· == 2) then 2 ^ 24 else 0) + (if uns.any (· == 1) then 2 ^ 29 else 0)
 
 /-- cik_q_payload_lexicon: some field rests on the lexicon -/
 def payloadLex (lex : List Nat) : Bool := lex.any (· == 1)
 
+/-- cik_q_payload_repaired: some field has an insertion -/
+def payloadRepaired (n : List Nat) : Bool := n.any (· != 0)
+
 def checkPayload : List Nat → Bool
-  | [c0, c1, c2, c3, l0, l1, l2, l3, pre, lx] =>
-    payloadPre [c0, c1, c2, c3] == pre && payloadLex [l0, l1, l2, l3] == (lx == 1)
+  | [c0, c1, c2, c3, l0, l1, l2, l3, u0, u1, u2, u3, n0, n1, n2, n3, pre, lx, rp] =>
+    payloadPre [c0, c1, c2, c3] [u0, u1, u2, u3] == pre && payloadLex [l0, l1, l2, l3] == (lx == 1) &&
+      payloadRepaired [n0, n1, n2, n3] == (rp == 1)
   | _ => false
 
 /-- The integrity preconditions test/amend_dump.c composes for a record: an ambiguous field
-(cik_q_payload_pre), a disagreement of the operation reading (its SEM_DISAGREE bits), and the
-inventory's result (INV_MISSING, INV_SURPLUS, INV_UNRESOLVED: bits 0-2). Modelled from the
-source; amend_dump is a tool, not exported to a table. -/
-def integrityOf (cls : List Nat) (sem inv : Nat) : Nat :=
-  payloadPre cls + (if sem != 0 then 2 ^ 25 else 0) + (if hasBit inv 0 then 2 ^ 26 else 0) +
+or an unsafe repair (cik_q_payload_pre), a disagreement of the operation reading (its
+SEM_DISAGREE bits), and the inventory's result (INV_MISSING, INV_SURPLUS, INV_UNRESOLVED: bits
+0-2). Modelled from the source; amend_dump is a tool, not exported to a table. -/
+def integrityOf (cls uns : List Nat) (sem inv : Nat) : Nat :=
+  payloadPre cls uns + (if sem != 0 then 2 ^ 25 else 0) + (if hasBit inv 0 then 2 ^ 26 else 0) +
     (if hasBit inv 1 then 2 ^ 27 else 0) + (if hasBit inv 2 then 2 ^ 28 else 0)
 
+/-! ### Closure (cik_q_close) -/
+
+def appCount (vs : List Verdict) : Nat :=
+  (List.range vs.length).countP (fun i => (vs.getD i vz).level == 3)
+
+/-- one round: atomicity, then the dependency pass when there are dependencies -/
+def round (inst : List Nat) (dep : Option (List Nat)) (vs : List Verdict) : List Verdict :=
+  match dep with
+  | some d => dependent (atomic vs inst) inst d
+  | none => atomic vs inst
+
+/-- rounds until one leaves the number of records qualified for application unchanged, at
+most `fuel` -/
+def closeGo (inst : List Nat) (dep : Option (List Nat)) : Nat → List Verdict → List Verdict
+  | 0, vs => vs
+  | k + 1, vs =>
+    let r := round inst dep vs
+    if appCount r == appCount vs then r else closeGo inst dep k r
+
+/-- cik_q_close: at most n + 1 rounds -/
+def closeQ (vs : List Verdict) (inst : List Nat) (dep : Option (List Nat)) : List Verdict :=
+  closeGo inst dep (vs.length + 1) vs
+
+/-- a closure row: has dependencies, n, the instruction indexes, the dependencies (when it
+has), the verdicts in, the C's verdicts out -/
+def checkClose (row : List Nat) : Bool :=
+  match row with
+  | hd :: n :: r =>
+    let inst := r.take n
+    let r1 := r.drop n
+    let dep := if hd == 1 then some (r1.take n) else none
+    let r2 := if hd == 1 then r1.drop n else r1
+    match readVs n r2 with
+    | some (vs, r3) =>
+      match readVs n r3 with
+      | some (out, []) => inst.length == n && decide (closeQ vs inst dep = out)
+      | _ => false
+    | none => false
+  | _ => false
+
 /-- a random line of QualifyRun.lean: 7 a policy-3 row, 8 an atomicity row, 9 an identity
-row, 10 a dependency row; anything else a policy-2 row -/
+row, 10 a dependency row, 11 a closure row; anything else a policy-2 row -/
 def checkTagged (row : List Nat) : Bool :=
   match row with
   | 7 :: r => check3 r
   | 8 :: r => checkAtomic r
   | 9 :: r => checkIds r
   | 10 :: r => checkDep r
+  | 11 :: r => checkClose r
   | r => checkRow r
 
 end CikQualify

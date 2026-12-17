@@ -378,27 +378,30 @@ theorem resegmentation_witness :
 
 /-! # Policy 3 (A2c.6 stage 4: F4, F5, the record-3 identity)
 
-The C is tied to the model by QualifyData.lean (`decide`, no axioms): `table3` (268 rows:
-every set of the six integrity bits, and stray bits, over a record qualified, structural,
-identity and refused), `depTable` (1,112 rows: the dependency pass over every dependency of up to
-three records), `atomicTable` (517 rows: every grouping of up to two records by any
-instruction index, and of three records every partition and two indexes naming another
-record, at every level), `instTable` (121 rows: the instructions of up to four
-records over three carriers), `idsTable` (44 pairs of records one bound field apart, or none,
-with and without a lexicon join), `payloadTable` (97 rows); and by QualifyRun.lean (100,000
-random cases each of policy 3, atomicity and the dependency pass after atomicity, 20,000
+The C is tied to the model by QualifyData.lean (`decide`, no axioms): `table3` (524 rows: every
+set of the seven integrity bits, and stray bits, over a record qualified, structural, identity
+and refused); `atomicTable` (517 rows: every grouping of up to two records by any instruction
+index, and of three records every partition and two indexes naming another record, at every
+level); `depTable` (344 rows: the dependency pass over every dependency of up to two records,
+and of the first two of three); `closeTable` (273 rows: cik_q_close over the same three-record
+cases, without dependencies, and a chain of four); `instTable` (121 rows: the instructions of
+up to four records over three carriers); `idsTable` (112 pairs of records one bound field apart,
+or none, with and without a lexicon join, with and without an insertion); `payloadTable` (580
+rows: the payload preconditions, the lexicon and repair dependence); and by QualifyRun.lean
+(100,000 random cases each of policy 3, atomicity, the dependency pass and closure, 20,000
 identity pairs). -/
 
 theorem table3 : rows3.all check3 = true := by decide +kernel
 theorem atomicTable : atomicRows.all checkAtomic = true := by decide +kernel
 theorem depTable : depRows.all checkDep = true := by decide +kernel
+theorem closeTable : closeRows.all checkClose = true := by decide +kernel
 theorem instTable : instRows.all checkInst = true := by decide +kernel
 theorem idsTable : idsRows.all checkIds = true := by decide +kernel
 theorem payloadTable : payloadRows.all checkPayload = true := by decide +kernel
 
 theorem coverage3 :
-    rows3.length = 268 ∧ atomicRows.length = 517 ∧ depRows.length = 1112 ∧ instRows.length = 121 ∧ idsRows.length = 44 ∧
-    payloadRows.length = 97 ∧
+    rows3.length = 524 ∧ atomicRows.length = 517 ∧ depRows.length = 344 ∧ closeRows.length = 273 ∧
+    instRows.length = 121 ∧ idsRows.length = 112 ∧ payloadRows.length = 580 ∧
     [0, 1].all (fun b => idsRows.any (fun r => r.head? == some b)) = true := by
   decide +kernel
 
@@ -466,25 +469,28 @@ theorem missing_blocks {e : Edit} {own : Nat} {ids : Ids} {w : Option Wit} {x : 
     (h : hasBit integ 26 = true) : (qualify3 e own ids w x source integ).level ≠ 3 := bit_blocks (by decide) h
 theorem surplus_blocks {e : Edit} {own : Nat} {ids : Ids} {w : Option Wit} {x : Expect} {source integ : Nat}
     (h : hasBit integ 27 = true) : (qualify3 e own ids w x source integ).level ≠ 3 := bit_blocks (by decide) h
+theorem repair_blocks {e : Edit} {own : Nat} {ids : Ids} {w : Option Wit} {x : Expect} {source integ : Nat}
+    (h : hasBit integ 29 = true) : (qualify3 e own ids w x source integ).level ≠ 3 := bit_blocks (by decide) h
 theorem unresolved_blocks {e : Edit} {own : Nat} {ids : Ids} {w : Option Wit} {x : Expect} {source integ : Nat}
     (h : hasBit integ 28 = true) : (qualify3 e own ids w x source integ).level ≠ 3 := bit_blocks (by decide) h
 
 /-- The composition of test/amend_dump.c: an ambiguous field (class 2, formal/payload
 `ambiguous_iff`), a disagreement of the operation reading (formal/completeness), or any
 inventory finding sets a caller precondition. -/
-theorem integrity_fails {cls : List Nat} {sem inv : Nat}
-    (h : cls.any (· == 2) = true ∨ sem ≠ 0 ∨ hasBit inv 0 = true ∨ hasBit inv 1 = true ∨ hasBit inv 2 = true) :
-    intFails (integrityOf cls sem inv) ≠ [] := by
+theorem integrity_fails {cls uns : List Nat} {sem inv : Nat}
+    (h : cls.any (· == 2) = true ∨ uns.any (· == 1) = true ∨ sem ≠ 0 ∨ hasBit inv 0 = true ∨
+      hasBit inv 1 = true ∨ hasBit inv 2 = true) :
+    intFails (integrityOf cls uns sem inv) ≠ [] := by
   unfold integrityOf payloadPre
-  have hs : (sem != 0) = !(sem == 0) := rfl
   generalize ha : cls.any (· == 2) = a at h ⊢
+  generalize hu : uns.any (· == 1) = u at h ⊢
   generalize hb : (sem != 0) = b at h ⊢
   have hb' : (sem ≠ 0) ↔ b = true := by rw [← hb]; simp
   rw [hb'] at h
   generalize hc : hasBit inv 0 = c at h ⊢
   generalize hd : hasBit inv 1 = d at h ⊢
   generalize he : hasBit inv 2 = f at h ⊢
-  cases a <;> cases b <;> cases c <;> cases d <;> cases f <;> simp at h <;> decide
+  cases a <;> cases u <;> cases b <;> cases c <;> cases d <;> cases f <;> simp at h <;> decide
 
 /-! ## F5, atomicity -/
 
@@ -769,20 +775,36 @@ theorem instructions_sound (sp : List (Nat × Nat)) {i j : Nat} (hi : i < sp.len
 /-! ## The record-3 identity -/
 
 /-- A changed join, in any field, changes cik-record/3. -/
-theorem ids3_joins {r cb ce d d' : Nat} {fs fs' : List PField} (h : enc3 r cb ce d fs = enc3 r cb ce d' fs') :
-    fs = fs' := by
+theorem ids3_joins {r cb ce d d' rd rd' : Nat} {fs fs' : List PField} {ps ps' : List PProv}
+    (h : enc3 r cb ce d fs rd ps = enc3 r cb ce d' fs' rd' ps') : fs = fs' := by
   unfold enc3 at h
   injection h
 
 /-- The lexicon's digest is bound exactly when a lexicon entry decided a join. -/
-theorem ids3_lexicon (r cb ce d d' : Nat) (fs : List PField) :
-    enc3 r cb ce d fs = enc3 r cb ce d' fs ↔ d = d' ∨ lexJoin fs = false := by
+theorem ids3_lexicon (r cb ce d d' rd : Nat) (fs : List PField) (ps : List PProv) :
+    enc3 r cb ce d fs rd ps = enc3 r cb ce d' fs rd ps ↔ d = d' ∨ lexJoin fs = false := by
   unfold enc3
   cases hl : lexJoin fs <;> simp
 
+/-- The repair map's digest is bound exactly when a field has an inserted space. -/
+theorem ids3_repair (r cb ce d rd rd' : Nat) (fs : List PField) (ps : List PProv) :
+    enc3 r cb ce d fs rd ps = enc3 r cb ce d fs rd' ps ↔ rd = rd' ∨ repaired ps = false := by
+  unfold enc3
+  cases hl : repaired ps <;> simp
+
+/-- A record with an insertion: a changed insertion (offset, class, safety, count) or
+provenance overflow changes cik-record/3. -/
+theorem ids3_insertions {r cb ce d d' rd rd' : Nat} {fs fs' : List PField} {ps ps' : List PProv}
+    (hr : repaired ps = true) (h : enc3 r cb ce d fs rd ps = enc3 r cb ce d' fs' rd' ps') : ps = ps' := by
+  unfold enc3 at h
+  injection h with _ _ _ _ _ _ h7 _ h9
+  rw [hr] at h7 h9
+  rw [← h7] at h9
+  simpa using h9
+
 /-- With digests standing for their encodings (`code` injective: SHA-256 collision
-resistance), a witness issued for one cik-record/3 stops qualifying the record when its joins
-change, or the lexicon changes under a lexicon join. -/
+resistance), a witness issued for one cik-record/3 stops qualifying the record when its
+encoding changes. -/
 theorem ids3_invalidation {e : Edit} {own : Nat} {ids : Ids} {wt : Wit} {x : Expect} {source integ : Nat}
     (code : Rec3 → Nat) (hc : ∀ a b, code a = code b → a = b) (A B : Rec3) (hAB : A ≠ B)
     (hw : wt.record = code A) (hr : ids.record = code B) :
@@ -792,24 +814,217 @@ theorem ids3_invalidation {e : Edit} {own : Nat} {ids : Ids} {wt : Wit} {x : Exp
   exact Nat.le_trans (qualify3_le _ _ _ _ _ _ _) h2
 
 theorem join_invalidates {e : Edit} {own : Nat} {ids : Ids} {wt : Wit} {x : Expect} {source integ : Nat}
-    (code : Rec3 → Nat) (hc : ∀ a b, code a = code b → a = b) {r cb ce d d' : Nat} {fs fs' : List PField}
-    (hf : fs ≠ fs') (hw : wt.record = code (enc3 r cb ce d fs)) (hr : ids.record = code (enc3 r cb ce d' fs')) :
+    (code : Rec3 → Nat) (hc : ∀ a b, code a = code b → a = b) {r cb ce d d' rd rd' : Nat}
+    {fs fs' : List PField} {ps ps' : List PProv}
+    (hf : fs ≠ fs') (hw : wt.record = code (enc3 r cb ce d fs rd ps))
+    (hr : ids.record = code (enc3 r cb ce d' fs' rd' ps')) :
     (qualify3 e own ids (some wt) x source integ).level ≤ 1 :=
   ids3_invalidation code hc _ _ (fun h => hf (ids3_joins h)) hw hr
 
 theorem lexicon_invalidates {e : Edit} {own : Nat} {ids : Ids} {wt : Wit} {x : Expect} {source integ : Nat}
-    (code : Rec3 → Nat) (hc : ∀ a b, code a = code b → a = b) {r cb ce d d' : Nat} {fs : List PField}
-    (hl : lexJoin fs = true) (hd : d ≠ d') (hw : wt.record = code (enc3 r cb ce d fs))
-    (hr : ids.record = code (enc3 r cb ce d' fs)) :
+    (code : Rec3 → Nat) (hc : ∀ a b, code a = code b → a = b) {r cb ce d d' rd : Nat} {fs : List PField}
+    {ps : List PProv} (hl : lexJoin fs = true) (hd : d ≠ d') (hw : wt.record = code (enc3 r cb ce d fs rd ps))
+    (hr : ids.record = code (enc3 r cb ce d' fs rd ps)) :
     (qualify3 e own ids (some wt) x source integ).level ≤ 1 :=
   ids3_invalidation code hc _ _ (fun h => by
-    rcases (ids3_lexicon r cb ce d d' fs).mp h with h | h
+    rcases (ids3_lexicon r cb ce d d' rd fs ps).mp h with h | h
     · exact hd h
     · rw [hl] at h; simp at h) hw hr
 
-/-- A record no lexicon entry decided keeps its identity under a new lexicon. -/
-theorem lexicon_irrelevant (r cb ce d d' : Nat) (fs : List PField) (hl : lexJoin fs = false) :
-    enc3 r cb ce d fs = enc3 r cb ce d' fs := (ids3_lexicon r cb ce d d' fs).mpr (Or.inr hl)
+/-- A new repair map invalidates the witness of every record with an insertion. -/
+theorem repair_invalidates {e : Edit} {own : Nat} {ids : Ids} {wt : Wit} {x : Expect} {source integ : Nat}
+    (code : Rec3 → Nat) (hc : ∀ a b, code a = code b → a = b) {r cb ce d rd rd' : Nat} {fs : List PField}
+    {ps : List PProv} (hp : repaired ps = true) (hd : rd ≠ rd') (hw : wt.record = code (enc3 r cb ce d fs rd ps))
+    (hr : ids.record = code (enc3 r cb ce d fs rd' ps)) :
+    (qualify3 e own ids (some wt) x source integ).level ≤ 1 :=
+  ids3_invalidation code hc _ _ (fun h => by
+    rcases (ids3_repair r cb ce d rd rd' fs ps).mp h with h | h
+    · exact hd h
+    · rw [hp] at h; simp at h) hw hr
+
+/-- A record no lexicon entry decided keeps its identity under a new lexicon; a record with
+no insertion keeps it under a new repair map. -/
+theorem lexicon_irrelevant (r cb ce d d' rd : Nat) (fs : List PField) (ps : List PProv) (hl : lexJoin fs = false) :
+    enc3 r cb ce d fs rd ps = enc3 r cb ce d' fs rd ps := (ids3_lexicon r cb ce d d' rd fs ps).mpr (Or.inr hl)
+
+theorem repair_irrelevant (r cb ce d rd rd' : Nat) (fs : List PField) (ps : List PProv) (hp : repaired ps = false) :
+    enc3 r cb ce d fs rd ps = enc3 r cb ce d fs rd' ps := (ids3_repair r cb ce d rd rd' fs ps).mpr (Or.inr hp)
+
+/-! ## F5, closure (cik_q_close) -/
+
+theorem countP_le {p q : Nat → Bool} : ∀ {l : List Nat}, (∀ x ∈ l, q x = true → p x = true) →
+    l.countP q ≤ l.countP p
+  | [], _ => Nat.le_refl _
+  | a :: l, h => by
+    have ih := countP_le (l := l) (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    rw [List.countP_cons, List.countP_cons]
+    have ha := h a (List.mem_cons_self ..)
+    cases hq : q a <;> cases hp : p a <;> simp_all <;> omega
+
+theorem countP_eq_sub {p q : Nat → Bool} : ∀ {l : List Nat}, (∀ x ∈ l, q x = true → p x = true) →
+    l.countP q = l.countP p → ∀ x ∈ l, p x = true → q x = true
+  | [], _, _, _, hx, _ => nomatch hx
+  | a :: l, h, hc, x, hx, hpx => by
+    have hsub : ∀ x ∈ l, q x = true → p x = true := fun x hx => h x (List.mem_cons_of_mem _ hx)
+    have hle := countP_le hsub
+    rw [List.countP_cons, List.countP_cons] at hc
+    have ha := h a (List.mem_cons_self ..)
+    have key : l.countP q = l.countP p ∧ (p a = true → q a = true) := by
+      cases hq : q a
+      · cases hp : p a
+        · rw [hq, hp] at hc
+          exact ⟨by simpa using hc, fun h => absurd h Bool.false_ne_true⟩
+        · rw [hq, hp] at hc
+          simp only [Bool.false_eq_true, if_false, if_true, Nat.add_zero] at hc
+          exact absurd hc (by omega)
+      · have hp : p a = true := ha hq
+        rw [hq, hp] at hc
+        simp only [if_true] at hc
+        exact ⟨by omega, fun _ => rfl⟩
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact key.2 hpx
+    · exact countP_eq_sub hsub key.1 x hx hpx
+
+theorem dependent_length (vs : List Verdict) (inst dep : List Nat) :
+    (dependent vs inst dep).length = vs.length :=
+  (depInv_fold vs inst dep vs.length (Nat.le_refl _)).length
+
+theorem round_length (inst : List Nat) (dep : Option (List Nat)) (vs : List Verdict) :
+    (round inst dep vs).length = vs.length := by
+  cases dep with
+  | none => exact atomic_length vs inst
+  | some d => simp only [round]; rw [dependent_length, atomic_length]
+
+/-- A round only lowers application to identity. -/
+theorem round_app {inst : List Nat} {dep : Option (List Nat)} {vs : List Verdict} {j : Nat}
+    (hj : j < vs.length) (h : ((round inst dep vs).getD j vz).level = 3) : (vs.getD j vz).level = 3 := by
+  have ha : ((atomic vs inst).getD j vz).level = 3 → (vs.getD j vz).level = 3 := by
+    intro h3
+    rcases atomic_level vs inst hj with e | ⟨e, _⟩
+    · rw [← e]; exact h3
+    · exact e
+  cases dep with
+  | none => exact ha h
+  | some d =>
+    apply ha
+    simp only [round] at h
+    rcases dependent_level (atomic vs inst) inst d j with e | ⟨e, _⟩
+    · rw [← e]; exact h
+    · exact e
+
+theorem appCount_round (inst : List Nat) (dep : Option (List Nat)) (vs : List Verdict) :
+    appCount (round inst dep vs) ≤ appCount vs := by
+  unfold appCount
+  rw [round_length]
+  apply countP_le
+  intro j hj h
+  simp only [beq_iff_eq] at h ⊢
+  exact round_app (List.mem_range.mp hj) h
+
+/-- A round that leaves the count unchanged leaves every record qualified for application as
+it was. -/
+theorem stable_same {inst : List Nat} {dep : Option (List Nat)} {vs : List Verdict}
+    (hs : appCount (round inst dep vs) = appCount vs) {j : Nat} (hj : j < vs.length) :
+    ((round inst dep vs).getD j vz).level = 3 ↔ (vs.getD j vz).level = 3 := by
+  refine ⟨round_app hj, fun h => ?_⟩
+  unfold appCount at hs
+  rw [round_length] at hs
+  have := countP_eq_sub (l := List.range vs.length)
+    (p := fun j => (vs.getD j vz).level == 3) (q := fun j => ((round inst dep vs).getD j vz).level == 3)
+    (fun j hj h => by simp only [beq_iff_eq] at h ⊢; exact round_app (List.mem_range.mp hj) h) hs j
+    (List.mem_range.mpr hj) (by simp only [beq_iff_eq]; exact h)
+  simpa using this
+
+/-- After a stable round the qualified set is a union of whole instructions, closed under
+dependencies on unqualified instructions. -/
+theorem stable_closed {inst : List Nat} {dep : Option (List Nat)} {vs : List Verdict}
+    (hs : appCount (round inst dep vs) = appCount vs) :
+    (∀ i j, i < vs.length → j < vs.length → inst.getD j 0 = inst.getD i 0 →
+      ((round inst dep vs).getD i vz).level = 3 → ((round inst dep vs).getD j vz).level = 3) ∧
+    (∀ d, dep = some d → ∀ i, i < vs.length → ((round inst dep vs).getD i vz).level = 3 →
+      d.getD i 0 < vs.length → ∀ j, j < vs.length → inst.getD j 0 = inst.getD (d.getD i 0) 0 →
+      ((round inst dep vs).getD j vz).level = 3) := by
+  have hA : ∀ i, i < vs.length → ((round inst dep vs).getD i vz).level = 3 →
+      ((atomic vs inst).getD i vz).level = 3 := by
+    intro i hi h
+    cases dep with
+    | none => exact h
+    | some d =>
+      simp only [round] at h
+      rcases dependent_level (atomic vs inst) inst d i with e | ⟨e, _⟩
+      · rw [← e]; exact h
+      · exact e
+  refine ⟨fun i j hi hj hs' h => ?_, fun d hd i hi h hdi j hj hs' => ?_⟩
+  · have := (atomic_app_iff vs inst hi).mp (hA i hi h) j hj hs'
+    exact (stable_same hs hj).mpr this
+  · subst hd
+    have hl : (atomic vs inst).length = vs.length := atomic_length vs inst
+    have h1 := dependent_sound (atomic vs inst) inst d (by rw [hl]; exact hi) h (by rw [hl]; exact hdi) j
+      (by rw [hl]; exact hj) hs'
+    have h2 : (vs.getD j vz).level = 3 := by
+      rcases atomic_level vs inst hj with e | ⟨e, _⟩
+      · rw [← e]; exact h1
+      · exact e
+    exact (stable_same hs hj).mpr h2
+
+theorem appCount_le_length (vs : List Verdict) : appCount vs ≤ vs.length := by
+  unfold appCount
+  have := List.countP_le_length (p := fun i => (vs.getD i vz).level == 3) (l := List.range vs.length)
+  simpa using this
+
+/-- Every non-final round lowers the count, so the rounds end in a stable one. -/
+theorem closeGo_stable (inst : List Nat) (dep : Option (List Nat)) : ∀ (k : Nat) (vs : List Verdict),
+    appCount vs < k → ∃ P : List Verdict, P.length = vs.length ∧ closeGo inst dep k vs = round inst dep P ∧
+      appCount (round inst dep P) = appCount P
+  | 0, _, h => absurd h (Nat.not_lt_zero _)
+  | k + 1, vs, h => by
+    simp only [closeGo]
+    split
+    · rename_i he
+      exact ⟨vs, rfl, rfl, by simpa using he⟩
+    · rename_i he
+      have hle := appCount_round inst dep vs
+      have hne : appCount (round inst dep vs) ≠ appCount vs := by simpa using he
+      obtain ⟨P, hP, hc, hs⟩ := closeGo_stable inst dep k (round inst dep vs) (by omega)
+      exact ⟨P, by rw [hP, round_length], hc, hs⟩
+
+/-- After cik_q_close the records qualified for application are a union of whole
+instructions, and no record qualified for application depends on an instruction with a record
+that is not. -/
+theorem close_closed (vs : List Verdict) (inst : List Nat) (dep : Option (List Nat)) :
+    (closeQ vs inst dep).length = vs.length ∧
+    (∀ i j, i < vs.length → j < vs.length → inst.getD j 0 = inst.getD i 0 →
+      ((closeQ vs inst dep).getD i vz).level = 3 → ((closeQ vs inst dep).getD j vz).level = 3) ∧
+    (∀ d, dep = some d → ∀ i, i < vs.length → ((closeQ vs inst dep).getD i vz).level = 3 →
+      d.getD i 0 < vs.length → ∀ j, j < vs.length → inst.getD j 0 = inst.getD (d.getD i 0) 0 →
+      ((closeQ vs inst dep).getD j vz).level = 3) := by
+  obtain ⟨P, hP, hc, hs⟩ := closeGo_stable inst dep (vs.length + 1) vs
+    (Nat.lt_succ_of_le (appCount_le_length vs))
+  unfold closeQ
+  rw [hc]
+  obtain ⟨h1, h2⟩ := stable_closed hs
+  refine ⟨by rw [round_length, hP], fun i j hi hj => h1 i j (by omega) (by omega),
+    fun d hd i hi h hdi j hj => h2 d hd i (by omega) h (by omega) j (by omega)⟩
+
+/-- Closure never raises a level: a record qualified for application after it was before. -/
+theorem close_app (inst : List Nat) (dep : Option (List Nat)) : ∀ (k : Nat) (vs : List Verdict) (j : Nat),
+    j < vs.length → ((closeGo inst dep k vs).getD j vz).level = 3 → (vs.getD j vz).level = 3
+  | 0, _, _, _, h => h
+  | k + 1, vs, j, hj, h => by
+    simp only [closeGo] at h
+    split at h
+    · exact round_app hj h
+    · exact round_app hj (close_app inst dep k _ j (by rw [round_length]; exact hj) h)
+
+/-- One round is not enough: a chain of four instructions, the last record structural (the
+C's row in `closeTable`); the single dependency pass leaves the first two qualified, closure
+holds the whole chain. -/
+theorem witness_close :
+    (dependent (atomic [⟨3, 0, 0⟩, ⟨3, 0, 0⟩, ⟨3, 0, 0⟩, ⟨1, 1, 2 ^ 19 + 1⟩] [0, 1, 2, 3]) [0, 1, 2, 3]
+      [1, 2, 3, 4294967295]).map (·.level) = [3, 3, 2, 1] ∧
+    (closeQ [⟨3, 0, 0⟩, ⟨3, 0, 0⟩, ⟨3, 0, 0⟩, ⟨1, 1, 2 ^ 19 + 1⟩] [0, 1, 2, 3]
+      (some [1, 2, 3, 4294967295])).map (·.level) = [2, 2, 2, 1] := by
+  decide
 
 /-! ## Witnesses (decide, no axioms) -/
 
@@ -836,10 +1051,11 @@ operation reading's disagreement each hold a record qualified under policy 2 at 
 the instruction bit from a caller is ignored. -/
 theorem witness_integrity :
     (qualify3 exEdit 7 exIds (some exWit) exExp 0 0).level = 3 ∧
-    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (integrityOf [0, 0, 0, 0] 0 1)).level = 2 ∧
-    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (integrityOf [0, 0, 0, 0] 0 2)).level = 2 ∧
-    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (integrityOf [0, 2, 0, 0] 0 0)).level = 2 ∧
-    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (integrityOf [0, 0, 0, 0] 4 0)).level = 2 ∧
+    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (integrityOf [0, 0, 0, 0] [0, 0, 0, 0] 0 1)).level = 2 ∧
+    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (integrityOf [0, 0, 0, 0] [0, 0, 0, 0] 0 2)).level = 2 ∧
+    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (integrityOf [0, 2, 0, 0] [0, 0, 0, 0] 0 0)).level = 2 ∧
+    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (integrityOf [0, 0, 0, 0] [0, 1, 0, 0] 0 0)).level = 2 ∧
+    (qualify3 exEdit 7 exIds (some exWit) exExp 0 (integrityOf [0, 0, 0, 0] [0, 0, 0, 0] 4 0)).level = 2 ∧
     (qualify3 exEdit 7 exIds (some exWit) exExp 0 (2 ^ 23)).level = 3 := by
   decide
 

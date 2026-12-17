@@ -13,8 +13,9 @@ Proved for every text, field and lexicon:
   * F1, payload conservation: undoing the joins of the rendering, each join's view bytes
     inserted at its offset (as test_recovery does), gives the view's tokens with every stored
     join's bytes between them and a single space at every other break (`conservation`), for
-    every field whose spans are in order (the kernel's contract; `overlap_witness` shows that
-    the order is needed: with overlapping spans rendering meets a join at another break);
+    every field whose spans are in order; the C refuses any other field as ambiguous
+    (`unordered_ambiguous`), and `overlap_witness` shows why: read without that check,
+    rendering meets a join at another break with the same offsets;
     the rendering is a function of the bytes inside the field's spans and the joins
     (`render_local`);
   * F2, join justification: every stored join is the classification of its break
@@ -557,6 +558,37 @@ theorem undo_main (t : Bytes) (lx : Lexicon) : ∀ (ks : List Tk) (p : Tk) (A : 
 
 /-! ## F1, payload conservation -/
 
+theorem orderedB_iff : ∀ {lo : Nat} {sp : List (Nat × Nat)}, orderedB lo sp = true ↔ Ordered lo sp
+  | _, [] => by simp [orderedB, Ordered]
+  | lo, (b, e) :: sp => by
+    simp only [orderedB, Ordered, Bool.and_eq_true, decide_eq_true_eq]
+    rw [orderedB_iff]
+    constructor
+    · rintro ⟨⟨h1, h2⟩, h3⟩; exact ⟨h1, h2, h3⟩
+    · rintro ⟨h1, h2, h3⟩; exact ⟨⟨h1, h2⟩, h3⟩
+
+theorem read_ordered {t : Bytes} {n : Nat} {sp : List (Nat × Nat)} {lx : Lexicon} (h : orderedB 0 sp = true) :
+    read t n sp lx = readRaw t n sp lx := by
+  simp [read, h]
+
+/-- The C refuses a field whose spans are out of order or overlap: the order `conservation`
+needs (`overlap_witness`) is enforced, not assumed. -/
+theorem unordered_ambiguous (t : Bytes) (n : Nat) (sp : List (Nat × Nat)) (lx : Lexicon) (h : ¬ Ordered 0 sp) :
+    (read t n sp lx).cls = AMBIGUOUS ∧ (read t n sp lx).joins = [] := by
+  have : orderedB 0 sp = false := by
+    cases hb : orderedB 0 sp
+    · rfl
+    · exact absurd (orderedB_iff.mp hb) h
+  simp [read, this]
+
+theorem read_cls (t : Bytes) (n : Nat) (sp : List (Nat × Nat)) (lx : Lexicon) :
+    (read t n sp lx).cls = classOf (read t n sp lx).overflow (read t n sp lx).joins := by
+  unfold read
+  split
+  · rfl
+  · rfl
+
+
 /-- Undoing the joins of the rendering (inserting each join's view bytes at its offset) gives
 the view's tokens with each stored join's bytes between them and a single space at every other
 break, for every text and every field whose spans are in order. -/
@@ -564,7 +596,8 @@ theorem conservation (t : Bytes) (n : Nat) (sp : List (Nat × Nat)) (lx : Lexico
     (ho : Ordered 0 sp) :
     undo t (render t n sp (read t n sp lx).joins) (read t n sp lx).joins = orig t n sp lx := by
   obtain ⟨hc, hb⟩ := walk_chain t n sp ho
-  unfold undo render read orig decisions
+  rw [read_ordered (orderedB_iff.mpr ho)]
+  unfold undo render readRaw orig decisions
   simp only []
   revert hc hb
   cases walk t n sp with
@@ -717,7 +750,10 @@ theorem join_classified {t : Bytes} {n : Nat} {sp : List (Nat × Nat)} {lx : Lex
     (hj : j ∈ (read t n sp lx).joins) :
     ∃ lb re, classify t lx lb j.left j.right re = ⟨j.reason, j.by_, j.kept, j.dropped⟩ ∧
       j.reason ≠ SPACE := by
-  unfold read decisions at hj
+  cases ho : orderedB 0 sp
+  · simp [read, ho] at hj
+  rw [read_ordered ho] at hj
+  unfold readRaw decisions at hj
   simp only [] at hj
   revert hj
   cases walk t n sp with
@@ -801,8 +837,8 @@ theorem classOf_exact {ovf : Bool} {js : List Join} (h : classOf ovf js = EXACT)
 
 theorem ambiguous_iff (t : Bytes) (n : Nat) (sp : List (Nat × Nat)) (lx : Lexicon) :
     (read t n sp lx).cls = AMBIGUOUS ↔
-      (read t n sp lx).overflow = true ∨ ∃ j ∈ (read t n sp lx).joins, j.reason = UNDECIDED :=
-  classOf_ambiguous _ _
+      (read t n sp lx).overflow = true ∨ ∃ j ∈ (read t n sp lx).joins, j.reason = UNDECIDED := by
+  rw [read_cls]; exact classOf_ambiguous _ _
 
 theorem undecided_ambiguous {t : Bytes} {n : Nat} {sp : List (Nat × Nat)} {lx : Lexicon} {j : Join}
     (hj : j ∈ (read t n sp lx).joins) (hu : j.reason = UNDECIDED) :
@@ -814,6 +850,7 @@ rendering is the view's tokens with single spaces. -/
 theorem exact_source {t : Bytes} {n : Nat} {sp : List (Nat × Nat)} {lx : Lexicon}
     (h : (read t n sp lx).cls = EXACT) :
     (read t n sp lx).overflow = false ∧ ∀ j ∈ (read t n sp lx).joins, j.reason = SUSPENDED := by
+  rw [read_cls] at h
   obtain ⟨h1, h2⟩ := classOf_exact h
   refine ⟨h1, fun j hj => ?_⟩
   obtain ⟨lb, re, hc, hs⟩ := join_classified hj
@@ -853,12 +890,14 @@ theorem witness_classes :
     (read wExact wExact.length [(0, wExact.length)] lexicon).cls = EXACT := by
   decide +kernel
 
-/-- Overlapping spans are outside the contract: there a line break inside the first span has
-the offsets of the join stored for the second, rendering meets the join at the first, and
-undoing the joins does not give the view. The order of the spans in `conservation` is needed. -/
+/-- Why the C refuses overlapping spans: read without the check, a line break inside the first
+span has the offsets of the join stored for the second, rendering meets the join at the first,
+and undoing the joins does not give the view. The C now gives such a field AMBIGUOUS
+(`unordered_ambiguous`, and the table's row). -/
 theorem overlap_witness :
-    undo wOverlap (render wOverlap 4 [(1, 4), (0, 4)] (read wOverlap 4 [(1, 4), (0, 4)] lexicon).joins)
-      (read wOverlap 4 [(1, 4), (0, 4)] lexicon).joins ≠ orig wOverlap 4 [(1, 4), (0, 4)] lexicon := by
+    undo wOverlap (render wOverlap 4 [(1, 4), (0, 4)] (readRaw wOverlap 4 [(1, 4), (0, 4)] lexicon).joins)
+      (readRaw wOverlap 4 [(1, 4), (0, 4)] lexicon).joins ≠ orig wOverlap 4 [(1, 4), (0, 4)] lexicon ∧
+    (read wOverlap 4 [(1, 4), (0, 4)] lexicon).cls = AMBIGUOUS := by
   decide +kernel
 
 end CikPayload

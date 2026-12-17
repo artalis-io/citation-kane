@@ -258,9 +258,9 @@ static void table(void) {
         trow(t, sp5, 4, 1);
         am_span sp6[1] = {{0, 0}}; /* no span: the field is absent */
         trow(t, sp6, 0, 1);
-        /* overlapping spans (outside the contract: the kernel's spans are in order): a line
-         * break inside the first span has the offsets of a join stored for the second, and
-         * rendering meets the join there (Payload.lean, `overlap_witness`) */
+        /* overlapping spans: refused as ambiguous (read without that check, a line break
+         * inside the first span has the offsets of a join stored for the second, and rendering
+         * meets the join there: Payload.lean, `overlap_witness`) */
         am_span sp7[2] = {{1, 4}, {0, 4}};
         trow("1-\n2", sp7, 2, 1);
     }

@@ -1,15 +1,16 @@
 /* Exports qualification policy 2 (cik_q_qualify2, src/qualify/qualify.c) and policy 3
- * (cik_q_qualify3, cik_q_atomic, cik_q_dependent, cik_q_instructions, cik_q_ids3, cik_q_payload_pre
- * and cik_q_payload_lexicon, src/qualify/qualify3.c) for formal/qualify/Qualify.lean.
+ * (cik_q_qualify3, cik_q_atomic, cik_q_dependent, cik_q_close, cik_q_instructions,
+ * cik_q_ids3, cik_q_payload_pre, cik_q_payload_lexicon and cik_q_payload_repaired,
+ * src/qualify/qualify3.c) for formal/qualify/Qualify.lean.
  *
  *   driver           QualifyData.lean: the real C over a bounded domain, as Lean rows;
  *                    QualifyDefs.lean's `qualify2` must give the C's verdict on every row of
  *                    `rows`, and its policy-3 functions the C's results on every row of
- *                    `rows3`, `atomicRows`, `depRows`, `instRows`, `idsRows` and `payloadRows`
- *                    (`decide`)
+ *                    `rows3`, `atomicRows`, `depRows`, `closeRows`, `instRows`, `idsRows`
+ *                    and `payloadRows` (`decide`)
  *   driver random N  N random cases of policy 2 as number lines (as before), then N of
- *                    policy 3, N of atomicity, N of the dependency pass and N / 5 identity
- *                    pairs, each line tagged (7, 8, 10, 9), for QualifyRun.lean
+ *                    policy 3, N of atomicity, N of the dependency pass, N of closure and N / 5
+ *                    identity pairs, each line tagged (7, 8, 10, 11, 9), for QualifyRun.lean
  *
  * The abstract inputs map onto the C's: a digest d onto 32 bytes (d in the first two, the
  * rest zero, so 0 is the zero digest); a key k onto "K<k>" (a target, read from its address
@@ -271,9 +272,9 @@ static void trow(const qcase *c) {
 
 /* ---- policy 3 ------------------------------------------------------------------------------ */
 
-static const uint32_t INTEGRITY_BITS[6] = {Q_PRE_INSTRUCTION, Q_PRE_PAYLOAD_JOIN,
-                                           Q_PRE_SEMANTICS,   Q_PRE_INV_MISSING,
-                                           Q_PRE_INV_SURPLUS, Q_PRE_INV_UNRESOLVED};
+static const uint32_t INTEGRITY_BITS[7] = {
+    Q_PRE_INSTRUCTION, Q_PRE_PAYLOAD_JOIN,   Q_PRE_SEMANTICS,     Q_PRE_INV_MISSING,
+    Q_PRE_INV_SURPLUS, Q_PRE_INV_UNRESOLVED, Q_PRE_PAYLOAD_REPAIR};
 
 /* the policy-2 situations policy 3 starts from: qualified, structural (a target known by its
  * designation only), identity (an incomplete group), refused */
@@ -350,13 +351,41 @@ static void dep_row(unsigned n, const uint32_t *inst, const uint32_t *dep, const
     }
 }
 
+/* [has dep, n, inst[n], dep[n] (when it has), (level, reasons, all)[n] in, the same out]:
+ * both passes to their fixpoint */
+static void close_row(unsigned n, const uint32_t *inst, const uint32_t *dep, const q_verdict *in) {
+    q_verdict v[16];
+    memcpy(v, in, n * sizeof *v);
+    cik_q_close(v, inst, dep, n);
+    N(dep != NULL);
+    N(n);
+    for (unsigned i = 0; i < n; i++)
+        N(inst[i]);
+    for (unsigned i = 0; dep && i < n; i++)
+        N(dep[i]);
+    for (unsigned i = 0; i < n; i++) {
+        N(in[i].level);
+        N(in[i].reasons);
+        N(in[i].all);
+    }
+    for (unsigned i = 0; i < n; i++) {
+        N(v[i].level);
+        N(v[i].reasons);
+        N(v[i].all);
+    }
+}
+
 /* the record-3 identity's inputs: the policy-1 record digest, the first record's carrier, the
- * lexicon's digest (0: none), and the four fields' class, overflow and joins (left, right,
- * reason, by) */
+ * lexicon's digest (0: none), the four fields' class, overflow and joins (left, right, reason,
+ * by), the repair map's digest (0: none) and the four fields' insertions (at most three each:
+ * view offset, class, safe) with the provenance's overflow flag */
 typedef struct {
     unsigned r, cb, ce, d;
     unsigned cls[4], ovf[4], n[4];
     unsigned jl[4][4], jr[4][4], jre[4][4], jb[4][4];
+    unsigned rd;
+    unsigned pn[4], po[4];
+    unsigned pat[4][3], pcl[4][3], psf[4][3];
 } icase;
 
 static void ids_run(const icase *c, uint8_t out[32]) {
@@ -384,6 +413,18 @@ static void ids_run(const icase *c, uint8_t out[32]) {
             f->lexicon |= c->jb[k][m] == PL_BY_LEXICON; /* as cik_pl_read sets it */
         }
     }
+    for (unsigned k = 0; k < 4; k++) {
+        pl_provenance *v = &p.prov[k];
+        v->n = c->pn[k];
+        v->overflow = c->po[k] != 0;
+        for (unsigned m = 0; m < c->pn[k]; m++) {
+            v->i[m].at = c->pat[k][m];
+            v->i[m].cls = (uint8_t)c->pcl[k][m];
+            v->i[m].safe = (uint8_t)c->psf[k][m];
+            v->unsafe |= !c->psf[k][m];
+        }
+    }
+    dig(c->rd, p.repair_digest);
     static pl_lexicon lx;
     memset(&lx, 0, sizeof lx);
     dig(c->d, lx.digest);
@@ -410,6 +451,16 @@ static void ids_enc(const icase *c) {
             N(c->jb[k][m]);
         }
     }
+    N(c->rd);
+    for (unsigned k = 0; k < 4; k++) {
+        N(c->pn[k]);
+        N(c->po[k]);
+        for (unsigned m = 0; m < c->pn[k]; m++) {
+            N(c->pat[k][m]);
+            N(c->pcl[k][m]);
+            N(c->psf[k][m]);
+        }
+    }
 }
 
 /* [equal digests, a, b] */
@@ -424,9 +475,18 @@ static void ids_row(const icase *a, const icase *b) {
 
 /* a record whose new text has a join the lexicon decided, and an old text with a join the
  * characters decided */
-static icase ids_base(int lexicon) {
+static icase ids_base(int lexicon, int repaired) {
     icase c;
     memset(&c, 0, sizeof c);
+    c.rd = 9;
+    if (repaired) { /* the new text rests on a glued pair split, and a mark separated outside */
+        c.pn[1] = 2;
+        c.pat[1][0] = 24;
+        c.pcl[1][0] = PL_INS_WORD;
+        c.pat[1][1] = 33;
+        c.pcl[1][1] = PL_INS_OUTSIDE;
+        c.psf[1][1] = 1;
+    }
     c.r = 11;
     c.cb = 10;
     c.ce = 50;
@@ -461,16 +521,16 @@ static void policy3_tables(void) {
     first = 1;
     for (unsigned k = 0; k < 4; k++) {
         qcase c = situation(k);
-        for (unsigned set = 0; set < 64; set++) {
+        for (unsigned set = 0; set < 128; set++) {
             uint32_t integ = 0;
-            for (unsigned b = 0; b < 6; b++)
+            for (unsigned b = 0; b < 7; b++)
                 if (set >> b & 1)
                     integ |= INTEGRITY_BITS[b];
             trow3(&c, integ);
         }
         trow3(&c, 1u);
         trow3(&c, 1u << 22);
-        trow3(&c, (1u << 29) | Q_PRE_SEMANTICS);
+        trow3(&c, (1u << 30) | Q_PRE_SEMANTICS);
     }
     printf("\n]\n\n");
     /* every grouping of up to two records (any instruction index below n), and of three
@@ -504,14 +564,15 @@ static void policy3_tables(void) {
     }
     printf("\n]\n\n");
     /* the dependency pass: up to two records at every level (structural, identity,
-     * application), three records at identity or application, every dependency or none */
+     * application) and every dependency or none; three records at identity or application,
+     * every dependency or none of the first two, the third without */
     printf("def depRows : List (List Nat) := [");
     first = 1;
     static const uint32_t DEPINST[2][3] = {{0, 1, 2}, {0, 0, 2}};
     for (unsigned n = 0; n <= 3; n++) {
         unsigned ninst = n == 3 ? 2 : 1, ndep = 1, nlev = 1, levels = n == 3 ? 2 : 3;
         for (unsigned i = 0; i < n; i++) {
-            ndep *= n + 1;
+            ndep *= n == 3 && i == 2 ? 1 : n + 1;
             nlev *= levels;
         }
         for (unsigned a = 0; a < ninst; a++)
@@ -522,7 +583,7 @@ static void policy3_tables(void) {
                     unsigned x = d, y = l;
                     for (unsigned i = 0; i < n; i++) {
                         inst[i] = n == 3 ? DEPINST[a][i] : i;
-                        dep[i] = x % (n + 1) == n ? UINT32_MAX : x % (n + 1);
+                        dep[i] = x % (n + 1) == n || (n == 3 && i == 2) ? UINT32_MAX : x % (n + 1);
                         x /= n + 1;
                         in[i] = verdict_of(3 - levels + 1 + y % levels);
                         y /= levels;
@@ -531,6 +592,36 @@ static void policy3_tables(void) {
                     dep_row(n, inst, dep, in);
                     putchar(']');
                 }
+    }
+    printf("\n]\n\n");
+    /* closure: three records (two instruction patterns) at identity or application, every
+     * dependency or none of the first two (the third without), and without dependencies; a
+     * chain of four */
+    printf("def closeRows : List (List Nat) := [");
+    first = 1;
+    for (unsigned a = 0; a < 2; a++)
+        for (unsigned d = 0; d < 17; d++)
+            for (unsigned l = 0; l < 8; l++) {
+                uint32_t inst[3], dep[3];
+                q_verdict in[3];
+                unsigned x = d, y = l;
+                for (unsigned i = 0; i < 3; i++) {
+                    inst[i] = DEPINST[a][i];
+                    dep[i] = x % 4 == 3 || i == 2 ? UINT32_MAX : x % 4;
+                    x /= 4;
+                    in[i] = verdict_of(2 + y % 2);
+                    y /= 2;
+                }
+                at_row_start();
+                close_row(3, inst, d == 16 ? NULL : dep, in);
+                putchar(']');
+            }
+    {
+        uint32_t inst[4] = {0, 1, 2, 3}, dep[4] = {1, 2, 3, UINT32_MAX};
+        q_verdict in[4] = {verdict_of(3), verdict_of(3), verdict_of(3), verdict_of(1)};
+        at_row_start();
+        close_row(4, inst, dep, in);
+        putchar(']');
     }
     printf("\n]\n\n");
     /* the instructions of up to four records: carriers from three spans */
@@ -571,9 +662,9 @@ static void policy3_tables(void) {
     /* the record-3 identity: pairs differing in one bound field, or in none */
     printf("def idsRows : List (List Nat) := [");
     first = 1;
-    for (int lexicon = 1; lexicon >= 0; lexicon--) {
-        icase a = ids_base(lexicon);
-        for (unsigned v = 0; v < 22; v++) {
+    for (int kind = 3; kind >= 0; kind--) {
+        icase a = ids_base(kind & 1, kind >> 1);
+        for (unsigned v = 0; v < 28; v++) {
             icase b = a;
             switch (v) {
             case 0:
@@ -646,6 +737,26 @@ static void policy3_tables(void) {
             case 20:
                 b.cls[0] = PL_EXACT_SOURCE;
                 break;
+            case 22:
+                b.rd = 10; /* a new repair map */
+                break;
+            case 23:
+                b.rd = 0; /* none */
+                break;
+            case 24: /* an insertion moved, or its class or safety changed */
+                b.pat[1][0] = 25;
+                break;
+            case 25:
+                b.psf[1][0] ^= 1;
+                break;
+            case 26:
+                b.po[2] = 1;
+                break;
+            case 27: /* an insertion added to the old text */
+                b.pn[0] = 1;
+                b.pat[0][0] = 3;
+                b.pcl[0][0] = PL_INS_BOUNDARY;
+                break;
             default:
                 b.jl[1][1] = 29;
                 break;
@@ -656,28 +767,38 @@ static void policy3_tables(void) {
         }
     }
     printf("\n]\n\n");
-    /* the payload precondition and the lexicon dependence over the four fields' classes */
+    /* the payload preconditions, the lexicon and repair dependence: the four fields' classes
+     * with every unsafe-repair pattern, and every lexicon and insertion pattern */
     printf("def payloadRows : List (List Nat) := [");
     first = 1;
-    for (unsigned a = 0; a < 81 + 16; a++) {
+    for (unsigned a = 0; a < 81 * 4 + 16 * 16; a++) {
         q_payloads p;
         memset(&p, 0, sizeof p);
         unsigned x = a;
         for (unsigned k = 0; k < 4; k++) {
-            if (a < 81) {
+            if (a < 81 * 4) {
                 p.field[k].cls = (uint8_t)(x % 3);
                 p.field[k].lexicon = ((x % 3) + k) & 1;
                 x /= 3;
-            } else
-                p.field[k].lexicon = ((a - 81) >> k) & 1;
+                p.prov[k].unsafe = (((a / 81) * 5) >> k) & 1; /* none, 0101, 1010, all */
+                p.prov[k].n = p.prov[k].unsafe ? 1 + k : (k & 1);
+            } else {
+                p.field[k].lexicon = ((a - 81 * 4) >> k) & 1;
+                p.prov[k].n = ((a - 81 * 4) >> (4 + k)) & 1;
+            }
         }
         at_row_start();
         for (unsigned k = 0; k < 4; k++)
             N(p.field[k].cls);
         for (unsigned k = 0; k < 4; k++)
             N(p.field[k].lexicon);
+        for (unsigned k = 0; k < 4; k++)
+            N(p.prov[k].unsafe);
+        for (unsigned k = 0; k < 4; k++)
+            N(p.prov[k].n);
         N(cik_q_payload_pre(&p));
         N(cik_q_payload_lexicon(&p));
+        N(cik_q_payload_repaired(&p));
         putchar(']');
     }
     printf("\n]\n\n");
@@ -918,7 +1039,7 @@ static void random_cases(unsigned count) {
         c.src = rnd(6) ? 0 : 1u << rnd(6);
         c.time = rnd(5) ? c.time : rnd(7);
         uint32_t integ = 0;
-        for (unsigned b = 0; b < 6; b++)
+        for (unsigned b = 0; b < 7; b++)
             if (rnd(4) == 0)
                 integ |= INTEGRITY_BITS[b];
         if (rnd(20) == 0)
@@ -968,9 +1089,25 @@ static void random_cases(unsigned count) {
         dep_row(n, inst, dep, in);
         putchar('\n');
     }
+    /* closure: up to eight records, any verdicts, dependencies or none */
+    for (unsigned i = 0; i < count; i++) {
+        unsigned n = 1 + rnd(8);
+        uint32_t inst[8], dep[8];
+        q_verdict in[8];
+        for (unsigned k = 0; k < n; k++) {
+            unsigned j = rnd(k + 1);
+            inst[k] = j < k ? inst[j] : k;
+            dep[k] = rnd(2) ? UINT32_MAX : rnd(n + 1) == n ? n + rnd(3) : rnd(n);
+            in[k] = verdict_of(rnd(3) ? 3 : rnd(4));
+        }
+        printf("11 ");
+        at_start = 1;
+        close_row(n, inst, rnd(8) ? dep : NULL, in);
+        putchar('\n');
+    }
     /* the record-3 identity: random pairs, mostly one field apart */
     for (unsigned i = 0; i < count / 5; i++) {
-        icase a = ids_base(rnd(2));
+        icase a = ids_base(rnd(2), rnd(2));
         for (unsigned k = 0; k < 4; k++)
             if (rnd(3) == 0) {
                 a.n[k] = rnd(5);
@@ -1001,6 +1138,16 @@ static void random_cases(unsigned count) {
             b.cb += rnd(2);
         else if (what == 7)
             b.n[k] = b.n[k] ? b.n[k] - 1 : 0;
+        if (rnd(3) == 0) /* the repair evidence */
+            b.rd = rnd(3);
+        if (rnd(4) == 0) {
+            b.pn[k] = rnd(4);
+            for (unsigned m = 0; m < b.pn[k]; m++) {
+                b.pat[k][m] = 5 * m + rnd(4);
+                b.pcl[k][m] = 1 + rnd(6);
+                b.psf[k][m] = rnd(2);
+            }
+        }
         printf("9 ");
         at_start = 1;
         ids_row(&a, &b);
