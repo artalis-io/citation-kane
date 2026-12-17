@@ -29,7 +29,7 @@ LIB_SRC = src/core/foundation.c src/scan/abbrev.c src/scan/scan.c src/check/chec
           src/segment/segment.c src/quote/quote.c src/accept/accept.c src/addr/addr.c src/verify/verify.c src/verify/commence.c src/verify/scope.c src/verify/opdecide.c src/verify/bind.c src/verify/clauses.c src/verify/civil.c src/amend/amend.c src/core/sha256.c src/qualify/qualify.c src/qualify/qualify3.c src/payload/payload.c src/integrity/semantics.c src/integrity/inventory.c src/ingest/ingest.c src/ingest/view.c
 LIB_OBJ = $(LIB_SRC:%.c=$(BUILD)/%.o)
 LIB_HDR = include/cik.h src/core/internal.h src/scan/abbrev.h src/scan/abbrev_builtin.h \
-          src/segment/segment.h src/quote/quote.h src/accept/accept.h src/addr/addr.h src/verify/verify.h src/core/sha256.h src/qualify/qualify.h src/qualify/qualify3.h src/payload/payload.h src/integrity/integrity.h src/ingest/ingest.h
+          src/segment/segment.h src/quote/quote.h src/accept/accept.h src/addr/addr.h src/verify/verify.h src/core/sha256.h src/qualify/qualify.h src/qualify/qualify3.h src/payload/payload.h src/amend/amend.h src/integrity/integrity.h src/ingest/ingest.h
 STATIC  = $(BUILD)/libcik.a
 
 # Shared library: ABI major $(ABI_MAJOR) (CIK_API_VERSION); exports exactly config/cik.exports.

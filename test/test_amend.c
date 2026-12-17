@@ -1312,6 +1312,184 @@ static void test_a2b_decisions(void) {
     done(&p);
 }
 
+/* A3 phase 0: a qualifier binds only the designation it attaches to (amend.h, am_bind). Each
+ * fixture lists its records in order: target, scope (AM_SCOPE_UNBOUND: refused) and the
+ * sentence bits the record must carry (-1: not checked). Positive controls bind; negative
+ * controls refuse. */
+typedef struct {
+    const char *target;
+    unsigned scope;
+    int sentences;
+} bind_want;
+
+typedef struct {
+    const char *name;
+    const char *text;
+    size_t n;
+    bind_want w[8];
+} bind_case;
+
+#define U AC_SCOPE_UNIT
+#define OP AC_SCOPE_OPENING
+#define CL AC_SCOPE_CLOSING
+#define TI AC_SCOPE_TITLE
+#define UB AM_SCOPE_UNBOUND
+#define RT " az „x” szövegrész helyébe az „y” szöveg lép." CLOSING
+#define T(s) "TV/2012/1 § " s
+
+static const bind_case BIND_CASES[] = {
+    /* positive controls */
+    {"distributed (a6r-0232)",
+     "1. § Az Mt. 2. § (7) bekezdésében, 16. § (1) bekezdésében, valamint 17. § (2) bekezdés "
+     "záró szövegrészében" RT,
+     3,
+     {{T("2 (7)"), U, -1}, {T("16 (1)"), U, -1}, {T("17 (2)"), CL, -1}}},
+    {"grouped then section (a6r-0973)",
+     "1. § Az Mt. 4. § (1) és (3) bekezdésében, 6. § (1) és (2) bekezdésében és 7. § záró "
+     "szövegrészében" RT,
+     5,
+     {{T("4 (1)"), U, -1},
+      {T("4 (3)"), U, -1},
+      {T("6 (1)"), U, -1},
+      {T("6 (2)"), U, -1},
+      {T("7"), CL, -1}}},
+    {"range then opening (a6r-1486)",
+     "1. § Az Mt. 5. § (1)–(3) és (6) bekezdésében, valamint 5. § (7) bekezdés nyitó "
+     "szövegrészében" RT,
+     5,
+     {{T("5 (1)"), U, -1},
+      {T("5 (2)"), U, -1},
+      {T("5 (3)"), U, -1},
+      {T("5 (6)"), U, -1},
+      {T("5 (7)"), OP, -1}}},
+    {"illetve, section opening (a6r-1265)",
+     "1. § Az Mt. 32/A. § (4g) bekezdésében, illetve a 83/A. § nyitó szövegrészében" RT,
+     2,
+     {{T("32/A (4g)"), U, -1}, {T("83/A"), OP, -1}}},
+    {"nested points, plain locative",
+     "1. § Az Mt. 20. § (1) bekezdés a) és b) pontjában" RT,
+     2,
+     {{T("20 (1) a)"), U, -1}, {T("20 (1) b)"), U, -1}}},
+    {"nested points, shared opening",
+     "1. § Az Mt. 20. § (1) bekezdés a) és b) pont nyitó szövegrészében" RT,
+     2,
+     {{T("20 (1) a)"), OP, -1}, {T("20 (1) b)"), OP, -1}}},
+    {"differently qualified consecutive",
+     "1. § Az Mt. 5. § (1) bekezdés nyitó szövegrészében és 5. § (2) bekezdés záró "
+     "szövegrészében" RT,
+     2,
+     {{T("5 (1)"), OP, -1}, {T("5 (2)"), CL, -1}}},
+    {"labels under one head share",
+     "1. § Az Mt. 5. § (2) és (3) bekezdés nyitó szövegrészében" RT,
+     2,
+     {{T("5 (2)"), OP, -1}, {T("5 (3)"), OP, -1}}},
+    {"qualifier first, locative after",
+     "1. § Az Mt. 5. § (1) bekezdés záró szövegrészében, valamint 6. § (2) bekezdésében" RT,
+     2,
+     {{T("5 (1)"), CL, -1}, {T("6 (2)"), U, -1}}},
+    {"genitive head, bevezető rendelkezés (a6i-170)",
+     "1. § Az Mt. 12. § (1) bekezdésének bevezető rendelkezésében" RT,
+     1,
+     {{T("12 (1)"), OP, -1}}},
+    {"felvezető szövegrész",
+     "1. § Az Mt. 8. § (3) bekezdés felvezető szövegrészében" RT,
+     1,
+     {{T("8 (3)"), OP, -1}}},
+    {"repeal of text",
+     "1. § Hatályát veszti az Mt. 2. § (7) bekezdésében és 17. § (2) bekezdés záró "
+     "szövegrészében a „régi” szövegrész." CLOSING,
+     2,
+     {{T("2 (7)"), U, -1}, {T("17 (2)"), CL, -1}}},
+    {"sentence words of one designation",
+     "1. § Az Mt. 2. § (1) bekezdésében és 3. § (2) bekezdés második mondatában" RT,
+     2,
+     {{T("2 (1)"), U, 0}, {T("3 (2)"), U, 2}}},
+    {"no scope words: unchanged",
+     "1. § Az Mt. 2. § (1) bekezdésében és 3. § (2) bekezdésében" RT,
+     2,
+     {{T("2 (1)"), U, -1}, {T("3 (2)"), U, -1}}},
+    {"one designation, closing",
+     "1. § Az Mt. 5. § (1) bekezdés záró szövegrészében" RT,
+     1,
+     {{T("5 (1)"), CL, -1}}},
+    /* negative controls: refused */
+    {"repeated head",
+     "1. § Az Mt. 5. § (2) bekezdés és (3) bekezdés nyitó szövegrészében" RT,
+     2,
+     {{T("5 (2)"), UB, -1}, {T("5 (3)"), OP, -1}}},
+    {"qualifier outside the table",
+     "1. § Az Mt. 5. § (2) bekezdés nyitó mondatában" RT,
+     1,
+     {{T("5 (2)"), UB, -1}}},
+    {"unknown adjective with szövegrész",
+     "1. § Az Mt. 5. § (2) bekezdésében és 6. § (1) bekezdés középső szövegrészében" RT,
+     2,
+     {{T("5 (2)"), U, -1}, {T("6 (1)"), UB, -1}}},
+    {"two sets of sentence words",
+     "1. § Az Mt. 2. § (1) bekezdés első mondatában és 3. § (2) bekezdés második mondatában" RT,
+     2,
+     {{T("2 (1)"), UB, -1}, {T("3 (2)"), UB, -1}}},
+    {"a pair whose quotation is not read keeps its designations",
+     "1. § Az Mt. 2. § (1) bekezdésében az X szövegrész helyett, valamint a 3. § (2) "
+     "bekezdésében" RT,
+     1,
+     {{T("3 (2)"), U, -1}}},
+    {"designation not located",
+     "1. § Az Mt. 5. és 6. § nyitó szövegrészében" RT,
+     2,
+     {{T("5"), UB, -1}, {T("6"), UB, -1}}},
+    {"unread word before scope words",
+     "1. § Az Mt. 2. § (1) bekezdés szerinti és 3. § (2) bekezdés nyitó szövegrészében" RT,
+     2,
+     {{T("2 (1)"), UB, -1}, {T("3 (2)"), OP, -1}}},
+};
+
+#undef U
+#undef OP
+#undef CL
+#undef TI
+#undef UB
+#undef RT
+#undef T
+
+static int bind_case_failures(const bind_case *c) {
+    int before = failures;
+    parse_t p;
+    parse(&p, c->text, "TV/2099/1", "2020-01-10", NULL);
+    EXPECT(p.st == CIK_OK && p.e.n == c->n, "bind %s: %zu edits, want %zu", c->name, p.e.n, c->n);
+    for (size_t i = 0; i < p.e.n && i < c->n && p.st == CIK_OK; i++) {
+        const am_edit *e = &p.e.e[i];
+        const bind_want *w = &c->w[i];
+        EXPECT(e->target_count && strcmp(e->targets[0].from, w->target) == 0,
+               "bind %s: record %zu target %s, want %s", c->name, i,
+               e->target_count ? e->targets[0].from : "(none)", w->target);
+        if (!e->target_count)
+            continue;
+        EXPECT(e->targets[0].scope == w->scope, "bind %s: %s scope %u (%s), want %u", c->name,
+               w->target, e->targets[0].scope, cik_am_bind_name(e->targets[0].bind), w->scope);
+        if (w->scope == AM_SCOPE_UNBOUND)
+            EXPECT(e->support != AM_SUPPORTED, "bind %s: %s unbound but supported", c->name,
+                   w->target);
+        else if (e->targets[0].scope != AC_SCOPE_UNIT)
+            EXPECT(e->support == AM_SUPPORTED, "bind %s: %s support %d", c->name, w->target,
+                   (int)e->support);
+        if (w->sentences >= 0)
+            EXPECT(e->sentences == (uint32_t)w->sentences, "bind %s: %s sentences %u, want %d",
+                   c->name, w->target, e->sentences, w->sentences);
+    }
+    done(&p);
+    return failures - before;
+}
+
+static void test_phase0_binding(void) {
+    mt_preamble = true;
+    size_t failed = 0, n = sizeof BIND_CASES / sizeof BIND_CASES[0];
+    for (size_t k = 0; k < n; k++)
+        failed += bind_case_failures(&BIND_CASES[k]) != 0;
+    if (failed)
+        fprintf(stderr, "phase 0 binding: %zu of %zu fixtures failed\n", failed, n);
+}
+
 int main(void) {
     test_recognisers();
     test_list_items();
@@ -1338,6 +1516,7 @@ int main(void) {
     test_a2b_evidence();
     test_a2b_audit();
     test_a2b_decisions();
+    test_phase0_binding();
     mt_preamble = false; /* the corpus fixtures check offsets: as written */
     test_determinism_and_provenance();
     test_allocation_failures();

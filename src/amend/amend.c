@@ -627,6 +627,8 @@ static void expand_target(const am_target *t, am_targets *out) {
         r.t[k].ev = t->ev;
         r.t[k].scope = t->scope;
         r.t[k].scope_ev = t->scope_ev;
+        r.t[k].bind = t->bind;
+        r.t[k].sentence = t->sentence;
     }
     if (r.n)
         *out = r;
@@ -689,6 +691,8 @@ static uint8_t scope_in(am_text x, const am_quotes *qs, size_t from, size_t to, 
         uint8_t scope;
     } words[] = {{"nyitó szövegrész", AC_SCOPE_OPENING},
                  {"bevezető szövegrész", AC_SCOPE_OPENING},
+                 {"felvezető szövegrész", AC_SCOPE_OPENING},
+                 {"bevezető rendelkezés", AC_SCOPE_OPENING},
                  {"záró szövegrész", AC_SCOPE_CLOSING},
                  {"címében", AC_SCOPE_TITLE},
                  {"címéből", AC_SCOPE_TITLE}};
@@ -707,26 +711,412 @@ static uint8_t scope_in(am_text x, const am_quotes *qs, size_t from, size_t to, 
     return scope;
 }
 
-/* Each target's scope: the words after its own citation, up to the next
- * listed target's citation or limit ("6. § (1) bekezdés nyitó
- * szövegrészében, 7. § (2) bekezdésében …": the opening words of § 6 (1)
- * only). */
+/* ---- A3 phase 0: the binding of scope words to listed designations (amend.h) --------- */
+
+/* What the words after a designation, up to the next listed one, do with it. */
+typedef enum {
+    TL_NEUTRAL = 0, /* labels, coordinators, articles, unmarked heads: nothing of their own */
+    TL_UNIT,        /* a case-marked head ends the conjunct: the whole unit */
+    TL_SCOPE,       /* a qualifier of the table: its region */
+    TL_SENTENCE,    /* sentence words ("második mondatában") */
+    TL_UNKNOWN,     /* a qualifier the table does not hold ("nyitó mondata", "x szövegrészében") */
+    TL_OTHER,       /* a word the binding does not read, scope words after it */
+    TL_OTHER_PLAIN  /* a word the binding does not read, no scope words after it */
+} am_tail_kind;
+
+typedef struct {
+    uint8_t kind;  /* am_tail_kind */
+    uint8_t scope; /* TL_SCOPE: the ac_scope */
+    bool bare;     /* TL_NEUTRAL: an unmarked head among the words ("(2) bekezdés és") */
+    am_span ev;    /* the qualifier's words */
+} am_tail;
+
+static bool tok_is(const unsigned char *t, size_t b, size_t e, const char *w) {
+    size_t n = strlen(w);
+    return e - b == n && memcmp(t + b, w, n) == 0;
+}
+
+static bool tok_starts(const unsigned char *t, size_t b, size_t e, const char *w) {
+    size_t n = strlen(w);
+    return e - b >= n && memcmp(t + b, w, n) == 0;
+}
+
+static bool tok_ends(const unsigned char *t, size_t b, size_t e, const char *w) {
+    size_t n = strlen(w);
+    return e - b >= n && memcmp(t + e - n, w, n) == 0;
+}
+
+/* the qualifiers of Jszr. § 47 and their synonyms in the corpus (bevezető rendelkezés:
+ * audit packet a6i-170, a list item's opening words) */
+static const struct {
+    const char *w;
+    uint8_t scope;
+} QUALIFIERS[] = {{"nyitó szövegrész", AC_SCOPE_OPENING},
+                  {"bevezető szövegrész", AC_SCOPE_OPENING},
+                  {"felvezető szövegrész", AC_SCOPE_OPENING},
+                  {"bevezető rendelkezés", AC_SCOPE_OPENING},
+                  {"záró szövegrész", AC_SCOPE_CLOSING}};
+
+/* the heads of a designation ("§", "bekezdés", "pont", …); "alpont" before "pont" */
+static const char *const HEADS[] = {"alpont", "bekezdés", "pont",  "melléklet", "cikk",
+                                    "§",      "fejezet",  "alcím", "szakasz",   "táblázat",
+                                    "oszlop", "rész",     "sor"};
+
+static const char *const NEUTRAL_WORDS[] = {
+    "és",       "valamint", "illetve", "ill.",    "továbbá", "vagy", "s",
+    "a",        "az",       "–",       "-",       "számú",   "első", "második",
+    "harmadik", "negyedik", "ötödik",  "hatodik", "utolsó"};
+
+/* a label or label range as written: "16.", "(1)", "b)", "(1)–(3)", "12/A.", "IV." */
+static bool label_token(const unsigned char *t, size_t b, size_t e) {
+    if (e - b > 24)
+        return false;
+    bool mark = false, roman = true;
+    for (size_t i = b; i < e; i++) {
+        unsigned char c = t[i];
+        if (c >= '0' && c <= '9')
+            mark = true;
+        else if (c == ')')
+            mark = true;
+        else if (c == 0xE2 && i + 2 < e && t[i + 1] == 0x80 && t[i + 2] == 0x93)
+            i += 2; /* an en dash inside a range */
+        else if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '(' || c == '.' ||
+                   c == '/' || c == '-'))
+            return false;
+        if (!(c == 'I' || c == 'V' || c == 'X' || c == 'L' || c == 'C' || c == '.'))
+            roman = false;
+    }
+    return mark || (roman && e > b + 1 && t[e - 1] == '.');
+}
+
+/* 1: an unmarked head ("bekezdés", or the genitive "bekezdésének", "§-ának": a possessor of
+ * the words after it); 2: a case-marked head ("bekezdésében", "§-ában", "pontja"): the end of
+ * its conjunct; 0: no head */
+static int head_token(const unsigned char *t, size_t b, size_t e) {
+    for (size_t k = 0; k < sizeof HEADS / sizeof HEADS[0]; k++) {
+        if (!tok_starts(t, b, e, HEADS[k]))
+            continue;
+        size_t r = b + strlen(HEADS[k]);
+        if (r == e)
+            return 1;
+        bool sign = HEADS[k][0] == '\xc2';
+        if (sign ? t[r] != '-' : !((t[r] >= 'a' && t[r] <= 'z') || t[r] >= 0x80))
+            continue;
+        return tok_ends(t, r, e, "nak") || tok_ends(t, r, e, "nek") ? 1 : 2;
+    }
+    return 0;
+}
+
+/* scope words anywhere in the unquoted part of [b, e): a qualifier, sentence words, or a
+ * "szövegrész" / "rendelkezés" word */
+static size_t scope_words_at(am_text x, const am_quotes *qs, size_t b, size_t e) {
+    static const char *const w[] = {"szövegrész", "mondat", "címében", "címéből",
+                                    "bevezető rendelkezés"};
+    size_t best = SIZE_MAX;
+    for (size_t k = 0; k < sizeof w / sizeof w[0]; k++) {
+        size_t i = find_unquoted(x, qs, b, e, w[k]);
+        if (i < best)
+            best = i;
+    }
+    return best;
+}
+
+/* the words [b, e) after a designation, read token by token */
+static am_tail read_tail(am_text x, const am_quotes *qs, size_t b, size_t e, size_t limit) {
+    am_tail r = {TL_NEUTRAL, AC_SCOPE_UNIT, false, {0, 0}};
+    const unsigned char *t = x.t;
+    size_t i = b;
+    for (;;) {
+        while (i < e && is_space(t[i]))
+            i++;
+        if (i >= e)
+            return r;
+        size_t j = i;
+        while (j < e && !is_space(t[j]))
+            j++;
+        size_t k = j; /* the token without its trailing punctuation */
+        while (k > i && (t[k - 1] == ',' || t[k - 1] == ';' || t[k - 1] == ':'))
+            k--;
+        size_t ni = j; /* the next token */
+        while (ni < e && is_space(t[ni]))
+            ni++;
+        size_t nj = ni;
+        while (nj < e && !is_space(t[nj]))
+            nj++;
+        if (quote_at(qs, i)) {
+            r.kind = TL_OTHER;
+            return r;
+        }
+        if (k == i) { /* punctuation alone: ", " between labels */
+            i = j;
+            continue;
+        }
+        for (size_t q = 0; q < sizeof QUALIFIERS / sizeof QUALIFIERS[0]; q++) {
+            size_t m = match_at(t, e, i, QUALIFIERS[q].w);
+            if (m) {
+                r.kind = TL_SCOPE;
+                r.scope = QUALIFIERS[q].scope;
+                r.ev.begin = i;
+                r.ev.end = m;
+                return r;
+            }
+        }
+        if (tok_starts(t, i, k, "címében") || tok_starts(t, i, k, "címéből")) {
+            r.kind = TL_SCOPE;
+            r.scope = AC_SCOPE_TITLE;
+            r.ev.begin = i;
+            r.ev.end = k;
+            return r;
+        }
+        /* a qualifier word the table does not hold: "nyitó mondata", "x szövegrészében" */
+        if (tok_starts(t, i, k, "szövegrész") || tok_starts(t, i, k, "rendelkezés") ||
+            (ni < e &&
+             (tok_starts(t, ni, nj, "szövegrész") ||
+              ((tok_is(t, i, k, "nyitó") || tok_is(t, i, k, "bevezető") ||
+                tok_is(t, i, k, "felvezető") || tok_is(t, i, k, "záró")) &&
+               (tok_starts(t, ni, nj, "mondat") || tok_starts(t, ni, nj, "rendelkezés")))))) {
+            r.kind = TL_UNKNOWN;
+            r.ev.begin = i;
+            r.ev.end = nj > j ? nj : k;
+            return r;
+        }
+        if (tok_starts(t, i, k, "mondat")) {
+            r.kind = TL_SENTENCE;
+            r.ev.begin = i;
+            r.ev.end = k;
+            return r;
+        }
+        int h = head_token(t, i, k);
+        if (h == 2) {
+            r.kind = TL_UNIT;
+            return r;
+        }
+        if (h == 1) {
+            r.bare = true;
+        } else {
+            bool neutral = label_token(t, i, k);
+            for (size_t w = 0; w < sizeof NEUTRAL_WORDS / sizeof NEUTRAL_WORDS[0] && !neutral; w++)
+                neutral = tok_is(t, i, k, NEUTRAL_WORDS[w]);
+            if (!neutral) {
+                r.kind = scope_words_at(x, qs, i, limit) != SIZE_MAX ? TL_OTHER : TL_OTHER_PLAIN;
+                return r;
+            }
+        }
+        i = j;
+    }
+}
+
+static bool alnum_byte(unsigned char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+/* Is the label of kind `kind` written at i ("7. §", "(2)", "b)", "3.", "2. melléklet")?
+ * Returns the end of the label proper (before "§" or "melléklet", which the tail reads as
+ * the head), or 0. */
+static size_t label_written_at(am_text x, size_t i, uint8_t kind, const char *lab) {
+    const unsigned char *t = x.t;
+    size_t n = strlen(lab);
+    if (i + n > x.n || memcmp(t + i, lab, n) != 0)
+        return 0;
+    /* nothing of a longer label before it ("12/A" in "112/A") */
+    if (i && (alnum_byte(t[i - 1]) || t[i - 1] == '.' || t[i - 1] == '/'))
+        return 0;
+    size_t e = i + n;
+    switch (kind) {
+    case CA_SECTION:
+    case CA_ARTICLE:
+    case CA_ANNEX: {
+        if (e >= x.n || t[e] != '.')
+            return 0;
+        e++;
+        const char *h = kind == CA_SECTION ? "\xc2\xa7" : kind == CA_ARTICLE ? "cikk" : NULL;
+        size_t s = e;
+        while (s < x.n && (t[s] == ' ' || t[s] == '\n' || t[s] == '\t' || t[s] == '\r'))
+            s++;
+        if (h)
+            return match_at(t, x.n, s, h) ? e : 0;
+        return match_at(t, x.n, s, "melléklet") || match_at(t, x.n, s, "számú melléklet") ? e : 0;
+    }
+    case CA_PARAGRAPH:
+        return e;
+    case CA_POINT: {
+        if (e < x.n && alnum_byte(t[e]))
+            return 0; /* "3." in "3.7." */
+        if (lab[n - 1] == '.') {
+            /* "16." of a section, an article or an annex is no point */
+            size_t s = e;
+            while (s < x.n && is_space(t[s]))
+                s++;
+            if (match_at(t, x.n, s, "\xc2\xa7") || match_at(t, x.n, s, "cikk") ||
+                match_at(t, x.n, s, "melléklet") || match_at(t, x.n, s, "számú"))
+                return 0;
+        }
+        return e;
+    }
+    default:
+        return 0;
+    }
+}
+
+/* The designation of address addr written in [from, to): its last unit's label, first
+ * occurrence outside quotations. */
+static bool anchor_of(am_text x, const am_quotes *qs, const char *addr, size_t from, size_t to,
+                      size_t *b, size_t *e) {
+    cik_addr a;
+    if (!cik_addr_parse(addr, strlen(addr), &a) || !a.n || ca_is_container(a.e[a.n - 1].kind))
+        return false;
+    const ca_elem *l = &a.e[a.n - 1];
+    for (size_t i = from; i < to && i < x.n; i++) {
+        if (quote_at(qs, i))
+            continue;
+        size_t k = label_written_at(x, i, l->kind, l->label);
+        if (k) {
+            *b = i;
+            *e = k;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void scope_unbound(am_target *t, uint8_t why) {
+    t->scope = AM_SCOPE_UNBOUND;
+    t->bind = why;
+    t->sentence = AM_SENT_EDIT;
+}
+
+/* the scope as read before phase 0: the first qualifier after the target's citation */
+static void legacy_scope(am_text x, const am_quotes *qs, am_target *t, size_t bound) {
+    t->scope = scope_in(x, qs, t->ev.end, bound, &t->scope_ev);
+}
+
+/* The scopes of the listed targets part[0..np) (in text order), each designated by a
+ * citation before limit: the binding rule of amend.h. */
+static void bind_list(am_text x, const am_quotes *qs, am_targets *ts, const uint32_t *part,
+                      uint32_t np, size_t limit, const size_t *bound) {
+    size_t ab[AM_TARGETS_MAX], ae[AM_TARGETS_MAX], cur = 0;
+    bool found = true;
+    for (uint32_t p = 0; p < np && found; p++) {
+        const am_target *t = &ts->t[part[p]];
+        size_t from = t->ev.begin > cur ? (size_t)t->ev.begin : cur;
+        found = anchor_of(x, qs, t->from, from, (size_t)t->ev.end, &ab[p], &ae[p]);
+        size_t b2, e2;
+        if (found && t->to[0]) { /* a range: the designation ends at its last label */
+            found = anchor_of(x, qs, t->to, ae[p], limit, &b2, &e2);
+            ae[p] = e2;
+        }
+        cur = found ? ae[p] : cur;
+    }
+    size_t first = (size_t)ts->t[part[0]].ev.begin;
+    if (!found) {
+        /* no scope words: nothing to bind; one target: the words follow it */
+        if (scope_words_at(x, qs, first, limit) == SIZE_MAX || np == 1) {
+            for (uint32_t p = 0; p < np; p++)
+                legacy_scope(x, qs, &ts->t[part[p]], bound[p]);
+            return;
+        }
+        for (uint32_t p = 0; p < np; p++)
+            scope_unbound(&ts->t[part[p]], AM_BIND_NO_ANCHOR);
+        return;
+    }
+    am_tail tl[AM_TARGETS_MAX];
+    bool words = false;
+    for (uint32_t p = 0; p < np; p++) {
+        size_t te = p + 1 < np ? ab[p + 1] : limit;
+        /* another target's citation (one not bound here) ends the words too */
+        for (uint32_t j = 0; j < ts->n; j++)
+            if (ts->t[j].ev.begin > ae[p] && ts->t[j].ev.begin < te && ts->t[j].ev.end)
+                te = (size_t)ts->t[j].ev.begin;
+        tl[p] = read_tail(x, qs, ae[p], te > ae[p] ? te : ae[p], limit);
+        words |= tl[p].kind == TL_SCOPE || tl[p].kind == TL_SENTENCE || tl[p].kind == TL_UNKNOWN ||
+                 tl[p].kind == TL_OTHER;
+    }
+    /* no scope words after any listed designation: every target is its whole unit (scope words
+     * after a case-marked head belong to a designation that is not listed here, never to these) */
+    if (!words)
+        return;
+    uint32_t sentences = 0;
+    for (uint32_t q = np; q-- > 0;) {
+        am_target *t = &ts->t[part[q]];
+        t->scope = AC_SCOPE_UNIT;
+        t->scope_ev.begin = t->scope_ev.end = 0;
+        t->bind = AM_BIND_OWN;
+        t->sentence = AM_SENT_EDIT;
+        switch (tl[q].kind) {
+        case TL_SCOPE:
+            t->scope = tl[q].scope;
+            t->scope_ev = tl[q].ev;
+            break;
+        case TL_SENTENCE:
+            t->sentence = AM_SENT_BOUND;
+            sentences++;
+            break;
+        case TL_UNKNOWN:
+            scope_unbound(t, AM_BIND_UNKNOWN);
+            t->scope_ev = tl[q].ev;
+            break;
+        case TL_OTHER:
+            scope_unbound(t, AM_BIND_UNREAD);
+            break;
+        case TL_NEUTRAL:
+            if (q + 1 == np)
+                break; /* nothing after the last designation: the whole unit */
+            {
+                const am_target *nx = &ts->t[part[q + 1]];
+                t->scope = nx->scope;
+                t->scope_ev = nx->scope_ev;
+                t->sentence = nx->sentence;
+                t->bind = nx->scope == AM_SCOPE_UNBOUND ? nx->bind : AM_BIND_SHARED;
+                /* "(2) bekezdés és (3) bekezdés nyitó …": each designation has its own head,
+                 * the second carries the words; Jszr. § 47 shares a head, never words */
+                if (tl[q].bare && nx->scope != AM_SCOPE_UNBOUND &&
+                    (nx->scope != AC_SCOPE_UNIT || nx->sentence == AM_SENT_BOUND))
+                    scope_unbound(t, AM_BIND_REPEATED_HEAD);
+            }
+            break;
+        default: /* TL_UNIT, TL_OTHER_PLAIN: the whole unit */
+            break;
+        }
+    }
+    /* sentence words name some listed designations: the others have none; more than one set
+     * of them is not read apart (sentence_refs reads the instruction's) */
+    bool bound_any = false;
+    for (uint32_t p = 0; p < np; p++)
+        bound_any |= ts->t[part[p]].sentence == AM_SENT_BOUND;
+    for (uint32_t p = 0; p < np && bound_any; p++) {
+        am_target *t = &ts->t[part[p]];
+        if (t->scope == AM_SCOPE_UNBOUND)
+            continue;
+        if (t->sentence != AM_SENT_BOUND)
+            t->sentence = AM_SENT_OTHER;
+        else if (sentences > 1)
+            scope_unbound(t, AM_BIND_SENTENCES);
+    }
+}
+
+/* Each target's scope: the words after its own designation (bind_list), up to the next
+ * listed designation or limit ("6. § (1) bekezdés nyitó szövegrészében, 7. § (2)
+ * bekezdésében …": the opening words of § 6 (1) only). */
 static void assign_scopes(am_text x, const am_quotes *qs, am_targets *ts, size_t limit,
                           size_t open_end, size_t body_start) {
+    uint32_t part[AM_TARGETS_MAX], np = 0;
+    size_t bound[AM_TARGETS_MAX];
     for (uint32_t k = 0; k < ts->n; k++) {
         am_target *t = &ts->t[k];
         t->scope = AC_SCOPE_UNIT;
         t->scope_ev.begin = t->scope_ev.end = 0;
+        t->bind = AM_BIND_LEGACY;
+        t->sentence = AM_SENT_EDIT;
         if (!t->ev.end || t->ev.end > limit || t->ev_kind == AC_EV_LABEL ||
             t->ev_kind == AC_EV_INSTRUMENT)
             continue;
-        size_t bound = limit;
+        size_t b = limit;
         for (uint32_t j = 0; j < ts->n; j++)
-            if (ts->t[j].ev.begin > t->ev.begin && ts->t[j].ev.begin < bound)
-                bound = ts->t[j].ev.begin;
+            if (ts->t[j].ev.begin > t->ev.begin && ts->t[j].ev.begin < b)
+                b = ts->t[j].ev.begin;
         /* a target in the parent's opening words: its scope there too, never
          * a sibling item's words */
-        if (t->ev_kind == AC_EV_PARENT && open_end && open_end < bound) {
+        if (t->ev_kind == AC_EV_PARENT && open_end && open_end < b) {
             /* the parent's words after the citation, then the item's own words
              * up to its quotation ("Az R2. 1. melléklet … a) címében a „…”") */
             t->scope = scope_in(x, qs, t->ev.end, open_end, &t->scope_ev);
@@ -734,8 +1124,17 @@ static void assign_scopes(am_text x, const am_quotes *qs, am_targets *ts, size_t
                 t->scope = scope_in(x, qs, body_start, limit, &t->scope_ev);
             continue;
         }
-        t->scope = scope_in(x, qs, t->ev.end, bound, &t->scope_ev);
+        bound[np] = b;
+        part[np++] = k;
     }
+    if (np)
+        bind_list(x, qs, ts, part, np, limit, bound);
+}
+
+const char *cik_am_bind_name(uint8_t bind) {
+    static const char *const names[] = {"legacy",        "own",     "shared", "no_anchor",
+                                        "repeated_head", "unknown", "unread", "sentences"};
+    return bind < AM_BIND_KINDS ? names[bind] : "?";
 }
 
 /* ---- A2b: whole instruments, titles named by their words ---------------------- */
@@ -2786,12 +3185,12 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
         if (op == AM_REPLACE_TEXT || op == AM_REPEAL_TEXT) {
             /* "a „X” szövegrész helyébe a „Y”": old before "szövegrész", new
              * after "helyébe"; one edit per pair and per target unit */
-            size_t pos = c.body_start;
+            size_t pos = c.body_start, scan = pos;
             bool any = false;
             am_targets prev; /* the previous pair's targets */
             memset(&prev, 0, sizeof prev);
             for (;;) {
-                size_t sz = find_unquoted(x, &qs, pos, c.body_end, "szövegrész");
+                size_t sz = find_unquoted(x, &qs, scan, c.body_end, "szövegrész");
                 if (sz == SIZE_MAX)
                     break;
                 const am_quote *old = NULL, *neu = NULL;
@@ -2800,8 +3199,20 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                         old = q[k];
                 if (!old) {
                     /* "nyitó szövegrészében a „X” szövegrész …": a word, not
-                     * the frame of a pair */
-                    pos = sz + 1;
+                     * the frame of a pair. A scope word (the possessive
+                     * "szövegrészé…", "szövegrésze") leaves the designations
+                     * before it the pair's (A3 phase 0: "5. § (1) bekezdés záró
+                     * szövegrészében, valamint 6. § (2) bekezdésében" designates
+                     * both); any other is a pair whose quotation was not read,
+                     * and the designations before it are not this pair's */
+                    size_t wd = sz + strlen("szövegrész");
+                    bool scope_word =
+                        wd < c.body_end &&
+                        ((wd + 1 < c.body_end && x.t[wd] == 0xC3 && x.t[wd + 1] == 0xA9) ||
+                         (x.t[wd] == 'e' && (wd + 1 >= c.body_end || x.t[wd + 1] != 'k')));
+                    scan = sz + 1;
+                    if (!scope_word)
+                        pos = scan;
                     continue;
                 }
                 size_t hb = find_unquoted(x, &qs, sz, c.body_end, "helyébe");
@@ -2855,12 +3266,15 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                         for (uint32_t m = 0; st == CIK_OK && m < ex.n; m++) {
                             g.target_count = 1;
                             g.targets[0] = ex.t[m];
+                            /* a list's sentence words name another designation (A3 phase 0) */
+                            g.sentences = ex.t[m].sentence == AM_SENT_OTHER ? 0 : f.sentences;
                             st = push_edit(a, out, &g);
                         }
                     }
                     any = true;
                 }
                 pos = (neu ? neu->close : sz) + 1;
+                scan = pos;
                 if (st)
                     break;
             }
@@ -2883,6 +3297,8 @@ cik_status cik_amend_build(const cik_alloc *a, const unsigned char *text, size_t
                     am_edit f = e;
                     f.target_count = 1;
                     f.targets[0] = ex.t[m];
+                    if (ex.t[m].sentence == AM_SENT_OTHER)
+                        f.sentences = 0; /* a list's sentence words name another (A3 phase 0) */
                     st = push_edit(a, out, &f);
                 }
             }

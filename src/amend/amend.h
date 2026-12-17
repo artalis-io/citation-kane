@@ -100,9 +100,43 @@ typedef struct {
                                 whole-instrument target */
     uint8_t ev_kind;         /* ac_evidence: what names the target */
     am_span ev;              /* the evidence's span, bytes into the text */
-    uint8_t scope;           /* ac_scope: the region of the unit acted in */
+    uint8_t scope;           /* ac_scope: the region of the unit acted in, or AM_SCOPE_UNBOUND */
     am_span scope_ev;        /* the words selecting it ("nyitó szövegrészében"), or {0, 0} */
+    uint8_t bind;            /* am_bind: how the scope words were bound to this target */
+    uint8_t sentence;        /* am_sentence: whether a list's sentence words name this target */
 } am_target;
+
+/* A3 phase 0 (docs/validation/a3-phase0-corrective-2026-12-18.md): a qualifier ("nyitó
+ * szövegrészében", "záró szövegrészében", "címében", "második mondatában") binds only the
+ * designation it grammatically attaches to. In a list of locations each conjunct ends in its
+ * own case-marked head: "2. § (7) bekezdésében" (the whole unit), "17. § (2) bekezdés záró
+ * szövegrészében" (the head "bekezdés" unmarked or genitive, the qualifier marked: its region).
+ * Labels coordinated under one head share it and what it carries ("(2) és (3) bekezdés nyitó
+ * szövegrészében", "a) és b) pontjában"). Whatever the grammar does not settle is refused, never
+ * distributed: the target's scope is AM_SCOPE_UNBOUND, which acceptance refuses (it is no
+ * ac_scope), with the reason in bind. */
+#define AM_SCOPE_UNBOUND 15u
+
+typedef enum {
+    AM_BIND_LEGACY = 0, /* no scope words near the list: the scope as read before phase 0 */
+    AM_BIND_OWN,        /* the words after the target's own designation */
+    AM_BIND_SHARED,     /* a label coordinated under the next designation's head: its words */
+    /* refusals (scope AM_SCOPE_UNBOUND) */
+    AM_BIND_NO_ANCHOR,     /* a listed designation was not found in the text, in order */
+    AM_BIND_REPEATED_HEAD, /* "(2) bekezdés és (3) bekezdés nyitó …": no shared head */
+    AM_BIND_UNKNOWN,       /* a qualifier the table does not hold ("nyitó mondata") */
+    AM_BIND_UNREAD,        /* a word the grammar does not read before scope words */
+    AM_BIND_SENTENCES,     /* sentence words for more than one listed designation */
+    AM_BIND_KINDS
+} am_bind;
+
+typedef enum {
+    AM_SENT_EDIT = 0, /* the edit's sentences (sentence_refs) apply as read */
+    AM_SENT_BOUND,    /* a list's sentence words attach to this target */
+    AM_SENT_OTHER     /* a list's sentence words attach to another target: none here */
+} am_sentence;
+
+const char *cik_am_bind_name(uint8_t bind);
 
 #define AM_TARGETS_MAX 8u
 

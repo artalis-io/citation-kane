@@ -1006,6 +1006,11 @@ int main(int argc, char **argv) {
         static const char *const scopes[] = {"unit", "opening", "closing", "title"};
         if (e->target_count && e->targets[0].scope && e->targets[0].scope < AC_SCOPE_KINDS)
             printf(",\"scope\":\"%s\"", scopes[e->targets[0].scope]);
+        else if (e->target_count && e->targets[0].scope == AM_SCOPE_UNBOUND)
+            printf(",\"scope\":\"unbound\"");
+        /* A3 phase 0: how the scope words were bound (amend.h, am_bind), when any were read */
+        if (e->target_count && e->targets[0].bind != AM_BIND_LEGACY)
+            printf(",\"scope_binding\":\"%s\"", cik_am_bind_name(e->targets[0].bind));
         printf(",\"carrier_span\":[%llu,%llu]", (unsigned long long)e->carrier_span.begin,
                (unsigned long long)e->carrier_span.end);
         if (e->new_text.count)
