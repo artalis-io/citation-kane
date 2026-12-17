@@ -758,9 +758,9 @@ static const struct {
                   {"záró szövegrész", AC_SCOPE_CLOSING}};
 
 /* the heads of a designation ("§", "bekezdés", "pont", …); "alpont" before "pont" */
-static const char *const HEADS[] = {"alpont", "bekezdés", "pont",  "melléklet", "cikk",
-                                    "§",      "fejezet",  "alcím", "szakasz",   "táblázat",
-                                    "oszlop", "rész",     "sor"};
+static const char *const HEADS[] = {"alpont", "bekezdés", "pont",  "melléklet",  "cikk",
+                                    "§",      "fejezet",  "alcím", "szakasz",    "táblázat",
+                                    "oszlop", "rész",     "sor",   "rendelkezés"};
 
 static const char *const NEUTRAL_WORDS[] = {
     "és",       "valamint", "illetve", "ill.",    "továbbá", "vagy", "s",
@@ -869,7 +869,7 @@ static am_tail read_tail(am_text x, const am_quotes *qs, size_t b, size_t e, siz
             return r;
         }
         /* a qualifier word the table does not hold: "nyitó mondata", "x szövegrészében" */
-        if (tok_starts(t, i, k, "szövegrész") || tok_starts(t, i, k, "rendelkezés") ||
+        if (tok_starts(t, i, k, "szövegrész") ||
             (ni < e &&
              (tok_starts(t, ni, nj, "szövegrész") ||
               ((tok_is(t, i, k, "nyitó") || tok_is(t, i, k, "bevezető") ||
@@ -913,13 +913,32 @@ static bool alnum_byte(unsigned char c) {
 /* Is the label of kind `kind` written at i ("7. §", "(2)", "b)", "3.", "2. melléklet")?
  * Returns the end of the label proper (before "§" or "melléklet", which the tail reads as
  * the head), or 0. */
+/* a range dash at i followed by a digit ("4–6. §", "3–12. pontjában") */
+static bool range_dash(am_text x, size_t i) {
+    const unsigned char *t = x.t;
+    size_t d = 0;
+    if (i < x.n && t[i] == '-')
+        d = i + 1;
+    else if (i + 3 <= x.n && t[i] == 0xE2 && t[i + 1] == 0x80 && t[i + 2] == 0x93)
+        d = i + 3;
+    return d && d < x.n && t[d] >= '0' && t[d] <= '9';
+}
+
 static size_t label_written_at(am_text x, size_t i, uint8_t kind, const char *lab) {
     const unsigned char *t = x.t;
     size_t n = strlen(lab);
-    if (i + n > x.n || memcmp(t + i, lab, n) != 0)
-        return 0;
     /* nothing of a longer label before it ("12/A" in "112/A") */
     if (i && (alnum_byte(t[i - 1]) || t[i - 1] == '.' || t[i - 1] == '/'))
+        return 0;
+    /* the first label of a written range: "4–6. §" for § 4, "3–12. pontjában" for 3. (the
+     * range's last label is located after it) */
+    bool dotted = n > 1 && lab[n - 1] == '.';
+    size_t bare = dotted ? n - 1 : n;
+    if ((kind == CA_SECTION || kind == CA_ARTICLE || kind == CA_ANNEX ||
+         (kind == CA_POINT && dotted)) &&
+        i + bare <= x.n && memcmp(t + i, lab, bare) == 0 && range_dash(x, i + bare))
+        return i + bare;
+    if (i + n > x.n || memcmp(t + i, lab, n) != 0)
         return 0;
     size_t e = i + n;
     switch (kind) {

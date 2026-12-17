@@ -72,6 +72,8 @@ MUTANTS = [
     ("two sentence sets accepted", "        else if (sentences > 1)", "        else if (0)"),
     ("bevezető rendelkezés not opening", "                  {\"bevezető rendelkezés\", AC_SCOPE_OPENING},\n                  {\"záró", "                  {\"záró"),
     ("qualifier word ends the pair frame", "                    if (!scope_word)\n                        pos = scan;", "                    pos = scan;"),
+    ("range's first label not located", "        return i + bare;", "        return 0;"),
+    ("provisions read as a qualifier", "\"oszlop\", \"rész\",     \"sor\",   \"rendelkezés\"};", "\"oszlop\", \"rész\",     \"sor\"};"),
     ("unread pair keeps the frame", "                    if (!scope_word)\n                        pos = scan;", "                    (void)scope_word;"),
     ("internal as unbound", "            self_ref = own ? AM_SELF_INTERNAL : other ? AM_SELF_UNBOUND : AM_SELF_INTERNAL;", "            self_ref = own ? AM_SELF_INTERNAL : AM_SELF_UNBOUND;"),
     ("unbound as internal", "            self_ref = own ? AM_SELF_INTERNAL : other ? AM_SELF_UNBOUND : AM_SELF_INTERNAL;", "            self_ref = AM_SELF_INTERNAL;"),
