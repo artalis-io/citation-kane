@@ -190,35 +190,105 @@ static void per_location(emit_ctx *c, uint8_t op, size_t ob, size_t oe, size_t n
         obligation(c->out, op, &c->loc[k], false, NULL, ob, oe, nb, ne);
 }
 
-/* the units a payload opens: its leading label, and every later line opening with a label of
- * the same kind at the payload's own level */
-static void payload_units(emit_ctx *c, const unsigned char *t, size_t b, size_t e) {
-    sem_label first;
-    cik_sem_label(t, b, e, &first);
-    const vf_path *where = c->nloc ? &c->loc[0] : NULL;
-    if (!where) {
-        c->out->why |= INV_WHY_LOCATION;
-        return;
-    }
-    obligation(c->out, INV_INSERT, where, false, &first, 0, 0, b, e);
-    if (first.kind == CA_NONE)
-        return;
+/* the labels of kind k at the line starts of a payload, outside its inner quotations */
+static size_t line_labels(const unsigned char *t, size_t b, size_t e, uint8_t k, sem_label *out,
+                          size_t max) {
     sem_run inner[SEM_RUNS_MAX];
-    size_t ni = 0;
+    size_t ni = 0, n = 0;
     if (!cik_sem_runs(t, b, e, inner, SEM_RUNS_MAX, &ni))
-        return;
-    for (size_t k = 0; k < ni; k++)
-        for (size_t i = inner[k].b; i < inner[k].e; i++) {
-            if (t[i] != '\n')
-                continue;
-            size_t j = i + 1;
-            while (j < inner[k].e && (t[j] == ' ' || t[j] == '\t'))
+        return 0;
+    for (size_t r = 0; r < ni; r++)
+        for (size_t i = inner[r].b; i < inner[r].e; i++) {
+            if (i != b && t[i - 1] != '\n')
+                continue; /* a line start, or the payload's start */
+            size_t j = i;
+            while (j < inner[r].e && (t[j] == ' ' || t[j] == '\t'))
                 j++;
             sem_label x;
-            cik_sem_label_at(t, j, inner[k].e, &x);
-            if (x.kind == first.kind && x.kind != CA_PARAGRAPH && strcmp(x.label, first.label))
-                obligation(c->out, INV_INSERT, where, false, &x, 0, 0, b, e);
+            cik_sem_label_at(t, j, inner[r].e, &x);
+            bool dup = false;
+            for (size_t q = 0; q < n && !dup; q++)
+                dup = !strcmp(out[q].label, x.label);
+            if (x.kind == k && !dup && n < max)
+                out[n++] = x;
         }
+    return n;
+}
+
+#define UNITS_MAX 64u
+
+/* A payload clause: what replaces the location (REENACT, one per location), the units it
+ * inserts (INSERT, one per unit, matched by label: an inserted unit's designation is its new
+ * label, never a location), and the subtitle it inserts with them (INV_SUBTITLE). A chapter is
+ * inserted with its sections; a subtitle with its sections (its own number is no point). */
+static void payload_clause(emit_ctx *c, const unsigned char *t, bool ins, bool rep, bool sub,
+                           size_t b, size_t e) {
+    sem_label first;
+    cik_sem_label(t, b, e, &first);
+    sem_label units[UNITS_MAX];
+    size_t nu = 0;
+    uint8_t k = sub ? CA_SECTION : first.kind;
+    if (k == CA_NONE) { /* a heading before the first label: the kind of the label after it */
+        static const uint8_t kinds[] = {CA_SECTION, CA_PARAGRAPH, CA_POINT};
+        sem_label any;
+        for (size_t q = 0; q < sizeof kinds && k == CA_NONE; q++)
+            if (line_labels(t, b, e, kinds[q], &any, 1))
+                k = kinds[q];
+    }
+    if (k != CA_NONE)
+        nu = line_labels(t, b, e, k, units, UNITS_MAX);
+    if (first.kind == CA_CHAPTER) /* the chapter's sections */
+        nu += line_labels(t, b, e, CA_SECTION, units + nu, UNITS_MAX - nu);
+    if (rep) {
+        if (!c->nloc) {
+            c->out->why |= INV_WHY_LOCATION;
+            return;
+        }
+        for (size_t q = 0; q < c->nloc; q++)
+            obligation(c->out, INV_REENACT, &c->loc[q], false, NULL, 0, 0, b, e);
+    }
+    if (ins) {
+        size_t made = 0;
+        for (size_t u = 0; u < nu; u++) {
+            bool replaced = false; /* the re-enacted unit itself, when both verbs share a payload */
+            for (size_t q = 0; rep && q < c->nloc && !replaced; q++) {
+                const vf_path *pp = &c->loc[q];
+                replaced = pp->n && !strcmp(pp->s[pp->n - 1].lo, units[u].label);
+            }
+            if (!replaced) {
+                obligation(c->out, INV_INSERT, c->nloc ? &c->loc[0] : NULL, false, &units[u], 0, 0,
+                           b, e);
+                made++;
+            }
+        }
+        if (!made && !rep && !sub) { /* an unlabelled insertion: located by its designation */
+            if (!c->nloc)
+                c->out->why |= INV_WHY_LOCATION;
+            else
+                obligation(c->out, INV_INSERT, &c->loc[0], false, &first, 0, 0, b, e);
+        }
+    }
+    if (sub)
+        obligation(c->out, INV_SUBTITLE, NULL, false, NULL, 0, 0, b, e);
+}
+
+/* the end of the instruction's own words: bracketed context words before a payload ("(E rendelet
+ * alkalmazásában:)", "(Az egyéni foglalkoztatási megállapodás hatályát veszti, ha)") restate the
+ * target's text and are no verb of the instruction */
+static size_t own_words(const unsigned char *t, size_t b, size_t e) {
+    size_t z = e;
+    while (z > b && space(t[z - 1]))
+        z--;
+    if (z == b || t[z - 1] != ')')
+        return e;
+    unsigned depth = 0;
+    for (size_t i = z; i > b; i--) {
+        if (t[i - 1] == ')')
+            depth++;
+        else if (t[i - 1] == '(' && !--depth)
+            return i - 1;
+    }
+    return e;
 }
 
 /* past a provision's own leading label ("33. §", "(3)", "f)"): it designates the provision
@@ -279,7 +349,10 @@ void cik_inv_read(const unsigned char *t, size_t n, size_t cb, size_t ce, size_t
     bool pair = false, repeal = false, bare_chain = false, any_chain = false, quoted_since = false;
     /* the verbs anywhere in the skeleton (a repeal's verb may precede its designations) */
     for (size_t k = 0; k < r.nel; k++)
-        if (r.el[k].kind == EL_WORDS && repeal_verb(t, r.el[k].b, r.el[k].e))
+        if (r.el[k].kind == EL_WORDS && repeal_verb(t, r.el[k].b,
+                                                    k + 1 < r.nel && r.el[k + 1].kind == EL_QUOTE
+                                                        ? own_words(t, r.el[k].b, r.el[k].e)
+                                                        : r.el[k].e))
             repeal = true;
     for (size_t k = 0; k < r.nel; k++) {
         const element *x = &r.el[k];
@@ -351,26 +424,23 @@ void cik_inv_read(const unsigned char *t, size_t n, size_t cb, size_t ce, size_t
             nolds++;
             continue;
         }
-        if (before &&
-            (insert_verb(t, before->b, before->e) || replace_verb(t, before->b, before->e) ||
-             has(t, before->b, before->e, "a k\xc3\xb6vetkez\xc5\x91"))) {
-            if (nolds) {
-                out->why |= INV_WHY_PAIR;
-                nolds = 0;
-            }
-            bool sub = has(t, before->b, before->e, "alc\xc3\xadm");
-            if (insert_verb(t, before->b, before->e) ||
-                (!replace_verb(t, before->b, before->e) && insert_verb(t, ab, ae)))
-                payload_units(&c, t, x->b, x->e);
-            else if (replace_verb(t, before->b, before->e) || has(t, ab, ae, "l\xc3\xa9p"))
-                per_location(&c, INV_REENACT, 0, 0, x->b, x->e);
-            else {
-                out->why |= INV_WHY_QUOTE;
+        if (before) {
+            size_t be = own_words(t, before->b, before->e);
+            bool iv = insert_verb(t, before->b, be), rv = replace_verb(t, before->b, be);
+            bool ins = iv || (!rv && insert_verb(t, ab, ae));
+            bool rep = rv || (!ins && has(t, ab, ae, "l\xc3\xa9p"));
+            if (ins || rep || has(t, before->b, be, "a k\xc3\xb6vetkez\xc5\x91")) {
+                if (nolds) {
+                    out->why |= INV_WHY_PAIR;
+                    nolds = 0;
+                }
+                if (!ins && !rep) {
+                    out->why |= INV_WHY_QUOTE;
+                    continue;
+                }
+                payload_clause(&c, t, ins, rep, has(t, before->b, be, "alc\xc3\xadm"), x->b, x->e);
                 continue;
             }
-            if (sub && c.nloc)
-                obligation(out, INV_SUBTITLE, &c.loc[0], false, NULL, 0, 0, x->b, x->e);
-            continue;
         }
         out->why |= INV_WHY_QUOTE;
     }
@@ -428,6 +498,13 @@ static bool whole(const unsigned char *t, const am_text_ref *f, uint64_t qb, uin
     return b == qb && e == qe;
 }
 
+static bool range_path(const vf_path *p);
+
+/* a range obligation: a location range, never an inserted unit (matched by its label) */
+static bool range_obl(const inv_obligation *o) {
+    return o->op != INV_INSERT && o->op != INV_SUBTITLE && range_path(&o->path);
+}
+
 static bool range_path(const vf_path *p) {
     for (unsigned k = 0; k < p->n; k++)
         if (p->s[k].hi[0])
@@ -435,8 +512,23 @@ static bool range_path(const vf_path *p) {
     return false;
 }
 
+/* the deepest element of an address string */
+static bool last_elem(const char *s, ca_elem *out) {
+    cik_addr a;
+    if (!cik_addr_parse(s, strlen(s), &a) || !a.n)
+        return false;
+    *out = a.e[a.n - 1];
+    return true;
+}
+
 /* does the obligation agree with target k of record e? */
 static bool agree(const unsigned char *t, const inv_obligation *o, const am_edit *e, uint32_t k) {
+    if (o->op == INV_SUBTITLE) { /* a subtitle inserted or re-enacted as its own unit */
+        ca_elem d;
+        const am_target *st = &e->targets[k];
+        return (e->operation == AM_INSERT || e->operation == AM_REENACT) && !st->to[0] &&
+               last_elem(st->from, &d) && d.kind == CA_SUBTITLE;
+    }
     if (inv_op_of((uint8_t)e->operation) != o->op)
         return false;
     cik_addr a;
@@ -591,15 +683,6 @@ static bool enumerate(uint8_t kind, const char *lo, const char *hi, char out[][C
     return true;
 }
 
-/* the deepest element of an address string */
-static bool last_elem(const char *s, ca_elem *out) {
-    cik_addr a;
-    if (!cik_addr_parse(s, strlen(s), &a) || !a.n)
-        return false;
-    *out = a.e[a.n - 1];
-    return true;
-}
-
 typedef struct {
     const am_edit *e;
     uint32_t k;
@@ -683,7 +766,7 @@ typedef struct {
 /* single units on both sides: the relation phase 1 matches */
 static bool single_rel(void *ctx, size_t o, size_t i) {
     const single_ctx *c = ctx;
-    return !range_path(&c->r->o[o].path) && single(&c->items[i]) &&
+    return !range_obl(&c->r->o[o]) && single(&c->items[i]) &&
            agree(c->r->t, &c->r->o[o], c->items[i].e, c->items[i].k);
 }
 
@@ -722,7 +805,7 @@ void cik_inv_match(const inv_reading *r, const am_edit *const *recs, size_t nrec
             items[i].used = true;
     /* 2. a range obligation: its range record, or every unit of it */
     for (uint32_t o = 0; o < r->n; o++)
-        if (range_path(&r->o[o].path)) {
+        if (range_obl(&r->o[o])) {
             uint32_t unmet = range_met(r->t, &r->o[o], items, ni);
             met[o] = unmet == 0;
             out->missing += unmet ? unmet - 1 : 0; /* the obligation itself is counted below */
@@ -732,8 +815,7 @@ void cik_inv_match(const inv_reading *r, const am_edit *const *recs, size_t nrec
         if (items[i].used || !items[i].e->targets[items[i].k].to[0])
             continue;
         for (uint32_t o = 0; o < r->n; o++)
-            if (!met[o] && !range_path(&r->o[o].path) &&
-                agree(r->t, &r->o[o], items[i].e, items[i].k))
+            if (!met[o] && !range_obl(&r->o[o]) && agree(r->t, &r->o[o], items[i].e, items[i].k))
                 met[o] = items[i].used = true;
     }
     for (uint32_t o = 0; o < r->n; o++)
@@ -746,11 +828,25 @@ void cik_inv_match(const inv_reading *r, const am_edit *const *recs, size_t nrec
 /* ---- instrument completeness ------------------------------------------------------------------
  */
 
+/* "helyébe" is an amendment formula only with its verb ("… helyébe a következő rendelkezés
+ * lép", "… szövegrész helyébe a „…” szöveg lép"): prose has it too ("a hozzáállás helyébe …") */
+static bool replacement(const unsigned char *t, size_t i, size_t e) {
+    size_t lim = e - i > 600 ? i + 600 : e;
+    for (size_t k = i; k < lim; k++) {
+        if (cik_sem_word(t, k, i, lim, "l\xc3\xa9p") || cik_sem_word(t, k, i, lim, "l\xc3\xa9pnek"))
+            return true;
+        if (t[k] == '.' && k + 2 < lim && space(t[k + 1]) && t[k + 2] >= 'A' && t[k + 2] <= 'Z')
+            return false; /* the sentence ended */
+    }
+    return false;
+}
+
 static bool formula(const unsigned char *t, size_t i, size_t b, size_t e) {
-    return cik_sem_word(t, i, b, e,
-                        "hely\xc3\xa9"
-                        "be") ||
-           cik_sem_word(t, i, b, e, "hat\xc3\xa1ly\xc3\xa1t veszt") ||
+    if (cik_sem_word(t, i, b, e,
+                     "hely\xc3\xa9"
+                     "be"))
+        return replacement(t, i, e);
+    return cik_sem_word(t, i, b, e, "hat\xc3\xa1ly\xc3\xa1t veszt") ||
            cik_sem_word(t, i, b, e, "hat\xc3\xa1lyukat veszt") ||
            cik_sem_word(t, i, b, e, "eg\xc3\xa9sz\xc3\xbcl ki") ||
            cik_sem_word(t, i, b, e, "eg\xc3\xa9sz\xc3\xbclnek ki") ||
@@ -758,26 +854,24 @@ static bool formula(const unsigned char *t, size_t i, size_t b, size_t e) {
            cik_sem_word(t, i, b, e, "sz\xc3\xa1mozása");
 }
 
-/* the provision holding t[i] (back to the line its label opens, at most 400 bytes) names the
- * instrument itself as its subject: "Ez a rendelet … hatályát veszti" */
+/* the instrument itself is the subject: "Ez a rendelet … hatályát veszti" within the 240 bytes
+ * before the formula, with no designation ("§") and no quotation between (that would be an
+ * amendment of its own provision, or of quoted text) */
 static bool own(const unsigned char *t, size_t b, size_t i) {
-    size_t s = i > 400 && i - 400 > b ? i - 400 : b;
-    for (size_t k = i; k > s; k--)
-        if (t[k - 1] == '\n' && k < i) {
-            sem_label l;
-            cik_sem_label_at(t, k, i, &l);
-            if (l.kind != CA_NONE) {
-                s = k;
-                break;
-            }
-        }
     static const char *const subj[] = {
         "ez a rendelet",           "ez a t\xc3\xb6rv\xc3\xa9ny", "e rendelet",
         "e t\xc3\xb6rv\xc3\xa9ny", "ez a hat\xc3\xa1rozat",      "ez az utas\xc3\xadt\xc3\xa1s"};
-    for (size_t k = s; k < i; k++)
+    size_t s = i > 240 && i - 240 > b ? i - 240 : b;
+    for (size_t k = i; k > s; k--) {
+        size_t p = k - 1;
+        if (t[p] == 0xA7 && p > b && t[p - 1] == 0xC2)
+            return false; /* a section sign between */
+        if (t[p] == 0x9E && p > b + 1 && t[p - 1] == 0x80 && t[p - 2] == 0xE2)
+            return false; /* an opening quotation mark between */
         for (size_t m = 0; m < sizeof subj / sizeof subj[0]; m++)
-            if (cik_sem_word(t, k, s, i, subj[m]))
+            if (cik_sem_word(t, p, s, i, subj[m]))
                 return true;
+    }
     return false;
 }
 
