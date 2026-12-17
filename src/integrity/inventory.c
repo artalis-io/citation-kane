@@ -190,6 +190,21 @@ static void per_location(emit_ctx *c, uint8_t op, size_t ob, size_t oe, size_t n
         obligation(c->out, op, &c->loc[k], false, NULL, ob, oe, nb, ne);
 }
 
+/* "60." follows "59.", "7b." follows "7a." (numbered points); lettered points always pass */
+static bool next_number(const char *prev, const char *x) {
+    if (prev[0] < '0' || prev[0] > '9' || x[0] < '0' || x[0] > '9')
+        return true;
+    unsigned a = 0, b = 0;
+    size_t i = 0, j = 0;
+    while (prev[i] >= '0' && prev[i] <= '9' && a < 100000)
+        a = a * 10u + (unsigned)(prev[i++] - '0');
+    while (x[j] >= '0' && x[j] <= '9' && b < 100000)
+        b = b * 10u + (unsigned)(x[j++] - '0');
+    if (prev[i] == '.' && prev[i + 1] == '\0' && x[j] == '.' && x[j + 1] == '\0')
+        return b == a + 1;
+    return b == a || b == a + 1; /* lettered or dotted forms: the same or the next number */
+}
+
 /* the labels of kind k at the line starts of a payload, outside its inner quotations */
 static size_t line_labels(const unsigned char *t, size_t b, size_t e, uint8_t k, sem_label *out,
                           size_t max) {
@@ -209,6 +224,10 @@ static size_t line_labels(const unsigned char *t, size_t b, size_t e, uint8_t k,
             bool dup = false;
             for (size_t q = 0; q < n && !dup; q++)
                 dup = !strcmp(out[q].label, x.label);
+            /* a numbered point continues the sequence ("59.", "60.", …): a line opening with a
+             * year or another number ("2019. január …") is text, not a unit */
+            if (x.kind == k && k == CA_POINT && n && !next_number(out[n - 1].label, x.label))
+                continue;
             if (x.kind == k && !dup && n < max)
                 out[n++] = x;
         }
@@ -817,6 +836,23 @@ void cik_inv_match(const inv_reading *r, const am_edit *const *recs, size_t nrec
         for (uint32_t o = 0; o < r->n; o++)
             if (!met[o] && !range_obl(&r->o[o]) && agree(r->t, &r->o[o], items[i].e, items[i].k))
                 met[o] = items[i].used = true;
+    }
+    /* an inserted range is the payload's: both its ends are units the payload inserts (a range
+     * ending on a bogus label covers its units, yet states a range the source does not) */
+    for (size_t i = 0; i < ni; i++) {
+        const am_target *tg = &items[i].e->targets[items[i].k];
+        if (!items[i].used || !tg->to[0] || items[i].e->operation != AM_INSERT)
+            continue;
+        ca_elem f, z;
+        bool lo = false, hi = false;
+        if (last_elem(tg->from, &f) && last_elem(tg->to, &z))
+            for (uint32_t o = 0; o < r->n; o++)
+                if (r->o[o].op == INV_INSERT && r->o[o].unit.kind != CA_NONE) {
+                    lo |= !strcmp(r->o[o].unit.label, f.label);
+                    hi |= !strcmp(r->o[o].unit.label, z.label);
+                }
+        if (!lo || !hi)
+            items[i].used = false;
     }
     for (uint32_t o = 0; o < r->n; o++)
         out->missing += !met[o];

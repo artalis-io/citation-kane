@@ -322,11 +322,10 @@ static uint32_t scope_words_in(const unsigned char *t, size_t b, size_t e) {
         if (cik_sem_word(t, i, b, e,
                          "t\xc3\xa1"
                          "bl\xc3\xa1zat") ||
-            cik_sem_word(t, i, b, e, "sora ") ||
-            cik_sem_word(t, i, b, e,
-                         "sor\xc3\xa1"
-                         "ban") ||
-            cik_sem_word(t, i, b, e, "oszlop"))
+            cik_sem_word(t, i, b, e, "oszlop") || cik_sem_word(t, i, b, e, "sor\xc3\xa1") ||
+            cik_sem_word(t, i, b, e, "sorai") ||
+            (cik_sem_word(t, i, b, e, "sora") &&
+             (i + 4 >= e || !((t[i + 4] >= 'a' && t[i + 4] <= 'z') || t[i + 4] >= 0x80))))
             w |= SEM_W_TABLE;
     }
     /* the opening and closing words are phrases of their own kind */
@@ -372,7 +371,8 @@ static bool clause(const unsigned char *t, size_t n, const seg *s, size_t ns, co
             if (hit && !found) {
                 found = true;
                 *cb = prev_end;
-                *we = ch->end;
+                *we = ch->begin; /* the designation itself may name the part ("bekezdés nyitó
+                                    szövegrészében") */
             }
             prev_end = ch->end;
             pos = ch->end;
@@ -470,6 +470,15 @@ static uint32_t scope(const sem_facts *f) {
     if (commencement(op))
         return (words & (SEM_W_PHRASE | SEM_W_SENTENCE)) && !f->has_old && !f->sentences ? SEM_SCOPE
                                                                                          : 0;
+    /* a phrase changed only in a part of its location (the opening or closing words, a table's
+     * row or column): the record must hold that part, never the whole unit */
+    if (op == AM_REPLACE_TEXT || op == AM_REPEAL_TEXT) {
+        if ((words & SEM_W_OPENING) && f->scope != AC_SCOPE_OPENING)
+            return SEM_SCOPE;
+        if ((words & SEM_W_CLOSING) && f->scope != AC_SCOPE_CLOSING)
+            return SEM_SCOPE;
+        return words & SEM_W_TABLE ? SEM_SCOPE : 0;
+    }
     if (!unit_level(op))
         return 0;
     /* a whole instrument: no unit designated and no part named anywhere in the instruction */

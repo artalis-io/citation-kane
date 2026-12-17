@@ -135,6 +135,34 @@ def main():
         if not ok:
             fails["critical"] += 1
         report["payload_provenance"].append({"case": c["case"], "pass": ok, "records": [summary(x) for x in recs]})
+    report["retrospective_policy3"] = []
+    for c in cases.get("retrospective_policy3", {}).get("cases", []):
+        recs = [x for x in records(c["instrument"], c["issue"]) if x["carrier"] == c["carrier"]]
+        same = [x for x in recs if x["operation"] == c["operation"]
+                and targets_key(x["targets"]) == targets_key(c["targets"])]
+        if c.get("scorer_artifact"):  # a correct record the audit scorer misjudged: it stays qualified
+            ok = bool(same) and not any(held(x) for x in same)
+        elif c.get("expect_repaired"):
+            want = c.get("expect_text_contains")
+            ok = bool(same) and all(held(x) or (all(v["class"] != "AMBIGUOUS_PAYLOAD"
+                                                    for v in x.get("payload", {}).values())
+                                                and (not want or want in (x.get("old_text") or "")
+                                                     + (x.get("new_text") or "")))
+                                    for x in same)
+        else:
+            ok = all(held(x) for x in same)
+        if not ok:
+            fails["retrospective"] += 1
+        report["retrospective_policy3"].append({"case": c["case"], "mechanism": c.get("mechanism"),
+                                                "pass": ok, "records": [summary(x) for x in same]})
+    report["known_collateral_policy3"] = []
+    for c in cases.get("known_collateral_policy3", {}).get("cases", []):
+        recs = [x for x in records(c["instrument"], c["issue"]) if x["carrier"] == c["carrier"]]
+        same = [x for x in recs if x["operation"] == c["operation"]
+                and targets_key(x["targets"]) == targets_key(c["targets"])]
+        # informational: "pass" means the correct record is qualified again
+        report["known_collateral_policy3"].append({"case": c["case"], "pass": bool(same) and not any(
+            held(x) for x in same), "records": [summary(x) for x in same]})
     for c in cases["incomplete_carriers"]:
         recs = [x for x in records(c["instrument"], c["issue"]) if x["carrier"] == c["carrier"]]
         ok = all(held(x) for x in recs)
@@ -166,10 +194,10 @@ def main():
     print(json.dumps(totals))
     for k, v in report.items():
         for x in v:
-            if not x["pass"]:
+            if not x["pass"] and k != "known_collateral_policy3":
                 print(f"FAIL {k} {x['case']}: {json.dumps(x, ensure_ascii=False)[:400]}")
     gate = {1: ["critical_payload", "control"], 2: ["critical_payload", "critical", "control"],
-            3: ["critical_payload", "critical", "control", "incomplete"]}.get(a.strict, [])
+            3: ["critical_payload", "critical", "control", "incomplete", "retrospective"]}.get(a.strict, [])
     if any(fails[g] for g in gate):
         sys.exit(1)
 

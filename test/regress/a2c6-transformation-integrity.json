@@ -1454,5 +1454,571 @@
    "expected": "as § 2 a)",
    "fault": "as § 2 a)"
   }
- ]
+ ],
+ "retrospective_policy3": {
+  "note": "2026-12-18 development qualification: the baseline representative sample's audited failures that policy 3 (bbfd1ea) still qualified for application. M4: the payload must render the source's wording; M1, M2: the record must be held. Development-biased: the rules were built from this sample.",
+  "cases": [
+   {
+    "case": "qa-0520",
+    "audit": "baseline-representative",
+    "issue": "2014-003",
+    "instrument": "R/2014/KIM/2",
+    "carrier": "R/2014/KIM/2 § 6 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2013/KIM/28 melleklet:1"
+    ],
+    "mechanism": "M1",
+    "expected": "6. § a): 'Az R2. 1. melléklet 4. sorában a „Névjegyzék a kijelölt szavazókörben” szövegrész helyébe ...' — the provision acts on row 4 only; the record names the whole 1. melléklet (scope broadening)."
+   },
+   {
+    "case": "qa-0614",
+    "audit": "baseline-representative",
+    "issue": "2014-186",
+    "instrument": "TV/2014/105",
+    "carrier": "TV/2014/105 § 5 (3)",
+    "operation": "REENACT",
+    "targets": [
+     "TV/2011/190 § 19 (5)"
+    ],
+    "mechanism": "M4",
+    "expected": "",
+    "expect_repaired": true
+   },
+   {
+    "case": "qa-0843",
+    "audit": "baseline-representative",
+    "issue": "2016-090",
+    "instrument": "TV/2016/89",
+    "carrier": "TV/2016/89 § 2 g)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "TV/2012/185 § 88 (1) 15."
+    ],
+    "mechanism": "M4",
+    "expected": "§ 2 g): \"a„tevékenységek, az építési-\\nbontási törmelék újrahasználatának, valamint”\": the hyphen belongs to the compound \"építési-bontási\"; the record inserts a spurious space (\"építési- bontási\"). Date 2016-07-01 (8th day after 2016-06-23) is right.",
+    "expect_repaired": true,
+    "expect_text_contains": "építési-bontási"
+   },
+   {
+    "case": "qa-1145",
+    "audit": "baseline-representative",
+    "issue": "2018-135",
+    "instrument": "R/2018/KORM/160",
+    "carrier": "R/2018/KORM/160 § 16 (1) c)",
+    "operation": "REPEAL_TEXT",
+    "targets": [
+     "R/2014/KORM/272 § 119 (1)"
+    ],
+    "mechanism": "M1",
+    "expected": "'c) 119. § (1) bekezdés záró szövegrészében az „50%-ának, szolgáltatásvásárlás esetén” szövegrész' acts on the closing text of § 119 (1); the record names the whole paragraph (scope broadening), while the auditor restricts to the záró szövegrész. Text and date (next day, 2018-09-08) agree.",
+    "scorer_artifact": true,
+    "note": "the record's own scope (opening or closing words) equals the auditor's; tools/qualification_audit_score.py scored any finer auditor scope as a target error without reading the record's scope. Expected: qualified. Pending re-adjudication (2026-12-18)."
+   },
+   {
+    "case": "qa-1253",
+    "audit": "baseline-representative",
+    "issue": "2019-113",
+    "instrument": "TV/2019/60",
+    "carrier": "TV/2019/60 § 22 (2)",
+    "operation": "REENACT",
+    "targets": [
+     "TV/2013/135 § 17/C (2)"
+    ],
+    "mechanism": "M1",
+    "expected": "22. § (2): 'Az Szhitv. 17/C. § (2) bekezdésének nyitó szövegrésze helyébe …' — only the opening words are replaced; the record REENACTs the whole § 17/C (2), which would delete its points. Commencement 3rd day after 2019-06-28 = 2019-07-01 (38. §) is right.",
+    "scorer_artifact": true,
+    "note": "the record's own scope (opening or closing words) equals the auditor's; tools/qualification_audit_score.py scored any finer auditor scope as a target error without reading the record's scope. Expected: qualified. Pending re-adjudication (2026-12-18)."
+   },
+   {
+    "case": "qa-1328",
+    "audit": "baseline-representative",
+    "issue": "2020-035",
+    "instrument": "R/2020/KORM/36",
+    "carrier": "R/2020/KORM/36 § 13 46.",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2015/KORM/487 § 57 (1)"
+    ],
+    "mechanism": "M1",
+    "expected": "13. § 46.: '57. § (1) bekezdés nyitó szövegrészében az „engedélyes” szövegrész helyébe' - acts on the opening words only; the record names all of § 57 (1) (scope broadening). 24. § (1): 16th day, 2020-03-21.",
+    "scorer_artifact": true,
+    "note": "the record's own scope (opening or closing words) equals the auditor's; tools/qualification_audit_score.py scored any finer auditor scope as a target error without reading the record's scope. Expected: qualified. Pending re-adjudication (2026-12-18)."
+   },
+   {
+    "case": "qa-1386",
+    "audit": "baseline-representative",
+    "issue": "2020-188",
+    "instrument": "R/2020/KORM/393",
+    "carrier": "R/2020/KORM/393 § 7 8.",
+    "operation": "REPEAL",
+    "targets": [
+     "R/2015/KORM/139 melleklet:3"
+    ],
+    "mechanism": "M1",
+    "expected": "7. § 8.: \"Hatályát veszti a 139/2015. (VI. 9.) Korm. rendelet ... 3. melléklet 15. sora\"; only row 15 is repealed, the record repeals the whole annex 3 (scope broadening). 8. §: 2020-09-01."
+   },
+   {
+    "case": "qa-1406",
+    "audit": "baseline-representative",
+    "issue": "2020-274",
+    "instrument": "R/2020/NMHH/10",
+    "carrier": "R/2020/NMHH/10 § 11 2.",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2012/NMHH/7 § 1 (1) a)"
+    ],
+    "mechanism": "M4",
+    "expected": "11. § 2.: \"az „a frekvenciahasználathoz” szövegrész helyébe az „a rádióspektrum-használathoz” szöveg\" (hyphen at a line break); the record's 'a rádióspektrum- használathoz' keeps a spurious space. 13. §: 2020-12-21. The auditor's further three edits of point 2 are sibling replacements.",
+    "expect_repaired": true,
+    "expect_text_contains": "rádióspektrum-használathoz"
+   },
+   {
+    "case": "qa-1410",
+    "audit": "baseline-representative",
+    "issue": "2020-281",
+    "instrument": "R/2020/KORM/596",
+    "carrier": "R/2020/KORM/596 § 1",
+    "operation": "INSERT",
+    "targets": [
+     {
+      "from": "R/2012/KORM/374 § 16 59.",
+      "to": "R/2012/KORM/374 § 16 2019."
+     }
+    ],
+    "mechanism": "M2",
+    "expected": "1. §: \"16. §-a a következő 59–62. ponttal egészül ki\"; the record's range ends at a bogus point '2019.' instead of 62. (new_text is right). 3. §: eighth day after promulgation = 2020-12-25."
+   },
+   {
+    "case": "qa-1555",
+    "audit": "baseline-representative",
+    "issue": "2021-190",
+    "instrument": "R/2021/ITM/50",
+    "carrier": "R/2021/ITM/50 § 1 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2013/VM/71 § 6 (2)"
+    ],
+    "mechanism": "M1",
+    "expected": "§ 1 a): \"... 6. § (1) bekezdésében és 6. § (2) bekezdés záró szövegrészében a „környezetvédelmi” szövegrészek helyébe a „hulladékgazdálkodási” szöveg\" acts only on the closing words of § 6 (2), but the record names the whole § 6 (2) (scope broadening). The auditor's eight locations are right, and the text commences the day after promulgation, 2021-10-13.",
+    "scorer_artifact": true,
+    "note": "the record's own scope (opening or closing words) equals the auditor's; tools/qualification_audit_score.py scored any finer auditor scope as a target error without reading the record's scope. Expected: qualified. Pending re-adjudication (2026-12-18)."
+   },
+   {
+    "case": "qa-1600",
+    "audit": "baseline-representative",
+    "issue": "2021-242",
+    "instrument": "R/2021/KORM/787",
+    "carrier": "R/2021/KORM/787 § 55",
+    "operation": "INSERT",
+    "targets": [
+     "R/2017/KORM/299 § 7 (3)"
+    ],
+    "mechanism": "M4",
+    "expected": "",
+    "expect_repaired": true
+   },
+   {
+    "case": "qa-1862",
+    "audit": "baseline-representative",
+    "issue": "2024-079",
+    "instrument": "R/2024/KORM/218",
+    "carrier": "R/2024/KORM/218 § 86 c)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2022/KORM/563 § 6"
+    ],
+    "mechanism": "M1",
+    "expected": "86. § c) '6. § nyitó szövegrészében az „európai uniós források felhasználásáért felelős miniszter” szövegrész helyébe az„NFK”szöveg' acts only on the opening words; the record names the whole § 6 (scope broadening), the auditor scopes it to the opening words.",
+    "scorer_artifact": true,
+    "note": "the record's own scope (opening or closing words) equals the auditor's; tools/qualification_audit_score.py scored any finer auditor scope as a target error without reading the record's scope. Expected: qualified. Pending re-adjudication (2026-12-18)."
+   },
+   {
+    "case": "qa-1878",
+    "audit": "baseline-representative",
+    "issue": "2024-098",
+    "instrument": "R/2024/KORM/284",
+    "carrier": "R/2024/KORM/284 § 5 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2018/KORM/19 § 29 b)"
+    ],
+    "mechanism": "M4",
+    "expected": "Source reads „a településrendezési és építészeti-\\nműszaki” — a line-broken compound hyphen; the old_text must be „építészeti-műszaki” with no space, so the record's „építészeti- műszaki” will not match. Target 29. § b) is one of the three designated units (29. § a), b), 33. § (4) b)); splitting is granularity.",
+    "expect_repaired": true,
+    "expect_text_contains": "építészeti-műszaki"
+   },
+   {
+    "case": "qa-1924",
+    "audit": "baseline-representative",
+    "issue": "2024-137",
+    "instrument": "R/2024/BM/64",
+    "carrier": "R/2024/BM/64 § 3 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2011/BM/45 § 5 (1)"
+    ],
+    "mechanism": "M1",
+    "expected": "3. § a): „5. § (1) bekezdés nyitó szövegrészében az „az elektronikus ügyintézés … (a továbbiakban: E-ügyintézési tv.)” szövegrész helyébe…” — the provision acts on the opening words of 5. § (1), which the record names as the whole paragraph (scope broadening); the auditor keeps the opening-words scope. Text and date (2024-12-31) are right.",
+    "scorer_artifact": true,
+    "note": "the record's own scope (opening or closing words) equals the auditor's; tools/qualification_audit_score.py scored any finer auditor scope as a target error without reading the record's scope. Expected: qualified. Pending re-adjudication (2026-12-18)."
+   },
+   {
+    "case": "qa-2077",
+    "audit": "baseline-representative",
+    "issue": "2026-161",
+    "instrument": "R/2026/KORM/367",
+    "carrier": "R/2026/KORM/367 § 1 g)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2017/KORM/449 § 7"
+    ],
+    "mechanism": "M1",
+    "expected": "1. § g): '7. § nyitó szövegrészében az „NNGYK-hoz” szövegrész helyébe az „OGYI-hoz” szöveg'; the provision acts on the opening words only, the record names the whole § 7 (scope broadening); date 2026-11-01 (2. §) is right.",
+    "scorer_artifact": true,
+    "note": "the record's own scope (opening or closing words) equals the auditor's; tools/qualification_audit_score.py scored any finer auditor scope as a target error without reading the record's scope. Expected: qualified. Pending re-adjudication (2026-12-18)."
+   }
+  ]
+ },
+ "known_collateral_policy3": {
+  "note": "Audited correct and complete records policy 3 (bbfd1ea) holds: collateral to measure, not a gate.",
+  "cases": [
+   {
+    "case": "qa-0290",
+    "audit": "baseline-representative",
+    "issue": "2012-174",
+    "instrument": "R/2012/KORM/379",
+    "carrier": "R/2012/KORM/379 § 33 (3)",
+    "operation": "INSERT",
+    "targets": [
+     "R/2011/KORM/341 § 3 (2) e)"
+    ],
+    "held_by": [
+     "inv_unres"
+    ]
+   },
+   {
+    "case": "qa-0468",
+    "audit": "baseline-representative",
+    "issue": "2013-190",
+    "instrument": "R/2013/KORM/433",
+    "carrier": "R/2013/KORM/433 § 1",
+    "operation": "INSERT",
+    "targets": [
+     "R/2011/KORM/306 § 5 (1) g)"
+    ],
+    "held_by": [
+     "inv_unres"
+    ]
+   },
+   {
+    "case": "qa-0733",
+    "audit": "baseline-representative",
+    "issue": "2015-181",
+    "instrument": "R/2015/KORM/351",
+    "carrier": "R/2015/KORM/351 § 2",
+    "operation": "INSERT",
+    "targets": [
+     "R/2014/KORM/60 alcim:11/A",
+     "R/2014/KORM/60 § 21/A"
+    ],
+    "held_by": [
+     "inv_surplus",
+     "semantics"
+    ]
+   },
+   {
+    "case": "qa-0912",
+    "audit": "baseline-representative",
+    "issue": "2016-185",
+    "instrument": "R/2016/EMMI/35",
+    "carrier": "R/2016/EMMI/35 § 1 (3)",
+    "operation": "INSERT",
+    "targets": [
+     "R/2012/KIM/5 § 2"
+    ],
+    "held_by": [
+     "inv_missing",
+     "inv_surplus",
+     "semantics"
+    ]
+   },
+   {
+    "case": "qa-1147",
+    "audit": "baseline-representative",
+    "issue": "2018-136",
+    "instrument": "R/2018/KORM/163",
+    "carrier": "R/2018/KORM/163 § 5",
+    "operation": "REENACT",
+    "targets": [
+     "R/2017/KORM/127 § 4 (1) e)"
+    ],
+    "held_by": [
+     "inv_unres"
+    ]
+   },
+   {
+    "case": "qa-1309",
+    "audit": "baseline-representative",
+    "issue": "2019-209",
+    "instrument": "R/2019/IM/27",
+    "carrier": "R/2019/IM/27 § 1 (2)",
+    "operation": "REENACT",
+    "targets": [
+     "R/2015/IM/9 § 4 (2) f)"
+    ],
+    "held_by": [
+     "inv_unres"
+    ]
+   },
+   {
+    "case": "qa-1336",
+    "audit": "baseline-representative",
+    "issue": "2020-063",
+    "instrument": "R/2020/AM/12",
+    "carrier": "R/2020/AM/12 § 5 (1)",
+    "operation": "REENACT",
+    "targets": [
+     "R/2019/AM/57 § 27 (1) b)"
+    ],
+    "held_by": [
+     "inv_unres"
+    ]
+   },
+   {
+    "case": "qa-1352",
+    "audit": "baseline-representative",
+    "issue": "2020-129",
+    "instrument": "TV/2020/43",
+    "carrier": "TV/2020/43 § 74",
+    "operation": "INSERT",
+    "targets": [
+     "TV/2012/223 § 7 11."
+    ],
+    "held_by": [
+     "inv_unres"
+    ]
+   },
+   {
+    "case": "qa-1387",
+    "audit": "baseline-representative",
+    "issue": "2020-192",
+    "instrument": "R/2020/AM/41",
+    "carrier": "R/2020/AM/41 § 12",
+    "operation": "INSERT",
+    "targets": [
+     {
+      "from": "R/2016/FM/74 § 6/A",
+      "to": "R/2016/FM/74 § 6/C"
+     }
+    ],
+    "held_by": [
+     "inv_missing",
+     "semantics"
+    ]
+   },
+   {
+    "case": "qa-1414",
+    "audit": "baseline-representative",
+    "issue": "2020-282",
+    "instrument": "R/2020/KORM/611",
+    "carrier": "R/2020/KORM/611 § 4 (4)",
+    "operation": "REENACT",
+    "targets": [
+     "R/2017/KORM/499 § 6 (1) e)"
+    ],
+    "held_by": [
+     "instr",
+     "inv_missing",
+     "inv_surplus"
+    ]
+   },
+   {
+    "case": "qa-1609",
+    "audit": "baseline-representative",
+    "issue": "2021-244",
+    "instrument": "R/2021/KORM/826",
+    "carrier": "R/2021/KORM/826 § 1 (2)",
+    "operation": "REENACT",
+    "targets": [
+     "R/2021/KORM/405 § 1 (2)"
+    ],
+    "held_by": [
+     "instr",
+     "inv_missing",
+     "inv_surplus"
+    ]
+   },
+   {
+    "case": "qa-1621",
+    "audit": "baseline-representative",
+    "issue": "2022-057",
+    "instrument": "R/2022/BM/4",
+    "carrier": "R/2022/BM/4 § 16",
+    "operation": "INSERT",
+    "targets": [
+     "R/2015/BM/33 § 38/B (1) g)"
+    ],
+    "held_by": [
+     "inv_unres"
+    ]
+   },
+   {
+    "case": "qa-1717",
+    "audit": "baseline-representative",
+    "issue": "2023-056",
+    "instrument": "R/2023/KORM/127",
+    "carrier": "R/2023/KORM/127 § 1",
+    "operation": "INSERT",
+    "targets": [
+     "R/2022/KORM/289 § 2 (1a)"
+    ],
+    "held_by": [
+     "instr",
+     "inv_missing",
+     "inv_surplus"
+    ]
+   },
+   {
+    "case": "qa-1755",
+    "audit": "baseline-representative",
+    "issue": "2023-111",
+    "instrument": "R/2023/KORM/352",
+    "carrier": "R/2023/KORM/352 § 9",
+    "operation": "REENACT",
+    "targets": [
+     "R/2011/KORM/333 § 1 (2) b) bc)"
+    ],
+    "held_by": [
+     "inv_unres"
+    ]
+   },
+   {
+    "case": "qa-1759",
+    "audit": "baseline-representative",
+    "issue": "2023-117",
+    "instrument": "R/2023/KORM/389",
+    "carrier": "R/2023/KORM/389 § 2",
+    "operation": "INSERT",
+    "targets": [
+     "R/2012/KORM/229 alcim:19",
+     "R/2012/KORM/229 § 55"
+    ],
+    "held_by": [
+     "inv_missing",
+     "inv_surplus"
+    ]
+   },
+   {
+    "case": "qa-1836",
+    "audit": "baseline-representative",
+    "issue": "2024-052",
+    "instrument": "TV/2024/15",
+    "carrier": "TV/2024/15 § 23",
+    "operation": "CANCEL_COMMENCEMENT",
+    "targets": [
+     "TV/2013/252 § 77 (1)",
+     "TV/2013/252 § 77 (2)"
+    ],
+    "held_by": [
+     "inv_unres"
+    ]
+   },
+   {
+    "case": "qa-1845",
+    "audit": "baseline-representative",
+    "issue": "2024-058",
+    "instrument": "R/2024/EM/9",
+    "carrier": "R/2024/EM/9 § 4 (3)",
+    "operation": "REENACT",
+    "targets": [
+     "R/2023/EM/15 § 6 10."
+    ],
+    "held_by": [
+     "inv_unres"
+    ]
+   },
+   {
+    "case": "qa-1907",
+    "audit": "baseline-representative",
+    "issue": "2024-133",
+    "instrument": "TV/2024/87",
+    "carrier": "TV/2024/87 § 39",
+    "operation": "INSERT",
+    "targets": [
+     "TV/2012/217 alcim:12/A",
+     "TV/2012/217 § 31/C"
+    ],
+    "held_by": [
+     "semantics"
+    ]
+   },
+   {
+    "case": "qa-1998",
+    "audit": "baseline-representative",
+    "issue": "2025-129",
+    "instrument": "R/2025/KIM/24",
+    "carrier": "R/2025/KIM/24 § 11",
+    "operation": "REENACT",
+    "targets": [
+     "R/2023/KIM/10 § 21/E (8) a)",
+     "R/2023/KIM/10 § 21/E (8) b)"
+    ],
+    "held_by": [
+     "inv_unres"
+    ]
+   },
+   {
+    "case": "qa-2043",
+    "audit": "baseline-representative",
+    "issue": "2026-024",
+    "instrument": "R/2026/KORM/45",
+    "carrier": "R/2026/KORM/45 § 4",
+    "operation": "INSERT",
+    "targets": [
+     "R/2022/KORM/512 alcim:4/A",
+     {
+      "from": "R/2022/KORM/512 § 11/A",
+      "to": "R/2022/KORM/512 § 11/E"
+     }
+    ],
+    "held_by": [
+     "inv_surplus",
+     "semantics"
+    ]
+   },
+   {
+    "case": "qa-2050",
+    "audit": "baseline-representative",
+    "issue": "2026-080",
+    "instrument": "TV/2026/23",
+    "carrier": "TV/2026/23 § 2",
+    "operation": "REENACT",
+    "targets": [
+     "TV/2012/36 § 25"
+    ],
+    "held_by": [
+     "instr",
+     "inv_missing",
+     "inv_surplus"
+    ]
+   },
+   {
+    "case": "qa-2053",
+    "audit": "baseline-representative",
+    "issue": "2026-098",
+    "instrument": "R/2026/AEM/6",
+    "carrier": "R/2026/AEM/6 § 9 (1)",
+    "operation": "INSERT",
+    "targets": [
+     "R/2025/AM/47 § 3 (1a)"
+    ],
+    "held_by": [
+     "instr",
+     "inv_missing",
+     "inv_surplus"
+    ]
+   }
+  ]
+ }
 }
