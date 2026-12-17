@@ -214,6 +214,13 @@ void cik_inv_match(const inv_reading *r, const am_edit *const *recs, size_t nrec
 size_t cik_inv_bijection(size_t no, size_t ni, bool (*rel)(void *, size_t, size_t), void *ctx,
                          bool *met, int16_t *owner);
 
+/* A cross-carrier dependency: obligation o renumbers a unit (INV_RENUMBER), and target t is a
+ * unit under the same parent (a sibling, or the renumbered unit itself). Applying t without the
+ * renumbering would collide with the old numbering ("(2) bekezdése (3) bekezdésre változik" in
+ * one point, "a következő (2) bekezdéssel egészül ki" in another), so t's record depends on o's
+ * instruction. Conservative: an unreadable address depends. */
+bool cik_inv_depends(const inv_obligation *o, const am_target *t);
+
 /* Instrument completeness: every amendment formula of the text outside quotations, accounted
  * for. covered(ctx, pos): whether some record's carrier or opening words hold byte pos. */
 typedef struct {

@@ -589,6 +589,7 @@ int main(int argc, char **argv) {
     sem_reading *sem3 = NULL;
     vf_chain *chain3 = NULL;
     inv_match *im3 = NULL;
+    uint32_t *dep3 = NULL;
     uint32_t *why3 = NULL, *nob3 = NULL;
     inv_instrument acct;
     memset(&acct, 0, sizeof acct);
@@ -605,6 +606,11 @@ int main(int argc, char **argv) {
         if (!inst3 || !pay3 || !v3 || !ids3 || !src3)
             return 1;
         im3 = calloc(ed.n, sizeof *im3);
+        dep3 = malloc(ed.n * sizeof *dep3);
+        if (!dep3)
+            return 1;
+        for (size_t i = 0; i < ed.n; i++)
+            dep3[i] = UINT32_MAX;
         why3 = calloc(ed.n, sizeof *why3);
         nob3 = calloc(ed.n, sizeof *nob3);
         inv_scratch *isc = calloc(1, sizeof *isc);
@@ -627,6 +633,23 @@ int main(int argc, char **argv) {
                          (size_t)fe->opening_words.begin, (size_t)fe->opening_words.end, isc, ird);
             inv_match mm;
             cik_inv_match(ird, grp, m, &mm);
+            /* cross-carrier dependencies: another instruction's record under a unit this one
+             * renumbers, in the same target instrument */
+            for (uint32_t k = 0; k < ird->n; k++) {
+                if (ird->o[k].op != INV_RENUMBER || !fe->target_count)
+                    continue;
+                size_t kl = strcspn(fe->targets[0].from, " ");
+                for (size_t j = 0; j < ed.n; j++) {
+                    const am_edit *g = &ed.e[j];
+                    if (inst3[j] == i || dep3[j] != UINT32_MAX || !g->target_count ||
+                        strncmp(g->targets[0].from, fe->targets[0].from, kl) ||
+                        (g->targets[0].from[kl] != ' ' && g->targets[0].from[kl] != '\0'))
+                        continue;
+                    for (uint32_t u = 0; u < g->target_count && dep3[j] == UINT32_MAX; u++)
+                        if (cik_inv_depends(&ird->o[k], &g->targets[u]))
+                            dep3[j] = (uint32_t)i;
+                }
+            }
             if (getenv("CIK_INV_DEBUG")) { /* the obligations, for development */
                 fprintf(stderr, "instruction %s: why %u result %u missing %u surplus %u\n",
                         fe->carrier, ird->why, mm.result, mm.missing, mm.surplus);
@@ -690,6 +713,7 @@ int main(int argc, char **argv) {
             v3[i] = cik_q_qualify3(e, argv[1], &ids3[i], w, &x, rsrc, integ);
         }
         cik_q_atomic(v3, inst3, ed.n);
+        cik_q_dependent(v3, inst3, dep3, ed.n);
     }
     if (policy == 3) { /* instrument completeness, records or none */
         cover_ed = &ed;

@@ -76,4 +76,11 @@ q_verdict cik_q_qualify3(const am_edit *e, const char *own, const q_ids *ids, co
  * records qualified for application are a union of whole instructions. */
 void cik_q_atomic(q_verdict *v, const uint32_t *inst, size_t n);
 
+/* Cross-carrier dependencies: dep[i] is the first record of the instruction record i depends on
+ * (src/integrity cik_inv_depends: a renumbering elsewhere in the instrument), or UINT32_MAX.
+ * A record qualified for application whose dependency instruction has a record below
+ * application is held at identity with Q_PRE_INSTRUCTION, as if both were one instruction. Call
+ * after cik_q_atomic. */
+void cik_q_dependent(q_verdict *v, const uint32_t *inst, const uint32_t *dep, size_t n);
+
 #endif

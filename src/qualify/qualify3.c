@@ -139,3 +139,18 @@ void cik_q_atomic(q_verdict *v, const uint32_t *inst, size_t n) {
     for (size_t j = 0; j < n; j++)
         v[j].all &= ~(Q_ATOMIC_ONE | Q_ATOMIC_MORE);
 }
+
+void cik_q_dependent(q_verdict *v, const uint32_t *inst, const uint32_t *dep, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        if (dep[i] >= n || v[i].level != Q_APPLICATION)
+            continue;
+        bool open = false;
+        for (size_t j = 0; j < n && !open; j++)
+            open = inst[j] == inst[dep[i]] && v[j].level != Q_APPLICATION;
+        if (open) {
+            v[i].level = Q_IDENTITY;
+            v[i].reasons = Q_PRE_INSTRUCTION;
+            v[i].all |= Q_PRE_INSTRUCTION;
+        }
+    }
+}

@@ -861,6 +861,26 @@ void cik_inv_match(const inv_reading *r, const am_edit *const *recs, size_t nrec
     out->result = (out->missing ? INV_MISSING : 0) | (out->surplus ? INV_SURPLUS : 0);
 }
 
+bool cik_inv_depends(const inv_obligation *o, const am_target *t) {
+    if (o->op != INV_RENUMBER)
+        return false;
+    cik_addr a;
+    if (!cik_addr_parse(t->from, strlen(t->from), &a))
+        return true;
+    if (!a.n || !o->path.n)
+        return false;
+    /* the parents: the renumbered path without its last step, the target without its unit */
+    vf_path parent = o->path;
+    parent.n--;
+    a.n--;
+    if (!parent.n) /* a section renumbered: its sibling sections */
+        return a.n == 0;
+    vf_levels lv;
+    if (!a.n || !cik_vf_levels(&a, &lv))
+        return false;
+    return cik_vf_names(&parent, &lv);
+}
+
 /* ---- instrument completeness ------------------------------------------------------------------
  */
 

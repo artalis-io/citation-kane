@@ -613,6 +613,53 @@ static void test_instrument(void) {
     EXPECT(a.first_uncovered > half, "the uncovered instruction is the second section's");
 }
 
+/* the carrier as the atomicity unit: independent list items qualify alone; a genuine
+ * cross-carrier dependency (a renumbering in one point, an insertion under the same parent in
+ * another) holds the dependent record */
+static void test_dependencies(void) {
+    /* independent items: a) refused, b) qualified, each its own carrier */
+    am_edit e[2] = {edit(10, 20, 0, 9), edit(21, 30, 0, 9)};
+    am_edits ed = {e, 2, 2, NULL, 0, 0, NULL, 0, 0};
+    uint32_t inst[2], dep[2] = {UINT32_MAX, UINT32_MAX};
+    cik_q_instructions(&ed, inst);
+    q_verdict v[2] = {{Q_REFUSED, 0, 0}, {Q_APPLICATION, 0, 0}};
+    cik_q_atomic(v, inst, 2);
+    cik_q_dependent(v, inst, dep, 2);
+    EXPECT(v[1].level == Q_APPLICATION, "an independent list item qualifies alone");
+    /* the dependency: item b) inserts under the parent item a) renumbers */
+    dep[1] = 0;
+    q_verdict w[2] = {{Q_IDENTITY, Q_PRE_INV_MISSING, Q_PRE_INV_MISSING}, {Q_APPLICATION, 0, 0}};
+    cik_q_atomic(w, inst, 2);
+    cik_q_dependent(w, inst, dep, 2);
+    EXPECT(w[1].level == Q_IDENTITY && w[1].reasons == Q_PRE_INSTRUCTION,
+           "a record depending on an unqualified renumbering is held");
+    q_verdict x[2] = {{Q_APPLICATION, 0, 0}, {Q_APPLICATION, 0, 0}};
+    cik_q_dependent(x, inst, dep, 2);
+    EXPECT(x[1].level == Q_APPLICATION, "a qualified renumbering holds nothing");
+    /* cik_inv_depends: siblings under the renumbered unit's parent, not elsewhere */
+    inv_obligation o;
+    memset(&o, 0, sizeof o);
+    o.op = INV_RENUMBER;
+    o.path.n = 2;
+    o.path.s[0].kind = CA_SECTION;
+    o.path.s[0].level = 0;
+    snprintf(o.path.s[0].lo, sizeof o.path.s[0].lo, "5");
+    o.path.s[1].kind = CA_PARAGRAPH;
+    o.path.s[1].level = 1;
+    snprintf(o.path.s[1].lo, sizeof o.path.s[1].lo, "(2)");
+    am_target t;
+    memset(&t, 0, sizeof t);
+    snprintf(t.from, sizeof t.from, "TV/2000/1 \xc2\xa7 5 (2)");
+    EXPECT(cik_inv_depends(&o, &t), "a new (2) under the renumbered section depends");
+    snprintf(t.from, sizeof t.from, "TV/2000/1 \xc2\xa7 5 (4)");
+    EXPECT(cik_inv_depends(&o, &t), "a sibling paragraph depends");
+    snprintf(t.from, sizeof t.from, "TV/2000/1 \xc2\xa7 6 (2)");
+    EXPECT(!cik_inv_depends(&o, &t), "another section's paragraph does not");
+    o.op = INV_REPEAL;
+    snprintf(t.from, sizeof t.from, "TV/2000/1 \xc2\xa7 5 (2)");
+    EXPECT(!cik_inv_depends(&o, &t), "only a renumbering creates the dependency");
+}
+
 int main(void) {
     cik_alloc_init(&A, NULL);
     if (cik_pl_lexicon_load(&A, (const unsigned char *)LEXICON, strlen(LEXICON), &LX) != CIK_OK) {
@@ -632,6 +679,7 @@ int main(void) {
     test_semantics();
     test_inventory();
     test_instrument();
+    test_dependencies();
     cik_pl_lexicon_free(&A, &LX);
     if (failures) {
         fprintf(stderr, "test_integrity: %d failures\n", failures);
