@@ -943,6 +943,10 @@ static bool own(const unsigned char *t, size_t b, size_t i) {
     return false;
 }
 
+bool cik_inv_own(const unsigned char *t, size_t i) {
+    return own(t, 0, i);
+}
+
 void cik_inv_instrument(const unsigned char *t, size_t n, bool (*covered)(void *, size_t),
                         void *ctx, inv_instrument *out) {
     memset(out, 0, sizeof *out);
@@ -963,7 +967,7 @@ void cik_inv_instrument(const unsigned char *t, size_t n, bool (*covered)(void *
         out->formulas++;
         if (covered(ctx, i))
             out->covered++;
-        else if (own(t, 0, i))
+        else if (cik_inv_own(t, i))
             out->own++;
         else {
             if (!out->uncovered)

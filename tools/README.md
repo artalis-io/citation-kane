@@ -23,6 +23,7 @@ lives outside the repository, by default in `~/artalis.io/data/citation-kane`.
 | `coverage_inventory.py` | A2c.5: every baseline record no longer read (with its region's reason), every record a source condition holds, and every recovered record by mechanism and instrument |
 | `qualification_waterfall.py` | A2c.5 stage 3: where each record stops under policy 2: the cumulative tiers, each tier alone, every overlap, identity by reason |
 | `witness_invalidation.py` | A2c.5 stage 3: version-1 witnesses, re-segmented issues and moved intervals invalidate every dependent witness, on a corpus sample |
+| `uncovered_accounting.py` | A2c.6: classify every amendment formula with no parser record (amend-dump's `uncovered_formula` lines) into non-amendment, missed, unsupported, ambiguous or unknown target; write the reconstruction-dependency artefact; draw and score an adjudicated sample |
 | `label_mk.py` | Build gold records from labelled Magyar Közlöny excerpts (by exact substring) |
 | `harvest_short_titles.py` | Collect `(a továbbiakban: …)` definitions of laws as abbreviation-table candidates |
 | `score.py` | Score `cik-scan` on gold sets: full level or instrument level (C1); `--gates` fails below the 0.1.0 gates (`make gates`) |

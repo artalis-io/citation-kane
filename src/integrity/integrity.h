@@ -236,4 +236,8 @@ typedef struct {
 void cik_inv_instrument(const unsigned char *t, size_t n, bool (*covered)(void *, size_t),
                         void *ctx, inv_instrument *out);
 
+/* Whether the formula at byte i of t is the instrument's own lifecycle (the account's "own"
+ * test), for drivers that report every uncovered position. */
+bool cik_inv_own(const unsigned char *t, size_t i);
+
 #endif

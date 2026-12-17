@@ -105,6 +105,11 @@ static void json_str(const char *s, size_t n) {
 /* instrument completeness: a byte inside some record's carrier or opening words */
 static const am_edits *cover_ed;
 
+/* every formula position no record covers (the own ones included; the account tells them
+ * apart), for the uncovered_formula lines */
+static size_t *uncov_at;
+static size_t uncov_n, uncov_cap;
+
 static bool covered(void *ctx, size_t pos) {
     (void)ctx;
     for (size_t i = 0; i < cover_ed->n; i++) {
@@ -113,6 +118,17 @@ static bool covered(void *ctx, size_t pos) {
             (pos >= e->opening_words.begin && pos < e->opening_words.end))
             return true;
     }
+    if (uncov_n == uncov_cap) {
+        size_t c = uncov_cap ? uncov_cap * 2 : 64;
+        size_t *p = realloc(uncov_at, c * sizeof *p);
+        if (!p) {
+            fprintf(stderr, "amend-dump: out of memory\n");
+            exit(1);
+        }
+        uncov_at = p;
+        uncov_cap = c;
+    }
+    uncov_at[uncov_n++] = pos;
     return false;
 }
 
@@ -1090,6 +1106,13 @@ int main(int argc, char **argv) {
                "\"uncovered\":%u,\"first_uncovered\":%llu}}\n",
                acct.formulas, acct.covered, acct.own, acct.uncovered,
                (unsigned long long)acct.first_uncovered);
+    /* every uncovered formula: its byte in the view and in the issue
+     * (tools/uncovered_accounting.py) */
+    if (policy == 3)
+        for (size_t i = 0; i < uncov_n; i++)
+            if (!cik_inv_own(t, uncov_at[i]))
+                printf("{\"uncovered_formula\":{\"pos\":%zu,\"issue_pos\":%zu}}\n", uncov_at[i],
+                       view ? cik_ing_view_source(view, uncov_at[i], false) : 0);
     /* gaps: quotations that may hide an instruction (the edits are incomplete) */
     for (size_t i = 0; i < ed.ng; i++)
         printf("{\"gap\":{\"open\":%zu,\"close\":%zu,\"line\":%zu,\"why\":\"%s\",\"carrier\":\"%"
@@ -1104,6 +1127,7 @@ int main(int argc, char **argv) {
     free(wit);
     free(rep_issue);
     free(rep_view);
+    free(uncov_at);
     cik_ing_view_free(view);
     cik_context_free(vctx);
     return 0;
