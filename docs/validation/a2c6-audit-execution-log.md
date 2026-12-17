@@ -128,3 +128,33 @@ Each packet holds:
 **Readers.**
 - The matchers are fresh readers, not enumerators or record auditors.
 - Their disagreements go to a third reader, who reads the source.
+
+## Third-reader triage, fixed before any third reader was briefed
+
+`tools/a2c6_third_packets.py` builds the third-reader packets from the matching answers. The
+reader's brief is `INSTRUCTIONS-third-reader.md`.
+
+**How the rule was fixed.** I ran the tool once to see volumes, on the first 146 matching
+answers. That run printed only counts, by kind and by record level; no item's content was
+read. Then I fixed the rule and deleted the dry-run packets.
+
+**The rule** (the tool's docstring states it):
+
+| Treatment | What it covers |
+| --- | --- |
+| **Read, all of them** | `recorded_wrong` when a matched record is application-qualified. `inventory` disagreements where the instruction has an application-qualified record. Every `pipeline_only` record. Every `uncovered_outside` formula. Every `not_recorded` operation of a *silent* instruction: no pipeline record at any level, and no uncovered formula inside it |
+| **Read as a seeded 1-in-10 sample, weighted ×10** (seed `20261220/third`) | `not_recorded` operations of a *visible* instruction: the pipeline has a held record or an uncovered formula there. `inventory` disagreements where every record is held |
+| **Counted, not read** | `recorded_wrong` where every matched record is held |
+
+**Why the counted case is not read.** A held record is never applied, so it does not change
+the applied law. Holds are measured at record level (stratum R).
+
+**Why the rule was refined.**
+- 1,048 of the 2,549 dry-run items were `recorded_wrong` against held records: 882 refused,
+  and 164 structurally or identity verified. Only 2 involved an application-qualified record.
+- 812 of the 854 inventory disagreements involved only held records.
+- Reading all of them would measure the pipeline's holds, which the record level already
+  measures, not its applied output.
+
+**Matcher protocol note.** Matcher M51 displayed `matching/M-121.json` through a Python
+one-liner instead of the Read tool. It changed how the file was shown, not what was read.
