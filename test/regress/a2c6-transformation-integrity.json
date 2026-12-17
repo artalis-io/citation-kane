@@ -299,6 +299,48 @@
    ],
    "expected": "44. § 'A Hszt. a következő 116/A. §-sal és az azt megelőző alcímmel egészül ki: „Választható juttatások / 116/A. § (1) ...'; the record's new_text for § 116/A begins with the subtitle heading 'Választható juttatások'.",
    "class": "subtitle_in_new_text"
+  },
+  {
+   "case": "qa-1460",
+   "audit": "readjudication-2026-12-18",
+   "issue": "2020-297",
+   "instrument": "R/2020/KORM/713",
+   "carrier": "R/2020/KORM/713 § 29 c)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2011/KORM/259 § 16"
+   ],
+   "class": "plural_phrase_every_occurrence",
+   "invariant": "S3 scope; C3 correspondence",
+   "expected": "one quoted phrase with the plural „szövegrészek”: every occurrence; an exactly-once REPLACE_TEXT record does not express it and must be held"
+  },
+  {
+   "case": "qa-0992",
+   "audit": "readjudication-2026-12-18",
+   "issue": "2017-077",
+   "instrument": "R/2017/FM/27",
+   "carrier": "R/2017/FM/27 § 7 d)",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2016/FM/61 § 7 (2)"
+   ],
+   "class": "plural_phrase_every_occurrence",
+   "invariant": "S3 scope; C3 correspondence",
+   "expected": "one quoted phrase with the plural „szövegrészek”: every occurrence; an exactly-once REPLACE_TEXT record does not express it and must be held"
+  },
+  {
+   "case": "rc-0233",
+   "audit": "readjudication-2026-12-18",
+   "issue": "2012-113",
+   "instrument": "R/2012/EMMI/19",
+   "carrier": "R/2012/EMMI/19 § 3 4.",
+   "operation": "REPLACE_TEXT",
+   "targets": [
+    "R/2011/KIM/42 § 3 (3)"
+   ],
+   "class": "plural_phrase_every_occurrence",
+   "invariant": "S3 scope; C3 correspondence",
+   "expected": "one quoted phrase with the plural „szövegrészek”: every occurrence; an exactly-once REPLACE_TEXT record does not express it and must be held"
   }
  ],
  "incomplete_carriers": [
@@ -1292,20 +1334,6 @@
    "source": "recheck"
   },
   {
-   "case": "qa-1804",
-   "audit": "baseline-representative",
-   "issue": "2023-189",
-   "instrument": "R/2023/KORM/632",
-   "carrier": "R/2023/KORM/632 § 29 j)",
-   "operation": "REPLACE_TEXT",
-   "targets": [
-    "R/2014/KORM/210 § 12 (4)"
-   ],
-   "level": "qualified_for_application",
-   "expected": "complete across groups (recheck)",
-   "source": "recheck"
-  },
-  {
    "case": "qa-1859",
    "audit": "baseline-representative",
    "issue": "2024-078",
@@ -1588,21 +1616,6 @@
     ],
     "mechanism": "M2",
     "expected": "1. §: \"16. §-a a következő 59–62. ponttal egészül ki\"; the record's range ends at a bogus point '2019.' instead of 62. (new_text is right). 3. §: eighth day after promulgation = 2020-12-25."
-   },
-   {
-    "case": "qa-1555",
-    "audit": "baseline-representative",
-    "issue": "2021-190",
-    "instrument": "R/2021/ITM/50",
-    "carrier": "R/2021/ITM/50 § 1 a)",
-    "operation": "REPLACE_TEXT",
-    "targets": [
-     "R/2013/VM/71 § 6 (2)"
-    ],
-    "mechanism": "M1",
-    "expected": "§ 1 a): \"... 6. § (1) bekezdésében és 6. § (2) bekezdés záró szövegrészében a „környezetvédelmi” szövegrészek helyébe a „hulladékgazdálkodási” szöveg\" acts only on the closing words of § 6 (2), but the record names the whole § 6 (2) (scope broadening). The auditor's eight locations are right, and the text commences the day after promulgation, 2021-10-13.",
-    "scorer_artifact": true,
-    "note": "the record's own scope (opening or closing words) equals the auditor's; tools/qualification_audit_score.py scored any finer auditor scope as a target error without reading the record's scope. Expected: qualified. Pending re-adjudication (2026-12-18)."
    },
    {
     "case": "qa-1600",
@@ -2018,6 +2031,43 @@
      "inv_missing",
      "inv_surplus"
     ]
+   },
+   {
+    "case": "qa-1555",
+    "audit": "baseline-representative",
+    "issue": "2021-190",
+    "instrument": "R/2021/ITM/50",
+    "carrier": "R/2021/ITM/50 § 1 a)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2013/VM/71 § 6 (2)"
+    ],
+    "mechanism": "M1",
+    "expected": "§ 1 a): \"... 6. § (1) bekezdésében és 6. § (2) bekezdés záró szövegrészében a „környezetvédelmi” szövegrészek helyébe a „hulladékgazdálkodási” szöveg\" acts only on the closing words of § 6 (2), but the record names the whole § 6 (2) (scope broadening). The auditor's eight locations are right, and the text commences the day after promulgation, 2021-10-13.",
+    "scorer_artifact": true,
+    "note": "held by design (2026-12-18): one phrase with the plural „szövegrészek” over several locations is ambiguous between one occurrence per location and several; the inventory refuses it rather than guess. Re-adjudicated correct; collateral.",
+    "held_by": [
+     "inv_missing"
+    ]
+   },
+   {
+    "case": "qa-1804",
+    "audit": "baseline-representative",
+    "issue": "2023-189",
+    "instrument": "R/2023/KORM/632",
+    "carrier": "R/2023/KORM/632 § 29 j)",
+    "operation": "REPLACE_TEXT",
+    "targets": [
+     "R/2014/KORM/210 § 12 (4)"
+    ],
+    "level": "qualified_for_application",
+    "expected": "complete across groups (recheck)",
+    "source": "recheck",
+    "held_by": [
+     "inv_missing",
+     "inv_surplus"
+    ],
+    "note": "held by design (2026-12-18): one phrase with the plural „szövegrészek” over several locations is ambiguous between one occurrence per location and several; the inventory refuses it rather than guess. Re-adjudicated correct; collateral."
    }
   ]
  }

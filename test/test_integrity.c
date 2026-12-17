@@ -531,6 +531,21 @@ static void test_inventory(void) {
     am_edit swapped[2] = {
         r1[0], rec(g1, AM_REPLACE_TEXT, "TV/2000/1 " SEC " 5 (1)", NULL, "alma", "barack")};
     EXPECT(inv(g1, swapped, 2, NULL) == (INV_MISSING | INV_SURPLUS), "mispaired words");
+    /* one phrase with the plural noun: every occurrence (qa-1460, qa-0992, rc-0233); the
+     * control is two phrases sharing the plural */
+    const char *pl = "Az R. 5. " SEC " (1) bekezd\xc3\xa9s\xc3\xa9"
+                     "ben az " OQ "alma" CQ " sz\xc3\xb6vegr\xc3\xa9szek hely\xc3\xa9"
+                     "be a " OQ "k\xc3\xb6rte" CQ " sz\xc3\xb6veg " LEP ".";
+    am_edit rp = rec(pl, AM_REPLACE_TEXT, "TV/2000/1 " SEC " 5 (1)", NULL, "alma", "k\xc3\xb6rte");
+    EXPECT(inv(pl, &rp, 1, NULL) & INV_MISSING, "every occurrence, one exactly-once record");
+    const char *two = "Az R. 5. " SEC " (1) bekezd\xc3\xa9s\xc3\xa9"
+                      "ben az " OQ "alma" CQ " \xc3\xa9s a " OQ "szilva" CQ
+                      " sz\xc3\xb6vegr\xc3\xa9szek hely\xc3\xa9"
+                      "be a " OQ "k\xc3\xb6rte" CQ " sz\xc3\xb6veg " LEP ".";
+    am_edit r2p[2] = {
+        rec(two, AM_REPLACE_TEXT, "TV/2000/1 " SEC " 5 (1)", NULL, "alma", "k\xc3\xb6rte"),
+        rec(two, AM_REPLACE_TEXT, "TV/2000/1 " SEC " 5 (1)", NULL, "szilva", "k\xc3\xb6rte")};
+    EXPECT(inv(two, r2p, 2, NULL) == 0, "two phrases sharing the plural noun");
     /* G2: one pair at a list of locations; every location recorded (the control) or not */
     const char *g2 = "Az R. 5. " SEC " (1) \xc3\xa9s (3) bekezd\xc3\xa9s\xc3\xa9"
                      "ben az " OQ "alma" CQ SZR OQ "k\xc3\xb6rte" CQ " sz\xc3\xb6veg " LEP ".";

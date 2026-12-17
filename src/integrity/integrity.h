@@ -140,6 +140,8 @@ typedef struct {
     sem_label unit;        /* INV_INSERT: the inserted unit's label (CA_NONE: unlabelled) */
     uint64_t old_b, old_e; /* the old words' quotation (inside the marks), or 0, 0 */
     uint64_t new_b, new_e; /* the new words' or payload's quotation, or 0, 0 */
+    bool every;            /* one phrase, "szövegrészek": every occurrence of it, which no
+                              exactly-once record meets */
 } inv_obligation;
 
 #define INV_OBLIGATIONS_MAX 128u

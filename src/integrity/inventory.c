@@ -363,7 +363,7 @@ void cik_inv_read(const unsigned char *t, size_t n, size_t cb, size_t ce, size_t
         return;
     }
     emit_ctx c = {out, NULL, 0};
-    size_t olds[OLDS_MAX][2];
+    size_t olds[OLDS_MAX][3];
     size_t nolds = 0;
     bool pair = false, repeal = false, bare_chain = false, any_chain = false, quoted_since = false;
     /* the verbs anywhere in the skeleton (a repeal's verb may precede its designations) */
@@ -410,25 +410,36 @@ void cik_inv_read(const unsigned char *t, size_t n, size_t cb, size_t ce, size_t
             continue;
         quoted_since = true;
         if (pair) { /* the new words of the pending phrases */
-            for (size_t m = 0; m < nolds; m++)
+            for (size_t m = 0; m < nolds; m++) {
+                uint32_t from = out->n;
                 per_location(&c, INV_REPLACE_TEXT, olds[m][0], olds[m][1], x->b, x->e);
+                for (uint32_t q = from; q < out->n; q++)
+                    out->o[q].every = olds[m][2] != 0;
+            }
             nolds = 0;
             pair = false;
             continue;
         }
         if (starts(t, ab, ae, SZR)) {
+            /* "a „x” szövegrészek": one phrase, plural noun: every occurrence of it */
+            bool plural = starts(t, ab, ae, "sz\xc3\xb6vegr\xc3\xa9szek") && nolds == 0;
             if (nolds == OLDS_MAX) {
                 out->why |= INV_WHY_BOUND;
                 break;
             }
             olds[nolds][0] = x->b;
             olds[nolds][1] = x->e;
+            olds[nolds][2] = plural;
             nolds++;
             if (replace_verb(t, ab, ae) && !delete_verb(t, ab, ae))
                 pair = true;
             else if (repeal || repeal_verb(t, ab, ae) || delete_verb(t, ab, ae)) {
-                for (size_t m = 0; m < nolds; m++)
+                for (size_t m = 0; m < nolds; m++) {
+                    uint32_t from = out->n;
                     per_location(&c, INV_REPEAL_TEXT, olds[m][0], olds[m][1], 0, 0);
+                    for (uint32_t q = from; q < out->n; q++)
+                        out->o[q].every = olds[m][2] != 0;
+                }
                 nolds = 0;
             }
             continue;
@@ -440,6 +451,7 @@ void cik_inv_read(const unsigned char *t, size_t n, size_t cb, size_t ce, size_t
             }
             olds[nolds][0] = x->b; /* "„A” és „B” szövegrész": the verb comes after B */
             olds[nolds][1] = x->e;
+            olds[nolds][2] = 0;
             nolds++;
             continue;
         }
@@ -548,8 +560,8 @@ static bool agree(const unsigned char *t, const inv_obligation *o, const am_edit
         return (e->operation == AM_INSERT || e->operation == AM_REENACT) && !st->to[0] &&
                last_elem(st->from, &d) && d.kind == CA_SUBTITLE;
     }
-    if (inv_op_of((uint8_t)e->operation) != o->op)
-        return false;
+    if (inv_op_of((uint8_t)e->operation) != o->op || o->every)
+        return false; /* every occurrence: no exactly-once record meets it */
     cik_addr a;
     const am_target *tg = &e->targets[k];
     if (!cik_addr_parse(tg->from, strlen(tg->from), &a))
