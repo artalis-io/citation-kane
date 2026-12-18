@@ -22,6 +22,8 @@
       "twoTable2",
       "twoTable3",
       "twoTable4",
+      "typTable0",
+      "typTable1",
       "ownTable0",
       "ownTable1",
       "ownTable2",
@@ -47,6 +49,23 @@
       "ownership_sound",
       "owner_undetermined",
       "full_det_sound",
+      "typed_completion_allowed",
+      "typed_sound",
+      "content_recovery",
+      "existence_not_recovered_by_replace",
+      "recovery_sound",
+      "replace_text_no_recovery",
+      "typed_frame",
+      "uncertainty_propagates",
+      "ready_needs",
+      "history_preserved",
+      "idempotent_mark",
+      "idempotent_reenact",
+      "dependency_closure",
+      "ownership_common_ancestor",
+      "k_label_only",
+      "k_monotone",
+      "typed_monotone",
       "witness_resolution",
       "witness_existence",
       "witness_refusals",
@@ -56,7 +75,12 @@
       "witness_unresolved",
       "witness_locality",
       "witness_ownership",
-      "witness_owner_events"
+      "witness_owner_events",
+      "witness_content_recovery",
+      "witness_typed_refusal",
+      "witness_history",
+      "witness_idempotent",
+      "witness_completeness"
     ],
     "axiom_free": [
       "oneTable0",
@@ -66,6 +90,8 @@
       "twoTable2",
       "twoTable3",
       "twoTable4",
+      "typTable0",
+      "typTable1",
       "ownTable0",
       "ownTable1",
       "ownTable2",
@@ -79,7 +105,12 @@
       "witness_unresolved",
       "witness_locality",
       "witness_ownership",
-      "witness_owner_events"
+      "witness_owner_events",
+      "witness_content_recovery",
+      "witness_typed_refusal",
+      "witness_history",
+      "witness_idempotent",
+      "witness_completeness"
     ],
     "c_mutants": [
       {
@@ -179,6 +210,62 @@
         "from": "        return !u || u->ex;",
         "to": "        return !u || u->det;",
         "theorem": "ownTable0"
+      },
+      {
+        "name": "content-only-for-structural-operations",
+        "file": "src/apply/apply.c",
+        "from": "    if (text_op(e))\n        return true;\n    if (e->op != AP_OP_REENACT",
+        "to": "    if (text_op(e) || e->op != AP_OP_REENACT)\n        return true;\n    if (e->op != AP_OP_REENACT",
+        "theorem": "typTable0"
+      },
+      {
+        "name": "content-only-keeps-descendants",
+        "file": "src/apply/apply.c",
+        "from": "    return text_op(e) || cik_ap_addr_eq(&e->t[0].from, a);",
+        "to": "    return true;",
+        "theorem": "typTable0"
+      },
+      {
+        "name": "replace-text-resolving-content",
+        "file": "src/apply/apply.c",
+        "from": "    if (life_op(e->op))\n        return !u || u->ex;",
+        "to": "    if (life_op(e->op) || e->op == AP_OP_REPLACE_TEXT)\n        return !u || u->ex;",
+        "theorem": "typTable0"
+      },
+      {
+        "name": "completeness-raising-content",
+        "file": "src/apply/apply.c",
+        "from": "        if (k[q].from <= date)\n            out->k++;",
+        "to": "        if (k[q].from <= date) {\n            out->k++;\n            out->c = false;\n        }",
+        "theorem": "typTable0"
+      },
+      {
+        "name": "existence-restored-by-a-hold",
+        "file": "src/apply/apply.c",
+        "from": "    u->ex = u->ex && keep;",
+        "to": "    u->ex = keep;",
+        "theorem": "typTable1"
+      },
+      {
+        "name": "refusal-keeps-existence-for-any-code",
+        "file": "src/apply/apply.c",
+        "from": "    if (code != AP_R_OCCURRENCE && code != AP_R_CONTEXT)\n        return false;",
+        "to": "",
+        "theorem": "twoTable1"
+      },
+      {
+        "name": "history-rewritten",
+        "file": "src/apply/apply.c",
+        "from": "    ap_iv *iv = &u->hist[u->nhist++];",
+        "to": "    u->nhist = 0;\n    ap_iv *iv = &u->hist[u->nhist++];",
+        "theorem": "typTable1"
+      },
+      {
+        "name": "idempotence-broken",
+        "file": "src/apply/apply.c",
+        "from": "        if (nd && !u->det)\n            ok = push_hist(a, u, d, e->id);",
+        "to": "        if (nd)\n            ok = push_hist(a, u, d, e->id);",
+        "theorem": "oneTable0"
       }
     ]
   }

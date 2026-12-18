@@ -454,25 +454,101 @@ static bool add_blk(const cik_alloc *a, ap_node *u, ap_blk b) {
     return true;
 }
 
-static bool mark_node(const cik_alloc *a, ap_node *u, const ap_blk *bs, size_t nb, uint32_t d) {
+/* The model's markK: the value undetermined; the existence kept only when `keep` (the doubt
+ * cannot reach it). markU is keep == false. */
+static bool mark_node(const cik_alloc *a, ap_node *u, const ap_blk *bs, size_t nb, uint32_t d,
+                      bool keep) {
     if (u->det)
         u->since = d;
     u->det = false;
-    u->ex = false;
+    u->ex = u->ex && keep;
     for (size_t k = 0; k < nb; k++)
         if (!add_blk(a, u, bs[k]))
             return false;
     return true;
 }
 
-/* Every unit under one of the group's targets: uncertain, with the blockers. */
+/* ---- typed uncertainty (correction 7): which units keep their existence ------------------ */
+
+bool cik_ap_content_only(const ap_doubt *d) {
+    if (!d)
+        return false;
+    if (d->payload_blocker)
+        return true;
+    return d->record && d->verify_confirmed && !d->refusal && d->reasons != 0 &&
+           (d->reasons & ~AP_PAYLOAD_REASONS) == 0;
+}
+
+/* The model's textOp: a text operation that cannot touch a title. */
+static bool text_op(const ap_event *e) {
+    return (e->op == AP_OP_REPLACE_TEXT || e->op == AP_OP_REPEAL_TEXT) &&
+           e->scope != AP_SCOPE_TITLE;
+}
+
+/* The model's coEv: held, content-only, dated, and an operation that cannot change existence:
+ * a text operation, or a re-enactment of one unit (no range, no list) whose payload is one
+ * readable unit that keeps the target's title. */
+static bool co_ev(const ap_event *e) {
+    if (e->certain || !e->content_only || e->eff == 0)
+        return false;
+    if (text_op(e))
+        return true;
+    if (e->op != AP_OP_REENACT || e->nt != 1 || e->t[0].range || e->label_bad || e->ntop != 1)
+        return false;
+    for (uint32_t k = e->top[0]; k < e->top[1]; k++)
+        if (e->pay[k].rel.n == 0 && e->pay[k].has_title)
+            return false;
+    return true;
+}
+
+/* The model's coKeep: a text operation keeps its whole subtree's lifecycles and titles; a
+ * re-enactment only its target's. */
+static bool co_keep(const ap_event *e, const ap_addr *a) {
+    return text_op(e) || cik_ap_addr_eq(&e->t[0].from, a);
+}
+
+/* The model's keepG: no unresolved time in the group, and every event over the unit is
+ * content-only and keeps it. */
+static bool keep_held(const ap_event *const *g, size_t ng, const ap_addr *a) {
+    for (size_t j = 0; j < ng; j++)
+        if (g[j]->eff == 0)
+            return false;
+    for (size_t j = 0; j < ng; j++)
+        if (ev_covers(g[j], a) && !(co_ev(g[j]) && co_keep(g[j], a)))
+            return false;
+    return true;
+}
+
+/* The model's refKeep: an occurrence (or, beyond the model, a context) refusal of a group
+ * whose every event over the unit is a text operation. */
+static bool keep_refused(const ap_event *const *g, size_t ng, uint8_t code, const ap_addr *a) {
+    if (code != AP_R_OCCURRENCE && code != AP_R_CONTEXT)
+        return false;
+    for (size_t j = 0; j < ng; j++)
+        if (ev_covers(g[j], a) && !text_op(g[j]))
+            return false;
+    return true;
+}
+
+enum { KEEP_NONE = 0, KEEP_HELD, KEEP_REFUSED };
+
+/* Every unit under one of the group's targets: uncertain, with the blockers; its existence
+ * kept as the mode says (the model's markK with keepG or refKeep, or markU). */
 static bool mark_group(ap_state *st, const ap_event *const *g, size_t ng, const ap_blk *bs,
-                       size_t nb, uint32_t d) {
+                       size_t nb, uint32_t d, int mode) {
     for (size_t i = 0; i < st->n; i++) {
+        const ap_addr *a = &st->node[i].addr;
         bool cov = false;
         for (size_t j = 0; j < ng && !cov; j++)
-            cov = ev_covers(g[j], &st->node[i].addr);
-        if (cov && !mark_node(st->a, &st->node[i], bs, nb, d))
+            cov = ev_covers(g[j], a);
+        if (!cov)
+            continue;
+        bool keep = mode == KEEP_HELD      ? keep_held(g, ng, a)
+                    : mode == KEEP_REFUSED ? keep_refused(g, ng, bs[0].code, a)
+                                           : false;
+        if (keep && sticky_covers(st, a))
+            keep = false;
+        if (!mark_node(st->a, &st->node[i], bs, nb, d, keep))
             return false;
     }
     return true;
@@ -1054,7 +1130,7 @@ static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32
             if (g[k]->eff == 0)
                 bs[nb++] = (ap_blk){AP_B_TIME, 0, g[k]->id, 0};
         }
-        if (!mark_group(st, g, ng, bs, nb, d))
+        if (!mark_group(st, g, ng, bs, nb, d, KEEP_HELD))
             return false;
         if (unresolved)
             for (size_t k = 0; k < ng; k++)
@@ -1131,7 +1207,8 @@ static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32
     if (failed) {
         journal_rollback(st, &j);
         journal_free(st, &j);
-        return mark_group(st, g, ng, &fail, 1, d);
+        return mark_group(st, g, ng, &fail, 1, d,
+                          fail.kind == AP_B_REFUSED ? KEEP_REFUSED : KEEP_NONE);
     }
     journal_free(st, &j);
     for (size_t k = 0; k < nskip; k++) {
@@ -1284,7 +1361,7 @@ static bool step_block(ap_state *st, const ap_sched *sc, size_t g0, size_t g1) {
                     for (size_t k = 0; k < nh && !cov; k++)
                         cov = ev_covers(h[k], &st->node[q].addr);
                     if (cov)
-                        ok = mark_node(st->a, &st->node[q], bs, 2, d);
+                        ok = mark_node(st->a, &st->node[q], bs, 2, d, false);
                 }
             }
         }
@@ -1617,4 +1694,32 @@ bool cik_ap_full_det(const ap_state *st, const ap_node *u) {
                 return false;
     }
     return true;
+}
+
+/* ---- the typed status (the model's tstatus and kOf) -------------------------------------- */
+
+bool cik_ap_blk_structural(const ap_blk *b) {
+    return b->kind == AP_B_OWNER || (b->kind == AP_B_REFUSED && b->code == AP_R_LABEL);
+}
+
+bool cik_ap_time_open(const ap_state *st, const ap_node *u) {
+    return sticky_covers(st, &u->addr);
+}
+
+void cik_ap_status(const ap_state *st, const ap_node *u, const ap_kitem *k, size_t nk,
+                   uint32_t date, ap_status *out) {
+    bool all_s = true, any_s = false;
+    for (uint32_t q = 0; q < u->nblk; q++) {
+        bool s = cik_ap_blk_structural(&u->blk[q]);
+        all_s &= s;
+        any_s |= s;
+    }
+    out->e = u->ex;
+    out->c = u->det || (u->ex && u->nblk > 0 && all_s);
+    out->s = !any_s;
+    out->t = !sticky_covers(st, &u->addr);
+    out->k = 0;
+    for (size_t q = 0; q < nk; q++)
+        if (k[q].from <= date)
+            out->k++;
 }

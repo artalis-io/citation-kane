@@ -162,6 +162,7 @@ structure Event where
   inst : Nat
   pos : Nat
   certain : Bool
+  co : Bool           -- held with a content-only doubt (correction 7: the driver's evidence rule)
 deriving DecidableEq, Repr
 
 /-! ## The order key (design § 3, with the phase of the model notes) -/
@@ -383,6 +384,16 @@ def markU (E : Eng) (ts : List Addr) (bs : List Blk) (d : Nat) : Eng :=
       if covers ts a then { x with det := false, ex := false, blk := bs.foldl addB x.blk, since := if x.det then d else x.since }
       else x }
 
+/-- Every unit in a target's subtree loses its determined value; its
+existence stays determined where `kp` says the doubt cannot reach it (typed
+uncertainty, correction 7) and no unresolved time covers it. `markU` is the
+operation-level case (`kp` false everywhere). -/
+def markK (E : Eng) (ts : List Addr) (kp : Addr → Bool) (bs : List Blk) (d : Nat) : Eng :=
+  { E with u := fun a =>
+      let x := E.u a
+      if covers ts a then { x with det := false, ex := x.ex && kp a && !covers E.sticky a, blk := bs.foldl addB x.blk, since := if x.det then d else x.since }
+      else x }
+
 /-- One applied event: values by the effect; a unit stays determined, or
 becomes determined when the effect overwrites it with a payload unit whose own
 text the payload establishes (resolution, kept in its history), unless an
@@ -444,13 +455,59 @@ def targets (g : List Event) : List Addr := g.map (·.target)
 def heldBlk (g : List Event) : List Blk :=
   g.flatMap (fun e => (if e.certain then [] else [Blk.held e.id]) ++ (if e.eff.isNone then [Blk.time e.id] else []))
 
+/-! ### Typed uncertainty (correction 7, docs/design/mt-p21-typed-uncertainty.md)
+
+A held event's doubt is content only when the driver's evidence says so
+(`co`: the record's operation, target and time verified and only payload
+reasons hold it; in mode C a ledger operation with a payload blocker) and
+its operation cannot change existence: a text operation, or a re-enactment
+whose payload keeps its target's title. Its completions keep the lifecycle
+and title of every unit `coKeep` names (a text operation: its whole
+subtree; a re-enactment: its target, whose descendants the payload may
+restructure). Everything else is operation-level (Phase 2's rule). A refused
+text operation whose occurrence check failed raises only content: it was not
+applied, and none of its completions changes a lifecycle. -/
+
+def textOp : Op → Bool
+  | .replaceText .. => true
+  | .repealText .. => true
+  | _ => false
+
+/-- The title a re-enactment's payload gives its target (none: it keeps its own). -/
+def rootTitle (pay : List PE) : Option (List Nat) :=
+  match payAt pay [] with
+  | some (_, ti) => ti
+  | none => none
+
+def coOp : Op → Bool
+  | .reenact _ pay => (rootTitle pay).isNone
+  | .replaceText .. => true
+  | .repealText .. => true
+  | _ => false
+
+/-- A held event whose doubt is content only (dated: an unresolved time is T). -/
+def coEv (e : Event) : Bool := !e.certain && e.co && e.eff.isSome && coOp e.op
+
+/-- The units whose lifecycle and title a content completion of `e` keeps. -/
+def coKeep (e : Event) (a : Addr) : Bool := if textOp e.op then true else a == e.target
+
+/-- A held group keeps `a`'s existence: no unresolved time, and every event
+of the group over `a` is content-only and keeps it. -/
+def keepG (g : List Event) (a : Addr) : Bool :=
+  g.all (fun e => e.eff.isSome) && g.all (fun e => !isPre e.target a || (coEv e && coKeep e a))
+
+/-- A refused group keeps `a`'s existence: the refusal is an occurrence and
+every event of the group over `a` is a text operation. -/
+def refKeep (g : List Event) (r : Refusal) (a : Addr) : Bool :=
+  r == .occurrence && g.all (fun e => !isPre e.target a || textOp e.op)
+
 def estepG (U : List Addr) (d : Nat) (E : Eng) (g : List Event) : Eng :=
   if gUnc g then
-    let E1 := markU E (targets g) (heldBlk g) d
+    let E1 := markK E (targets g) (keepG g) (heldBlk g) d
     if g.any (fun e => e.eff.isNone) then { E1 with sticky := E1.sticky ++ targets g } else E1
   else match tryG U d E g with
     | .ok E' => { E' with applied := E'.applied ++ g.map (·.id) }
-    | .refused ev r => markU E (targets g) [.refused ev r] d
+    | .refused ev r => markK E (targets g) (refKeep g r) [.refused ev r] d
     | .input ev => markU E (targets g) [.input ev] d
 
 def stepN (U : List Addr) (d : Nat) (E : Eng) (g : List Event) : Eng := norm U (estepG U d E g)
@@ -555,6 +612,39 @@ possible owner holds the disputed words). -/
 def fullDet (U : List Addr) (E : Eng) (a : Addr) : Bool :=
   (subtree U a).all (fun b => (E.u b).det ||
     ((E.u b).ex && !(E.u b).blk.isEmpty && (E.u b).blk.all (chainIn U E a (E.u b).v.life)))
+
+/-! ## The typed status (design § 2 and § 7)
+
+A unit's status: existence (E), content (C), structure (S), time (T), each
+known or not, and completeness (K) as a label. C is known when the value is,
+or when the existence is and only structural blockers stand (disputed
+ownership, a refused label): its words are fixed, their owner is not. S is
+unknown exactly when a structural blocker stands. T is unknown under an
+unresolved time. K lists the missing issues and open items published by the
+date (`kOf`): it is computed from them alone, never from the events. -/
+
+def isSB : Blk → Bool
+  | .owner .. => true
+  | .refused _ .label => true
+  | _ => false
+
+structure TS where
+  e : Bool
+  c : Bool
+  s : Bool
+  t : Bool
+deriving DecidableEq, Repr
+
+def tstatus (E : Eng) (a : Addr) : TS :=
+  let x := E.u a
+  ⟨x.ex, x.det || (x.ex && !x.blk.isEmpty && x.blk.all isSB), x.blk.all (fun k => !isSB k), !covers E.sticky a⟩
+
+/-- The completeness label: the missing issues and open items (id, date of
+earliest possible publication) that could reach a unit at `t`. -/
+def kOf (ks : List (Nat × Nat)) (t : Nat) : List Nat := (ks.filter (fun k => decide (k.2 ≤ t))).map (·.1)
+
+/-- The engine's report for one unit: its typed status and its K label. -/
+def report (E : Eng) (ks : List (Nat × Nat)) (t : Nat) (a : Addr) : TS × List Nat := (tstatus E a, kOf ks t)
 
 /-! ## The number encoding of a case (formal/lifecycle/driver.c prints it; the
 tables and LifecycleRun.lean read it)
@@ -776,10 +866,10 @@ def event (xs : List Nat) : Option (Event × List Nat) := do
   let (v, r) ← takeN 2 xs
   let (o, r) ← op r
   let (t, r) ← addr r
-  let (w, r) ← takeN 7 r
+  let (w, r) ← takeN 8 r
   match v, w with
-  | [id, ins], [pr, hasEff, ef, pm, it, ps, ce] =>
-    pure (⟨id, ins, o, t, pr == 1, if hasEff == 1 then some ef else none, pm, it, ps, ce == 1⟩, r)
+  | [id, ins], [pr, hasEff, ef, pm, it, ps, ce, co] =>
+    pure (⟨id, ins, o, t, pr == 1, if hasEff == 1 then some ef else none, pm, it, ps, ce == 1, co == 1⟩, r)
   | _, _ => none
 
 def unitEntry (xs : List Nat) : Option ((Addr × UV) × List Nat) := do
@@ -818,13 +908,27 @@ def encAU (x : AU) : List Nat :=
     [x.blk.length] ++ x.blk.flatMap blkN ++
     [x.hist.length] ++ x.hist.flatMap (fun i => [i.fr, i.to, i.by_, i.blk.length] ++ i.blk.flatMap blkN)
 
-/-- The engine's applied events, then per universe unit its report and its
-full-text determination. -/
-def encRun (U : List Addr) (E : Eng) : List Nat :=
-  [E.applied.length] ++ E.applied ++ U.flatMap (fun a => encAU (E.u a) ++ [if fullDet U E a then 1 else 0])
+def bN (b : Bool) : Nat := if b then 1 else 0
 
-/-- A case: universe, base units, events, date; the C's report follows. -/
-def parseCase (xs : List Nat) : Option (List Addr × List (Addr × UV) × List Event × Nat × List Nat) := do
+/-- The typed status and the K label's size. -/
+def encTS (E : Eng) (ks : List (Nat × Nat)) (t : Nat) (a : Addr) : List Nat :=
+  let r := report E ks t a
+  [bN r.1.e, bN r.1.c, bN r.1.s, bN r.1.t, r.2.length]
+
+/-- The engine's applied events, then per universe unit its report, its
+full-text determination and its typed status. -/
+def encRun (U : List Addr) (E : Eng) (ks : List (Nat × Nat)) (t : Nat) : List Nat :=
+  [E.applied.length] ++ E.applied ++
+    U.flatMap (fun a => encAU (E.u a) ++ [if fullDet U E a then 1 else 0] ++ encTS E ks t a)
+
+def kItem (xs : List Nat) : Option ((Nat × Nat) × List Nat) := do
+  let (i, r) ← take xs
+  let (f, r) ← take r
+  pure ((i, f), r)
+
+/-- A case: universe, base units, events, date, K items; the C's report follows. -/
+def parseCase (xs : List Nat) :
+    Option (List Addr × List (Addr × UV) × List Event × Nat × List (Nat × Nat) × List Nat) := do
   let (nu, r) ← take xs
   let (U, r) ← many addr nu r
   let (nb, r) ← take r
@@ -832,12 +936,14 @@ def parseCase (xs : List Nat) : Option (List Addr × List (Addr × UV) × List E
   let (ne, r) ← take r
   let (es, r) ← many event ne r
   let (t, r) ← take r
-  pure (U, bs, es, t, r)
+  let (nk, r) ← take r
+  let (ks, r) ← many kItem nk r
+  pure (U, bs, es, t, ks, r)
 
 /-- A row: true when the model's report equals the C's. -/
 def check (xs : List Nat) : Bool :=
   match parseCase xs with
-  | some (U, bs, es, t, out) => encRun U (run U (baseSt bs) es t) == out
+  | some (U, bs, es, t, ks, out) => encRun U (run U (baseSt bs) es t) ks t == out
   | none => false
 
 /-- The numbers of a table row, written as a string of decimal numbers (a
@@ -853,23 +959,25 @@ def nums (s : String) : List Nat := numsGo s.data 0 false []
 def checkRow (s : String) : Bool := check (nums s)
 
 /-- An ownership case: universe, shape, events, date; the C's report follows. -/
-def parseOwn (xs : List Nat) : Option (List Addr × Shape × List Event × Nat × List Nat) := do
+def parseOwn (xs : List Nat) : Option (List Addr × Shape × List Event × Nat × List (Nat × Nat) × List Nat) := do
   let (nu, r) ← take xs
   let (U, r) ← many addr nu r
   let (sv, r) ← takeN 5 r
   let (ne, r) ← take r
   let (es, r) ← many event ne r
   let (t, r) ← take r
+  let (nk, r) ← take r
+  let (ks, r) ← many kItem nk r
   match sv with
-  | [a, b, c, d, e] => pure (U, ⟨a, b == 1, c == 1, d == 1, e⟩, es, t, r)
+  | [a, b, c, d, e] => pure (U, ⟨a, b == 1, c == 1, d == 1, e⟩, es, t, ks, r)
   | _ => none
 
 /-- An ownership row: the model's report from the shape's base and ownership
 (`ambOf` of its split) equals the C's from the real splitter's. -/
 def checkOwn (xs : List Nat) : Bool :=
   match parseOwn xs with
-  | some (U, sh, es, t, out) =>
-    encRun U (runO U (baseSt (shapeBase sh)) (ambOf (shSplit sh)) es t) == out
+  | some (U, sh, es, t, ks, out) =>
+    encRun U (runO U (baseSt (shapeBase sh)) (ambOf (shSplit sh)) es t) ks t == out
   | none => false
 
 def checkOwnRow (s : String) : Bool := checkOwn (nums s)

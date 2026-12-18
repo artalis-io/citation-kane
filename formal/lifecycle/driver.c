@@ -47,6 +47,7 @@ typedef struct {
     int pre, has_eff;
     unsigned eff, prom, inst, pos;
     int certain;
+    int co; /* held with a content-only doubt (correction 7) */
 } L_ev;
 
 typedef struct {
@@ -472,6 +473,7 @@ static void n_ev(const L_ev *e) {
     N(e->inst);
     N(e->pos);
     N(e->certain ? 1 : 0);
+    N(e->co ? 1 : 0);
 }
 
 static unsigned ldate(uint32_t d) {
@@ -646,6 +648,10 @@ static void state_from_split(ap_state *st, const char *t, const ap_split *sp) {
     free(addr);
 }
 
+/* The completeness items of the current case (missing issues, open items: id, day). */
+static ap_kitem kitems[4];
+static size_t nkitems = 0;
+
 /* Runs the C on a case and prints it with the C's report: the base (base, nb) or the shape
  * (sh: the state is already built from its split). */
 static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_shape *sh, L_ev *ev,
@@ -671,6 +677,7 @@ static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_sha
         c->inst = e->inst;
         c->pos[0] = e->pos;
         c->certain = e->certain;
+        c->content_only = e->co;
         c->nt = 1;
         c->t = calloc(1, sizeof *c->t);
         c->t[0].from = c->t[0].to = to_c(&e->target);
@@ -740,6 +747,11 @@ static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_sha
     for (size_t i = 0; i < ne; i++)
         n_ev(&ev[i]);
     N(t);
+    N(nkitems);
+    for (size_t i = 0; i < nkitems; i++) {
+        N(kitems[i].id);
+        N(ldate(kitems[i].from));
+    }
     /* the report */
     N(st->napplied);
     for (size_t i = 0; i < st->napplied; i++)
@@ -766,6 +778,13 @@ static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_sha
                 n_blk(st, &u->hist[k].blk[q]);
         }
         N(cik_ap_full_det(st, u) ? 1 : 0);
+        ap_status ts;
+        cik_ap_status(st, u, kitems, nkitems, cdate(t), &ts);
+        N(ts.e);
+        N(ts.c);
+        N(ts.s);
+        N(ts.t);
+        N(ts.k);
     }
     for (size_t i = 0; i < ne; i++)
         cik_ap_event_free(st->a, &ce[i]);
@@ -980,6 +999,76 @@ static void own_tables(void) {
     words_mode = 0;
 }
 
+/* ---- the typed rows (correction 7) ------------------------------------------------------- */
+
+/* typRows0: every pair of the pair templates, the first held with a content-only doubt, the
+ * second certain a day later (content recovery, or its refusal), with completeness items
+ * before and after the date. typRows1: two holds with a content-only doubt (days 2 and 3; the
+ * second over units the first may have left with unknown existence), a re-enactment of
+ * section 1 (day 4), a content-only hold of a text change of (1) (day 5), then a re-enactment
+ * of section 1, (1) or section 2 (day 6): a resolution after an earlier one, whose interval the
+ * history keeps; read on day 3 or 6, with a completeness item on day 1, 3, 5 or 7. */
+static void typ_tables(void) {
+    static const unsigned pt[] = {0, 1, 3, 4, 5, 6, 8, 9, 11, 12, 13, 15, 17, 18};
+    const unsigned np = sizeof pt / sizeof pt[0];
+    L_unit base[5];
+    size_t nb = base_of(0, base);
+    printf("\ndef typRows0 : List String := [");
+    first = 1;
+    for (unsigned i1 = 0; i1 < np; i1++)
+        for (unsigned i2 = 0; i2 < np; i2++) {
+            L_ev ev[3];
+            ev[0] = commence0();
+            memset(&ev[1], 0, 2 * sizeof ev[1]);
+            tmpl(pt[i1], &ev[1]);
+            tmpl(pt[i2], &ev[2]);
+            for (unsigned j = 1; j < 3; j++) {
+                ev[j].certain = j != 1;
+                ev[j].co = j == 1;
+                ev[j].has_eff = 1;
+                ev[j].eff = j + 1;
+                ev[j].prom = 1;
+                ev[j].pos = j;
+                ev[j].inst = 1;
+                ev[j].instr = j;
+            }
+            nkitems = 2;
+            kitems[0] = (ap_kitem){7, cdate(2)};
+            kitems[1] = (ap_kitem){8, cdate(4)};
+            row(base, nb, ev, 3, 3);
+        }
+    printf("]\n");
+    printf("\ndef typRows1 : List String := [");
+    first = 1;
+    static const unsigned last[] = {3, 3, 4, 18}, upto[] = {3, 6, 6, 6};
+    for (unsigned i1 = 0; i1 < np; i1++)
+        for (unsigned b = 0; b < 4; b++) {
+            L_ev ev[6];
+            ev[0] = commence0();
+            memset(&ev[1], 0, 5 * sizeof ev[1]);
+            tmpl(pt[i1], &ev[1]);
+            tmpl(pt[(i1 + 5) % np], &ev[2]);
+            tmpl(3, &ev[3]);
+            tmpl(0, &ev[4]);
+            tmpl(last[b], &ev[5]);
+            for (unsigned j = 1; j < 6; j++) {
+                ev[j].certain = j == 3 || j == 5;
+                ev[j].co = !ev[j].certain;
+                ev[j].has_eff = 1;
+                ev[j].eff = j + 1;
+                ev[j].prom = 1;
+                ev[j].pos = j;
+                ev[j].inst = 1;
+                ev[j].instr = j;
+            }
+            nkitems = 1;
+            kitems[0] = (ap_kitem){9, cdate(1 + b * 2)};
+            row(base, nb, ev, 6, upto[b]);
+        }
+    printf("]\n");
+    nkitems = 0;
+}
+
 static void table(void) {
     sep = ' ';
     printf("-- Generated by formal/lifecycle/driver.c from src/apply/apply.c. Do not edit.\n"
@@ -1037,6 +1126,7 @@ static void table(void) {
             }
         printf("]\n");
     }
+    typ_tables();
     own_tables();
     printf("\nend CikLifecycle\n");
 }
@@ -1066,6 +1156,7 @@ static void random_cases(unsigned n) {
             memset(e, 0, sizeof *e);
             tmpl(rnd(NT), e);
             e->certain = rnd(5) != 0;
+            e->co = !e->certain && rnd(2);
             e->has_eff = rnd(8) != 0;
             e->prom = rnd(3);
             e->eff = e->prom + rnd(3);
@@ -1084,7 +1175,11 @@ static void random_cases(unsigned n) {
                 e->instr = 10 + (unsigned)ne;
             ne++;
         }
+        nkitems = rnd(3);
+        for (size_t q = 0; q < nkitems; q++)
+            kitems[q] = (ap_kitem){(uint32_t)q, cdate(1 + rnd(6))};
         run_case(base, nb, ev, ne, 1 + rnd(6));
+        nkitems = 0;
         putchar('\n');
     }
 }
