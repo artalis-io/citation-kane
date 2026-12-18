@@ -226,7 +226,7 @@ def items(view, a, b):
 # ---- structural designations ----------------------------------------------------------------
 
 R = r"[IVXLC]+(?:/[A-Z])?"
-SEP = r"(?=\s*(?:[,;.]|és\b|valamint\b|továbbá\b|$))"
+SEP = r"(?=\s*(?:[,;.]|és\b|valamint\b|továbbá\b|hatályát\b|hatályukat\b|$))"
 CHAP_RE = re.compile(r"(?<![\w/])(" + R + r")\.?(?:\s*[–-]\s*(" + R + r"))?\.\s*(?:[Ff]ejezet|FEJEZET)(?:e|ei)\b" + SEP)
 CHAP_IN_PART_RE = re.compile(r"\b(\w+)\s+[Rr]ész\s+(" + R + r")\.\s*(?:[Ff]ejezet|FEJEZET)(?:e|ei)\b" + SEP)
 PART_WORD_RE = re.compile(r"\b(" + "|".join(ORD) + r")\s+[Rr]észe\b" + SEP, re.I)
@@ -371,9 +371,10 @@ def struct_repeals(view, abbrev):
                 # no list: the acts cited before the first designation
                 cand = {k for k, st0, _ in lead_acts if st0 < ds[0][3]}
             for kind, unit, how, ds0, de0 in ds:
-                if not il:
-                    # the act cited closest before this designation in the clause
-                    before = [k for k, st0, _ in acts_in(view, s, ds0, abbrev)]
+                if not il or own:
+                    # the act cited closest before this designation in the clause (in the item,
+                    # when the item cites its own acts)
+                    before = [k for k, st0, _ in acts_in(view, a if il else s, ds0, abbrev)]
                     cand_d = {before[-1]} if before else set()
                 else:
                     cand_d = cand
@@ -658,6 +659,10 @@ def self_test():
         (reps("62. § (1) Hatályát veszti a Munka Törvénykönyvéről szóló 1992. évi XXII. törvény Harmadik Rész XII. Fejezete.\n"),
          [("chapter", "XII", "chapter_in_part:Harmadik", ("TV/1992/22",))]),
         # not structural repeals: the chapter's title, words in it, an annex's chapter
+        (reps("1. § A vízgazdálkodásról szóló 1995. évi LVII. törvény (a továbbiakban: Vgt.) módosul.\n"
+              "8. § A Vgt. IV. Fejezete hatályát veszti.\n"), [("chapter", "IV", "chapter", ("TV/1995/57",))]),
+        (reps("41. §\t\t\nHatályát veszti\n1. az illetékekről szóló 1990. évi XCIII. törvény 17. § a) pontja;\n"
+              "b) bekezdése;\n11. az adókról szóló 2011. évi CLVI. törvény\nIX. fejezete;\n"), [("chapter", "IX", "chapter", ("TV/2011/156",))]),
         (reps(f"3. § Hatályát veszti {MT_} XVII. Fejezetének címe.\n"), []),
         (reps(f"3. § Hatályát veszti {MT_} XVII. Fejezetében a „munkáltató” szövegrész.\n"), []),
         (reps(f"3. § Hatályát veszti {MT_} 1. melléklet II. fejezete.\n"), []),
