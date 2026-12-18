@@ -81,13 +81,16 @@ A later event *r* on unit *u* at date *d* can resolve some components and not ot
 | REPLACE_TEXT on *u* | no: it needs exactly one prior occurrence, so the prior content must be known | no | no |
 | INSERT of *u* | no, because it presupposes absence | only if E(*u*) is known absent | yes for *u*'s own boundaries |
 
-**"Replace or create."** Hungarian drafting has two re-enactment formulas:
-- "helyébe a következő rendelkezés lép" presupposes the unit exists;
-- "… a következő szöveggel lép hatályba" (pre-commencement), and the insertion formula, do not.
-
-The engine's precondition is set per formula. Only a formula whose precondition is satisfied in
-*every* completion of E resolves E. Today no Mt. formula is recognised as "replace or create",
-so this row is inactive until a reading rule is established with controls.
+**"Replace or create."**
+- No re-enactment formula in the Mt.'s corpus is known to create a missing unit.
+- *Correction, 2026-12-18:* an earlier draft named the pre-commencement formula "… a következő
+  szöveggel lép hatályba" as one that does not presuppose existence. That is wrong.
+  - The Mth. timing investigation (docs/validation/a3-p21-mth-timing-2026-12-18.md) read all 47
+    uses from the gazette.
+  - It presupposes an existing target that is awaiting commencement.
+- So this row is inactive. A re-enactment resolves E only through an ancestor whose existence is
+  determined, as in Phase 2.
+- Any future "replace or create" reading needs its own pre-registered rule with controls.
 
 **Content recovery without existence recovery** is the gain over Phase 2.
 - Take a held content-only change on § 140 (1), then a certain re-enactment of § 140 (1)

@@ -79,7 +79,28 @@ files are unchanged. The two Phase 2.1 tools are corrected:
 - **Payload branch:** being fixed. Its compound refusal of subtitle 87 stands, because the payload
   holds only § 196 while the subtitle heads §§ 196–197.
 
-## 3. Ledger v2 consolidation
+## 3. Silent lifecycle error in every mode: the postponed commencement
+
+Found by the Mth. timing investigation.
+- **What the Mth. did.** 85. § (47) (MK 2012/80, p.63) re-enacts Mt. 298. § before the Mt. takes
+  effect. It postpones the commencement of §§ 53, 115–131, 133 and 148–152 to 2013-01-01.
+- **What the drivers did.** They read only the promulgated 298. § (1), so every mode reports those
+  units **in force** from 2012-07-01 (determined: A 120 units, B 120, C 126).
+- **What the law was.** They were awaiting commencement until 2013-01-01.
+
+The texts are right. The lifecycle state is wrong, on every main or pair date in that window. Only
+2012-07-01 falls in it.
+
+**Why the measures missed it.**
+- The registered measures compare texts, so the U sample does not see a state error.
+- The silent-omission census does not either, because the ledger's 85. § (47) re-enactment is
+  applied in C. Its commencement effect is not modelled.
+
+**Next.** This is a new census class, the lifecycle state against established commencement. The
+fix needs the base commencement read per section, as amended before it took effect. That is a
+separately authorised corrective, not done here.
+
+## 4. Ledger v2 consolidation
 
 See the [ledger v3 receipt](mt-ledger-v3-receipt.md):
 - 2 entries were corrected after independent adjudication;
