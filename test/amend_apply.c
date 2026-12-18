@@ -21,6 +21,11 @@
  *       payload's split (its units and their parts, or its refusal) to FILE, one line per
  *       event.
  *
+ *   amend-apply --heads BASE.json
+ *       Prints the sections each subtitle of the base heads, in the base's document order (the
+ *       relation a subtitle compound is checked against), one JSON line per subtitle;
+ *       tools/a3_heads_check.py compares it with a reference hierarchy.
+ *
  * The event format (one JSON object per line):
  *   {"id", "instruction", "op": REENACT|INSERT|REPLACE_TEXT|REPEAL_TEXT|REPEAL|ANNUL|
  *    REPLACE_TITLE|COMMENCE, "pre_commencement", "target": "§ 9 (2)" | {"from","to"},
@@ -674,6 +679,11 @@ static void load_base(const char *path, ap_state *st) {
                              cl && cl->t == J_STR ? cl->sn : 0, ht ? ti->s : NULL, ht ? ti->sn : 0,
                              ht) != CIK_OK)
             die("%s", cik_last_error());
+        /* document order: where the unit's text starts (the list is nested, not in order) */
+        const jv *sp = jget(u, "spans"), *st0 = sp && sp->t == J_OBJ ? jget(sp, "text") : NULL;
+        if (st0 && st0->t == J_ARR && st0->n == 2 && st0->items[0].t == J_NUM &&
+            st0->items[0].num >= 0)
+            cik_ap_state_set_doc(st, (size_t)st0->items[0].num);
     }
     jfree(&root);
     free(t);
@@ -822,6 +832,59 @@ static void write_payloads(const char *path, const ap_event *ev, const ev_meta *
     fclose(f);
 }
 
+/* --heads: the sections each base subtitle heads (the compound check's relation), one JSON line
+ * per subtitle: {"subtitle","sections":[…]} ("sections" null when it cannot be read). */
+static int do_heads(const char *base) {
+    cik_alloc a;
+    cik_alloc_init(&a, NULL);
+    ap_state st;
+    cik_ap_state_init(&a, &st);
+    load_base(base, &st);
+    if (cik_ap_prepare(&st, NULL, 0) != CIK_OK)
+        die("%s", cik_last_error());
+    for (size_t i = 0; i < st.n; i++) {
+        const ap_addr *s = &st.node[i].addr;
+        if (s->n != 1 || s->s[0].kind != AP_K_SUBTITLE)
+            continue;
+        printf("{\"subtitle\":");
+        out_str(stdout, s->s[0].label, strlen(s->s[0].label));
+        printf(",\"sections\":");
+        const char *lo, *hi;
+        if (!cik_ap_subtitle_heads(&st, s, &lo, &hi)) {
+            printf("null}\n");
+            continue;
+        }
+        /* the live sections in [lo, hi), in label order */
+        const char *done = NULL;
+        bool first = true;
+        putchar('[');
+        for (;;) {
+            const char *best = NULL;
+            for (size_t j = 0; j < st.n; j++) {
+                const ap_addr *x = &st.node[j].addr;
+                if (x->n != 1 || x->s[0].kind != AP_K_SECTION || st.node[j].life == AP_ABSENT)
+                    continue;
+                const char *l = x->s[0].label;
+                if (cik_ap_label_cmp(l, lo) < 0 || (hi && cik_ap_label_cmp(l, hi) >= 0) ||
+                    (done && cik_ap_label_cmp(l, done) <= 0))
+                    continue;
+                if (!best || cik_ap_label_cmp(l, best) < 0)
+                    best = l;
+            }
+            if (!best)
+                break;
+            if (!first)
+                putchar(',');
+            first = false;
+            out_str(stdout, best, strlen(best));
+            done = best;
+        }
+        printf("]}\n");
+    }
+    cik_ap_state_free(&st);
+    return 0;
+}
+
 static int do_apply(const char *base, const char *events, const char *out, uint32_t *dates,
                     size_t nd, const char *payloads) {
     cik_alloc a;
@@ -888,7 +951,7 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
 
 int main(int argc, char **argv) {
     const char *split = NULL, *kind = "act", *base = NULL, *events = NULL, *out = NULL;
-    const char *payloads = NULL;
+    const char *payloads = NULL, *heads = NULL;
     uint32_t dates[4096];
     size_t nd = 0;
     for (int i = 1; i < argc; i++) {
@@ -902,6 +965,8 @@ int main(int argc, char **argv) {
             events = argv[++i];
         else if (!strcmp(argv[i], "--out") && i + 1 < argc)
             out = argv[++i];
+        else if (!strcmp(argv[i], "--heads") && i + 1 < argc)
+            heads = argv[++i];
         else if (!strcmp(argv[i], "--payloads") && i + 1 < argc)
             payloads = argv[++i];
         else if (!strcmp(argv[i], "--date") && i + 1 < argc && nd < 4096)
@@ -925,12 +990,15 @@ int main(int argc, char **argv) {
         } else {
             fprintf(stderr, "usage: amend-apply --split FILE [--kind KIND]\n"
                             "       amend-apply --base BASE.json --events EVENTS.jsonl --out DIR "
-                            "(--date YYYY-MM-DD)... [--dates FILE] [--payloads FILE]\n");
+                            "(--date YYYY-MM-DD)... [--dates FILE] [--payloads FILE]\n"
+                            "       amend-apply --heads BASE.json\n");
             return 2;
         }
     }
     if (split)
         return do_split(split, kind);
+    if (heads)
+        return do_heads(heads);
     if (!base || !events || !out || nd == 0)
         die("%s", "--base, --events, --out and a date are required");
     return do_apply(base, events, out, dates, nd, payloads);

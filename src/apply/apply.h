@@ -254,6 +254,7 @@ typedef struct {
     uint32_t nhist;
     uint32_t *note; /* events whose context check was skipped (parent uncertain) */
     uint32_t nnote;
+    size_t doc; /* its place in the act's document order (base units; cik_ap_state_set_doc) */
 } ap_node;
 
 /* A payload unit, relative to its target (rel.n == 0 is the target itself). */
@@ -325,7 +326,14 @@ cik_status cik_ap_state_init(const cik_alloc *a, ap_state *st);
 cik_status cik_ap_state_add(ap_state *st, const ap_addr *addr, uint8_t life, const char *text,
                             size_t tn, const char *close, size_t cn, const char *title, size_t ttn,
                             bool has_title);
+/* The document position of the unit added last (the byte where its text starts in the act):
+ * a base listed in another order (nested, as --split writes it) must set it for every unit,
+ * since which sections a subtitle heads is read in document order. Default: the order added. */
+void cik_ap_state_set_doc(ap_state *st, size_t doc);
 void cik_ap_state_free(ap_state *st);
+/* The sections a base subtitle heads (a compound's check): labels in [*lo, *hi), *hi NULL to
+ * the act's end; false when they cannot be read. */
+bool cik_ap_subtitle_heads(const ap_state *st, const ap_addr *s, const char **lo, const char **hi);
 /* The unit at an address, or NULL when the universe has none. */
 const ap_node *cik_ap_find(const ap_state *st, const ap_addr *a);
 

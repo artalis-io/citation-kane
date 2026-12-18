@@ -65,6 +65,7 @@ static bool blk_copy(const cik_alloc *a, ap_blk **out, const ap_blk *in, uint32_
 static bool node_copy(const cik_alloc *a, ap_node *dst, const ap_node *src) {
     memset(dst, 0, sizeof *dst);
     dst->addr = src->addr;
+    dst->doc = src->doc;
     dst->life = src->life;
     dst->det = src->det;
     dst->has_title = src->has_title;
@@ -166,6 +167,7 @@ cik_status cik_ap_state_add(ap_state *st, const ap_addr *addr, uint8_t life, con
     ap_node *u = &st->node[st->n];
     memset(u, 0, sizeof *u);
     u->addr = *addr;
+    u->doc = st->n; /* document order: the base's order unless set (cik_ap_state_set_doc) */
     u->life = life;
     u->det = true;
     u->has_title = has_title;
@@ -176,6 +178,11 @@ cik_status cik_ap_state_add(ap_state *st, const ap_addr *addr, uint8_t life, con
     }
     st->n++;
     return CIK_OK;
+}
+
+void cik_ap_state_set_doc(ap_state *st, size_t doc) {
+    if (st && st->n)
+        st->node[st->n - 1].doc = doc;
 }
 
 /* An absent unit of the universe (every address an event can read or create). */
@@ -409,7 +416,30 @@ static bool compound_covers(const ap_event *e, const ap_addr *a) {
     return false;
 }
 
-/* The sections a base subtitle heads, by the base's document order: section labels in
+/* A base unit's place in the act's document order (its doc, the byte where its text starts in
+ * the act's text, or its index when the base gives none); never the base's list order, which
+ * is nested (a part's containers come before its sections). */
+static size_t doc_of(const ap_state *st, size_t i) {
+    return st->node[i].doc;
+}
+
+/* The first top-level base unit after document position d of the kind (AP_K_SECTION), or of
+ * any container kind (AP_K_ROOT), or of the subtitle kind (AP_K_SUBTITLE); SIZE_MAX if none. */
+static size_t next_top(const ap_state *st, size_t nb, size_t d, uint8_t kind) {
+    size_t best = SIZE_MAX;
+    for (size_t j = 0; j < nb; j++) {
+        const ap_addr *x = &st->node[j].addr;
+        if (x->n != 1 || doc_of(st, j) <= d)
+            continue;
+        uint8_t k = x->s[0].kind;
+        bool want = kind == AP_K_ROOT ? is_container(k) : k == kind;
+        if (want && (best == SIZE_MAX || doc_of(st, j) < doc_of(st, best)))
+            best = j;
+    }
+    return best;
+}
+
+/* The sections a base subtitle heads, in the base's document order: section labels in
  * [*lo, *hi), from the first section after it to the first after the next container (*hi
  * NULL: to the act's end). False when that cannot be read: the subtitle is not a base unit, a
  * container follows it at once, or a container added after the base (live or uncertain) could
@@ -422,28 +452,18 @@ static bool sub_range(const ap_state *st, const ap_addr *s, const char **lo, con
         i++;
     if (i >= nb || s->n != 1 || s->s[0].kind != AP_K_SUBTITLE)
         return false;
-    const char *next_sub = NULL;
-    for (size_t j = i + 1; j < nb; j++) {
-        const ap_addr *x = &st->node[j].addr;
-        if (x->n != 1)
-            continue;
-        if (x->s[0].kind == AP_K_SECTION) {
-            if (!*lo)
-                *lo = x->s[0].label;
-            continue;
-        }
-        if (!*lo)
-            return false; /* heads no section */
-        for (size_t k = j + 1; k < nb && !*hi; k++)
-            if (st->node[k].addr.n == 1 && st->node[k].addr.s[0].kind == AP_K_SECTION)
-                *hi = st->node[k].addr.s[0].label;
-        for (size_t k = j; k < nb && !next_sub; k++)
-            if (st->node[k].addr.n == 1 && st->node[k].addr.s[0].kind == AP_K_SUBTITLE)
-                next_sub = st->node[k].addr.s[0].label;
-        break;
+    size_t d = doc_of(st, i);
+    size_t sec = next_top(st, nb, d, AP_K_SECTION), cont = next_top(st, nb, d, AP_K_ROOT);
+    if (sec == SIZE_MAX || (cont != SIZE_MAX && doc_of(st, cont) < doc_of(st, sec)))
+        return false; /* heads no section */
+    *lo = st->node[sec].addr.s[0].label;
+    if (cont != SIZE_MAX) {
+        size_t h = next_top(st, nb, doc_of(st, cont), AP_K_SECTION);
+        if (h != SIZE_MAX)
+            *hi = st->node[h].addr.s[0].label;
     }
-    if (!*lo)
-        return false;
+    size_t ns = next_top(st, nb, d, AP_K_SUBTITLE);
+    const char *next_sub = ns != SIZE_MAX ? st->node[ns].addr.s[0].label : NULL;
     for (size_t j = nb; j < st->n; j++) {
         const ap_node *u = &st->node[j];
         if (u->addr.n != 1 || !is_container(u->addr.s[0].kind) || (u->life == AP_ABSENT && u->det))
@@ -455,6 +475,10 @@ static bool sub_range(const ap_state *st, const ap_addr *s, const char **lo, con
             return false;
     }
     return true;
+}
+
+bool cik_ap_subtitle_heads(const ap_state *st, const ap_addr *s, const char **lo, const char **hi) {
+    return sub_range(st, s, lo, hi);
 }
 
 static bool label_in(const char *l, const char *lo, const char *hi) {

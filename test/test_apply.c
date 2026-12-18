@@ -781,6 +781,54 @@ static void test_compound(void) {
     cik_ap_state_free(&st);
     reset();
     two_subtitles = false;
+
+    /* the heads are read in document order, not the base's list order: a nested list gives the
+     * containers first (as --split's tree does) */
+    struct {
+        const char *a, *t, *ti;
+        size_t doc;
+    } u[] = {{"", "", NULL, 0},
+             {"alcím:1", "1. ", "Alapok\n", 0},
+             {"alcím:2", "2. ", "Végek\n", 300},
+             {"§ 1", "1. § Az első.\n", NULL, 20},
+             {"§ 2", "2. § A második.\n", NULL, 100},
+             {"§ 3", "3. § A harmadik.\n", NULL, 320}};
+
+    for (int k = 0; k < 2; k++) {
+        cik_ap_state_init(&A, &st);
+        for (size_t i = 0; i < sizeof u / sizeof u[0]; i++) {
+            ap_addr a = AD(u[i].a);
+            if (cik_ap_state_add(&st, &a, AP_AWAITING, u[i].t, strlen(u[i].t), NULL, 0, u[i].ti,
+                                 u[i].ti ? strlen(u[i].ti) : 0, u[i].ti != NULL) != CIK_OK)
+                exit(1);
+            cik_ap_state_set_doc(&st, u[i].doc);
+        }
+        ev(AP_OP_COMMENCE, "", NULL, NULL, ACT, 0);
+        if (k == 0)
+            ev(AP_OP_REENACT, "alcím:1", NULL, "1. Új alapok 1. § Az új első. 2. § Az új második.",
+               21000101, 1);
+        else
+            ev(AP_OP_REENACT, "alcím:1", NULL, "1. Új alapok 1. § Az új első.", 21000101, 1);
+        if (cik_ap_prepare(&st, events, nev) != CIK_OK ||
+            cik_ap_run(&st, events, nev, 21001231) != CIK_OK)
+            exit(1);
+        const char *lo, *hi;
+        ap_addr s1 = AD("alcím:1"), s2 = AD("alcím:2");
+        EXPECT(cik_ap_subtitle_heads(&st, &s1, &lo, &hi) && !strcmp(lo, "1") && hi &&
+                   !strcmp(hi, "3") && cik_ap_subtitle_heads(&st, &s2, &lo, &hi) &&
+                   !strcmp(lo, "3") && !hi,
+               "heads in document order");
+        if (k == 0)
+            EXPECT(U(&st, "§ 2")->det && text_is(&st, U(&st, "§ 2"), "2. § Az új második.") &&
+                       U(&st, "§ 3")->det,
+                   "a compound over a nested base list");
+        else
+            EXPECT(has_blk(U(&st, "alcím:1"), AP_B_REFUSED, AP_R_COMPOUND) && !U(&st, "§ 2")->det &&
+                       U(&st, "§ 3")->det,
+                   "a compound without a headed section, over a nested base list");
+        cik_ap_state_free(&st);
+        reset();
+    }
 }
 
 /* ---- allocation failure ------------------------------------------------------------------ */

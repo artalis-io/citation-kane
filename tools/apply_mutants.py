@@ -86,6 +86,8 @@ MUTANTS = [  # (name, file, text, replacement)
      "    if (e->op != AP_OP_REENACT)\n        return AP_R_COMPOUND; /* a new subtitle", "    if (0)\n        return AP_R_COMPOUND; /* a new subtitle"),
     ("compound of another container", "src/apply/apply.c",
      "            if (kind != AP_K_SUBTITLE || range ||", "            if (range ||"),
+    ("heads read from list order", "src/apply/apply.c",
+     "    return st->node[i].doc;", "    (void)st;\n    return i;"),
     ("compound sections not covered", "src/apply/apply.c",
      "    return compound_covers(e, a);\n}", "    return false;\n}"),
     ("heads not covered", "src/apply/apply.c",

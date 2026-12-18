@@ -337,7 +337,8 @@ Lean model and the C engine.
     "24/A. … 44/A. § …"), or
   - it re-enacts a subtitle with one target, and the sections are exactly the live sections the
     subtitle heads in the current state: section labels from its first section in the base's
-    document order to the first section after the next container; every section read must be
+    document order (each base unit's text position, `spans.text[0]`; never the base's nested
+    unit list) to the first section after the next container; every section read must be
     determined (else `uncertain_input`), and no container added since the base may fall inside
     that range.
 
