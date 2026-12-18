@@ -37,21 +37,47 @@ These are **unflagged errors** that none of the 300 U items covered.
 The fix is the mode C flag `--annul-words text` (fix/a3-p21-modec, 69f4c69), which is off by
 default.
 
-## 2. Structural defect in the base split
+## 2. Correction: the base split is right; tools read containment wrongly
 
-**The defect.** The sealed base tree (`mt-base.json`, produced by the f5254f8 splitter) places
-subtitle headings 83–87 one section too early.
-- For example, the tree has subtitle 87 heading §§ 195–196, while the gazette (MK 2012/2) prints
-  it heading §§ 196–197.
-- Found on fix/a3-p21-payload. Its subtitle-compound rule refuses the 2021 re-enactment of
-  subtitle 87 either way. But the uncertainty it spreads lands on § 195 instead of § 197.
+**Retraction.** An earlier version of this section reported the base split placing subtitles
+83–87 one section early. **That was wrong.**
 
-**Effect on Phase 2.**
-- The registered measures score units by address, and the affected subtitles' titles are in the
-  universe (C1).
-- Title text and section texts are unaffected. Ownership of the headings is wrong.
+**The actual defect is in tooling.** Three components took the base tree's unit *list* as document
+order:
+- the Phase 2 scorer's `containers()`;
+- the Phase 2.1 payload branch's subtitle-heads rule;
+- the mode C driver's independence rule.
 
-The correction belongs to correction 1, structural ownership, as heading ownership.
+The list is nested, not ordered: alcím:2, at byte 400, is listed before § 1, at byte 152.
+
+**The independent check.** An independent reference of the promulgated hierarchy was built from
+the gazette PDF alone, with every heading checked on the page images
+(`eval/a3/p21/hierarchy/mt-hierarchy-reference.json`):
+- 5 parts, 24 chapters, 118 subtitles and 299 sections, with nothing unresolved;
+- ordered by byte position (`spans.text[0]`), the base tree matches it exactly: 0 mismatches in
+  subtitle, chapter or part across all 299 sections.
+
+**Erratum to the Phase 2 scores.** This only affects which units count as changed provisions,
+through operations on subtitles and their sections.
+
+| Run | Changed-provision determination: reported | Corrected |
+| --- | ---: | ---: |
+| A, B, B-phase0b | 49.3% (269/546) | 49.9% (276/553) |
+| C | 68.6% (365/532) | 69.0% (372/539) |
+| C-carrier | 79.1% | 79.4% |
+
+**Unchanged by the erratum:**
+- all-unit determination;
+- U (unflagged incorrect, all and changed);
+- P, T and F;
+- silent omissions (v2 and v1);
+- provenance and temporal ordering.
+
+The recomputed scores are in `eval/a3/p21/eval/score-*-erratum.json`, and the registered score
+files are unchanged. The two Phase 2.1 tools are corrected:
+- **Mode C driver:** d31ee17. Its grouping decisions are unchanged.
+- **Payload branch:** being fixed. Its compound refusal of subtitle 87 stands, because the payload
+  holds only § 196 while the subtitle heads §§ 196–197.
 
 ## 3. Ledger v2 consolidation
 
