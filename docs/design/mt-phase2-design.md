@@ -307,7 +307,47 @@ Lean model and the C engine.
   insertion range is the payload's units from `from` to `to`. A list's operations form one
   instruction. A re-enactment's or insertion's payload is split at the targets' level and its
   units assigned by label, one to one and in order, or the instruction is refused (`label`).
-  An unreadable or ambiguous payload is refused `label` too.
+  An unreadable payload is refused `label` too; an ambiguous unit boundary `boundary`.
+- **Payload boundaries** (2026-12-18, Phase 2.1 correction 2). A label of the targets' kind in a
+  payload is a unit start only on the evidence:
+  - *position*: at a line start in a multi-line payload, after white space in a single-line one,
+    outside „…”;
+  - *not a reference*: the word before is not an article or "§" ("a (4) bekezdésben", "az a)
+    pont", "61. § (2)"), for paragraphs and sections not a conjunction, a dash or "szerinti" ("(2)
+    és (4) bekezdése", "(2)–(4)"; a point may follow "és"/"vagy"), for points not "bekezdés…";
+    the words after are not reference words ("bekezdés…", "pont…", "alpont", "§"…, also after
+    joined labels); and for paragraphs and sections they do not go on in lower case ("(4)
+    bekezdésben", "53. § szerinti", "148. § (1) bekezdés a) pont"), since their own words start
+    in upper case;
+  - *sequence*: it is the next expected label: the next target of a list, or the successor of the
+    previous unit up to a range's end; a subpoint of the current point is not a unit.
+
+  A candidate that is a reference by these tests but follows the end of a sentence or clause
+  (".", ":", ";"; not the full stop of a number or of a short capitalised word, an abbreviation
+  such as "Btk.") has two readings and is refused `boundary`, as is a label that could start a
+  unit at two places. Any other label that is neither a reference nor the next expected is
+  refused `label`, so the number of targets always equals the number of structural boundaries
+  found; one target with a second unit start in its payload is refused too. The rule is
+  `cik_ap_payload_bounds` (split.c); inside each unit the splitter works as before.
+- **Subtitle compounds** (2026-12-18, Phase 2.1 correction 3). A container payload holding
+  section headings ("87. A távmunkavégzés 196. § (1) …", headings found by the same rule) is a
+  compound: the subtitle's title ends where its first section begins, and each section is
+  applied to its own address in the same atomic group. It is applied only when
+  - the instruction names the sections as its further targets, in order (an insertion such as
+    "24/A. … 44/A. § …"), or
+  - it re-enacts a subtitle with one target, and the sections are exactly the live sections the
+    subtitle heads in the current state: section labels from its first section in the base's
+    document order (each base unit's text position, `spans.text[0]`; never the base's nested
+    unit list) to the first section after the next container; every section read must be
+    determined (else `uncertain_input`), and no container added since the base may fall inside
+    that range.
+
+  Otherwise it is refused `compound`: a part or chapter with sections, a range or list of
+  containers, an inserted subtitle with unnamed sections, or sections other than those the
+  subtitle heads (a re-enactment that would end a section it omits is not supported). A refused
+  or held compound leaves uncertain the sections in its payload and those its subtitle heads; an
+  unresolved time keeps them uncertain. Compounds and the codes `boundary` and `compound` are C
+  only, beyond the model; the model's operations are what a compound expands into.
 - **Context.** `context.opening` and `context.closing` are checked against the parent's text
   after its label, white space normalised (closing words against the parent's full text), when
   the parent and its subtree are determined; otherwise skipped and noted in the unit's
