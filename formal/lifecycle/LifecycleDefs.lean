@@ -71,14 +71,69 @@ def replGo (old new : List Nat) : Nat → List Nat → List Nat
 
 def replAll (old new t : List Nat) : List Nat := replGo old new (t.length + 1) t
 
+/-! ## Structural ownership (notes of 2026-12-18)
+
+A split text is its fragments in document order. Each fragment is a run of
+tokens with the units that may own it: one when the evidence establishes its
+owner, several when it does not (closing words that may be the last point's
+own words or its parent's closing words). A unit's own text (the C's text and
+closing words) is the fragments it owns, in order; its full text the
+fragments its subtree owns, in order (the C's rendering: own words, then the
+children, then the closing words, which is document order). -/
+
+structure Frag where
+  toks : List Nat
+  owners : List Addr
+deriving DecidableEq, Repr
+
+/-- A resolution of a split: one owner per fragment, among its possible owners. -/
+def resolves : List Frag → List Addr → Bool
+  | [], [] => true
+  | f :: fs, o :: os => f.owners.contains o && resolves fs os
+  | _, _ => false
+
+def ownText : List Frag → List Addr → Addr → List Nat
+  | f :: fs, o :: os, u => (if o == u then f.toks else []) ++ ownText fs os u
+  | _, _, _ => []
+
+def fullText : List Frag → List Addr → Addr → List Nat
+  | f :: fs, o :: os, u => (if isPre u o then f.toks else []) ++ fullText fs os u
+  | _, _, _ => []
+
+/-- A fragment is disputed: it has words and two different possible owners. -/
+def fragDisputed (f : Frag) : Bool := !f.toks.isEmpty && f.owners.any (fun o => f.owners.any (· != o))
+
+/-- `u` may own a disputed fragment. -/
+def disputed (sp : List Frag) (u : Addr) : Bool := sp.any (fun f => fragDisputed f && f.owners.contains u)
+
+/-- The engine's rule for own texts: established unless the unit may own a
+disputed fragment. -/
+def ownDet (sp : List Frag) (u : Addr) : Bool := !disputed sp u
+
+/-- The condition for full texts: every disputed fragment's possible owners
+lie all in `u`'s subtree or all outside it. -/
+def fullFixed (sp : List Frag) (u : Addr) : Bool :=
+  sp.all (fun f => !fragDisputed f || f.owners.all (isPre u) || f.owners.all (fun o => !isPre u o))
+
+/-- The engine's ownership input from a split: every possible owner of a
+disputed fragment, with the fragment's outermost possible owner (its top, by
+convention the first) and the number of its possible owners. -/
+def ambOf (sp : List Frag) : List (Addr × (Addr × Nat)) :=
+  sp.flatMap (fun f => if fragDisputed f then f.owners.map (fun o => (o, (f.owners.headD [], f.owners.length))) else [])
+
 /-! ## Operations and events -/
 
 /-- A payload entry: an address relative to the target (`[]` is the target
-itself), its text and title. -/
+itself), its text and title, and its ownership: `some r` when the payload's
+split does not establish which unit owns some of its words (closing words read
+with the last point, notes of 2026-12-18), `r` the relative address of the
+outermost possible owner (the chain's top) and the number of possible owners;
+`none` when established. -/
 structure PE where
   rel : Addr
   text : List Nat
   title : Option (List Nat)
+  own : Option (Addr × Nat)
 deriving DecidableEq, Repr
 
 inductive Op where
@@ -157,6 +212,12 @@ def payAt (pay : List PE) (r : Addr) : Option (List Nat × Option (List Nat)) :=
   match pay.find? (fun p => p.rel == r) with
   | some p => some (p.text, p.title)
   | none => if r == [] then some ([], none) else none
+
+/-- The payload entry's ownership at a relative address (`payAt`'s entry). -/
+def payOwn (pay : List PE) (r : Addr) : Option (Addr × Nat) :=
+  match pay.find? (fun p => p.rel == r) with
+  | some p => p.own
+  | none => none
 
 def lastLabel (a : Addr) : Option Nat := a.getLast?.map Prod.snd
 
@@ -240,6 +301,15 @@ def ow (e : Event) (a : Addr) : Bool :=
   | .insert _ pay _ => isPre e.target a && (payAt pay (a.drop e.target.length)).isSome
   | _ => false
 
+/-- The payload's ownership at `a`: the (absolute) top of the chain and the
+number of possible owners, when the payload's split does not establish `a`'s
+own text. -/
+def owTop (e : Event) (a : Addr) : Option (Addr × Nat) :=
+  match e.op with
+  | .reenact _ pay => (payOwn pay (a.drop e.target.length)).map (fun p => (e.target ++ p.1, p.2))
+  | .insert _ pay _ => (payOwn pay (a.drop e.target.length)).map (fun p => (e.target ++ p.1, p.2))
+  | _ => none
+
 /-! ## The reference semantics: concrete runs -/
 
 /-- One instruction, atomically: every precondition in turn, or nothing. -/
@@ -259,7 +329,12 @@ inductive Blk where
   | refused (ev : Nat) (r : Refusal)
   | input (ev : Nat)
   | conflict (ev : Nat)
+  | owner (top : Addr) (n : Nat)  -- a possible owner of disputed words: the chain's outermost, its size
 deriving DecidableEq, Repr
+
+def isOwnerB : Blk → Bool
+  | .owner .. => true
+  | _ => false
 
 /-- A resolved interval: from, to, the resolving event, its blockers. -/
 structure Iv where
@@ -269,9 +344,14 @@ structure Iv where
   blk : List Blk
 deriving DecidableEq, Repr
 
+/-- A unit as the engine reports it: its value; `det`, the value is
+determined; `ex`, its lifecycle and title are (only the text may be open:
+disputed ownership, notes of 2026-12-18); its blockers, the date it became
+uncertain and its resolved intervals. -/
 structure AU where
   v : UV
   det : Bool
+  ex : Bool
   blk : List Blk
   since : Nat
   hist : List Iv
@@ -300,21 +380,47 @@ def addB (bs : List Blk) (b : Blk) : List Blk := if bs.contains b then bs else b
 def markU (E : Eng) (ts : List Addr) (bs : List Blk) (d : Nat) : Eng :=
   { E with u := fun a =>
       let x := E.u a
-      if covers ts a then { x with det := false, blk := bs.foldl addB x.blk, since := if x.det then d else x.since }
+      if covers ts a then { x with det := false, ex := false, blk := bs.foldl addB x.blk, since := if x.det then d else x.since }
       else x }
 
 /-- One applied event: values by the effect; a unit stays determined, or
-becomes determined when the effect overwrites it (resolution, kept in its
-history), unless an unresolved time covers it. -/
+becomes determined when the effect overwrites it with a payload unit whose own
+text the payload establishes (resolution, kept in its history), unless an
+unresolved time covers it. A unit the effect overwrites with a disputed
+payload unit has its lifecycle and title determined, not its text, and the
+blocker `owner`; an overwritten unit drops its earlier owner blockers. -/
 def aApply (E : Eng) (e : Event) (d : Nat) : Eng :=
   let v' := effOp (vals E) e
   { E with u := fun a =>
       let x := E.u a
       if isPre e.target a then
-        let nd := (ow e a || x.det) && !covers E.sticky a
-        { v := v' a, det := nd, blk := if nd then [] else x.blk, since := x.since,
+        let sk := covers E.sticky a
+        let w := ow e a
+        let ot := if w then owTop e a else none
+        let nd := (if w then ot.isNone else x.det) && !sk
+        let ne := (w || x.ex) && !sk
+        let kept := if w then x.blk.filter (fun k => !isOwnerB k) else x.blk
+        { v := v' a, det := nd, ex := ne,
+          blk := if nd then [] else match ot with | some t => addB kept (.owner t.1 t.2) | none => kept,
+          since := if x.det && !nd then d else x.since,
           hist := if nd && !x.det then x.hist ++ [⟨x.since, d, e.id, x.blk⟩] else x.hist }
       else x }
+
+/-- Operations whose preconditions and effects read only lifecycles and
+titles: their target need only exist determinedly (`ex`). -/
+def lifeOp : Op → Bool
+  | .reenact .. => true
+  | .repeal => true
+  | .annul => true
+  | .commence => true
+  | .replaceTitle _ => true
+  | _ => false
+
+/-- The engine can decide the event's precondition and effect: a text
+operation or an insertion needs what it reads determined, an operation of
+`lifeOp` only its target's existence. -/
+def ready (U : List Addr) (E : Eng) (e : Event) : Bool :=
+  if lifeOp e.op then (E.u e.target).ex else (reads U e).all (fun a => (E.u a).det)
 
 inductive Outcome where
   | ok (E : Eng)
@@ -324,7 +430,7 @@ inductive Outcome where
 def tryG (U : List Addr) (d : Nat) : Eng → List Event → Outcome
   | E, [] => .ok E
   | E, e :: es =>
-    if !(reads U e).all (fun a => (E.u a).det) then .input e.id
+    if !ready U E e then .input e.id
     else match preOp U (vals E) e with
       | some r => .refused e.id r
       | none => tryG U d (aApply E e d) es
@@ -409,12 +515,46 @@ counts from promulgation). -/
 def schedule (es : List Event) (t : Nat) : List (List Event) :=
   groups (sortE (es.filter (fun e => decide (date e ≤ t))))
 
-def initE (s : St) : Eng := ⟨fun a => ⟨s a, true, [], 0, []⟩, [], []⟩
+/-- The owner blockers of a unit from the split's ownership input. -/
+def ownB (amb : List (Addr × (Addr × Nat))) (a : Addr) : List Blk :=
+  (amb.filter (fun p => p.1 == a)).map (fun p => Blk.owner p.2.1 p.2.2)
+
+/-- The engine's initial state: every unit determined, except the possible
+owners of disputed words, whose existence is determined and text is not. -/
+def initO (s : St) (amb : List (Addr × (Addr × Nat))) : Eng :=
+  ⟨fun a => ⟨s a, (ownB amb a).isEmpty, true, ownB amb a, 0, []⟩, [], []⟩
+
+def initE (s : St) : Eng := initO s []
 
 def runFrom (U : List Addr) (E : Eng) (es : List Event) (t : Nat) : Eng :=
   (blocks (schedule es t)).foldl (stepBlock U) E
 
+def runO (U : List Addr) (s : St) (amb : List (Addr × (Addr × Nat))) (es : List Event) (t : Nat) : Eng :=
+  runFrom U (initO s amb) es t
+
 def run (U : List Addr) (s : St) (es : List Event) (t : Nat) : Eng := runFrom U (initE s) es t
+
+/-- The units of the universe that still carry an owner blocker. -/
+def carriers (U : List Addr) (E : Eng) (k : Blk) : List Addr := U.filter (fun u => (E.u u).blk.contains k)
+
+/-- A chain of disputed ownership is intact and inside `a`: its top lies in
+`a`'s subtree, every possible owner still carries its blocker (none was
+overwritten), and all have one lifecycle (none was repealed or commenced
+alone). Text operations and insertions never touch it (they need what they
+read determined). -/
+def chainIn (U : List Addr) (E : Eng) (a : Addr) (l : Life) (k : Blk) : Bool :=
+  match k with
+  | .owner top n => isPre a top && (carriers U E k).length == n &&
+      (carriers U E k).all (fun c => (E.u c).v.life == l)
+  | _ => false
+
+/-- The engine's full-text determination: every unit of `a`'s subtree is
+determined, or has its existence determined and only blockers of intact
+chains inside `a` (`fullFixed`: the full text does not depend on which
+possible owner holds the disputed words). -/
+def fullDet (U : List Addr) (E : Eng) (a : Addr) : Bool :=
+  (subtree U a).all (fun b => (E.u b).det ||
+    ((E.u b).ex && !(E.u b).blk.isEmpty && (E.u b).blk.all (chainIn U E a (E.u b).v.life)))
 
 /-! ## The number encoding of a case (formal/lifecycle/driver.c prints it; the
 tables and LifecycleRun.lean read it)
@@ -474,11 +614,126 @@ def uv (xs : List Nat) : Option (UV × List Nat) := do
   let (ti, r) ← optList r
   pure (⟨life l, t, ti⟩, r)
 
+def optOwn (xs : List Nat) : Option (Option (Addr × Nat) × List Nat) := do
+  let (f, r) ← take xs
+  if f == 0 then pure (none, r) else do
+    let (a, r) ← addr r
+    let (n, r) ← take r
+    pure (some (a, n), r)
+
 def pe (xs : List Nat) : Option (PE × List Nat) := do
   let (a, r) ← addr xs
   let (t, r) ← nList r
   let (ti, r) ← optList r
-  pure (⟨a, t, ti⟩, r)
+  let (ow, r) ← optOwn r
+  pure (⟨a, t, ti, ow⟩, r)
+
+/-! ### Ownership shapes (the `own` rows)
+
+Small acts with a list whose closing words the split may or may not give an
+owner. driver.c composes a shape's text from numbered words (its `vocab`) and
+splits it with the real splitter; the model derives the base from the shape by
+the evidence rules of the notes of 2026-12-18:
+- a unit's opening words, and every word the split reads before a child's
+  label, are its own (established);
+- words after the first line of a list's last descendant may be closing
+  words of every unit above it on its chain of last children (its point, the
+  paragraph), up to the outermost one with opening words of its own;
+- the last unit owns them when it has one line, or no unit above it has
+  opening words; a short line, then a line in lower case, is a block break
+  (not a wrapped line), so the last unit does not own them; otherwise
+  (a long line, or an upper-case next line) every unit on the chain may.
+Words: 1 "1.", 2 "§", 3 "2.", 4 "(1)", 5 "(2)", 6 "a)", 7 "b)", 8 "c)",
+9 "ca)", 10 "cb)", 11 "d)", 12 opening words, 13-15 a), b), c)'s words,
+16 c)'s opening words, 17 ca)'s words, 18 "zaro", 19 "Zaro", 20 "szo",
+21 "masodik", 22 a long word, 23-24 replacement words, 25 "cc)", 26 "(3)". -/
+
+structure Shape where
+  top : Nat      -- 0: § 1 (1) with points, then (2); 1: § 1 with points; 2: § 1 with paragraphs
+  open_ : Bool   -- the list's unit has opening words
+  nest : Bool    -- the last point has subpoints ca), cb) (tops 0 and 1)
+  copen : Bool   -- point c) has opening words (with nest)
+  line : Nat     -- the last unit: 0 one line; 1 short line, lower-case line; 2 long line,
+                 -- lower-case line; 3 short line, upper-case line
+deriving DecidableEq, Repr
+
+/-- The unit whose children form the list. -/
+def shList (sh : Shape) : Addr := if sh.top == 0 then [(4, 1), (5, 1)] else [(4, 1)]
+def shPt (sh : Shape) (l : Nat) : Addr := shList sh ++ [(6, l)]
+def shSub (sh : Shape) (k : Nat) : Addr := shPt sh 3 ++ [(7, k)]
+
+/-- The list's last descendant. -/
+def shLeaf (sh : Shape) : Addr :=
+  if sh.top == 2 then [(4, 1), (5, 2)] else if sh.nest then shSub sh 2 else shPt sh 3
+
+/-- The units above the last descendant on its chain of last children, up to
+the outermost with opening words, innermost first. -/
+def shClosers (sh : Shape) : List Addr :=
+  if sh.open_ then (if sh.top != 2 && sh.nest then [shPt sh 3] else []) ++ [shList sh]
+  else if sh.top != 2 && sh.nest && sh.copen then [shPt sh 3] else []
+
+/-- The words after the last unit's first line. -/
+def shFrag (sh : Shape) : List Nat :=
+  if sh.line == 0 then [] else if sh.line == 3 then [19, 20] else [18, 20]
+
+/-- Their possible owners, outermost first (the chain's top is the head). -/
+def shOwners (sh : Shape) : List Addr :=
+  let cs := shClosers sh
+  if sh.line == 0 || cs.isEmpty then [shLeaf sh]
+  else if sh.line == 1 then cs.reverse
+  else (shLeaf sh :: cs).reverse
+
+/-- Where the split puts them: the last unit, or (a block break) the
+innermost unit with opening words. -/
+def shPlace (sh : Shape) : Addr :=
+  let cs := shClosers sh
+  if sh.line == 0 || cs.isEmpty || sh.line != 1 then shLeaf sh else cs.headD []
+
+def shLong (sh : Shape) : List Nat := if sh.line == 2 then [22] else []
+
+/-- The shape's text as fragments with their possible owners. -/
+def shSplit (sh : Shape) : List Frag :=
+  let op := if sh.open_ then [12] else []
+  let pts : List Frag :=
+    [⟨[6, 13], [shPt sh 1]⟩, ⟨[7, 14], [shPt sh 2]⟩] ++
+    (if sh.nest then
+      [⟨[8] ++ (if sh.copen then [16] else []), [shPt sh 3]⟩, ⟨[9, 17], [shSub sh 1]⟩,
+       ⟨[10, 15] ++ shLong sh, [shSub sh 2]⟩]
+    else [⟨[8, 15] ++ shLong sh, [shPt sh 3]⟩])
+  let fr : Frag := ⟨shFrag sh, shOwners sh⟩
+  let s2 : Frag := ⟨[3, 2, 21], [[(4, 2)]]⟩
+  if sh.top == 0 then
+    [⟨[1, 2], [[(4, 1)]]⟩, ⟨[4] ++ op, [[(4, 1), (5, 1)]]⟩] ++ pts ++
+      [fr, ⟨[5, 21], [[(4, 1), (5, 2)]]⟩, s2]
+  else if sh.top == 1 then [⟨[1, 2] ++ op, [[(4, 1)]]⟩] ++ pts ++ [fr, s2]
+  else [⟨[1, 2] ++ op, [[(4, 1)]]⟩, ⟨[4, 13], [[(4, 1), (5, 1)]]⟩, ⟨[5, 15] ++ shLong sh, [[(4, 1), (5, 2)]]⟩, fr, s2]
+
+/-- The split's own reading: the disputed words where the split puts them. -/
+def shCanon (sh : Shape) : List Addr :=
+  (shSplit sh).map (fun f => if f.owners.length ≥ 2 then shPlace sh else f.owners.headD [])
+
+def shUnits (sh : Shape) : List Addr :=
+  let pts := [shPt sh 1, shPt sh 2, shPt sh 3] ++ (if sh.nest then [shSub sh 1, shSub sh 2] else [])
+  if sh.top == 0 then [[], [(4, 1)], [(4, 1), (5, 1)]] ++ pts ++ [[(4, 1), (5, 2)], [(4, 2)]]
+  else if sh.top == 1 then [[], [(4, 1)]] ++ pts ++ [[(4, 2)]]
+  else [[], [(4, 1)], [(4, 1), (5, 1)], [(4, 1), (5, 2)], [(4, 2)]]
+
+/-- The base: every unit awaiting, with its own text in the split's reading. -/
+def shapeBase (sh : Shape) : List (Addr × UV) :=
+  (shUnits sh).map (fun a => (a, ⟨.awaiting, ownText (shSplit sh) (shCanon sh) a, none⟩))
+
+/-- A one-line payload re-enacting the list's unit (opening words, points or
+paragraphs a)/(1), b), c)/(2)); `pw` 1: the last unit has one word (its own);
+2: three, the last two possibly closing words (every unit with opening words
+above it may own them). -/
+def shPay (top pw : Nat) : List PE :=
+  let own : Option (Addr × Nat) := if pw == 2 then some ([], 2) else none
+  let tail : List Nat := if pw == 2 then [18, 20] else []
+  if top == 2 then
+    [⟨[], [1, 2, 12], none, own⟩, ⟨[(5, 1)], [4, 13], none, none⟩, ⟨[(5, 2)], [5, 15] ++ tail, none, own⟩]
+  else
+    [⟨[], (if top == 0 then [4, 12] else [1, 2, 12]), none, own⟩, ⟨[(6, 1)], [6, 13], none, none⟩,
+     ⟨[(6, 2)], [7, 14], none, none⟩, ⟨[(6, 3)], [8, 15] ++ tail, none, own⟩]
 
 def op (xs : List Nat) : Option (Op × List Nat) := do
   let (k, r) ← take xs
@@ -510,6 +765,11 @@ def op (xs : List Nat) : Option (Op × List Nat) := do
     pure (.replaceTitle n, r)
   | 5 => pure (.repeal, r)
   | 6 => pure (.annul, r)
+  | 8 => do
+    let (l, r) ← take r
+    let (tp, r) ← take r
+    let (pw, r) ← take r
+    pure (.reenact l (shPay tp pw), r)
   | _ => pure (.commence, r)
 
 def event (xs : List Nat) : Option (Event × List Nat) := do
@@ -544,21 +804,24 @@ def blkN : Blk → List Nat
   | .refused e r => [2, e, refN r]
   | .input e => [3, e, 0]
   | .conflict e => [4, e, 0]
+  | .owner t n => [5, n, t.length] ++ t.flatMap (fun p => [p.1, p.2])
 
 def encOpt : Option (List Nat) → List Nat
   | none => [0]
   | some l => [1, l.length] ++ l
 
 /-- What the engine reports for one unit, as numbers: lifecycle, text, title,
-determined, blockers, resolved intervals. -/
+determined, existence determined, blockers, resolved intervals. -/
 def encAU (x : AU) : List Nat :=
   [lifeN x.v.life, x.v.text.length] ++ x.v.text ++ encOpt x.v.title ++ [if x.det then 1 else 0] ++
+    [if x.ex then 1 else 0] ++
     [x.blk.length] ++ x.blk.flatMap blkN ++
     [x.hist.length] ++ x.hist.flatMap (fun i => [i.fr, i.to, i.by_, i.blk.length] ++ i.blk.flatMap blkN)
 
-/-- The engine's applied events, then per universe unit its report. -/
+/-- The engine's applied events, then per universe unit its report and its
+full-text determination. -/
 def encRun (U : List Addr) (E : Eng) : List Nat :=
-  [E.applied.length] ++ E.applied ++ U.flatMap (fun a => encAU (E.u a))
+  [E.applied.length] ++ E.applied ++ U.flatMap (fun a => encAU (E.u a) ++ [if fullDet U E a then 1 else 0])
 
 /-- A case: universe, base units, events, date; the C's report follows. -/
 def parseCase (xs : List Nat) : Option (List Addr × List (Addr × UV) × List Event × Nat × List Nat) := do
@@ -588,5 +851,27 @@ def numsGo : List Char → Nat → Bool → List Nat → List Nat
 def nums (s : String) : List Nat := numsGo s.data 0 false []
 
 def checkRow (s : String) : Bool := check (nums s)
+
+/-- An ownership case: universe, shape, events, date; the C's report follows. -/
+def parseOwn (xs : List Nat) : Option (List Addr × Shape × List Event × Nat × List Nat) := do
+  let (nu, r) ← take xs
+  let (U, r) ← many addr nu r
+  let (sv, r) ← takeN 5 r
+  let (ne, r) ← take r
+  let (es, r) ← many event ne r
+  let (t, r) ← take r
+  match sv with
+  | [a, b, c, d, e] => pure (U, ⟨a, b == 1, c == 1, d == 1, e⟩, es, t, r)
+  | _ => none
+
+/-- An ownership row: the model's report from the shape's base and ownership
+(`ambOf` of its split) equals the C's from the real splitter's. -/
+def checkOwn (xs : List Nat) : Bool :=
+  match parseOwn xs with
+  | some (U, sh, es, t, out) =>
+    encRun U (runO U (baseSt (shapeBase sh)) (ambOf (shSplit sh)) es t) == out
+  | none => false
+
+def checkOwnRow (s : String) : Bool := checkOwn (nums s)
 
 end CikLifecycle

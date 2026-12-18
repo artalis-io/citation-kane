@@ -319,7 +319,98 @@ Lean model and the C engine.
   refused as ambiguous. Containers: parts ("ELSŐ RÉSZ"), chapters ("I. FEJEZET") and numbered
   subtitles ("12. Title"), each with its title; unnumbered subtitles are not recognised.
   Named matter: `front`, `footnote_marker`, `signature`.
-- **Limit: closing words.** Words after a unit's last child are not told apart from that
-  child's text in a split; they stay in the child, and the parent is flagged `possible_close`.
-  A `closing` scope on such a unit finds nothing and is refused (`occurrence`); a re-enacted
-  payload's closing words stay with its last unit.
+- **Ownership of a list's end** (§ 11). Every chain ending a list gets an established owner or
+  the set of its possible owners (`ap_frag`, with its evidence); every possible owner's own text
+  is undetermined (`cik_ap_state_own` for a base, the payload part's `own` for a re-enactment or
+  insertion), and `cik_ap_full_det` reports a unit's full text. `amend-apply --split` writes
+  each unit's `own` and the `fragments`; `determined` in its output is the full-text
+  determination.
+
+## 11. Model notes (2026-12-18): structural ownership of opening and closing words
+
+Correction 1 of Phase 2.1 ([report](../a3/mt-phase2-report.md) §§ 2 and 9.1). The splitter read a
+list's closing words as the last point's own words, and the engine reported that point
+determined. Each note is a rule of both the Lean model (`formal/lifecycle`) and the C engine,
+and was made in the model first.
+
+1. **Fragments and owners.** A split is its fragments in document order, each with the units
+   that may own it (`Frag`): one when the evidence establishes the owner, several when it does
+   not. A unit's own text (in the C its text and its closing words) is the fragments it owns; its
+   full text is the fragments its subtree owns, in document order (`ownText`, `fullText`). A
+   unit's opening words, every word before its first child's label, are its own: the split
+   establishes them. Only the words after a list's last descendant can be disputed.
+2. **Own texts** (`own_text_sound`, `own_text_tight`). Two resolutions give a unit the same own
+   text unless it may own a disputed fragment, and such a unit always has two resolutions with
+   different own texts. So "every possible owner of disputed words is undetermined" is the sound
+   rule, and loses nothing.
+3. **Full texts** (`full_text_sound`, `full_text_tight`). A unit's full text is the same under
+   every resolution exactly when each disputed fragment's possible owners lie all inside its
+   subtree or all outside it (`fullFixed`). The top of a list's chain keeps its full text
+   determined while its own text and its last point's are not.
+4. **The engine** (`initO`, `ownership_sound`). The possible owners start undetermined, with
+   their existence determined (`ex`) and the blocker `owner` (the chain's top and its number of
+   owners). `ownership_sound`: for every resolution of the split and every completion, a unit
+   reported determined has its reported value. Existence is now tracked apart from the value:
+   the soundness relation `R` gains `RX` (a unit with determined existence carries the concrete
+   lifecycle and title), and marking a unit uncertain clears both.
+5. **Readiness** (`ready`). Re-enactment, repeal, annulment, commencement and title replacement
+   read only their target's lifecycle and title (`lifeOp`): they need its existence determined,
+   not its text. Text operations and insertions still need everything they read determined. A
+   disputed parent can therefore be re-enacted. Changed statements:
+   - `replacement_resolves` requires the target's existence (`ex`, previously `det`) and the
+     payload unit's own text established; it also proves the value independent of how the
+     payload's disputed words are resolved;
+   - `refusal_named` takes `ready` as its hypothesis.
+6. **Payload ownership** (`PE.own`). A payload unit records its ownership. An overwrite with a
+   disputed unit leaves the target unit with its existence determined, not its text, blocker
+   `owner`; an overwrite drops earlier owner blockers. `Allowed` admits every resolution of a
+   certain group's payloads (`payload_resolution_allowed`), so `uncertainty_sound` covers them.
+7. **Re-enacting an owner resolves only what it overwrites.** Re-enacting the last point alone
+   determines its own text (both resolutions give it the payload), not its parent's own text.
+   The parent's full text is then undetermined: in one resolution the closing words went with
+   the point (`witness_owner_events`).
+8. **Full-text determination** (`fullDet`, C `cik_ap_full_det`). A unit's full text is
+   determined when every unit of its subtree is determined, or has its existence determined and
+   only owner blockers of intact chains inside the unit:
+   - the chain's top lies in the unit's subtree;
+   - every possible owner still carries the blocker (none was overwritten);
+   - all have one lifecycle (none was repealed or commenced alone).
+
+   Text operations and insertions never touch a possible owner or insert under one, because
+   they need determined input. `full_det_sound` proves the rule at the split. That it stays
+   sound after events rests on the conditions above: argued here, not proved, because the
+   model's values do not separate a unit's closing words from its opening words.
+9. **Generalised statements.** `order_independent`, `atomic_union` and `uncertainty_monotone`
+   are stated for `runO` (with the ownership input); `run` is `runO` with none.
+   `uncertainty_monotone`'s order `Le` also relates existence. Every other theorem keeps its
+   statement.
+10. **A design the proofs rejected.** A first rule refused any operation whose target lies
+    strictly inside a disputed chain, to protect the parent's full text. That rule decides
+    application by blockers, which the monotonicity order does not relate: holding an earlier
+    disputed re-enactment leaves out owner blockers that the unheld run has. The proof of
+    `uncertainty_monotone` does not carry over to it, and no replacement was attempted. The
+    guard moved into `fullDet` (chain integrity), which reads blockers but decides no
+    application.
+11. **Evidence** (C, `own_pass` in `src/apply/split.c`; checked against the model's shapes
+    `shSplit` by the `own` tables).
+    - **The chain:** the list's last descendant (the leaf), then each unit whose last child it
+      lies in, up to the outermost one with opening words of its own (never the act). The words
+      in question are those after the leaf's first line (one-line texts: after its first word).
+    - **Established:**
+      - the leaf has one line, or one word: it owns its words;
+      - no unit above it has opening words (a section's paragraphs): the leaf owns them;
+      - a block break: a line of at most 80 code points with the next word, then a line
+        starting in lower case and not like a label. The leaf does not own the words; with one
+        possible closer, that closer owns them as its closing words.
+    - **Disputed:** after a block break, among the closers; otherwise among the leaf and the
+      closers. The split's own reading keeps them with the leaf (after a block break, the
+      innermost closer).
+    - **The width:** the base view's full lines are 100 to 131 code points; in it, wrapped lines
+      reach down to about 95, and every break of 80 or less is a block break. A wrapped line of
+      80 or less would be an established error, so the receipt checks such cases against the
+      gazette.
+12. **Not used as evidence:** a later re-enactment of the last point without the words. A point's
+    re-enactment never repeats its list's closing words, so the omission is what both owners
+    predict: if the words were the point's, the re-enactment removes them; if the parent's, it
+    leaves them. It decides nothing. A re-enactment of the parent resolves through the engine
+    (note 5) when its own split establishes the owner.

@@ -5,8 +5,11 @@
  *       Splits a plain text into a unit tree (KIND act, the default, or section, paragraph,
  *       point, subtitle) and prints the base tree JSON ("cik-apply-base/1"): every unit with
  *       its address, kind, state ("awaiting"), own text, closing text, title and their byte
- *       spans, and the named non-normative matter. Every byte of FILE is accounted for
- *       exactly once, or the split is refused: exit 1 with the refusal and its byte offset.
+ *       spans, its ownership ("own": null when established, else the chain's top and number
+ *       of possible owners), the named non-normative matter, and every list's end
+ *       ("fragments": leaf, top, established owner or null, owners, evidence, the words in
+ *       question). Every byte of FILE is accounted for exactly once, or the split is
+ *       refused: exit 1 with the refusal and its byte offset.
  *
  *   amend-apply --base BASE.json --events EVENTS.jsonl --out DIR (--date YYYY-MM-DD)...
  *       [--dates FILE]
@@ -15,9 +18,11 @@
  *       {"address","kind","state","determined","own_determined","partly","text","own_text",
  *        "title","blockers":[…],"history":[…],"resolved_by","context_unchecked":[…],
  *        "uncertain_descendants":[…]}
- *       "text" is the unit's full text (own words, live descendants, closing words) when it
- *       and every descendant are determined, else null; "partly" when the unit is determined
- *       and a descendant is not (design § 6 rule 3).
+ *       "text" is the unit's full text (own words, live descendants, closing words) when it is
+ *       determined ("determined": every descendant determined, or only possible owners of
+ *       disputed words whose chain lies inside the unit, design § 11), else null; "partly"
+ *       when the unit is determined and its full text is not (design § 6 rule 3). A base
+ *       unit's "own" marks it a possible owner of disputed words (blocker "ownership").
  *
  * The event format (one JSON object per line):
  *   {"id", "instruction", "op": REENACT|INSERT|REPLACE_TEXT|REPEAL_TEXT|REPEAL|ANNUL|
@@ -418,7 +423,39 @@ static int do_split(const char *path, const char *kind) {
                p->close.b, p->close.e);
         if (p->has_title)
             printf(",\"title\":[%zu,%zu]", p->title.b, p->title.e);
-        printf("},\"possible_close\":%s}", p->possible_close ? "true" : "false");
+        printf("},\"possible_close\":%s,\"own\":", p->possible_close ? "true" : "false");
+        if (p->own_top != UINT32_MAX && p->own_top < i + 1) {
+            char ts[256];
+            addr_str(&addr[p->own_top], ts, sizeof ts);
+            printf("{\"top\":");
+            out_str(stdout, ts, strlen(ts));
+            printf(",\"n\":%u}", p->own_n);
+        } else
+            printf("null");
+        putchar('}');
+    }
+    static const char *const evidence[] = {"one_line", "one_word", "no_opening", "block_break",
+                                           "undecided"};
+    printf("],\n\"fragments\":[");
+    for (size_t i = 0; i < sp.nfrag; i++) {
+        const ap_frag *f = &sp.frag[i];
+        char ls[256], ts[256], os[256];
+        addr_str(&addr[f->leaf], ls, sizeof ls);
+        addr_str(&addr[f->top], ts, sizeof ts);
+        printf("%s\n {\"leaf\":", i ? "," : "");
+        out_str(stdout, ls, strlen(ls));
+        printf(",\"top\":");
+        out_str(stdout, ts, strlen(ts));
+        printf(",\"owner\":");
+        if (f->owner != UINT32_MAX) {
+            addr_str(&addr[f->owner], os, sizeof os);
+            out_str(stdout, os, strlen(os));
+        } else
+            printf("null");
+        printf(",\"n\":%u,\"evidence\":\"%s\",\"span\":[%zu,%zu],\"words\":", f->n,
+               evidence[f->evidence], f->span.b, f->span.e);
+        out_str(stdout, t + f->span.b, f->span.e - f->span.b);
+        putchar('}');
     }
     printf("],\n\"named\":[");
     for (size_t i = 0; i < sp.nnamed; i++)
@@ -673,11 +710,33 @@ static void load_base(const char *path, ap_state *st) {
                              ht) != CIK_OK)
             die("%s", cik_last_error());
     }
+    /* ownership (notes of 2026-12-18): every possible owner of disputed words */
+    for (size_t i = 0; i < units->n; i++) {
+        const jv *u = &units->items[i];
+        const jv *ow = jget(u, "own");
+        if (!ow || ow->t != J_OBJ)
+            continue;
+        const jv *nv = jget(ow, "n");
+        ap_addr a, top;
+        parse_addr(jstr(u, "address"), &a);
+        parse_addr(jstr(ow, "top"), &top);
+        if (!nv || nv->t != J_NUM || cik_ap_state_own(st, &a, &top, (uint32_t)nv->num) != CIK_OK)
+            die("bad ownership in base %s", path);
+    }
     jfree(&root);
     free(t);
 }
 
-static void out_blk(FILE *f, const ap_blk *b, const ev_meta *mt) {
+static void out_blk(FILE *f, const ap_state *st, const ap_blk *b, const ev_meta *mt) {
+    if (b->kind == AP_B_OWNER) {
+        char ts[256] = "";
+        if (b->ev < st->n)
+            addr_str(&st->node[b->ev].addr, ts, sizeof ts);
+        fprintf(f, "{\"code\":\"%s\",\"top\":", cik_ap_blk_name(b->kind));
+        out_str(f, ts, strlen(ts));
+        fprintf(f, ",\"owners\":%u}", b->n);
+        return;
+    }
     fprintf(f, "{\"code\":\"%s\",\"event\":", cik_ap_blk_name(b->kind));
     out_str(f, mt[b->ev].id, strlen(mt[b->ev].id));
     if (b->kind == AP_B_REFUSED)
@@ -694,7 +753,7 @@ static void write_units(const ap_state *st, FILE *f, const ev_meta *mt) {
             continue;
         char as[256];
         addr_str(&u->addr, as, sizeof as);
-        bool sub = cik_ap_subtree_det(st, u);
+        bool sub = cik_ap_full_det(st, u);
         fprintf(f, "{\"address\":");
         out_str(f, as, strlen(as));
         fprintf(f,
@@ -725,7 +784,7 @@ static void write_units(const ap_state *st, FILE *f, const ev_meta *mt) {
         for (uint32_t k = 0; k < u->nblk; k++) {
             if (k)
                 fputc(',', f);
-            out_blk(f, &u->blk[k], mt);
+            out_blk(f, st, &u->blk[k], mt);
         }
         fprintf(f, "],\"history\":[");
         for (uint32_t k = 0; k < u->nhist; k++) {
@@ -738,7 +797,7 @@ static void write_units(const ap_state *st, FILE *f, const ev_meta *mt) {
             for (uint32_t q = 0; q < u->hist[k].nblk; q++) {
                 if (q)
                     fputc(',', f);
-                out_blk(f, &u->hist[k].blk[q], mt);
+                out_blk(f, st, &u->hist[k].blk[q], mt);
             }
             fprintf(f, "]}");
         }

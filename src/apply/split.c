@@ -10,9 +10,11 @@
  * bekezdés", "a) és b) pontja"). It refuses rather than guesses: a second place where a
  * child of the same kind could start inside a child is AP_SPLIT_AMBIGUOUS.
  *
- * Limit: closing words ("záró szövegrész") after a unit's last child are not told apart from
- * the last child's text; they are read as the child's, and the parent is flagged
- * possible_close when the child's text has a line break after "," or ";".
+ * Ownership of a list's end (notes of 2026-12-18): words after the first line of a list's last
+ * descendant (one-line texts: after its first word) may be its own words or closing words
+ * ("záró szövegrész") of a unit above it. Every such chain gets an established owner or the
+ * set of its possible owners (own_pass, ap_frag); the engine keeps every possible owner's own
+ * text undetermined (cik_ap_state_own, the payload's own).
  *
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  */
@@ -476,6 +478,8 @@ static bool push_piece(sp_ctx *x, const ap_piece *p, uint32_t *at) {
         s->cap = c;
     }
     s->p[s->n] = *p;
+    s->p[s->n].own_top = UINT32_MAX;
+    s->p[s->n].own_n = 0;
     if (at)
         *at = (uint32_t)s->n;
     s->n++;
@@ -631,15 +635,6 @@ static bool split_children(sp_ctx *x, uint8_t ckind, bool numbered, uint32_t sel
         for (size_t j = 0; j < m && ok; j++) {
             size_t ce = j + 1 < m ? at[j + 1] : e;
             ok = split_unit(x, ckind, labels[j], at[j], ce, 0, depth + 1, self);
-        }
-        /* a last child without children of its own may end in the parent's closing words:
-         * a line inside it that starts in lower case */
-        if (ok && x->lines && x->out->p[x->out->n - 1].depth == depth + 1) {
-            for (size_t q = at[m - 1]; q + 1 < e; q++)
-                if (x->t[q] == '\n' && is_lower(x->t[q + 1]) && q + 1 > at[m - 1]) {
-                    x->out->p[self].possible_close = true;
-                    break;
-                }
         }
     }
     cik_free(x->a, at);
@@ -1006,6 +1001,213 @@ done:
     return ok;
 }
 
+/* ---- ownership of a list's end ----------------------------------------------------------- */
+
+/* A line this short, with the next line's first word, would not have wrapped: the next line
+ * starts a new block (code points; the base view's full lines are 100-131). */
+#define AP_BLOCK_WIDTH 80u
+
+static size_t code_points(const char *t, size_t b, size_t e) {
+    size_t c = 0;
+    for (size_t p = b; p < e; p++)
+        c += ((unsigned char)t[p] & 0xC0) != 0x80;
+    return c;
+}
+
+/* A lower-case letter at p: ASCII, or á é í ó ö ő ú ü ű in UTF-8. */
+static bool lower_at(const char *t, size_t n, size_t p) {
+    if (p >= n)
+        return false;
+    if (is_lower(t[p]))
+        return true;
+    if (p + 1 < n) {
+        unsigned char c0 = (unsigned char)t[p], c1 = (unsigned char)t[p + 1];
+        if (c0 == 0xC3 && (c1 == 0xA1 || c1 == 0xA9 || c1 == 0xAD || c1 == 0xB3 || c1 == 0xB6 ||
+                           c1 == 0xBA || c1 == 0xBC))
+            return true;
+        if (c0 == 0xC5 && (c1 == 0x91 || c1 == 0xB1))
+            return true;
+    }
+    return false;
+}
+
+/* The piece has words of its own after its label (opening words). */
+static bool opening_words(const sp_ctx *x, const ap_piece *p) {
+    char lab[AP_LABEL_MAX];
+    size_t used = 0;
+    if (p->text.e <= p->text.b ||
+        !cik_ap_leading_label(p->kind, x->t + p->text.b, p->text.e - p->text.b, lab, &used))
+        used = 0;
+    for (size_t q = p->text.b + used; q < p->text.e; q++)
+        if (!is_ws(x->t[q]))
+            return true;
+    return false;
+}
+
+static bool push_frag(sp_ctx *x, const ap_frag *f) {
+    ap_split *s = x->out;
+    if (s->nfrag == s->capfrag) {
+        size_t c = s->capfrag ? s->capfrag * 2 : 16, bytes;
+        if (c > AP_NODES_MAX || cik_mul_overflow(c, sizeof *s->frag, &bytes))
+            return false;
+        ap_frag *q = cik_realloc(x->a, s->frag, bytes);
+        if (!q)
+            return false;
+        s->frag = q;
+        s->capfrag = c;
+    }
+    s->frag[s->nfrag++] = *f;
+    return true;
+}
+
+/* Where the words in question start in the leaf [b, e): after its first line (multi-line
+ * texts), or after its first word (one-line texts); e when there are none. */
+static size_t frag_start(const sp_ctx *x, const ap_piece *L, size_t *brk) {
+    size_t b = L->text.b, e = L->text.e;
+    *brk = e;
+    if (x->lines) {
+        for (size_t q = b; q < e; q++)
+            if (x->t[q] == '\n') {
+                for (size_t r = q + 1; r < e; r++)
+                    if (!is_ws(x->t[r])) {
+                        *brk = q;
+                        return q + 1;
+                    }
+                return e;
+            }
+        return e;
+    }
+    char lab[AP_LABEL_MAX];
+    size_t used = 0;
+    if (!cik_ap_leading_label(L->kind, x->t + b, e - b, lab, &used))
+        used = 0;
+    size_t q = b + used;
+    while (q < e && is_ws(x->t[q]))
+        q++;
+    while (q < e && !is_ws(x->t[q]))
+        q++;
+    while (q < e && is_ws(x->t[q]))
+        q++;
+    return q < e ? q : e;
+}
+
+/* Every list's end: its chain, the words in question, their owner or possible owners. */
+static bool own_pass(sp_ctx *x) {
+    ap_split *s = x->out;
+    size_t n = s->n;
+    if (n == 0)
+        return true;
+    uint32_t *last = cik_calloc(x->a, n, sizeof *last);
+    uint8_t *kids = cik_calloc(x->a, n, 1);
+    if (!last || !kids) {
+        cik_free(x->a, last);
+        cik_free(x->a, kids);
+        return false;
+    }
+    for (size_t i = 0; i < n; i++)
+        last[i] = UINT32_MAX;
+    for (size_t i = 0; i < n; i++)
+        if (s->p[i].parent != UINT32_MAX && s->p[i].parent < n) {
+            last[s->p[i].parent] = (uint32_t)i;
+            kids[s->p[i].parent] = 1;
+        }
+    bool ok = true;
+    for (size_t leaf = 0; leaf < n && ok; leaf++) {
+        if (kids[leaf])
+            continue;
+        /* the chain: the leaf, then each unit whose last child it lies in (not the act) */
+        uint32_t path[AP_DEPTH_MAX + 2];
+        size_t np = 0;
+        uint32_t cur = (uint32_t)leaf;
+        path[np++] = cur;
+        while (np < AP_DEPTH_MAX + 2) {
+            uint32_t P = s->p[cur].parent;
+            if (P == UINT32_MAX || P >= n || s->p[P].kind == AP_K_ROOT || last[P] != cur)
+                break;
+            path[np++] = P;
+            cur = P;
+        }
+        if (np < 2)
+            continue;
+        /* the possible closers: up to the outermost unit with opening words */
+        size_t ti = 0;
+        for (size_t k = np - 1; k >= 1 && ti == 0; k--)
+            if (opening_words(x, &s->p[path[k]]))
+                ti = k;
+        ap_piece *L = &s->p[leaf];
+        ap_frag f;
+        memset(&f, 0, sizeof f);
+        f.leaf = f.owner = (uint32_t)leaf;
+        f.top = ti ? path[ti] : (uint32_t)leaf;
+        f.n = 1;
+        size_t le = L->text.e, brk;
+        size_t fb = frag_start(x, L, &brk);
+        f.span.b = f.span.e = le;
+        if (fb >= le) {
+            f.evidence = x->lines ? AP_OWN_ONE_LINE : AP_OWN_ONE_WORD;
+            ok = push_frag(x, &f);
+            continue;
+        }
+        f.span.b = fb;
+        if (ti == 0) {
+            f.evidence = AP_OWN_NO_OPENING;
+            ok = push_frag(x, &f);
+            continue;
+        }
+        bool block = false;
+        if (x->lines) {
+            size_t ls = brk;
+            while (ls > 0 && x->t[ls - 1] != '\n')
+                ls--;
+            size_t wb = fb;
+            while (wb < le && (x->t[wb] == ' ' || x->t[wb] == '\t'))
+                wb++;
+            size_t we = wb;
+            while (we < le && !is_ws(x->t[we]))
+                we++;
+            /* a line that starts like a label ("c) rész...", which the splitter read as a
+             * reference) is a unit it did not recognise, not closing words */
+            size_t lb2, le2, te2;
+            bool label = point_at(x->t, x->n, wb, false, &lb2, &le2, &te2) ||
+                         point_at(x->t, x->n, wb, true, &lb2, &le2, &te2) ||
+                         paragraph_at(x->t, x->n, wb, &lb2, &le2, &te2);
+            block = !label && lower_at(x->t, x->n, wb) &&
+                    code_points(x->t, ls, brk) + 1 + code_points(x->t, wb, we) <= AP_BLOCK_WIDTH;
+        }
+        if (block) {
+            /* a new block: closing words, not the leaf's; the innermost closer holds them */
+            f.evidence = AP_OWN_BLOCK_BREAK;
+            L->text.e = fb;
+            s->p[path[1]].close.b = fb;
+            s->p[path[1]].close.e = le;
+            if (ti == 1)
+                f.owner = path[1];
+            else {
+                f.owner = UINT32_MAX;
+                f.n = (uint32_t)ti;
+                for (size_t k = 1; k <= ti; k++) {
+                    s->p[path[k]].own_top = path[ti];
+                    s->p[path[k]].own_n = (uint32_t)ti;
+                    s->p[path[k]].possible_close = true;
+                }
+            }
+        } else {
+            f.evidence = AP_OWN_UNDECIDED;
+            f.owner = UINT32_MAX;
+            f.n = (uint32_t)ti + 1;
+            for (size_t k = 0; k <= ti; k++) {
+                s->p[path[k]].own_top = path[ti];
+                s->p[path[k]].own_n = (uint32_t)ti + 1;
+                s->p[path[k]].possible_close = k > 0;
+            }
+        }
+        ok = push_frag(x, &f);
+    }
+    cik_free(x->a, last);
+    cik_free(x->a, kids);
+    return ok;
+}
+
 /* ---- accounting -------------------------------------------------------------------------- */
 
 typedef struct {
@@ -1173,6 +1375,8 @@ cik_status cik_ap_split(const cik_alloc *a, uint8_t kind, const char *text, size
         } else
             ok = true;
     }
+    if (ok && out->status == AP_SPLIT_OK)
+        ok = own_pass(&x);
     cik_free(a, x.quoted);
     if (!ok) {
         cik_ap_split_free(a, out);
@@ -1191,5 +1395,6 @@ void cik_ap_split_free(const cik_alloc *a, ap_split *s) {
         return;
     cik_free(a, s->p);
     cik_free(a, s->named);
+    cik_free(a, s->frag);
     memset(s, 0, sizeof *s);
 }

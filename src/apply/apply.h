@@ -14,10 +14,15 @@
  *   stepBlock step_block  one date and phase, with the commutation check
  *   run      cik_ap_run   every event effective by a date
  *
+ *   initO    cik_ap_state_own   possible owners of disputed words (notes of 2026-12-18)
+ *   fullDet  cik_ap_full_det    a unit's full text determined
+ *
  * Beyond the model (tested by test/test_apply.c): real texts with scopes (the whole subtree,
  * opening words, closing words, a sentence, a title), target ranges and lists expanded at
  * application time, payloads split into subtrees by the structural splitter, the context
- * check (refusal AP_R_CONTEXT, skipped with a note when the parent is uncertain).
+ * check (refusal AP_R_CONTEXT, skipped with a note when the parent is uncertain). The
+ * splitter's ownership evidence is checked against the model's shapes (LifecycleDefs.lean,
+ * `shSplit`) by the `own` tables.
  *
  * Addresses. A unit is a path of (kind, label): "§ 9 (2) a) aa)" is section 9, paragraph 2,
  * point a, subpoint aa; containers (part, chapter, subtitle) are numbered across the act and
@@ -82,8 +87,9 @@ typedef struct {
 } ap_span;
 
 /* One unit of a split: its own text (label and words before its first child), its closing
- * text (after its last child; empty unless the text shows it), its title (containers), its
- * depth below the split's root (0 is the root) and its children, in document order. */
+ * text (after its last child, when the evidence gives it the words there), its title
+ * (containers), its depth below the split's root (0 is the root) and its children, in
+ * document order. */
 typedef struct {
     uint8_t kind;
     char label[AP_LABEL_MAX];
@@ -91,9 +97,33 @@ typedef struct {
     uint32_t parent; /* index in the split; the root's is UINT32_MAX */
     ap_span text, close, title;
     bool has_title;
-    bool possible_close; /* its last child's text has a line break after "," or ";": the
-                            words after it may be closing words, read as the child's */
+    bool possible_close; /* a unit above a list's end that may own the words there as its
+                            closing words, without evidence that it does */
+    uint32_t own_top;    /* its own text is disputed: the piece of the chain's outermost
+                            possible owner; UINT32_MAX when its own text is established */
+    uint32_t own_n;      /* the number of possible owners of the disputed words */
 } ap_piece;
+
+/* Why a list's end has the owner it has (notes of 2026-12-18). A chain is a list's last
+ * descendant (the leaf) and the units above it whose last child it lies in, up to the
+ * outermost with opening words of its own; words after the leaf's first line (one-line
+ * texts: after its first word) may be its own or closing words of any unit of the chain. */
+typedef enum {
+    AP_OWN_ONE_LINE = 0, /* the leaf has one line: the words are its own */
+    AP_OWN_ONE_WORD,     /* one-line text, the leaf has one word: no closing words */
+    AP_OWN_NO_OPENING,   /* no unit above the leaf has opening words: no closing words */
+    AP_OWN_BLOCK_BREAK,  /* a short line, then a line in lower case: a new block, closing
+                            words; established when one unit above can own them */
+    AP_OWN_UNDECIDED     /* every unit of the chain may own them */
+} ap_own_evidence;
+
+typedef struct {
+    uint32_t leaf, top; /* pieces: the chain's last descendant and its outermost owner */
+    uint32_t owner;     /* the established owner, UINT32_MAX when disputed */
+    uint32_t n;         /* possible owners (1 when established) */
+    ap_span span;       /* the words in question (empty when none) */
+    uint8_t evidence;   /* ap_own_evidence */
+} ap_frag;
 
 /* Named non-normative matter of an act split (--split): "front" (the act's title and
  * enacting words before the first unit), "footnote_marker", "footnote", "signature". */
@@ -115,6 +145,8 @@ typedef struct {
     size_t n, cap;
     ap_named *named;
     size_t nnamed, capnamed;
+    ap_frag *frag; /* every chain ending a list, in document order */
+    size_t nfrag, capfrag;
     ap_split_status status;
     size_t at;     /* the byte the status names */
     char why[160]; /* what the status names, in words */
@@ -168,12 +200,20 @@ typedef enum {
     AP_SCOPE_TITLE
 } ap_scope;
 
-typedef enum { AP_B_HELD = 0, AP_B_TIME, AP_B_REFUSED, AP_B_INPUT, AP_B_CONFLICT } ap_blk_kind;
+typedef enum {
+    AP_B_HELD = 0,
+    AP_B_TIME,
+    AP_B_REFUSED,
+    AP_B_INPUT,
+    AP_B_CONFLICT,
+    AP_B_OWNER /* a possible owner of disputed words */
+} ap_blk_kind;
 
 typedef struct {
     uint8_t kind; /* ap_blk_kind */
     uint8_t code; /* ap_refusal, for AP_B_REFUSED */
-    uint32_t ev;  /* the event */
+    uint32_t ev;  /* the event; AP_B_OWNER: the state's node index of the chain's top */
+    uint32_t n;   /* AP_B_OWNER: the number of possible owners */
 } ap_blk;
 
 typedef struct {
@@ -192,6 +232,7 @@ typedef struct {
     ap_addr addr;
     uint8_t life; /* ap_life */
     bool det;
+    bool ex; /* its lifecycle and title determined (det, or only its text disputed) */
     bool has_title;
     ap_buf text, close, title;
     ap_blk *blk;
@@ -209,6 +250,9 @@ typedef struct {
     ap_buf text, close, title;
     bool has_title;
     char label[AP_LABEL_MAX]; /* its leading label */
+    int32_t own;    /* its own text is disputed (own_n >= 2): the index in the event's pay of the
+                       chain's top */
+    uint32_t own_n; /* the number of possible owners; below 2: its own text is established */
 } ap_part;
 
 typedef struct {
@@ -263,6 +307,10 @@ cik_status cik_ap_state_add(ap_state *st, const ap_addr *addr, uint8_t life, con
                             size_t tn, const char *close, size_t cn, const char *title, size_t ttn,
                             bool has_title);
 void cik_ap_state_free(ap_state *st);
+/* Marks a base unit a possible owner of disputed words (the model's initO): its text
+ * undetermined, its existence determined, blocker AP_B_OWNER naming the chain's top (a unit
+ * of the state) and the number of possible owners. */
+cik_status cik_ap_state_own(ap_state *st, const ap_addr *addr, const ap_addr *top, uint32_t n);
 /* The unit at an address, or NULL when the universe has none. */
 const ap_node *cik_ap_find(const ap_state *st, const ap_addr *a);
 
@@ -284,6 +332,10 @@ cik_status cik_ap_run(ap_state *st, const ap_event *ev, size_t n, uint32_t date)
 size_t cik_ap_render(const ap_state *st, const ap_node *u, char *buf, size_t cap);
 /* The unit and every descendant in the universe determined. */
 bool cik_ap_subtree_det(const ap_state *st, const ap_node *u);
+/* The unit's full text determined (the model's fullDet): every unit of its subtree is
+ * determined, or has its existence determined and only owner blockers of intact chains
+ * inside the unit (top in its subtree, every possible owner still a carrier, one lifecycle). */
+bool cik_ap_full_det(const ap_state *st, const ap_node *u);
 
 const char *cik_ap_life_name(uint8_t life);
 const char *cik_ap_refusal_name(uint8_t r);

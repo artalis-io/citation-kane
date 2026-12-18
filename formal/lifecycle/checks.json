@@ -10,7 +10,10 @@
     "data": "LifecycleData.lean",
     "main": "Lifecycle.lean",
     "namespace": "CikLifecycle",
-    "run": {"main": "LifecycleRun.lean", "cases": 100000},
+    "run": {
+      "main": "LifecycleRun.lean",
+      "cases": 100000
+    },
     "theorems": [
       "oneTable0",
       "oneTable1",
@@ -19,6 +22,9 @@
       "twoTable2",
       "twoTable3",
       "twoTable4",
+      "ownTable0",
+      "ownTable1",
+      "ownTable2",
       "coverage",
       "frame",
       "order_independent",
@@ -26,12 +32,21 @@
       "precondition_exact",
       "refusal_named",
       "uncertainty_sound",
+      "owner_base_sound",
       "completion_allowed",
       "deferred_allowed",
+      "payload_resolution_allowed",
       "replacement_resolves",
       "uncertainty_monotone",
       "commute_irrelevant",
       "lifecycle_wf",
+      "own_text_sound",
+      "own_text_tight",
+      "full_text_sound",
+      "full_text_tight",
+      "ownership_sound",
+      "owner_undetermined",
+      "full_det_sound",
       "witness_resolution",
       "witness_existence",
       "witness_refusals",
@@ -39,7 +54,9 @@
       "witness_precommence",
       "witness_conflict",
       "witness_unresolved",
-      "witness_locality"
+      "witness_locality",
+      "witness_ownership",
+      "witness_owner_events"
     ],
     "axiom_free": [
       "oneTable0",
@@ -49,6 +66,9 @@
       "twoTable2",
       "twoTable3",
       "twoTable4",
+      "ownTable0",
+      "ownTable1",
+      "ownTable2",
       "coverage",
       "witness_resolution",
       "witness_existence",
@@ -57,7 +77,9 @@
       "witness_precommence",
       "witness_conflict",
       "witness_unresolved",
-      "witness_locality"
+      "witness_locality",
+      "witness_ownership",
+      "witness_owner_events"
     ],
     "c_mutants": [
       {
@@ -77,15 +99,15 @@
       {
         "name": "resolution-without-existence",
         "file": "src/apply/apply.c",
-        "from": "    if (u && !u->det)\n        return false;\n    if (e->op == AP_OP_INSERT) {",
-        "to": "    if (u && !u->det && e->op != AP_OP_REENACT)\n        return false;\n    if (e->op == AP_OP_INSERT) {",
+        "from": "    if (life_op(e->op))\n        return !u || u->ex;",
+        "to": "    if (life_op(e->op))\n        return !u || u->ex || e->op == AP_OP_REENACT;",
         "theorem": "twoTable3"
       },
       {
         "name": "resolution-over-unresolved-time",
         "file": "src/apply/apply.c",
-        "from": "        bool nd = (ow || u->det) && !sticky_covers(st, &u->addr);",
-        "to": "        bool nd = (ow || u->det);",
+        "from": "        bool nd = (ow ? own == NULL : u->det) && !sk;",
+        "to": "        bool nd = (ow ? own == NULL : u->det);",
         "theorem": "twoTable4"
       },
       {
@@ -115,6 +137,48 @@
         "from": "            if (ok && !c) {",
         "to": "            if (0) {",
         "theorem": "twoTable0"
+      },
+      {
+        "name": "ownership-not-propagated-to-last-point",
+        "file": "src/apply/split.c",
+        "from": "            for (size_t k = 0; k <= ti; k++) {\n                s->p[path[k]].own_top = path[ti];",
+        "to": "            for (size_t k = 1; k <= ti; k++) {\n                s->p[path[k]].own_top = path[ti];",
+        "theorem": "ownTable0"
+      },
+      {
+        "name": "ownership-established-without-evidence",
+        "file": "src/apply/split.c",
+        "from": "code_points(x->t, ls, brk) + 1 + code_points(x->t, wb, we) <= AP_BLOCK_WIDTH;",
+        "to": "true;",
+        "theorem": "ownTable0"
+      },
+      {
+        "name": "parent-full-text-undetermined",
+        "file": "src/apply/apply.c",
+        "from": "    return carriers == b->n;",
+        "to": "    return false;",
+        "theorem": "ownTable0"
+      },
+      {
+        "name": "chain-integrity-unchecked",
+        "file": "src/apply/apply.c",
+        "from": "    return carriers == b->n;",
+        "to": "    return true;",
+        "theorem": "ownTable0"
+      },
+      {
+        "name": "disputed-payload-determined",
+        "file": "src/apply/apply.c",
+        "from": "        bool nd = (ow ? own == NULL : u->det) && !sk;",
+        "to": "        bool nd = (ow || u->det) && !sk;",
+        "theorem": "ownTable0"
+      },
+      {
+        "name": "existence-needs-value",
+        "file": "src/apply/apply.c",
+        "from": "        return !u || u->ex;",
+        "to": "        return !u || u->det;",
+        "theorem": "ownTable0"
       }
     ]
   }
