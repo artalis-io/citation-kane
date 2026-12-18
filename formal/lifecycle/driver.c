@@ -11,6 +11,12 @@
  * (cik_ap_state_own) and run; the model derives the base and ownership from the shape alone
  * (`shSplit`), so a splitter that establishes an owner without evidence fails the rows.
  *
+ * The `com` rows (A3 Phase 2.2): per-unit commencement, a general commencement with exceptions
+ * ("except", op 7's address list), the excepted unit's own commencement, changes before it and
+ * commencements of unresolved date whose doubt is the date only (`co` on a COMMENCE: the C's
+ * force_only), read on every day around both dates. Every unit's report carries its wording
+ * determination (`wd`) after its existence's.
+ *
  * The domain: the act (the empty address), sections 1-3 (kind 4), paragraphs (1)-(3) of
  * section 1 (kind 5); texts are tokens 1-9, written to the C as the bytes 'A'-'I'; dates are
  * day numbers 1-9 of January 2020. Every case starts from an awaiting act commenced on day 1
@@ -47,7 +53,10 @@ typedef struct {
     int pre, has_eff;
     unsigned eff, prom, inst, pos;
     int certain;
-    int co; /* held with a content-only doubt (correction 7) */
+    int co;          /* held with a content-only doubt (correction 7); a commencement's doubt
+                        on its date only (A3 Phase 2.2) */
+    unsigned nex;    /* op 7: the exceptions */
+    L_addr ex[3];
 } L_ev;
 
 typedef struct {
@@ -488,6 +497,11 @@ static void n_ev(const L_ev *e) {
         N(e->shtop);
         N(e->pw);
         break;
+    case 7:
+        N(e->nex);
+        for (unsigned k = 0; k < e->nex; k++)
+            n_addr(&e->ex[k]);
+        break;
     default:
         break;
     }
@@ -706,6 +720,13 @@ static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_sha
         c->pos[0] = e->pos;
         c->certain = e->certain;
         c->content_only = e->co;
+        c->force_only = e->co;
+        if (e->op == 7 && e->nex) {
+            c->except = calloc(e->nex, sizeof *c->except);
+            for (unsigned k = 0; k < e->nex; k++)
+                c->except[k] = to_c(&e->ex[k]);
+            c->nexcept = e->nex;
+        }
         c->nt = 1;
         c->t = calloc(1, sizeof *c->t);
         c->t[0].from = c->t[0].to = to_c(&e->target);
@@ -795,6 +816,7 @@ static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_sha
             n_bytes(&u->title);
         N(u->det ? 1 : 0);
         N(u->ex ? 1 : 0);
+        N(u->wd ? 1 : 0);
         N(u->nblk);
         for (uint32_t k = 0; k < u->nblk; k++)
             n_blk(st, &u->blk[k]);
@@ -1308,6 +1330,91 @@ static void typ_tables(void) {
     nkitems = 0;
 }
 
+/* ---- the com rows: per-unit commencement (A3 Phase 2.2) ---------------------------------- */
+
+/* comRows0: the act's general commencement on day 2 with exceptions (none; 2. §; 1. § (1); 1. §
+ * and 2. §), then a separate commencement of the excepted 2. § (none; certain on day 4; of
+ * unresolved date with a doubt on the date only, from day 4; held on day 4 with an
+ * operation-level doubt), with an operation on 2. § on day 3 (none; a pre-commencement text
+ * change; a repeal; a pre-commencement re-enactment; a new 1. § (2) inserted before
+ * commencement), read on every day 1-5: the day before, of and after each commencement. Then
+ * (80 rows) the general commencement itself of unresolved date with a doubt on the date only
+ * (from day 2), with each exception set and each commencement of 2. §, without the day-3
+ * operation. */
+static void com_tables(void) {
+    static const unsigned t4[] = {4}, t6[] = {6};
+    L_unit base[5];
+    size_t nb = base_of(0, base);
+    printf("\ndef comRows0 : List String := [");
+    first = 1;
+    for (unsigned gu = 0; gu < 2; gu++)
+    for (unsigned x = 0; x < 4; x++)
+        for (unsigned c = 0; c < 4; c++)
+            for (unsigned p = 0; p < (gu ? 1u : 5u); p++)
+                for (unsigned t = 1; t <= 5; t++) {
+                    L_ev ev[3];
+                    size_t ne = 0;
+                    ev[ne] = commence0();
+                    ev[ne].eff = 2;
+                    ev[ne].prom = gu ? 2 : 1;
+                    if (gu) {
+                        ev[ne].has_eff = 0;
+                        ev[ne].certain = 0;
+                        ev[ne].co = 1;
+                    }
+                    if (x == 1 || x == 3)
+                        ev[ne].ex[ev[ne].nex++] = A1(2);
+                    if (x == 2)
+                        ev[ne].ex[ev[ne].nex++] = A2(1, 1);
+                    if (x == 3)
+                        ev[ne].ex[ev[ne].nex++] = A1(1);
+                    ne++;
+                    if (c) {
+                        L_ev *e = &ev[ne++];
+                        memset(e, 0, sizeof *e);
+                        e->op = 7;
+                        e->target = A1(2);
+                        e->prom = c == 2 ? 4 : 1;
+                        e->has_eff = c != 2;
+                        e->eff = 4;
+                        e->certain = c == 1;
+                        e->co = c == 2 || c == 3;
+                        e->inst = 2;
+                        e->instr = 2;
+                        e->pos = 1;
+                    }
+                    if (p) {
+                        L_ev *e = &ev[ne++];
+                        memset(e, 0, sizeof *e);
+                        if (p == 1) {
+                            e->op = 2;
+                            e->target = A1(2);
+                            set_list(e->old, &e->nold, t4, 1);
+                            set_list(e->nw, &e->nnew, t6, 1);
+                            e->pre = 1;
+                        } else if (p == 2) {
+                            e->op = 5;
+                            e->target = A1(2);
+                        } else if (p == 3) {
+                            tmpl(18, e);
+                            e->pre = 1;
+                        } else {
+                            tmpl(6, e);
+                            e->pre = 1;
+                        }
+                        e->has_eff = 1;
+                        e->eff = 3;
+                        e->prom = 1;
+                        e->certain = 1;
+                        e->inst = 3;
+                        e->instr = 3;
+                        e->pos = 1;
+                    }
+                    row(base, nb, ev, ne, t);
+                }
+    printf("]\n");
+}
+
 static void table(void) {
     sep = ' ';
     printf("-- Generated by formal/lifecycle/driver.c from src/apply/apply.c. Do not edit.\n"
@@ -1366,6 +1473,7 @@ static void table(void) {
         printf("]\n");
     }
     typ_tables();
+    com_tables();
     own_tables();
     mem_tables();
     printf("\nend CikLifecycle\n");
@@ -1388,8 +1496,16 @@ static void random_cases(unsigned n) {
         size_t nb = base_of(rnd(2), base);
         L_ev ev[8];
         size_t ne = 0;
-        if (rnd(10) != 0)
-            ev[ne++] = commence0();
+        if (rnd(10) != 0) {
+            ev[ne] = commence0();
+            if (rnd(3) == 0) /* a general commencement with exceptions (A3 Phase 2.2) */
+                ev[ne].ex[ev[ne].nex++] = rnd(2) ? A1(2) : A2(1, 1);
+            if (rnd(6) == 0) { /* of unresolved date, the doubt on the date only */
+                ev[ne].has_eff = 0;
+                ev[ne].co = 1;
+            }
+            ne++;
+        }
         size_t k = 1 + rnd(6);
         for (size_t j = 0; j < k; j++) {
             L_ev *e = &ev[ne];
@@ -1401,6 +1517,10 @@ static void random_cases(unsigned n) {
             e->prom = rnd(3);
             e->eff = e->prom + rnd(3);
             e->pre = rnd(7) == 0;
+            if (e->op == 7 && rnd(3) == 0)
+                e->ex[e->nex++] = rnd(2) ? A2(1, 1) : A2(1, 2);
+            if (e->op == 7 && !e->has_eff && rnd(2))
+                e->co = 1;
             e->inst = 1 + rnd(3);
             e->pos = (unsigned)ne;
             /* sometimes the same instruction as the previous event, same date and instrument */

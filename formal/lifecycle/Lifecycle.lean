@@ -81,6 +81,25 @@ the reference semantics of the experimental reconstruction engine
     `k_label_only` and `k_monotone`, `typed_monotone`;
   - container membership (design § 13): `container_end_local`,
     `membership_refused`;
+  - per-unit commencement (A3 Phase 2.2): a unit's existence, wording and
+    entry into force are three dimensions (`dims`, `Force`), each known or
+    not (`wd`: wording; `ex`: lifecycle). A commencement carries exceptions
+    (`commence_exception`: the exception overrides the general commencement
+    on the excepted subtrees only, `commence_exception_keeps`,
+    `commence_reaches`), changes no wording (`commence_w`) and only awaiting
+    units (`commence_only_awaiting`; `repeal_before_commence`: a unit
+    repealed before it commenced never enters into force; `commence_pre`: its
+    commencement is then no refusal); a change before commencement applies to
+    an awaiting unit and leaves it awaiting (`precommence_awaiting`); a
+    snapshot at `t` applies exactly the events dated on or before `t`
+    (`schedule_inclusive`: inclusive on the date, exclusive the day before).
+    A commencement of unresolved date whose doubt is the date only (`foEv`,
+    `markF`, `fsticky`) leaves exactly its reach with the lifecycle and time
+    unknown and the wording known (`force_doubt_exact`), every completion of
+    it, now or later, is a step the engine stands for
+    (`force_completion_allowed`, `force_deferred_allowed`), and
+    `dims_sound` shows every known dimension sound. Witnesses at the day
+    before, of and after each date (`witness_commence_*`);
   - witnesses by `decide`: resolution, the existence counterexample of the
     model notes, every refusal code, atomicity, pre-commencement, a
     same-date conflict, an unresolved time, locality, ownership (disputed
@@ -97,7 +116,10 @@ the reference semantics of the experimental reconstruction engine
   third hold and a second resolution, read on two dates), 840 over the
   ownership shapes (`ownTable0`-`ownTable2`: the real splitter's split of a
   composed text against the model's `shSplit`, with typed destructive
-  operations on the shapes' chains), 21 membership rows (`memTable0`),
+  operations on the shapes' chains), 21 membership rows (`memTable0`), 480
+  commencement rows (`comTable0`: exceptions, a separate commencement,
+  certain, of unresolved date or held, changes before it, every day around
+  both dates),
   `coverage`; and 100,000 random event lists, with content-only doubts and
   completeness items, run against `run` (LifecycleRun.lean, `lean --run`).
 * Not modelled (the C's, tested by test/test_apply.c): text scopes other
@@ -464,10 +486,69 @@ theorem typTable1 :
     ((typRows1.drop 56).take 28).all checkRow = true :=
   ⟨C0.typTable1, C1.typTable1, C2.typTable1⟩
 
+/- Per-unit commencement (A3 Phase 2.2): the general commencement with
+exceptions, the excepted unit's own commencement (certain, of unresolved date
+with a doubt on the date only, held), a change before it, read on every day
+around both dates (`comRows0`, driver.c's com_tables). -/
+namespace C0
+theorem comTable0 : ((comRows0.drop 0).take 50).all checkRow = true := by decide
+end C0
+
+namespace C1
+theorem comTable0 : ((comRows0.drop 50).take 50).all checkRow = true := by decide
+end C1
+
+namespace C2
+theorem comTable0 : ((comRows0.drop 100).take 50).all checkRow = true := by decide
+end C2
+
+namespace C3
+theorem comTable0 : ((comRows0.drop 150).take 50).all checkRow = true := by decide
+end C3
+
+namespace C4
+theorem comTable0 : ((comRows0.drop 200).take 50).all checkRow = true := by decide
+end C4
+
+namespace C5
+theorem comTable0 : ((comRows0.drop 250).take 50).all checkRow = true := by decide
+end C5
+
+namespace C6
+theorem comTable0 : ((comRows0.drop 300).take 50).all checkRow = true := by decide
+end C6
+
+namespace C7
+theorem comTable0 : ((comRows0.drop 350).take 50).all checkRow = true := by decide
+end C7
+
+namespace C8
+theorem comTable0 : ((comRows0.drop 400).take 50).all checkRow = true := by decide
+end C8
+
+namespace C9
+theorem comTable0 : ((comRows0.drop 450).take 50).all checkRow = true := by decide
+end C9
+
+theorem comTable0 :
+    ((comRows0.drop 0).take 50).all checkRow = true ∧
+    ((comRows0.drop 50).take 50).all checkRow = true ∧
+    ((comRows0.drop 100).take 50).all checkRow = true ∧
+    ((comRows0.drop 150).take 50).all checkRow = true ∧
+    ((comRows0.drop 200).take 50).all checkRow = true ∧
+    ((comRows0.drop 250).take 50).all checkRow = true ∧
+    ((comRows0.drop 300).take 50).all checkRow = true ∧
+    ((comRows0.drop 350).take 50).all checkRow = true ∧
+    ((comRows0.drop 400).take 50).all checkRow = true ∧
+    ((comRows0.drop 450).take 50).all checkRow = true :=
+  ⟨C0.comTable0, C1.comTable0, C2.comTable0, C3.comTable0, C4.comTable0, C5.comTable0, C6.comTable0, C7.comTable0,
+   C8.comTable0, C9.comTable0⟩
+
 theorem coverage : oneRows0.length = 125 ∧ oneRows1.length = 125 ∧ twoRows0.length = 225 ∧
     twoRows1.length = 225 ∧ twoRows2.length = 225 ∧ twoRows3.length = 225 ∧
     twoRows4.length = 225 ∧ typRows0.length = 225 ∧ typRows1.length = 60 ∧
-    ownRows0.length = 360 ∧ ownRows1.length = 360 ∧ ownRows2.length = 120 ∧ memRows0.length = 21 := by decide
+    ownRows0.length = 360 ∧ ownRows1.length = 360 ∧ ownRows2.length = 120 ∧ memRows0.length = 21 ∧
+    comRows0.length = 480 := by decide
 
 theorem isPre_refl (a : Addr) : isPre a a = true := by
   induction a with
@@ -578,6 +659,29 @@ def RX (E : Eng) (c : St) : Prop := ∀ a, (E.u a).ex = true → XEq (c a) (E.u 
 
 /-- Units an unresolved time covers are never determined, nor their existence. -/
 def Inv (E : Eng) : Prop := ∀ a, covers E.sticky a = true → (E.u a).det = false ∧ (E.u a).ex = false
+
+/-! ### Wording and unresolved commencement (A3 Phase 2.2)
+
+A unit's wording: its text, its title and whether it is live (enacted and
+not removed). A commencement changes none of them. -/
+
+def WEq (u v : UV) : Prop := u.text = v.text ∧ u.title = v.title ∧ live u.life = live v.life
+
+theorem WEq_refl (u : UV) : WEq u u := ⟨rfl, rfl, rfl⟩
+
+theorem WEq_of_eq {u v : UV} (h : u = v) : WEq u v := by subst h; exact WEq_refl _
+
+theorem WEq_trans {u v w : UV} (h1 : WEq u v) (h2 : WEq v w) : WEq u w :=
+  ⟨h1.1.trans h2.1, h1.2.1.trans h2.2.1, h1.2.2.trans h2.2.2⟩
+
+/-- Units whose wording the engine determines carry the concrete wording. -/
+def RW (E : Eng) (c : St) : Prop := ∀ a, (E.u a).wd = true → WEq (c a) (E.u a).v
+
+/-- Units an unresolved time covers have no determined wording; units an
+unresolved commencement covers have no determined value or lifecycle. -/
+def InvW (E : Eng) : Prop :=
+  (∀ a, covers E.sticky a = true → (E.u a).wd = false) ∧
+  (∀ a, fcov E a = true → (E.u a).det = false ∧ (E.u a).ex = false)
 
 /-! ### Resolutions of a payload's ownership -/
 
@@ -861,7 +965,64 @@ theorem eff_x_self (s1 s2 : St) (e : Event) (a : Addr) (hw : ow e a = false) (ha
   | replaceTitle n => simp only; split <;> simp_all [XEq]
   | repeal => simp only; split <;> simp_all [XEq, endV]
   | annul => simp only; split <;> simp_all [XEq, endV]
-  | commence => simp only; split <;> split <;> simp_all [XEq]
+  | commence ex => simp only; split <;> split <;> simp_all [XEq]
+
+/-- Outside a payload's units, an operation changes a unit's wording only
+through the unit's own wording (and keeps whether it is live up to the
+operation's own ending). -/
+theorem eff_w_self (s1 s2 : St) (e : Event) (a : Addr) (hw : ow e a = false) (ha : WEq (s1 a) (s2 a)) :
+    WEq (effOp s1 e a) (effOp s2 e a) := by
+  obtain ⟨ht, hti, hl⟩ := ha
+  unfold effOp
+  cases hop : e.op with
+  | reenact l p =>
+    simp only
+    split
+    · rename_i hpre
+      cases hp : payAt p (List.drop e.target.length a) with
+      | none =>
+        refine ⟨ht, hti, ?_⟩
+        cases h1 : (s1 a).life <;> cases h2 : (s2 a).life <;> simp_all [endV, endL, live]
+      | some x => simp [ow, hop, hpre, hp] at hw
+    · exact ⟨ht, hti, hl⟩
+  | insert l p an =>
+    simp only
+    split
+    · rename_i hpre
+      cases hp : payAt p (List.drop e.target.length a) with
+      | none => exact ⟨ht, hti, hl⟩
+      | some x => simp [ow, hop, hpre, hp] at hw
+    · exact ⟨ht, hti, hl⟩
+  | replaceText o n al => simp only; split <;> split <;> simp_all [WEq]
+  | repealText o al => simp only; split <;> split <;> simp_all [WEq]
+  | annulText o al => simp only; split <;> split <;> simp_all [WEq]
+  | unitWithOld f o => exact ⟨ht, hti, hl⟩
+  | unplacedEnd b => exact ⟨ht, hti, hl⟩
+  | replaceTitle n => simp only; split <;> simp_all [WEq]
+  | repeal =>
+    simp only; split
+    · refine ⟨ht, hti, ?_⟩
+      cases h1 : (s1 a).life <;> cases h2 : (s2 a).life <;> simp_all [endV, endL, live]
+    · exact ⟨ht, hti, hl⟩
+  | annul =>
+    simp only; split
+    · refine ⟨ht, hti, ?_⟩
+      cases h1 : (s1 a).life <;> cases h2 : (s2 a).life <;> simp_all [endV, endL, live]
+    · exact ⟨ht, hti, hl⟩
+  | commence ex =>
+    simp only
+    split <;> split <;> (refine ⟨by simp_all, by simp_all, ?_⟩) <;>
+      (cases h1 : (s1 a).life <;> cases h2 : (s2 a).life <;> simp_all [live])
+
+/-- A commencement changes no wording: its effect keeps every unit's text,
+title and liveness. -/
+theorem commence_w (s : St) (e : Event) (ex : List Addr) (hop : e.op = .commence ex) (a : Addr) :
+    WEq (effOp s e a) (s a) := by
+  unfold effOp; rw [hop]; simp only
+  split
+  · rename_i h; simp only [Bool.and_eq_true, beq_iff_eq] at h
+    exact ⟨rfl, rfl, by simp [h.2, live]⟩
+  · exact WEq_refl _
 
 theorem eff_ow_x (U : List Addr) (s1 s2 : St) (e : Event) (a : Addr) (hw : ow e a = true)
     (hr : ∀ r ∈ reads U e, XEq (s1 r) (s2 r)) : XEq (effOp s1 e a) (effOp s2 e a) := by
@@ -910,6 +1071,22 @@ theorem markU_ex (E : Eng) ts bs d a :
   simp only [markU]; cases covers ts a <;> simp
 
 theorem markU_sticky (E : Eng) ts bs d : (markU E ts bs d).sticky = E.sticky := rfl
+theorem markU_fsticky (E : Eng) ts bs d : (markU E ts bs d).fsticky = E.fsticky := rfl
+theorem markU_fcov (E : Eng) ts bs d a : fcov (markU E ts bs d) a = fcov E a := rfl
+
+theorem markU_wd (E : Eng) ts bs d a :
+    ((markU E ts bs d).u a).wd = ((E.u a).wd && !covers ts a) := by
+  simp only [markU]; cases covers ts a <;> simp
+
+theorem markU_W (E : Eng) (c c' : St) ts bs d (hW : RW E c) (hI : InvW E)
+    (hc : ∀ a, covers ts a = false → c' a = c a) : RW (markU E ts bs d) c' ∧ InvW (markU E ts bs d) := by
+  refine ⟨fun a ha => ?_, fun a ha => ?_, fun a ha => ?_⟩
+  · rw [markU_wd] at ha
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
+    rw [markU_v, hc a ha.2]
+    exact hW a ha.1
+  · rw [markU_wd]; rw [markU_sticky] at ha; simp [hI.1 a ha]
+  · rw [markU_det, markU_ex]; rw [markU_fcov] at ha; simp [(hI.2 a ha).1, (hI.2 a ha).2]
 
 theorem markU_R (E : Eng) (c c' : St) ts bs d (hR : R E c) (hX : RX E c)
     (hc : ∀ a, covers ts a = false → c' a = c a) : R (markU E ts bs d) c' ∧ RX (markU E ts bs d) c' := by
@@ -946,6 +1123,23 @@ theorem markK_ex (E : Eng) ts kp bs d a :
   simp only [markK]; cases covers ts a <;> simp
 
 theorem markK_sticky (E : Eng) ts kp bs d : (markK E ts kp bs d).sticky = E.sticky := rfl
+theorem markK_fsticky (E : Eng) ts kp bs d : (markK E ts kp bs d).fsticky = E.fsticky := rfl
+theorem markK_fcov (E : Eng) ts kp bs d a : fcov (markK E ts kp bs d) a = fcov E a := rfl
+
+theorem markK_wd (E : Eng) ts kp bs d a :
+    ((markK E ts kp bs d).u a).wd = ((E.u a).wd && !covers ts a) := by
+  simp only [markK]; cases covers ts a <;> simp
+
+theorem markK_W (E : Eng) (c c' : St) ts kp bs d (hW : RW E c) (hI : InvW E)
+    (hc : ∀ a, covers ts a = false → c' a = c a) : RW (markK E ts kp bs d) c' ∧ InvW (markK E ts kp bs d) := by
+  refine ⟨fun a ha => ?_, fun a ha => ?_, fun a ha => ?_⟩
+  · rw [markK_wd] at ha
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
+    rw [markK_v, hc a ha.2]
+    exact hW a ha.1
+  · rw [markK_wd]; rw [markK_sticky] at ha; simp [hI.1 a ha]
+  · rw [markK_det, markK_ex]; rw [markK_fcov] at ha
+    split <;> simp [(hI.2 a ha).1, (hI.2 a ha).2]
 theorem markK_applied (E : Eng) ts kp bs d : (markK E ts kp bs d).applied = E.applied := rfl
 
 theorem markK_out (E : Eng) ts kp bs d a (h : covers ts a = false) : (markK E ts kp bs d).u a = E.u a := by
@@ -979,17 +1173,24 @@ theorem markK_Inv (E : Eng) ts kp bs d (h : Inv E) : Inv (markK E ts kp bs d) :=
   split <;> simp [(h a ha).1, (h a ha).2, ha]
 
 theorem aApply_sticky (E : Eng) e d : (aApply E e d).sticky = E.sticky := rfl
+theorem aApply_fsticky (E : Eng) e d : (aApply E e d).fsticky = E.fsticky := rfl
+theorem aApply_fcov (E : Eng) e d a : fcov (aApply E e d) a = fcov E a := rfl
 
 theorem aApply_out (E : Eng) e d a (h : isPre e.target a = false) : (aApply E e d).u a = E.u a := by
   simp [aApply, h]
 
 theorem aApply_det (E : Eng) e d a (h : isPre e.target a = true) :
-    ((aApply E e d).u a).det = ((if ow e a then (owTop e a).isNone else (E.u a).det) && !covers E.sticky a) := by
-  simp only [aApply, h, ite_true]; cases ow e a <;> simp
+    ((aApply E e d).u a).det =
+      ((if ow e a then (owTop e a).isNone else (E.u a).det) && !(covers E.sticky a || fcov E a)) := by
+  simp only [aApply, h, ite_true]; cases ow e a <;> simp [Bool.and_assoc]
 
 theorem aApply_ex (E : Eng) e d a (h : isPre e.target a = true) :
-    ((aApply E e d).u a).ex = ((ow e a || (E.u a).ex) && !covers E.sticky a) := by
-  simp [aApply, h]
+    ((aApply E e d).u a).ex = ((ow e a || (E.u a).ex) && !(covers E.sticky a || fcov E a)) := by
+  simp [aApply, h, Bool.and_assoc]
+
+theorem aApply_wd (E : Eng) e d a (h : isPre e.target a = true) :
+    ((aApply E e d).u a).wd = ((if ow e a then (owTop e a).isNone else (E.u a).wd) && !covers E.sticky a) := by
+  simp only [aApply, h, ite_true]; cases ow e a <;> simp
 
 theorem aApply_v (E : Eng) e d a (h : isPre e.target a = true) :
     ((aApply E e d).u a).v = effOp (vals E) e a := by
@@ -1019,24 +1220,63 @@ theorem pre_agree (U : List Addr) (E : Eng) (c : St) (e : Event) (hR : R E c) (h
   | true => exact pre_life_local U c (vals E) e hl (hx _ (target_mem_reads U e))
   | false => exact pre_local U c (vals E) e (hq hl)
 
+/-- The concrete effect of a ready event agrees with the engine's where the
+engine says so: on the units its payload overwrites and the determined ones. -/
+theorem aApply_hdet (U : List Addr) (E : Eng) (c : St) (e : Event) (hR : R E c) (hX : RX E c)
+    (hd : ready U E e = true) :
+    ∀ a, (ow e a = true ∨ (E.u a).det = true) → effOp c e a = effOp (vals E) e a := by
+  obtain ⟨hx, hq⟩ := ready_reads U E c e hR hX hd
+  intro a ha
+  cases hl : lifeOp e.op with
+  | true =>
+    refine eff_life_local U c (vals E) e a hl (hx _ (target_mem_reads U e)) ?_
+    rcases ha with h | h
+    · exact Or.inl h
+    · exact Or.inr (hR a h)
+  | false =>
+    rcases ha with h | h
+    · exact eff_ow U c (vals E) e a (hq hl) h
+    · exact eff_local U c (vals E) e a (hq hl) (hR a h)
+
+theorem aApply_W (U : List Addr) (E : Eng) (c : St) (e e' : Event) d (hR : R E c) (hX : RX E c)
+    (hW : RW E c) (hI : InvW E) (hres : evRes e e') (hd : ready U E e = true) :
+    RW (aApply E e d) (effOp c e') ∧ InvW (aApply E e d) := by
+  have ht := (evRes_fields hres).1
+  have hdet := aApply_hdet U E c e hR hX hd
+  refine ⟨fun a ha => ?_, fun a ha => ?_, fun a ha => ?_⟩
+  · cases hp : isPre e.target a with
+    | false =>
+      rw [aApply_out E e d a hp] at ha ⊢
+      rw [frame c e' a (by rw [ht]; exact hp)]; exact hW a ha
+    | true =>
+      rw [aApply_wd E e d a hp] at ha
+      rw [aApply_v E e d a hp]
+      simp only [Bool.and_eq_true] at ha
+      cases hw : ow e a with
+      | true =>
+        rw [hw] at ha; simp only [ite_true, Option.isNone_iff_eq_none] at ha
+        rw [eff_res c hres a (Or.inr ha.1)]
+        exact WEq_of_eq (hdet a (Or.inl hw))
+      | false =>
+        rw [hw] at ha; simp only [Bool.false_eq_true, ite_false] at ha
+        rw [eff_res c hres a (Or.inl hw)]
+        exact eff_w_self c (vals E) e a hw (hW a ha.1)
+  · rw [aApply_sticky] at ha
+    cases hp : isPre e.target a with
+    | false => rw [aApply_out E e d a hp]; exact hI.1 a ha
+    | true => rw [aApply_wd E e d a hp]; simp [ha]
+  · rw [aApply_fcov] at ha
+    cases hp : isPre e.target a with
+    | false => rw [aApply_out E e d a hp]; exact hI.2 a ha
+    | true => rw [aApply_det E e d a hp, aApply_ex E e d a hp]; simp [ha]
+
 theorem aApply_R (U : List Addr) (E : Eng) (c : St) (e e' : Event) d (hR : R E c) (hX : RX E c) (hI : Inv E)
     (hres : evRes e e') (hd : ready U E e = true) :
     R (aApply E e d) (effOp c e') ∧ RX (aApply E e d) (effOp c e') ∧ Inv (aApply E e d) := by
   have ht := (evRes_fields hres).1
   obtain ⟨hx, hq⟩ := ready_reads U E c e hR hX hd
   -- the concrete effect with e agrees with the engine's where the engine says so
-  have hdet : ∀ a, (ow e a = true ∨ (E.u a).det = true) → effOp c e a = effOp (vals E) e a := by
-    intro a ha
-    cases hl : lifeOp e.op with
-    | true =>
-      refine eff_life_local U c (vals E) e a hl (hx _ (target_mem_reads U e)) ?_
-      rcases ha with h | h
-      · exact Or.inl h
-      · exact Or.inr (hR a h)
-    | false =>
-      rcases ha with h | h
-      · exact eff_ow U c (vals E) e a (hq hl) h
-      · exact eff_local U c (vals E) e a (hq hl) (hR a h)
+  have hdet := aApply_hdet U E c e hR hX hd
   refine ⟨?_, ?_, ?_⟩
   · intro a ha
     cases hp : isPre e.target a with
@@ -1104,16 +1344,17 @@ theorem ready_of (U : List Addr) (E : Eng) (e : Event) (h : ¬(!ready U E e) = t
   | false => rw [hr] at h; exact absurd rfl h
 
 theorem tryG_ok (U : List Addr) d (g : List Event) : ∀ (g' : List Event) (E E' : Eng) (c : St), GRes g g' →
-    R E c → RX E c → Inv E → tryG U d E g = .ok E' →
-    ∃ c', applyAll U c g' = some c' ∧ R E' c' ∧ RX E' c' ∧ Inv E' ∧ E'.sticky = E.sticky := by
+    R E c → RX E c → Inv E → RW E c → InvW E → tryG U d E g = .ok E' →
+    ∃ c', applyAll U c g' = some c' ∧ R E' c' ∧ RX E' c' ∧ Inv E' ∧ E'.sticky = E.sticky ∧
+      RW E' c' ∧ InvW E' ∧ E'.fsticky = E.fsticky := by
   induction g with
   | nil =>
-    intro g' E E' c hg hR hX hI h
+    intro g' E E' c hg hR hX hI hW hIW h
     cases g' with
-    | nil => simp [tryG] at h; subst h; exact ⟨c, rfl, hR, hX, hI, rfl⟩
+    | nil => simp [tryG] at h; subst h; exact ⟨c, rfl, hR, hX, hI, rfl, hW, hIW, rfl⟩
     | cons _ _ => cases hg
   | cons e es ih =>
-    intro g' E E' c hg hR hX hI h
+    intro g' E E' c hg hR hX hI hW hIW h
     cases g' with
     | nil => cases hg
     | cons e' es' =>
@@ -1128,8 +1369,9 @@ theorem tryG_ok (U : List Addr) d (g : List Event) : ∀ (g' : List Event) (E E'
         | none =>
           rw [hp] at h
           obtain ⟨hR', hX', hI'⟩ := aApply_R U E c e e' d hR hX hI he hd
-          obtain ⟨c', h1, h2, h3, h4, h5⟩ := ih es' _ _ _ hes hR' hX' hI' h
-          refine ⟨c', ?_, h2, h3, h4, by rw [h5, aApply_sticky]⟩
+          obtain ⟨hW', hIW'⟩ := aApply_W U E c e e' d hR hX hW hIW he hd
+          obtain ⟨c', h1, h2, h3, h4, h5, h6, h7, h8⟩ := ih es' _ _ _ hes hR' hX' hI' hW' hIW' h
+          refine ⟨c', ?_, h2, h3, h4, by rw [h5, aApply_sticky], h6, h7, by rw [h8, aApply_fsticky]⟩
           simp only [applyAll, pre_res U c he, pre_agree U E c e hR hX hd, hp]
           exact h1
 
@@ -1141,9 +1383,12 @@ subtrees that keeps the lifecycle and title of the units its content-only
 doubts keep (`keepG`; every completion of it, by `completion_allowed` and
 `typed_completion_allowed`). -/
 def Allowed (U : List Addr) (E : Eng) (g : List Event) (c c' : St) : Prop :=
-  ∃ cp : St, (∀ a, covers E.sticky a = false → cp a = c a) ∧
-    (if gUnc g = true then (∀ a, covers (targets g) a = false → c' a = cp a) ∧
-       (∀ a, keepG g a = true → XEq (c' a) (cp a))
+  ∃ cp : St, (∀ a, covers E.sticky a = false → fcov E a = false → cp a = c a) ∧
+    (∀ a, covers E.sticky a = false → WEq (cp a) (c a)) ∧
+    (if gUnc g = true then
+       (if foG g = true then (∀ a, fScope g a = false → c' a = cp a) ∧ (∀ a, WEq (c' a) (cp a))
+        else (∀ a, covers (targets g) a = false → c' a = cp a) ∧
+          (∀ a, keepG g a = true → XEq (c' a) (cp a)))
      else ∃ g', GRes g g' ∧ c' = cstepG U cp g')
 
 /-! ### Units whose lifecycle and title a step keeps -/
@@ -1229,45 +1474,111 @@ theorem keepG_dated (g : List Event) (a : Addr) (h : keepG g a = true) : g.any (
   | false => rfl
   | true => rw [keepG_none g a hx] at h; cases h
 
-theorem R_perturb (E : Eng) (c cp : St) (hR : R E c) (hX : RX E c) (hI : Inv E)
-    (hp : ∀ a, covers E.sticky a = false → cp a = c a) : R E cp ∧ RX E cp := by
-  constructor
-  · intro a ha
-    cases hs : covers E.sticky a with
+theorem R_perturb (E : Eng) (c cp : St) (hR : R E c) (hX : RX E c) (hI : Inv E) (hW : RW E c) (hIW : InvW E)
+    (hp : ∀ a, covers E.sticky a = false → fcov E a = false → cp a = c a)
+    (hpw : ∀ a, covers E.sticky a = false → WEq (cp a) (c a)) : R E cp ∧ RX E cp ∧ RW E cp := by
+  refine ⟨fun a ha => ?_, fun a ha => ?_, fun a ha => ?_⟩
+  · cases hs : covers E.sticky a with
     | true => rw [(hI a hs).1] at ha; cases ha
-    | false => rw [hp a hs]; exact hR a ha
-  · intro a ha
-    cases hs : covers E.sticky a with
+    | false =>
+      cases hf : fcov E a with
+      | true => rw [(hIW.2 a hf).1] at ha; cases ha
+      | false => rw [hp a hs hf]; exact hR a ha
+  · cases hs : covers E.sticky a with
     | true => rw [(hI a hs).2] at ha; cases ha
-    | false => rw [hp a hs]; exact hX a ha
+    | false =>
+      cases hf : fcov E a with
+      | true => rw [(hIW.2 a hf).2] at ha; cases ha
+      | false => rw [hp a hs hf]; exact hX a ha
+  · cases hs : covers E.sticky a with
+    | true => rw [hIW.1 a hs] at ha; cases ha
+    | false => exact WEq_trans (hpw a hs) (hW a ha)
+
+/-! ### Unresolved commencement: the engine's marking -/
+
+theorem markF_v (E : Eng) g d a : ((markF E g d).u a).v = (E.u a).v := by
+  simp only [markF]; cases fScope g a <;> rfl
+
+theorem markF_det (E : Eng) g d a : ((markF E g d).u a).det = ((E.u a).det && !fScope g a) := by
+  simp only [markF]; cases fScope g a <;> simp
+
+theorem markF_ex (E : Eng) g d a : ((markF E g d).u a).ex = ((E.u a).ex && !fScope g a) := by
+  simp only [markF]; cases fScope g a <;> simp
+
+theorem markF_wd (E : Eng) g d a : ((markF E g d).u a).wd = (E.u a).wd := by
+  simp only [markF]; cases fScope g a <;> rfl
+
+theorem markF_sticky (E : Eng) g d : (markF E g d).sticky = E.sticky := rfl
+theorem markF_applied (E : Eng) g d : (markF E g d).applied = E.applied := rfl
+
+theorem markF_out (E : Eng) g d a (h : fScope g a = false) : (markF E g d).u a = E.u a := by
+  simp [markF, h]
+
+theorem markF_fcov (E : Eng) g d a : fcov (markF E g d) a = (fcov E a || fScope g a) := by
+  simp [markF, fcov, fScope, List.any_append, List.any_map, Function.comp_def]
+
+theorem markF_sound (E : Eng) (c c' : St) g d (hR : R E c) (hX : RX E c) (hI : Inv E) (hW : RW E c)
+    (hIW : InvW E) (hc : ∀ a, fScope g a = false → c' a = c a) (hw : ∀ a, WEq (c' a) (c a)) :
+    R (markF E g d) c' ∧ RX (markF E g d) c' ∧ Inv (markF E g d) ∧ RW (markF E g d) c' ∧ InvW (markF E g d) := by
+  refine ⟨fun a ha => ?_, fun a ha => ?_, fun a ha => ?_, fun a ha => ?_, fun a ha => ?_, fun a ha => ?_⟩
+  · rw [markF_det] at ha; simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
+    rw [markF_v, hc a ha.2]; exact hR a ha.1
+  · rw [markF_ex] at ha; simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
+    rw [markF_v, hc a ha.2]; exact hX a ha.1
+  · rw [markF_sticky] at ha; rw [markF_det, markF_ex]; simp [(hI a ha).1, (hI a ha).2]
+  · rw [markF_wd] at ha; rw [markF_v]; exact WEq_trans (hw a) (hW a ha)
+  · rw [markF_sticky] at ha; rw [markF_wd]; exact hIW.1 a ha
+  · rw [markF_fcov] at ha; rw [markF_det, markF_ex]
+    simp only [Bool.or_eq_true] at ha
+    rcases ha with h | h
+    · simp [(hIW.2 a h).1, (hIW.2 a h).2]
+    · simp [h]
 
 theorem estepG_sound (U : List Addr) d (E : Eng) (g : List Event) (c c' : St) (hR : R E c) (hX : RX E c)
-    (hI : Inv E) (hA : Allowed U E g c c') :
-    R (estepG U d E g) c' ∧ RX (estepG U d E g) c' ∧ Inv (estepG U d E g) := by
-  obtain ⟨cp, hcp, hstep⟩ := hA
-  obtain ⟨hRp, hXp⟩ := R_perturb E c cp hR hX hI hcp
+    (hI : Inv E) (hW : RW E c) (hIW : InvW E) (hA : Allowed U E g c c') :
+    R (estepG U d E g) c' ∧ RX (estepG U d E g) c' ∧ Inv (estepG U d E g) ∧
+      RW (estepG U d E g) c' ∧ InvW (estepG U d E g) := by
+  obtain ⟨cp, hcp, hcw, hstep⟩ := hA
+  obtain ⟨hRp, hXp, hWp⟩ := R_perturb E c cp hR hX hI hW hIW hcp hcw
   unfold estepG
   cases hu : gUnc g with
   | true =>
     rw [hu] at hstep
     simp only [ite_true] at hstep
-    obtain ⟨hout, hkp⟩ := hstep
     simp only [ite_true]
-    obtain ⟨hR1, hX1⟩ := markK_R E cp c' (targets g) (keepG g) (heldBlk g) d hRp hXp hout
-      (fun a _ hk => hkp a hk)
-    have hI1 := markK_Inv E (targets g) (keepG g) (heldBlk g) d hI
-    split
-    · rename_i hn
-      refine ⟨hR1, hX1, ?_⟩
-      intro a ha
-      simp only [covers_append, markK_sticky, Bool.or_eq_true] at ha
-      show ((markK E (targets g) (keepG g) (heldBlk g) d).u a).det = false ∧
-        ((markK E (targets g) (keepG g) (heldBlk g) d).u a).ex = false
-      rw [markK_det, markK_ex]
-      rcases ha with h1 | h1
-      · split <;> simp [(hI a h1).1, (hI a h1).2, h1]
-      · simp [h1, keepG_none g a hn]
-    · exact ⟨hR1, hX1, hI1⟩
+    cases hf : foG g with
+    | true =>
+      rw [hf] at hstep; simp only [ite_true] at hstep
+      obtain ⟨hout, hw⟩ := hstep
+      simp only [ite_true]
+      exact markF_sound E cp c' g d hRp hXp hI hWp hIW hout hw
+    | false =>
+      rw [hf] at hstep; simp only [Bool.false_eq_true, ite_false] at hstep
+      simp only [Bool.false_eq_true, ite_false]
+      obtain ⟨hout, hkp⟩ := hstep
+      obtain ⟨hR1, hX1⟩ := markK_R E cp c' (targets g) (keepG g) (heldBlk g) d hRp hXp hout
+        (fun a _ hk => hkp a hk)
+      have hI1 := markK_Inv E (targets g) (keepG g) (heldBlk g) d hI
+      obtain ⟨hW1, hIW1⟩ := markK_W E cp c' (targets g) (keepG g) (heldBlk g) d hWp hIW hout
+      split
+      · rename_i hn
+        refine ⟨hR1, hX1, ?_, hW1, ?_, hIW1.2⟩
+        · intro a ha
+          simp only [covers_append, markK_sticky, Bool.or_eq_true] at ha
+          show ((markK E (targets g) (keepG g) (heldBlk g) d).u a).det = false ∧
+            ((markK E (targets g) (keepG g) (heldBlk g) d).u a).ex = false
+          rw [markK_det, markK_ex]
+          rcases ha with h1 | h1
+          · split <;> simp [(hI a h1).1, (hI a h1).2, h1]
+          · simp [h1, keepG_none g a hn]
+        · intro a ha
+          simp only [covers_append, markK_sticky, Bool.or_eq_true] at ha
+          show ((markK E (targets g) (keepG g) (heldBlk g) d).u a).wd = false
+          rw [markK_wd]
+          rcases ha with h1 | h1
+          · simp [hIW.1 a h1]
+          · simp [h1]
+      · exact ⟨hR1, hX1, hI1, hW1, hIW1⟩
   | false =>
     rw [hu] at hstep
     simp only [Bool.false_eq_true, ite_false] at hstep
@@ -1278,18 +1589,22 @@ theorem estepG_sound (U : List Addr) d (E : Eng) (g : List Event) (c c' : St) (h
       cstepG_frame U cp g' a (by rw [targets_res g g' hg']; exact ha)
     cases ht : tryG U d E g with
     | ok E' =>
-      obtain ⟨c', h1, h2, h3, h4, _⟩ := tryG_ok U d g g' E E' cp hg' hRp hXp hI ht
+      obtain ⟨c', h1, h2, h3, h4, _, h6, h7, _⟩ := tryG_ok U d g g' E E' cp hg' hRp hXp hI hWp hIW ht
       simp only
-      refine ⟨?_, ?_, h4⟩
+      refine ⟨?_, ?_, h4, ?_, ?_, h7.2⟩
       · unfold cstepG; rw [h1]; exact h2
       · unfold cstepG; rw [h1]; exact h3
+      · unfold cstepG; rw [h1]; exact h6
+      · exact h7.1
     | refused ev r =>
       obtain ⟨h1, h2⟩ := markK_R E cp _ (targets g) (refKeep g r) [.refused ev r] d hRp hXp hfr
         (fun a _ hk => refKeep_x U cp g g' hg' r a hk)
-      exact ⟨h1, h2, markK_Inv E _ _ _ d hI⟩
+      obtain ⟨h3, h4⟩ := markK_W E cp _ (targets g) (refKeep g r) [.refused ev r] d hWp hIW hfr
+      exact ⟨h1, h2, markK_Inv E _ _ _ d hI, h3, h4⟩
     | input ev =>
       obtain ⟨h1, h2⟩ := markU_R E cp _ _ _ d hRp hXp hfr
-      exact ⟨h1, h2, markU_Inv E _ _ d hI⟩
+      obtain ⟨h3, h4⟩ := markU_W E cp _ _ _ d hWp hIW hfr
+      exact ⟨h1, h2, markU_Inv E _ _ d hI, h3, h4⟩
 
 inductive Steps (U : List Addr) (d : Nat) : Eng → List (List Event) → St → St → Prop
   | nil (E : Eng) (c : St) : Steps U d E [] c c
@@ -1325,36 +1640,62 @@ theorem norm_RX (U : List Addr) (E : Eng) (c : St) : RX (norm U E) c ↔ RX E c 
 theorem norm_Inv (U : List Addr) (E : Eng) : Inv (norm U E) ↔ Inv E := by
   simp only [Inv, norm_u, norm_sticky]
 
+theorem norm_fsticky (U : List Addr) (E : Eng) : (norm U E).fsticky = E.fsticky := rfl
+
+theorem norm_fcov (U : List Addr) (E : Eng) a : fcov (norm U E) a = fcov E a := rfl
+
+theorem norm_RW (U : List Addr) (E : Eng) (c : St) : RW (norm U E) c ↔ RW E c := by
+  simp only [RW, norm_u]
+
+theorem norm_InvW (U : List Addr) (E : Eng) : InvW (norm U E) ↔ InvW E := by
+  simp only [InvW, norm_u, norm_sticky, norm_fcov]
+
 theorem steps_sound (U : List Addr) d : ∀ (E : Eng) (gs : List (List Event)) (c c' : St), R E c → RX E c →
-    Inv E → Steps U d E gs c c' →
-    R (gs.foldl (stepN U d) E) c' ∧ RX (gs.foldl (stepN U d) E) c' ∧ Inv (gs.foldl (stepN U d) E) := by
-  intro E gs c c' hR hX hI h
+    Inv E → RW E c → InvW E → Steps U d E gs c c' →
+    R (gs.foldl (stepN U d) E) c' ∧ RX (gs.foldl (stepN U d) E) c' ∧ Inv (gs.foldl (stepN U d) E) ∧
+      RW (gs.foldl (stepN U d) E) c' ∧ InvW (gs.foldl (stepN U d) E) := by
+  intro E gs c c' hR hX hI hW hIW h
   induction h with
-  | nil E c => exact ⟨hR, hX, hI⟩
+  | nil E c => exact ⟨hR, hX, hI, hW, hIW⟩
   | cons E g gs c c1 c2 hA _ ih =>
-    obtain ⟨h1, h2, h3⟩ := estepG_sound U d E g c c1 hR hX hI hA
-    exact ih ((norm_R U _ _).2 h1) ((norm_RX U _ _).2 h2) ((norm_Inv U _).2 h3)
+    obtain ⟨h1, h2, h3, h4, h5⟩ := estepG_sound U d E g c c1 hR hX hI hW hIW hA
+    exact ih ((norm_R U _ _).2 h1) ((norm_RX U _ _).2 h2) ((norm_Inv U _).2 h3) ((norm_RW U _ _).2 h4)
+      ((norm_InvW U _).2 h5)
 
 theorem markPairs_R (d : Nat) (ps : List (List Event × List Event)) : ∀ (E : Eng) (c : St), R E c → RX E c →
-    Inv E → R (markPairs d E ps) c ∧ RX (markPairs d E ps) c ∧ Inv (markPairs d E ps) := by
+    Inv E → RW E c → InvW E → R (markPairs d E ps) c ∧ RX (markPairs d E ps) c ∧ Inv (markPairs d E ps) ∧
+      RW (markPairs d E ps) c ∧ InvW (markPairs d E ps) := by
   induction ps with
-  | nil => intro E c hR hX hI; exact ⟨hR, hX, hI⟩
+  | nil => intro E c hR hX hI hW hIW; exact ⟨hR, hX, hI, hW, hIW⟩
   | cons p ps ih =>
-    intro E c hR hX hI
+    intro E c hR hX hI hW hIW
     obtain ⟨h1, h2⟩ := markU_R E c c (targets p.1 ++ targets p.2) [.conflict (gId p.1), .conflict (gId p.2)] d
       hR hX (fun _ _ => rfl)
-    exact ih _ c h1 h2 (markU_Inv E _ _ d hI)
+    obtain ⟨h3, h4⟩ := markU_W E c c (targets p.1 ++ targets p.2) [.conflict (gId p.1), .conflict (gId p.2)] d
+      hW hIW (fun _ _ => rfl)
+    exact ih _ c h1 h2 (markU_Inv E _ _ d hI) h3 h4
 
 theorem completes_sound (U : List Addr) : ∀ (E : Eng) (bs : List (List (List Event))) (c c' : St), R E c →
-    RX E c → Inv E → Completes U E bs c c' →
-    R (bs.foldl (stepBlock U) E) c' ∧ RX (bs.foldl (stepBlock U) E) c' ∧ Inv (bs.foldl (stepBlock U) E) := by
-  intro E bs c c' hR hX hI h
+    RX E c → Inv E → RW E c → InvW E → Completes U E bs c c' →
+    R (bs.foldl (stepBlock U) E) c' ∧ RX (bs.foldl (stepBlock U) E) c' ∧ Inv (bs.foldl (stepBlock U) E) ∧
+      RW (bs.foldl (stepBlock U) E) c' ∧ InvW (bs.foldl (stepBlock U) E) := by
+  intro E bs c c' hR hX hI hW hIW h
   induction h with
-  | nil E c => exact ⟨hR, hX, hI⟩
+  | nil E c => exact ⟨hR, hX, hI, hW, hIW⟩
   | cons E b bs c c1 c2 hS _ ih =>
-    obtain ⟨h1, h2, h3⟩ := steps_sound U (bDate b) E b c c1 hR hX hI hS
-    obtain ⟨h4, h5, h6⟩ := markPairs_R (bDate b) _ _ c1 h1 h2 h3
-    exact ih ((norm_R U _ _).2 h4) ((norm_RX U _ _).2 h5) ((norm_Inv U _).2 h6)
+    obtain ⟨h1, h2, h3, h4, h5⟩ := steps_sound U (bDate b) E b c c1 hR hX hI hW hIW hS
+    obtain ⟨h6, h7, h8, h9, h10⟩ := markPairs_R (bDate b) _ _ c1 h1 h2 h3 h4 h5
+    exact ih ((norm_R U _ _).2 h6) ((norm_RX U _ _).2 h7) ((norm_Inv U _).2 h8) ((norm_RW U _ _).2 h9)
+      ((norm_InvW U _).2 h10)
+
+/-- The initial state's invariants: from a base (and the possible owners'
+blockers), nothing is covered by an unresolved time or commencement, and
+every unit's wording is determined unless it may own disputed words. -/
+theorem init_W (s c0 : St) (amb : List (Addr × (Addr × Nat))) (hx : ∀ a, XEq (c0 a) (s a))
+    (heq : ∀ a, ownB amb a = [] → c0 a = s a) : RW (initO s amb) c0 ∧ InvW (initO s amb) := by
+  refine ⟨fun a ha => ?_, fun a ha => by simp [initO, covers] at ha, fun a ha => by simp [initO, fcov] at ha⟩
+  simp only [initO, List.isEmpty_iff] at ha
+  exact WEq_of_eq (heq a ha)
 
 /-- **Soundness of certainty** (design § 6): a unit the engine reports
 determined has its reported value in every concrete run the engine stands
@@ -1367,7 +1708,8 @@ theorem uncertainty_sound (U : List Addr) (s : St) (es : List Event) (t : Nat) (
   have hR : R (initE s) s := fun a _ => rfl
   have hX : RX (initE s) s := fun a _ => ⟨rfl, rfl⟩
   have hI : Inv (initE s) := fun a ha => by simp [initE, initO, covers] at ha
-  exact (completes_sound U _ _ s c hR hX hI h).1
+  obtain ⟨hW, hIW⟩ := init_W s s [] (fun _ => ⟨rfl, rfl⟩) (fun _ _ => rfl)
+  exact (completes_sound U _ _ s c hR hX hI hW hIW h).1
 
 /-- **Ownership** (notes of 2026-12-18): a unit the engine reports determined
 has its reported value in every concrete run from every base that differs
@@ -1381,7 +1723,8 @@ theorem owner_base_sound (U : List Addr) (s c0 : St) (amb : List (Addr × (Addr 
     simp only [initO, List.isEmpty_iff] at ha; exact heq a ha
   have hX : RX (initO s amb) c0 := fun a _ => hx a
   have hI : Inv (initO s amb) := fun a ha => by simp [initO, covers] at ha
-  exact (completes_sound U _ _ c0 c hR hX hI h).1
+  obtain ⟨hW, hIW⟩ := init_W s c0 amb hx heq
+  exact (completes_sound U _ _ c0 c hR hX hI hW hIW h).1
 
 /-- A completion: every uncertain event replaced by another operation on the
 same target, or skipped. -/
@@ -1428,9 +1771,10 @@ theorem keepG_uncovered (g : List Event) (a : Addr) (hco : ∀ e ∈ g, coEv e =
 (Phase 2's: any operation on the target, or none) is a step the engine
 stands for. -/
 theorem completion_allowed (U : List Addr) (E : Eng) (g : List Event) (c : St) (alt : Nat → Option Op)
-    (hu : gUnc g = true) (hco : ∀ e ∈ g, coEv e = false) : Allowed U E g c (cstepG U c (complete alt g)) := by
-  refine ⟨c, fun _ _ => rfl, ?_⟩
-  rw [hu]; simp only [ite_true]
+    (hu : gUnc g = true) (hfo : foG g = false) (hco : ∀ e ∈ g, coEv e = false) :
+    Allowed U E g c (cstepG U c (complete alt g)) := by
+  refine ⟨c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
+  simp only [hu, hfo, ite_true, Bool.false_eq_true, ite_false]
   have hfr : ∀ a, covers (targets g) a = false → cstepG U c (complete alt g) a = c a :=
     fun a ha => cstepG_frame U c _ a (complete_targets alt g a ha)
   refine ⟨hfr, fun a hk => ?_⟩
@@ -1502,10 +1846,11 @@ group that completes each content-only event with one of its content
 completions (`coAlt`, or skipping it) and every other uncertain event with
 any operation on its target is a step the engine stands for. -/
 theorem typed_completion_allowed (U : List Addr) (E : Eng) (g : List Event) (c : St) (alt : Nat → Option Op)
-    (hu : gUnc g = true) (halt : ∀ e ∈ g, coEv e = true → ∀ o, alt e.id = some o → coAlt e.op o) :
+    (hu : gUnc g = true) (hfo : foG g = false)
+    (halt : ∀ e ∈ g, coEv e = true → ∀ o, alt e.id = some o → coAlt e.op o) :
     Allowed U E g c (cstepG U c (complete alt g)) := by
-  refine ⟨c, fun _ _ => rfl, ?_⟩
-  rw [hu]; simp only [ite_true]
+  refine ⟨c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
+  simp only [hu, hfo, ite_true, Bool.false_eq_true, ite_false]
   refine ⟨fun a ha => cstepG_frame U c _ a (complete_targets alt g a ha), fun a hk => ?_⟩
   apply cstepG_xk
   intro e' he' s0
@@ -1532,7 +1877,7 @@ theorem typed_completion_allowed (U : List Addr) (E : Eng) (g : List Event) (c :
 engine stands for. -/
 theorem payload_resolution_allowed (U : List Addr) (E : Eng) (g g' : List Event) (c : St)
     (hu : gUnc g = false) (hg : GRes g g') : Allowed U E g c (cstepG U c g') :=
-  ⟨c, fun _ _ => rfl, by rw [hu]; exact ⟨g', hg, rfl⟩⟩
+  ⟨c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, by rw [hu]; exact ⟨g', hg, rfl⟩⟩
 
 theorem isPre_trans : ∀ (a b c : Addr), isPre a b = true → isPre b c = true → isPre a c = true
   | [], _, _, _, _ => rfl
@@ -1574,7 +1919,8 @@ theorem replacement_resolves (U : List Addr) d (E : Eng) (e : Event) (lbl : Nat)
     (hpre : e.pre = false) (hex : (E.u e.target).ex = true) (hlive : live (E.u e.target).v.life = true)
     (hlab : lastLabel e.target = some lbl) (ha : isPre e.target a = true)
     (hpay : (payAt pay (a.drop e.target.length)).isSome = true)
-    (hown : payOwn pay (a.drop e.target.length) = none) (hs : covers E.sticky a = false) :
+    (hown : payOwn pay (a.drop e.target.length) = none) (hs : covers E.sticky a = false)
+    (hfc : fcov E a = false) :
     ((estepG U d E [e]).u a).det = true ∧
     ∀ c1 c2 e1 e2, R E c1 → RX E c1 → R E c2 → RX E c2 → evRes e e1 → evRes e e2 →
       cstepG U c1 [e1] a = cstepG U c2 [e2] a := by
@@ -1592,7 +1938,7 @@ theorem replacement_resolves (U : List Addr) d (E : Eng) (e : Event) (lbl : Nat)
   have hot : owTop e a = none := by simp [owTop, hop, hown]
   constructor
   · simp only [estepG, hun, Bool.false_eq_true, ite_false, tryG, hrd, Bool.not_true, hpo]
-    rw [aApply_det E e d a ha, hw]; simp [hot, hs]
+    rw [aApply_det E e d a ha, hw]; simp [hot, hs, hfc]
   · intro c1 c2 e1 e2 h1 hx1 h2 hx2 he1 he2
     have hv1 : XEq (c1 e.target) (vals E e.target) := hx1 _ hex
     have hv2 : XEq (c2 e.target) (vals E e.target) := hx2 _ hex
@@ -1726,7 +2072,9 @@ theorem estepG_applied (U : List Addr) d (E : Eng) (g : List Event) :
     (estepG U d E g).applied = E.applied ∨ (estepG U d E g).applied = E.applied ++ g.map (·.id) := by
   unfold estepG
   split
-  · split <;> exact Or.inl rfl
+  · split
+    · exact Or.inl rfl
+    · simp only; split <;> exact Or.inl rfl
   · split
     · rename_i E' h; exact Or.inr (by simp [tryG_applied U d g E E' h])
     · exact Or.inl rfl
@@ -1871,17 +2219,54 @@ theorem refusal_named (U : List Addr) d (E : Eng) (e : Event)
 
 /-- E1 is at most as determined as E2, and agrees with it where determined
 (in value, and in lifecycle and title where its existence is). -/
+def LeT (E1 E2 : Eng) : Prop :=
+  (∀ a, covers E2.sticky a = true → covers E1.sticky a = true) ∧
+  (∀ a, fcov E2 a = true → (covers E1.sticky a || fcov E1 a) = true)
+
 def Le (E1 E2 : Eng) : Prop :=
-  E1.sticky = E2.sticky ∧ ∀ a, ((E1.u a).det = true → (E2.u a).det = true ∧ (E2.u a).v = (E1.u a).v) ∧
+  LeT E1 E2 ∧ ∀ a, ((E1.u a).det = true → (E2.u a).det = true ∧ (E2.u a).v = (E1.u a).v) ∧
     ((E1.u a).ex = true → (E2.u a).ex = true ∧ XEq (E2.u a).v (E1.u a).v)
 
+theorem LeT_congr {E1 E2 E1' E2' : Eng} (h : LeT E1 E2) (h1 : E1'.sticky = E1.sticky ∧ E1'.fsticky = E1.fsticky)
+    (h2 : E2'.sticky = E2.sticky ∧ E2'.fsticky = E2.fsticky) : LeT E1' E2' := by
+  simp only [LeT, fcov, h1.1, h1.2, h2.1, h2.2]; exact h
+
+theorem LeT_sticky {E1 E2 : Eng} (h : LeT E1 E2) (a : Addr) (hs : covers E1.sticky a = false) :
+    covers E2.sticky a = false := by
+  cases h2 : covers E2.sticky a with
+  | false => rfl
+  | true => rw [h.1 a h2] at hs; cases hs
+
+theorem LeT_free {E1 E2 : Eng} (h : LeT E1 E2) (a : Addr) (hs : (covers E1.sticky a || fcov E1 a) = false) :
+    (covers E2.sticky a || fcov E2 a) = false := by
+  simp only [Bool.or_eq_false_iff] at hs ⊢
+  refine ⟨LeT_sticky h a hs.1, ?_⟩
+  cases h2 : fcov E2 a with
+  | false => rfl
+  | true => have := h.2 a h2; simp [hs.1, hs.2] at this
+
+theorem LeT_app {E1 E2 : Eng} (h : LeT E1 E2) (ts : List Addr) :
+    LeT { E1 with sticky := E1.sticky ++ ts } { E2 with sticky := E2.sticky ++ ts } := by
+  refine ⟨fun a ha => ?_, fun a ha => ?_⟩
+  · simp only [covers_append, Bool.or_eq_true] at ha ⊢
+    rcases ha with ha | ha
+    · exact Or.inl (h.1 a ha)
+    · exact Or.inr ha
+  · simp only [fcov] at ha
+    have := h.2 a ha
+    simp only [covers_append, fcov, Bool.or_eq_true] at this ⊢
+    rcases this with h1 | h1
+    · exact Or.inl (Or.inl h1)
+    · exact Or.inr h1
+
 theorem Le_norm (U : List Addr) (E1 E2 : Eng) (h : Le E1 E2) : Le (norm U E1) (norm U E2) := by
-  simp only [Le, norm_u, norm_sticky]; exact h
+  refine ⟨LeT_congr h.1 ⟨rfl, rfl⟩ ⟨rfl, rfl⟩, fun a => ?_⟩
+  simp only [norm_u]; exact h.2 a
 
 theorem markU_mono (E1 E2 : Eng) ts1 ts2 bs1 bs2 d (h : Le E1 E2)
     (ht : ∀ a, covers ts2 a = true → covers ts1 a = true) :
     Le (markU E1 ts1 bs1 d) (markU E2 ts2 bs2 d) := by
-  refine ⟨h.1, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
+  refine ⟨LeT_congr h.1 ⟨rfl, rfl⟩ ⟨rfl, rfl⟩, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
   · rw [markU_det] at ha ⊢
     rw [markU_v, markU_v]
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
@@ -1901,9 +2286,10 @@ theorem markU_mono (E1 E2 : Eng) ts1 ts2 bs1 bs2 d (h : Le E1 E2)
 
 /-- Marking the targets on the left dominates any change inside them on
 the right. -/
-theorem markU_le_any (E1 E2 E2' : Eng) ts bs d (h : Le E1 E2) (hs : E2'.sticky = E2.sticky)
+theorem markU_le_any (E1 E2 E2' : Eng) ts bs d (h : Le E1 E2)
+    (hs : E2'.sticky = E2.sticky ∧ E2'.fsticky = E2.fsticky)
     (hf : ∀ a, covers ts a = false → E2'.u a = E2.u a) : Le (markU E1 ts bs d) E2' := by
-  refine ⟨by rw [markU_sticky, hs]; exact h.1, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
+  refine ⟨LeT_congr h.1 ⟨rfl, rfl⟩ hs, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
   · rw [markU_det] at ha
     rw [markU_v]
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
@@ -1919,7 +2305,7 @@ theorem markK_mono (E1 E2 : Eng) ts1 ts2 kp1 kp2 bs1 bs2 d (h : Le E1 E2)
     (ht : ∀ a, covers ts2 a = true → covers ts1 a = true)
     (hk : ∀ a, covers ts2 a = true → kp1 a = true → kp2 a = true) :
     Le (markK E1 ts1 kp1 bs1 d) (markK E2 ts2 kp2 bs2 d) := by
-  refine ⟨h.1, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
+  refine ⟨LeT_congr h.1 ⟨rfl, rfl⟩ ⟨rfl, rfl⟩, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
   · rw [markK_det] at ha ⊢
     rw [markK_v, markK_v]
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
@@ -1946,15 +2332,16 @@ theorem markK_mono (E1 E2 : Eng) ts1 ts2 kp1 kp2 bs1 bs2 d (h : Le E1 E2)
       cases hc2 : covers ts2 a with
       | false => simp [h1]
       | true =>
-        have hs2 : covers E2.sticky a = false := by rw [← h.1]; exact hs
+        have hs2 : covers E2.sticky a = false := LeT_sticky h.1 a hs
         simp [h1, hk a hc2 hkp, hs2]
 
 /-- A marking that keeps no existence on the left dominates any change inside
 its targets on the right. -/
-theorem markK_le_any (E1 E2 E2' : Eng) ts kp bs d (h : Le E1 E2) (hs : E2'.sticky = E2.sticky)
+theorem markK_le_any (E1 E2 E2' : Eng) ts kp bs d (h : Le E1 E2)
+    (hs : E2'.sticky = E2.sticky ∧ E2'.fsticky = E2.fsticky)
     (hf : ∀ a, covers ts a = false → E2'.u a = E2.u a) (hk : ∀ a, covers ts a = true → kp a = false) :
     Le (markK E1 ts kp bs d) E2' := by
-  refine ⟨by rw [markK_sticky, hs]; exact h.1, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
+  refine ⟨LeT_congr h.1 ⟨rfl, rfl⟩ hs, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
   · rw [markK_det] at ha
     rw [markK_v]
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
@@ -1998,41 +2385,44 @@ theorem aApply_mono (U : List Addr) (E1 E2 : Eng) (e : Event) d (h : Le E1 E2)
       rcases ha with h' | h'
       · exact eff_ow U _ _ e a (hq hl) h'
       · exact eff_local U _ _ e a (hq hl) ((h.2 a).1 h').2
-  refine ⟨by simp [aApply_sticky, h.1], fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
+  refine ⟨LeT_congr h.1 ⟨rfl, rfl⟩ ⟨rfl, rfl⟩, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
   · cases hp : isPre e.target a with
     | false =>
       rw [aApply_out E1 e d a hp] at ha ⊢
       rw [aApply_out E2 e d a hp]; exact (h.2 a).1 ha
     | true =>
       rw [aApply_det E1 e d a hp] at ha
-      rw [aApply_det E2 e d a hp, aApply_v E2 e d a hp, aApply_v E1 e d a hp, ← h.1]
+      rw [aApply_det E2 e d a hp, aApply_v E2 e d a hp, aApply_v E1 e d a hp]
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
+      have hf2 := LeT_free h.1 a ha.2
       cases hw : ow e a with
       | true =>
         rw [hw] at ha; simp only [ite_true] at ha
-        exact ⟨by simp [ha.1, ha.2], hval a (Or.inl hw)⟩
+        exact ⟨by simp [ha.1, hf2], hval a (Or.inl hw)⟩
       | false =>
         rw [hw] at ha; simp only [Bool.false_eq_true, ite_false] at ha
-        exact ⟨by simp [((h.2 a).1 ha.1).1, ha.2], hval a (Or.inr ha.1)⟩
+        exact ⟨by simp [((h.2 a).1 ha.1).1, hf2], hval a (Or.inr ha.1)⟩
   · cases hp : isPre e.target a with
     | false =>
       rw [aApply_out E1 e d a hp] at ha ⊢
       rw [aApply_out E2 e d a hp]; exact (h.2 a).2 ha
     | true =>
       rw [aApply_ex E1 e d a hp] at ha
-      rw [aApply_ex E2 e d a hp, aApply_v E2 e d a hp, aApply_v E1 e d a hp, ← h.1]
-      simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at ha
+      rw [aApply_ex E2 e d a hp, aApply_v E2 e d a hp, aApply_v E1 e d a hp]
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
+      have hf2 := LeT_free h.1 a ha.2
+      simp only [Bool.or_eq_true] at ha
       rcases ha.1 with hw | hex
-      · exact ⟨by simp [hw, ha.2], eff_ow_x U _ _ e a hw hx⟩
+      · exact ⟨by simp [hw, hf2], eff_ow_x U _ _ e a hw hx⟩
       · obtain ⟨h1, h2⟩ := (h.2 a).2 hex
-        refine ⟨by simp [h1, ha.2], ?_⟩
+        refine ⟨by simp [h1, hf2], ?_⟩
         cases hw : ow e a with
         | true => exact eff_ow_x U _ _ e a hw hx
         | false => exact eff_x_self _ _ e a hw h2
 
 theorem tryG_frame (U : List Addr) d : ∀ (g : List Event) (E E' : Eng), tryG U d E g = .ok E' →
-    E'.sticky = E.sticky ∧ ∀ a, covers (targets g) a = false → E'.u a = E.u a
-  | [], E, E', h => by simp [tryG] at h; subst h; exact ⟨rfl, fun _ _ => rfl⟩
+    (E'.sticky = E.sticky ∧ E'.fsticky = E.fsticky) ∧ ∀ a, covers (targets g) a = false → E'.u a = E.u a
+  | [], E, E', h => by simp [tryG] at h; subst h; exact ⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩
   | e :: es, E, E', h => by
     simp only [tryG] at h
     split at h
@@ -2040,18 +2430,19 @@ theorem tryG_frame (U : List Addr) d : ∀ (g : List Event) (E E' : Eng), tryG U
     · split at h
       · cases h
       · obtain ⟨h1, h2⟩ := tryG_frame U d es _ _ h
-        refine ⟨by rw [h1, aApply_sticky], fun a ha => ?_⟩
+        refine ⟨⟨by rw [h1.1, aApply_sticky], by rw [h1.2, aApply_fsticky]⟩, fun a ha => ?_⟩
         simp only [targets, List.map_cons, covers_cons, Bool.or_eq_false_iff] at ha
         rw [h2 a ha.2, aApply_out E e d a ha.1]
 
 theorem estepG_frame (U : List Addr) d (E : Eng) (g : List Event) (hu : gUnc g = false) :
-    (estepG U d E g).sticky = E.sticky ∧ ∀ a, covers (targets g) a = false → (estepG U d E g).u a = E.u a := by
+    ((estepG U d E g).sticky = E.sticky ∧ (estepG U d E g).fsticky = E.fsticky) ∧
+      ∀ a, covers (targets g) a = false → (estepG U d E g).u a = E.u a := by
   unfold estepG
   simp only [hu, Bool.false_eq_true, ite_false]
   split
   · rename_i E' h; exact tryG_frame U d g E E' h
-  · exact ⟨rfl, fun a ha => by simp [markK, ha]⟩
-  · exact ⟨rfl, fun a ha => by simp [markU, ha]⟩
+  · exact ⟨⟨rfl, rfl⟩, fun a ha => by simp [markK, ha]⟩
+  · exact ⟨⟨rfl, rfl⟩, fun a ha => by simp [markU, ha]⟩
 
 /-- A refusal on the left is the same refusal on the right. -/
 theorem tryG_mono_ref (U : List Addr) d : ∀ (g : List Event) (E1 E2 : Eng) (ev : Nat) (r : Refusal), Le E1 E2 →
@@ -2102,15 +2493,94 @@ theorem tryG_mono (U : List Addr) d : ∀ (g : List Event) (E1 E2 E1' : Eng), Le
         simp only [tryG, hd2, Bool.not_true, Bool.false_eq_true, ite_false, hpre, hp]
         exact h2
 
+theorem markF_mono (E1 E2 : Eng) g d (h : Le E1 E2) : Le (markF E1 g d) (markF E2 g d) := by
+  refine ⟨⟨fun a ha => h.1.1 a ha, fun a ha => ?_⟩, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
+  · rw [markF_fcov] at ha ⊢
+    simp only [Bool.or_eq_true] at ha ⊢
+    rcases ha with ha | ha
+    · have := h.1.2 a ha; simp only [Bool.or_eq_true] at this
+      rcases this with h1 | h1
+      · exact Or.inl h1
+      · exact Or.inr (Or.inl h1)
+    · exact Or.inr (Or.inr ha)
+  · rw [markF_det] at ha ⊢; rw [markF_v, markF_v]
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
+    obtain ⟨h1, h2⟩ := (h.2 a).1 ha.1
+    exact ⟨by simp [h1, ha.2], h2⟩
+  · rw [markF_ex] at ha ⊢; rw [markF_v, markF_v]
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
+    obtain ⟨h1, h2⟩ := (h.2 a).2 ha.1
+    exact ⟨by simp [h1, ha.2], h2⟩
+
+theorem fScope_covers (g : List Event) (a : Addr) (h : fScope g a = true) : covers (targets g) a = true := by
+  simp only [fScope, List.any_eq_true, Bool.and_eq_true] at h
+  obtain ⟨e, he, h1, _⟩ := h
+  simp only [covers, targets, List.any_map, List.any_eq_true, Function.comp]
+  exact ⟨e, he, h1⟩
+
+/-- An operation-level marking (with the targets' time unresolved) on the left
+dominates the marking of an unresolved commencement on the right. -/
+theorem markK_le_markF (E1 E2 : Eng) (g : List Event) kp bs d (h : Le E1 E2)
+    (hk : ∀ a, covers (targets g) a = true → kp a = false) :
+    Le { markK E1 (targets g) kp bs d with sticky := (markK E1 (targets g) kp bs d).sticky ++ targets g }
+      (markF E2 g d) := by
+  refine ⟨⟨fun a ha => ?_, fun a ha => ?_⟩, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
+  · rw [markF_sticky] at ha
+    simp only [markK_sticky, covers_append, Bool.or_eq_true]; exact Or.inl (h.1.1 a ha)
+  · rw [markF_fcov] at ha
+    simp only [markK_sticky, covers_append, Bool.or_eq_true] at ha ⊢
+    rcases ha with ha | ha
+    · have := h.1.2 a ha; simp only [Bool.or_eq_true] at this
+      rcases this with h1 | h1
+      · exact Or.inl (Or.inl h1)
+      · exact Or.inr h1
+    · exact Or.inl (Or.inr (fScope_covers g a ha))
+  · change ((markK E1 (targets g) kp bs d).u a).det = true at ha
+    rw [markK_det] at ha; simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
+    have hs : fScope g a = false := by
+      cases hf : fScope g a with
+      | false => rfl
+      | true => rw [fScope_covers g a hf] at ha; cases ha.2
+    change ((markF E2 g d).u a).det = true ∧ ((markF E2 g d).u a).v = ((markK E1 (targets g) kp bs d).u a).v
+    rw [markF_out E2 g d a hs, markK_v]; exact (h.2 a).1 ha.1
+  · change ((markK E1 (targets g) kp bs d).u a).ex = true at ha
+    rw [markK_ex] at ha
+    cases hc : covers (targets g) a with
+    | true => rw [hc] at ha; simp [hk a hc] at ha
+    | false =>
+      rw [hc] at ha; simp only [Bool.false_eq_true, ite_false] at ha
+      have hs : fScope g a = false := by
+        cases hf : fScope g a with
+        | false => rfl
+        | true => rw [fScope_covers g a hf] at hc; cases hc
+      change ((markF E2 g d).u a).ex = true ∧ XEq ((markF E2 g d).u a).v ((markK E1 (targets g) kp bs d).u a).v
+      rw [markF_out E2 g d a hs, markK_v]; exact (h.2 a).2 ha
+
+theorem foG_unresolved (g : List Event) (h : foG g = true) : g.any (fun e => e.eff.isNone) = true := by
+  simp only [foG, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, List.all_eq_true] at h
+  obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil g h.1
+  have := h.2 e he
+  simp only [foEv, Bool.and_eq_true] at this
+  exact List.any_eq_true.2 ⟨e, he, this.2⟩
+
+theorem foG_dated (g : List Event) (h : g.any (fun e => e.eff.isNone) = false) : foG g = false := by
+  cases hf : foG g with
+  | false => rfl
+  | true => rw [foG_unresolved g hf] at h; cases h
+
 theorem estepG_mono (U : List Addr) d (E1 E2 : Eng) (g : List Event) (h : Le E1 E2) :
     Le (estepG U d E1 g) (estepG U d E2 g) := by
   cases hu : gUnc g with
   | true =>
+    cases hf : foG g with
+    | true =>
+      simp only [estepG, hu, hf, ite_true]; exact markF_mono E1 E2 g d h
+    | false =>
     have hm := markK_mono E1 E2 (targets g) (targets g) (keepG g) (keepG g) (heldBlk g) (heldBlk g) d h
       (fun _ x => x) (fun _ _ x => x)
-    simp only [estepG, hu, ite_true]
+    simp only [estepG, hu, hf, ite_true, Bool.false_eq_true, ite_false]
     split
-    · refine ⟨by simp [markK_sticky, h.1], hm.2⟩
+    · exact ⟨LeT_app hm.1 _, hm.2⟩
     · exact hm
   | false =>
     cases ht : tryG U d E1 g with
@@ -2225,18 +2695,42 @@ theorem keepG_flip_certain (k : Nat) (g : List Event) (a : Addr) (hu : gUnc g = 
     have := hk.2 e he
     rw [flipE_target, hp, hco] at this; simp at this
 
+theorem foG_flip (k : Nat) (g : List Event) (h : ¬ g.map (flipE k) = g) : foG (g.map (flipE k)) = false := by
+  cases hf : foG (g.map (flipE k)) with
+  | false => rfl
+  | true =>
+    exfalso; apply h
+    simp only [foG, Bool.and_eq_true, List.all_eq_true] at hf
+    calc g.map (flipE k) = g.map id := List.map_congr_left (fun e he => ?_)
+      _ = g := List.map_id g
+    have := hf.2 (flipE k e) (List.mem_map.2 ⟨e, he, rfl⟩)
+    unfold flipE at this ⊢; split <;> simp_all [foEv]
+
 theorem estepG_weak (U : List Addr) d (E1 E2 : Eng) (g : List Event) (k : Nat) (h : Le E1 E2) :
     Le (estepG U d E1 (g.map (flipE k))) (estepG U d E2 g) := by
   cases hu : gUnc g with
   | true =>
     have hu' := flip_unc k g hu
+    by_cases hid : g.map (flipE k) = g
+    · rw [hid]; exact estepG_mono U d E1 E2 g h
+    have hfo' := foG_flip k g hid
     have hm := markK_mono E1 E2 (targets (g.map (flipE k))) (targets g) (keepG (g.map (flipE k))) (keepG g)
       (heldBlk (g.map (flipE k))) (heldBlk g) d h
       (by rw [targets_flip]; exact fun _ x => x) (fun a _ hk => keepG_flip k g a hk)
-    simp only [estepG, hu, hu', ite_true, flip_eff_any]
-    split
-    · exact ⟨by simp [markK_sticky, h.1, targets_flip], hm.2⟩
-    · exact hm
+    rw [targets_flip] at hm
+    cases hf : foG g with
+    | true =>
+      have hn : (g.map (flipE k)).any (fun e => e.eff.isNone) = true := by
+        rw [flip_eff_any]; exact foG_unresolved g hf
+      simp only [estepG, hu, hu', hf, hfo', ite_true, Bool.false_eq_true, ite_false, hn]
+      rw [targets_flip]
+      exact markK_le_markF E1 E2 g _ _ d h (fun a _ => keepG_none _ a hn)
+    | false =>
+      simp only [estepG, hu, hu', hf, hfo', ite_true, Bool.false_eq_true, ite_false, flip_eff_any]
+      rw [targets_flip]
+      split
+      · exact ⟨LeT_app hm.1 _, hm.2⟩
+      · exact hm
   | false =>
     cases hu' : gUnc (g.map (flipE k)) with
     | false => rw [flip_id k g hu']; exact estepG_mono U d E1 E2 g h
@@ -2252,7 +2746,7 @@ theorem estepG_weak (U : List Addr) d (E1 E2 : Eng) (g : List Event) (k : Nat) (
           obtain ⟨e, he, hn⟩ := hx
           have : gUnc g = true := List.any_eq_true.2 ⟨e, he, by simp [uncertainE, hn]⟩
           rw [this] at hu; cases hu
-      simp only [estepG, hu', ite_true, hne, Bool.false_eq_true, ite_false]
+      simp only [estepG, hu', ite_true, hne, foG_dated _ hne, Bool.false_eq_true, ite_false]
       refine markK_le_any _ _ _ _ _ _ d h hf.1 (by rw [targets_flip]; exact hf.2) (fun a ha => ?_)
       rw [targets_flip] at ha
       exact keepG_flip_certain k g a hu ha
@@ -2298,6 +2792,11 @@ theorem markPairs_eq (d : Nat) : ∀ (ps : List (List Event × List Event)) (E :
       simp only [pairT] at *
       cases (E.u a).ex <;> cases covers (targets p.1 ++ targets p.2) a <;> simp
 
+theorem markPairs_fsticky (d : Nat) : ∀ (ps : List (List Event × List Event)) (E : Eng),
+    (markPairs d E ps).fsticky = E.fsticky
+  | [], E => rfl
+  | p :: ps, E => by simp only [markPairs, List.foldl] at *; exact markPairs_fsticky d ps _
+
 theorem gInst_flip (k : Nat) (g : List Event) : gInst (g.map (flipE k)) = gInst g := by
   cases g <;> simp [gInst, flipE_inst]
 
@@ -2334,7 +2833,8 @@ theorem stepBlock_weak (U : List Addr) (k : Nat) (b : List (List Event)) (E1 E2 
   apply Le_norm
   have hf := fold_weak U (bDate b) k b E1 E2 h
   refine ⟨?_, fun a => ?_⟩
-  · rw [(markPairs_eq _ _ _ []).1, (markPairs_eq _ _ _ []).1]; exact hf.1
+  · exact LeT_congr hf.1 ⟨(markPairs_eq _ _ _ []).1, markPairs_fsticky _ _ _⟩
+      ⟨(markPairs_eq _ _ _ []).1, markPairs_fsticky _ _ _⟩
   · obtain ⟨_, hv1, hd1, hx1⟩ := markPairs_eq (bDate b) (conflicts U (bDate b) E1 (b.map (List.map (flipE k))))
       ((b.map (List.map (flipE k))).foldl (stepN U (bDate b)) E1) a
     obtain ⟨_, hv2, hd2, hx2⟩ :=
@@ -2434,7 +2934,8 @@ theorem run_weak (U : List Addr) (s : St) (amb : List (Addr × (Addr × Nat))) (
   simp only [runO, runFrom, schedule_flip]
   generalize blocks (schedule es t) = bs
   suffices ∀ (E1 E2 : Eng), Le E1 E2 → Le ((bs.map (List.map (List.map (flipE k)))).foldl (stepBlock U) E1)
-      (bs.foldl (stepBlock U) E2) from this _ _ ⟨rfl, fun _ => ⟨fun h => ⟨h, rfl⟩, fun h => ⟨h, rfl, rfl⟩⟩⟩
+      (bs.foldl (stepBlock U) E2) from this _ _ ⟨⟨fun _ h => h, fun _ h => by simp [h]⟩,
+        fun _ => ⟨fun h => ⟨h, rfl⟩, fun h => ⟨h, rfl, rfl⟩⟩⟩
   induction bs with
   | nil => intro _ _ h; exact h
   | cons b bs ih => intro E1 E2 h; exact ih _ _ (stepBlock_weak U k b E1 E2 h)
@@ -2459,9 +2960,15 @@ theorem typed_monotone (U : List Addr) (s : St) (amb : List (Addr × (Addr × Na
     let E2 := runO U s amb es t
     ((tstatus E1 a).e = true → (tstatus E2 a).e = true ∧ XEq (E2.u a).v (E1.u a).v) ∧
     ((E1.u a).det = true → (E2.u a).det = true ∧ (E2.u a).v = (E1.u a).v) ∧
-    (tstatus E1 a).t = (tstatus E2 a).t := by
+    ((tstatus E1 a).t = true → (tstatus E2 a).t = true) := by
   have hl := run_weak U s amb es t k
-  exact ⟨(hl.2 a).2, (hl.2 a).1, by simp [tstatus, hl.1]⟩
+  refine ⟨(hl.2 a).2, (hl.2 a).1, fun ht => ?_⟩
+  have h1 : (covers (runO U s amb (es.map (flipE k)) t).sticky a || fcov (runO U s amb (es.map (flipE k)) t) a)
+      = false := by
+    simp only [tstatus, Bool.and_eq_true, Bool.not_eq_true'] at ht; simp [ht.1, ht.2]
+  have h2 := LeT_free hl.1 a h1
+  simp only [Bool.or_eq_false_iff] at h2
+  simp [tstatus, h2.1, h2.2]
 
 /-! ## Commutation -/
 
@@ -2973,16 +3480,47 @@ theorem typed_sound (U : List Addr) (s c0 : St) (amb : List (Addr × (Addr × Na
     simp only [initO, List.isEmpty_iff] at ha; exact heq a ha
   have hX : RX (initO s amb) c0 := fun a _ => hx a
   have hI : Inv (initO s amb) := fun a ha => by simp [initO, covers] at ha
-  obtain ⟨h1, h2, h3⟩ := completes_sound U _ _ c0 c hR hX hI h
+  obtain ⟨hW, hIW⟩ := init_W s c0 amb hx heq
+  obtain ⟨h1, h2, h3, _, h5⟩ := completes_sound U _ _ c0 c hR hX hI hW hIW h
   refine ⟨fun he => h2 a he, fun hc hs => h1 a (cs_det _ a hc hs), fun ht => ?_⟩
-  have hcv : covers (runO U s amb es t).sticky a = true := by simpa [tstatus] using ht
-  obtain ⟨hd, hx⟩ := h3 a hcv
-  exact ⟨by simpa [tstatus] using hx, hd⟩
+  have hcv : (covers (runO U s amb es t).sticky a || fcov (runO U s amb es t) a) = true := by
+    simp only [tstatus, Bool.and_eq_false_iff, Bool.not_eq_false'] at ht; simpa [Bool.or_eq_true] using ht
+  simp only [Bool.or_eq_true] at hcv
+  rcases hcv with hcv | hcv
+  · obtain ⟨hd, hx⟩ := h3 a hcv
+    exact ⟨by simpa [tstatus] using hx, hd⟩
+  · obtain ⟨hd, hx⟩ := h5.2 a hcv
+    exact ⟨by simpa [tstatus] using hx, hd⟩
+
+/-- **The three dimensions** (A3 Phase 2.2): whatever the engine reports
+known of a unit's existence (live or not), its wording (text and title) and
+its entry into force (not yet, in force, no longer, never) holds in every
+concrete run it stands for. They are separate: an unresolved commencement
+leaves a unit's wording and existence known and its entry into force not
+(`force_doubt_exact`). -/
+theorem dims_sound (U : List Addr) (s c0 : St) (amb : List (Addr × (Addr × Nat))) (es : List Event)
+    (t : Nat) (c : St) (hx : ∀ a, XEq (c0 a) (s a)) (heq : ∀ a, ownB amb a = [] → c0 a = s a)
+    (h : Completes U (initO s amb) (blocks (schedule es t)) c0 c) (a : Addr) :
+    let E := runO U s amb es t
+    ((dims E a).existence = true → live (c a).life = live (E.u a).v.life) ∧
+    ((dims E a).wording = true → (c a).text = (E.u a).v.text ∧ (c a).title = (E.u a).v.title) ∧
+    ((dims E a).force = true → forceOf (c a).life = forceOf (E.u a).v.life) := by
+  have hR : R (initO s amb) c0 := fun a ha => by
+    simp only [initO, List.isEmpty_iff] at ha; exact heq a ha
+  have hX : RX (initO s amb) c0 := fun a _ => hx a
+  have hI : Inv (initO s amb) := fun a ha => by simp [initO, covers] at ha
+  obtain ⟨hW, hIW⟩ := init_W s c0 amb hx heq
+  obtain ⟨_, h2, _, h4, _⟩ := completes_sound U _ _ c0 c hR hX hI hW hIW h
+  refine ⟨fun he => ?_, fun hw => ⟨(h4 a hw).1, (h4 a hw).2.1⟩, fun hf => congrArg forceOf (h2 a hf).1⟩
+  simp only [dims, Bool.or_eq_true] at he
+  rcases he with he | he
+  · exact congrArg live (h2 a he).1
+  · exact (h4 a he).2.2
 
 /-- A content-only hold is a `markK` (no unresolved time). -/
 theorem estepG_held (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) (hu : gUnc g = true)
     (hk : keepG g a = true) : estepG U d E g = markK E (targets g) (keepG g) (heldBlk g) d := by
-  simp [estepG, hu, keepG_dated g a hk]
+  simp [estepG, hu, keepG_dated g a hk, foG_dated g (keepG_dated g a hk)]
 
 /-- **Content recovery** (design § 4, `content_recovery`): a content-only
 hold of a unit leaves its existence known, so a later certain, dated
@@ -3019,7 +3557,8 @@ theorem existence_not_recovered_by_replace (U : List Addr) d (E : Eng) (e : Even
   unfold estepG
   cases hu : gUnc [e] with
   | true =>
-    simp only [ite_true]
+    have hf : foG [e] = false := by simp [foG, foEv, isCommence, hop]
+    simp only [ite_true, hf, Bool.false_eq_true, ite_false]
     split <;> simp [markK_det, markK_ex, hcov, hex]
   | false =>
     have hr : ready U E e = false := by simp [ready, hop, lifeOp, hex]
@@ -3082,9 +3621,13 @@ theorem recovery_sound (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) :
     simp only [ite_true]
     constructor
     · intro h1 h2; exfalso
-      split at h2 <;> simp [markK_det, h1] at h2
+      split at h2
+      · simp [markF_det, h1] at h2
+      · simp only at h2; split at h2 <;> simp [markK_det, h1] at h2
     · intro h1 h2; exfalso
-      split at h2 <;> simp [markK_ex, h1] at h2
+      split at h2
+      · simp [markF_ex, h1] at h2
+      · simp only at h2; split at h2 <;> simp [markK_ex, h1] at h2
   | false =>
     simp only [Bool.false_eq_true, ite_false]
     split
@@ -3117,7 +3660,13 @@ theorem typed_frame (U : List Addr) d (E : Eng) (g : List Event) (a : Addr)
   | false => exact (estepG_frame U d E g hu).2 a ha
   | true =>
     simp only [estepG, hu, ite_true]
-    split <;> simp [markK, ha]
+    split
+    · have hs : fScope g a = false := by
+        cases hf : fScope g a with
+        | false => rfl
+        | true => rw [fScope_covers g a hf] at ha; cases ha
+      exact markF_out E g d a hs
+    · simp only; split <;> simp [markK, ha]
 
 theorem addB_mem (bs : List Blk) (b k : Blk) (h : k ∈ bs) : k ∈ addB bs b := by
   unfold addB; split
@@ -3202,12 +3751,17 @@ theorem tryG_HP (U : List Addr) d : ∀ (g : List Event) (E E' : Eng), tryG U d 
       · cases h
       · exact HP_trans (aApply_HP E e d) (tryG_HP U d es _ _ h)
 
+theorem markF_HP (E : Eng) g d : HP E (markF E g d) := by
+  intro a; simp only [markF]; split <;> exact List.prefix_refl _
+
 theorem estepG_HP (U : List Addr) d (E : Eng) (g : List Event) : HP E (estepG U d E g) := by
   unfold estepG
   split
   · split
-    · exact markK_HP E _ _ _ d
-    · exact markK_HP E _ _ _ d
+    · exact markF_HP E g d
+    · simp only; split
+      · exact markK_HP E _ _ _ d
+      · exact markK_HP E _ _ _ d
   · split
     · rename_i E' h; exact tryG_HP U d g E E' h
     · exact markK_HP E _ _ _ d
@@ -3310,23 +3864,26 @@ theorem filter_nonowner_idem (l : List Blk) :
   simp [List.filter_filter]
 
 theorem aApply_idem (E Y : Eng) e d d' (lbl : Nat) (pay : List PE) (hop : e.op = .reenact lbl pay)
-    (hu : Y.u = (aApply E e d).u) (hst : Y.sticky = E.sticky) (a : Addr) : (aApply Y e d').u a = Y.u a := by
+    (hu : Y.u = (aApply E e d).u) (hst : Y.sticky = E.sticky) (hfs : Y.fsticky = E.fsticky) (a : Addr) :
+    (aApply Y e d').u a = Y.u a := by
+  have hfc : fcov Y a = fcov E a := by simp only [fcov, hfs]
   cases hp : isPre e.target a with
   | false => exact aApply_out Y e d' a hp
   | true =>
     have hv : vals Y = effOp (vals E) e := by
       funext b; show (Y.u b).v = _; rw [hu]; exact congrFun (vals_aApply E e d) b
     have hx : Y.u a = (aApply E e d).u a := congrFun hu a
-    simp only [aApply, hp, ite_true, hv, hst, hx, eff_reenact_idem (vals E) e lbl pay hop a]
-    cases ow e a <;> cases owTop e a <;> cases covers E.sticky a <;> cases (E.u a).det <;>
-      cases (E.u a).ex <;> simp [filter_addB_owner, filter_nonowner_idem]
+    simp only [aApply, hp, ite_true, hv, hst, hfc, hx, eff_reenact_idem (vals E) e lbl pay hop a]
+    cases ow e a <;> cases owTop e a <;> cases covers E.sticky a <;> cases fcov E a <;> cases (E.u a).det <;>
+      cases (E.u a).ex <;> cases (E.u a).wd <;> simp [filter_addB_owner, filter_nonowner_idem]
 
 /-- **Idempotence of recovery** (re-establishing identical evidence does not
 alter the semantic state): applying an applied re-enactment a second time,
 on any date, leaves every unit as the first application left it: values,
 certainty, blockers, the date it became uncertain and its history. -/
 theorem idempotent_reenact (U : List Addr) d d' (E : Eng) (e : Event) (lbl : Nat) (pay : List PE)
-    (hop : e.op = .reenact lbl pay) (hs : covers E.sticky e.target = false) (E1 : Eng)
+    (hop : e.op = .reenact lbl pay) (hs : covers E.sticky e.target = false) (hfs : fcov E e.target = false)
+    (E1 : Eng)
     (h : tryG U d E [e] = .ok E1) (hc : e.certain = true) (heff : e.eff.isSome = true) :
     ∀ a, (estepG U d' (estepG U d E [e]) [e]).u a = (estepG U d E [e]).u a := by
   have hun : gUnc [e] = false := by
@@ -3352,7 +3909,7 @@ theorem idempotent_reenact (U : List Addr) d d' (E : Eng) (e : Event) (lbl : Nat
         have hl : lifeOp e.op = true := by rw [hop]; rfl
         rw [hE1]; simp only [ready, hl, ite_true]
         show ((aApply E e d).u e.target).ex = true
-        rw [aApply_ex E e d _ (isPre_refl _), hw]; simp [hs]
+        rw [aApply_ex E e d _ (isPre_refl _), hw]; simp [hs, hfs]
       have hpo2 : preOp U (vals E1') e = none := by
         rw [pre_reenact_life U _ (vals E) e lbl pay hop, hpo]
         rw [hE1]
@@ -3366,7 +3923,7 @@ theorem idempotent_reenact (U : List Addr) d d' (E : Eng) (e : Event) (lbl : Nat
         simp [estepG, hun, tryG, hrd, hpo2]
       rw [h2]
       show (aApply E1' e d').u a = E1'.u a
-      exact aApply_idem E E1' e d d' lbl pay hop (by rw [hE1]) (by rw [hE1]; rfl) a
+      exact aApply_idem E E1' e d d' lbl pay hop (by rw [hE1]) (by rw [hE1]; rfl) (by rw [hE1]; rfl) a
 
 /-! ### Dependency closure -/
 
@@ -3412,11 +3969,20 @@ theorem tryG_IX (U : List Addr) d : ∀ (g : List Event) (E E' : Eng), tryG U d 
       · cases h
       · exact tryG_IX U d es _ _ h (aApply_Inv E e d h1) (aApply_DX E e d h2)
 
+theorem markF_IX (E : Eng) g d (hI : Inv E) (hD : DX E) : Inv (markF E g d) ∧ DX (markF E g d) := by
+  refine ⟨fun a ha => ?_, fun a ha => ?_⟩
+  · rw [markF_sticky] at ha; rw [markF_det, markF_ex]; simp [(hI a ha).1, (hI a ha).2]
+  · rw [markF_det] at ha; rw [markF_ex]
+    simp only [Bool.and_eq_true] at ha ⊢; exact ⟨hD a ha.1, ha.2⟩
+
 theorem estepG_IX (U : List Addr) d (E : Eng) (g : List Event) (hI : Inv E) (hD : DX E) :
     Inv (estepG U d E g) ∧ DX (estepG U d E g) := by
   unfold estepG
   split
   · split
+    · exact markF_IX E g d hI hD
+    simp only
+    split
     · rename_i hn
       refine ⟨fun a ha => ?_, markK_DX E _ _ _ d hD⟩
       simp only [covers_append, markK_sticky, Bool.or_eq_true] at ha
@@ -3457,6 +4023,46 @@ theorem run_IX (U : List Addr) (s : St) (amb : List (Addr × (Addr × Nat))) (es
     Inv (runO U s amb es t) ∧ DX (runO U s amb es t) :=
   blocks_IX U _ _ (fun a ha => by simp [initO, covers] at ha) (fun a _ => rfl)
 
+/-- Every step has a concrete step it stands for (skip an uncertain group,
+apply a certain one as read): so every run has a concrete run, and the
+soundness invariants hold of every engine state a run reaches. -/
+theorem allowed_exists (U : List Addr) (E : Eng) (g : List Event) (c : St) : ∃ c', Allowed U E g c c' := by
+  cases hu : gUnc g with
+  | true =>
+    refine ⟨c, c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
+    cases hf : foG g with
+    | true => simp only [hu, hf, ite_true]; exact ⟨fun _ _ => rfl, fun _ => WEq_refl _⟩
+    | false =>
+      simp only [hu, hf, ite_true, Bool.false_eq_true, ite_false]; exact ⟨fun _ _ => rfl, fun _ _ => ⟨rfl, rfl⟩⟩
+  | false =>
+    refine ⟨cstepG U c g, c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
+    simp only [hu, Bool.false_eq_true, ite_false]; exact ⟨g, GRes_refl g, rfl⟩
+
+theorem steps_exists (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng) (c : St), ∃ c', Steps U d E gs c c'
+  | [], E, c => ⟨c, Steps.nil E c⟩
+  | g :: gs, E, c => by
+    obtain ⟨c1, h1⟩ := allowed_exists U E g c
+    obtain ⟨c2, h2⟩ := steps_exists U d gs (stepN U d E g) c1
+    exact ⟨c2, Steps.cons E g gs c c1 c2 h1 h2⟩
+
+theorem completes_exists (U : List Addr) : ∀ (bs : List (List (List Event))) (E : Eng) (c : St),
+    ∃ c', Completes U E bs c c'
+  | [], E, c => ⟨c, Completes.nil E c⟩
+  | b :: bs, E, c => by
+    obtain ⟨c1, h1⟩ := steps_exists U (bDate b) b E c
+    obtain ⟨c2, h2⟩ := completes_exists U bs (stepBlock U E b) c1
+    exact ⟨c2, Completes.cons E b bs c c1 c2 h1 h2⟩
+
+theorem run_invariants (U : List Addr) (s : St) (amb : List (Addr × (Addr × Nat))) (es : List Event) (t : Nat) :
+    Inv (runO U s amb es t) ∧ InvW (runO U s amb es t) := by
+  have hR : R (initO s amb) s := fun a _ => rfl
+  have hX : RX (initO s amb) s := fun a _ => ⟨rfl, rfl⟩
+  have hI : Inv (initO s amb) := fun a ha => by simp [initO, covers] at ha
+  obtain ⟨hW, hIW⟩ := init_W s s amb (fun _ => ⟨rfl, rfl⟩) (fun _ _ => rfl)
+  obtain ⟨c, hc⟩ := completes_exists U (blocks (schedule es t)) (initO s amb) s
+  obtain ⟨_, _, h3, _, h5⟩ := completes_sound U _ _ s c hR hX hI hW hIW hc
+  exact ⟨h3, h5⟩
+
 theorem chainIn_sb (U : List Addr) (E : Eng) (a : Addr) (l : Life) (k : Blk) (h : chainIn U E a l k = true) :
     isSB k = true := by
   cases k <;> simp_all [chainIn, isSB]
@@ -3472,6 +4078,7 @@ theorem dependency_closure (U : List Addr) (s : St) (amb : List (Addr × (Addr �
       (tstatus (runO U s amb es t) b).t = true := by
   intro b hb
   obtain ⟨hI, hD⟩ := run_IX U s amb es t
+  have hIW := (run_invariants U s amb es t).2
   have hb' := List.all_eq_true.1 h b hb
   simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at hb'
   have hex : ((runO U s amb es t).u b).ex = true := by
@@ -3486,7 +4093,10 @@ theorem dependency_closure (U : List Addr) (s : St) (amb : List (Addr × (Addr �
       exact Or.inr ⟨⟨h1, h2⟩, fun k hk => chainIn_sb U _ a _ k (List.all_eq_true.1 h3 k hk)⟩
   · simp only [tstatus, Bool.not_eq_true']
     cases hc : covers (runO U s amb es t).sticky b with
-    | false => rfl
+    | false =>
+      cases hf : fcov (runO U s amb es t) b with
+      | false => rfl
+      | true => rw [(hIW.2 b hf).2] at hex; cases hex
     | true => rw [(hI b hc).2] at hex; cases hex
 
 /-- **Ownership** (design § 6, `ownership_common_ancestor`): when every
@@ -3544,7 +4154,7 @@ def base : St := baseSt [([], ⟨.awaiting, [], none⟩), (S, ⟨.awaiting, [1],
 /-- An event: id (also instruction, instrument and position), operation, target, date. -/
 def ev (id : Nat) (op : Op) (t : Addr) (d : Nat) (certain := true) (inst := id) (pre := false) (co := false) : Event :=
   ⟨id, id, op, t, pre, some d, d, inst, id, certain, co⟩
-def go : Event := ev 100 .commence [] 1
+def go : Event := ev 100 (.commence []) [] 1
 def at_ (es : List Event) (t : Nat) (a : Addr) : AU := (run U base (go :: es) t).u a
 end W
 
@@ -3555,7 +4165,7 @@ history with its blocker and the resolving event. -/
 theorem witness_resolution :
     (at_ [ev 1 (.replaceText [2] [7] false) P1 2 false] 2 P1).det = false ∧
     at_ [ev 1 (.replaceText [2] [7] false) P1 2 false, ev 2 (.reenact 1 [⟨[], [9], none, none⟩, ⟨[(2, 1)], [8], none, none⟩]) S 3] 3 P1 =
-      ⟨⟨.inForce, [8], none⟩, true, true, [], 2, [⟨2, 3, 2, [.held 1]⟩]⟩ := by decide
+      ⟨⟨.inForce, [8], none⟩, true, true, true, [], 2, [⟨2, 3, 2, [.held 1]⟩]⟩ := by decide
 
 open W in
 /-- The model notes' counterexample, as the engine handles it: the uncertain
@@ -3591,7 +4201,7 @@ open W in
 0) and the unit commences with the changed text; after commencement it is
 refused (`state`). -/
 theorem witness_precommence :
-    at_ [ev 1 (.replaceText [2] [7] false) P1 1 (pre := true)] 1 P1 = ⟨⟨.inForce, [7, 3], none⟩, true, true, [], 0, []⟩ ∧
+    at_ [ev 1 (.replaceText [2] [7] false) P1 1 (pre := true)] 1 P1 = ⟨⟨.inForce, [7, 3], none⟩, true, true, true, [], 0, []⟩ ∧
     (at_ [ev 1 (.replaceText [2] [7] false) P1 2 (pre := true)] 2 P1).blk = [.refused 1 .state] := by
   decide
 
@@ -3602,7 +4212,7 @@ theorem witness_conflict :
     (at_ [ev 1 (.replaceText [2] [7] false) P1 2, ev 2 (.replaceText [2] [8] false) P1 2] 2 P1).blk =
       [.refused 2 .occurrence, .conflict 1, .conflict 2] ∧
     (at_ [ev 1 (.replaceText [2] [7] false) P1 2, ev 2 (.replaceText [3] [8] false) P1 2] 2 P1) =
-      ⟨⟨.inForce, [7, 8], none⟩, true, true, [], 0, []⟩ := by
+      ⟨⟨.inForce, [7, 8], none⟩, true, true, true, [], 0, []⟩ := by
   decide
 
 open W in
@@ -3639,7 +4249,7 @@ def rC : List Addr := [S, P, A, C, C]   -- the words read as c)'s (the split's r
 def rP : List Addr := [S, P, A, C, P]   -- read as (1)'s closing words
 def L : Addr → Life × Option (List Nat) := fun a => (if a == [] || U.contains a && a != D then .awaiting else .absent, none)
 def ev (id : Nat) (op : Op) (t : Addr) (certain := true) : Event := ⟨id, id, op, t, false, some 2, 2, id, id, certain, false⟩
-def go : Event := ⟨100, 100, .commence, [], false, some 1, 1, 100, 100, true, false⟩
+def go : Event := ⟨100, 100, .commence [], [], false, some 1, 1, 100, 100, true, false⟩
 def E (sp : List Frag) (r : List Addr) (es : List Event) : Eng := runO U (stOf L sp r) (ambOf sp) (go :: es) 3
 end WO
 
@@ -3800,7 +4410,9 @@ theorem scope_attributed (U : List Addr) d (E : Eng) (g : List Event) (a : Addr)
   unfold estepG at h
   split at h
   · exfalso; apply h
-    split <;> simp [markK_v]
+    split
+    · simp [markF_v]
+    · simp only; split <;> simp [markK_v]
   · split at h
     · rename_i E' hok; exact tryG_life_change U d g E E' hok a h
     · exfalso; apply h; simp [markK_v]
@@ -3912,7 +4524,7 @@ unit and its subtree (§ 1 annulled ends § 1 (1)) and nothing above it; an
 untyped end with words, and AnnulText without words, are refused `scope` and
 change nothing; AnnulText of absent words is refused `occurrence`. -/
 theorem witness_scope :
-    at_ [ev 1 (.annulText [3] false) P1 2] 2 P1 = ⟨⟨.inForce, [2], none⟩, true, true, [], 0, []⟩ ∧
+    at_ [ev 1 (.annulText [3] false) P1 2] 2 P1 = ⟨⟨.inForce, [2], none⟩, true, true, true, [], 0, []⟩ ∧
     (at_ [ev 1 (.repealText [3] false) P1 2] 2 P1).v = (at_ [ev 1 (.annulText [3] false) P1 2] 2 P1).v ∧
     (at_ [ev 1 (.replaceText [3] [7] false) P1 2] 2 P1).v = ⟨.inForce, [2, 7], none⟩ ∧
     (at_ [ev 1 (.reenact 1 [⟨[], [8], none, none⟩]) P1 2] 2 P1).v = ⟨.inForce, [8], none⟩ ∧
@@ -3921,7 +4533,7 @@ theorem witness_scope :
     (at_ [ev 1 .annul S 2] 2 P1).v.life = .repealed ∧
     (at_ [ev 1 .repeal P1 2] 2 P1).v.life = .repealed ∧
     (at_ [ev 1 .repeal P1 2] 2 T).v.life = .inForce ∧
-    at_ [ev 1 (.unitWithOld true [3]) P1 2] 2 P1 = ⟨⟨.inForce, [2, 3], none⟩, false, false, [.refused 1 .scope], 2, []⟩ ∧
+    at_ [ev 1 (.unitWithOld true [3]) P1 2] 2 P1 = ⟨⟨.inForce, [2, 3], none⟩, false, false, false, [.refused 1 .scope], 2, []⟩ ∧
     (at_ [ev 1 (.unitWithOld false [3]) P1 2] 2 P1).blk = [.refused 1 .scope] ∧
     (at_ [ev 1 (.annulText [] false) P1 2] 2 P1).blk = [.refused 1 .scope] ∧
     (at_ [ev 1 (.repealText [] false) P1 2] 2 P1).blk = [.refused 1 .scope] ∧
@@ -4000,7 +4612,7 @@ theorem witness_content_recovery :
     (at_ [ev 1 (.replaceText [2] [7] false) P1 2 false (co := true)] 2 P1).det = false ∧
     (at_ [ev 1 (.replaceText [2] [7] false) P1 2 false (co := true)] 2 P1).ex = true ∧
     at_ [ev 1 (.replaceText [2] [7] false) P1 2 false (co := true), ev 2 (.reenact 1 [⟨[], [8], none, none⟩]) P1 3] 3 P1 =
-      ⟨⟨.inForce, [8], none⟩, true, true, [], 2, [⟨2, 3, 2, [.held 1]⟩]⟩ ∧
+      ⟨⟨.inForce, [8], none⟩, true, true, true, [], 2, [⟨2, 3, 2, [.held 1]⟩]⟩ ∧
     (at_ [ev 1 (.replaceText [2] [7] false) P1 2 false, ev 2 (.reenact 1 [⟨[], [8], none, none⟩]) P1 3] 3 P1).blk =
       [.held 1, .input 2] := by
   decide
@@ -4043,6 +4655,311 @@ ones not, and the status is the same with or without them. -/
 theorem witness_completeness :
     report (run U base [go] 3) [(1, 2), (2, 5)] 3 P1 = (⟨true, true, true, true⟩, [1]) ∧
     (report (run U base [go] 3) [] 3 P1).1 = ⟨true, true, true, true⟩ := by
+  decide
+
+/-! ## Per-unit commencement (A3 Phase 2.2)
+
+The three dimensions of a unit (existence, wording, entry into force) and
+commencement: a general commencement with explicit exceptions, a separate
+(delayed) commencement of the excepted units, changes made before
+commencement, a repeal or replacement before commencement, the temporal
+selection at the boundaries, and a commencement of unresolved date. -/
+
+/-- **General commencement with exceptions**: a commencement brings into
+force exactly the awaiting units of its target's subtree outside its
+exceptions; the exception overrides it on the excepted subtrees only, and it
+changes no wording anywhere (`commence_w`). -/
+theorem commence_exception (s : St) (e : Event) (ex : List Addr) (hop : e.op = .commence ex) (a : Addr) :
+    (effOp s e a).life =
+      (if isPre e.target a && !covers ex a && (s a).life == .awaiting then .inForce else (s a).life) ∧
+    WEq (effOp s e a) (s a) := by
+  refine ⟨?_, commence_w s e ex hop a⟩
+  unfold effOp; rw [hop]; simp only
+  split <;> rfl
+
+theorem commence_exception_keeps (s : St) (e : Event) (ex : List Addr) (hop : e.op = .commence ex) (a : Addr)
+    (h : covers ex a = true) : effOp s e a = s a := by
+  unfold effOp; rw [hop]; simp [h]
+
+theorem commence_reaches (s : St) (e : Event) (ex : List Addr) (hop : e.op = .commence ex) (a : Addr)
+    (hp : isPre e.target a = true) (hx : covers ex a = false) (hl : (s a).life = .awaiting) :
+    (effOp s e a).life = .inForce := by
+  unfold effOp; rw [hop]; simp [hp, hx, hl]
+
+/-- A commencement changes only awaiting units: a unit repealed before it
+commenced (never commenced) never enters into force by a commencement. -/
+theorem commence_only_awaiting (s : St) (e : Event) (ex : List Addr) (hop : e.op = .commence ex) (a : Addr)
+    (hl : (s a).life ≠ .awaiting) : effOp s e a = s a := by
+  unfold effOp; rw [hop]; simp [hl]
+
+/-- **Repeal before commencement**: a repeal (or annulment) of an awaiting
+unit makes it never commenced, and no commencement changes that. -/
+theorem repeal_before_commence (s : St) (e e2 : Event) (ex : List Addr) (hop : e.op = .repeal ∨ e.op = .annul)
+    (hop2 : e2.op = .commence ex) (a : Addr) (hp : isPre e.target a = true) (hl : (s a).life = .awaiting) :
+    (effOp s e a).life = .never ∧ effOp (effOp s e) e2 a = effOp s e a := by
+  have h1 : (effOp s e a).life = .never := by
+    unfold effOp; rcases hop with h | h <;> rw [h] <;> simp [hp, endV, endL, hl]
+  exact ⟨h1, commence_only_awaiting _ e2 ex hop2 a (by rw [h1]; simp)⟩
+
+/-- The commencement precondition: a unit that is absent is refused, one
+that is in force or repealed is refused `state`, one awaiting or never
+commenced (repealed before commencement) is not: the latter changes
+nothing. -/
+theorem commence_pre (U : List Addr) (s : St) (e : Event) (ex : List Addr) (hop : e.op = .commence ex) :
+    preOp U s e = (if (s e.target).life == .absent then some .absent
+      else if (s e.target).life != .awaiting && (s e.target).life != .never then some .state else none) := by
+  unfold preOp; rw [hop]
+  simp only [illScoped, unplaced, Bool.false_eq_true, ite_false]
+
+/-- **Changes before commencement**: a pre-commencement change that applies
+(its precondition holds) finds its target awaiting, and a text, title or
+re-enactment change leaves it awaiting: the wording changes, the unit is
+still not in force. -/
+theorem precommence_awaiting (U : List Addr) (s : St) (e : Event) (hpre : preOp U s e = none) (hp : e.pre = true)
+    (hop : textOp e.op = true ∨ ∃ l p, e.op = .reenact l p) :
+    (s e.target).life = .awaiting ∧ (effOp s e e.target).life = .awaiting := by
+  have hl : (s e.target).life = .awaiting := by
+    unfold preOp at hpre
+    rcases hop with h | ⟨l, p, h⟩
+    · cases hop' : e.op <;> rw [hop'] at h hpre <;> simp only [textOp] at h <;> (try cases h) <;>
+        cases hlf : (s e.target).life <;> simp_all [illScoped, unplaced, live]
+    · rw [h] at hpre
+      cases hlf : (s e.target).life <;> simp_all [illScoped, unplaced, live]
+  refine ⟨hl, ?_⟩
+  rcases hop with h | ⟨l, p, h⟩
+  · unfold effOp
+    cases hop' : e.op <;> rw [hop'] at h <;> simp [textOp] at h <;> simp only <;>
+      (try split) <;> (try split) <;> simp_all
+  · unfold effOp; rw [h]; simp only [isPre_refl, ite_true, List.drop_length]
+    obtain ⟨t, ht⟩ := payAt_nil p
+    rw [ht]; exact hl
+
+/-- Grouping keeps every event, in order. -/
+theorem groupGo_flatten : ∀ (l : List Event) (acc : List (List Event)),
+    (groupGo l acc).flatten = acc.reverse.flatten ++ l
+  | [], acc => by simp [groupGo]
+  | e :: es, [] => by simp [groupGo, groupGo_flatten es [[e]]]
+  | e :: es, g :: acc => by
+    cases g with
+    | nil => simp [groupGo, groupGo_flatten es ([e] :: acc)]
+    | cons f fs =>
+      simp only [groupGo]
+      split
+      · rw [groupGo_flatten es ((f :: fs ++ [e]) :: acc)]; simp
+      · rw [groupGo_flatten es ([e] :: (f :: fs) :: acc)]; simp
+
+/-- **Temporal selection** (the boundary convention): a snapshot at `t`
+applies exactly the events dated on or before `t`. A commencement (or any
+change) dated `d` is reflected from the snapshot of `d` itself onwards and
+in no snapshot before it: inclusive at `d`, exclusive at `d − 1`. -/
+theorem schedule_inclusive (es : List Event) (t : Nat) (e : Event) :
+    e ∈ (schedule es t).flatten ↔ e ∈ es ∧ date e ≤ t := by
+  simp only [schedule, groups, groupGo_flatten, List.reverse_nil, List.flatten_nil, List.nil_append,
+    (sortE_perm _).mem_iff, List.mem_filter, decide_eq_true_eq]
+
+theorem fo_unc (g : List Event) (h : foG g = true) : gUnc g = true := by
+  simp only [foG, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, List.all_eq_true] at h
+  obtain ⟨hne, hall⟩ := h
+  obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil g hne
+  have := hall e he
+  simp only [foEv, Bool.and_eq_true, Option.isNone_iff_eq_none] at this
+  exact List.any_eq_true.2 ⟨e, he, by simp [uncertainE, this.2]⟩
+
+/-- **Unresolved commencement, exactly**: a group of commencements of
+unresolved date whose doubt is the date only leaves every unit outside its
+scope (the targets' subtrees outside the exceptions) untouched, and on its
+scope keeps the value and the wording determined as they were, while the
+lifecycle (entry into force) becomes undetermined and stays covered (`fcov`,
+time unknown): uncertainty of type T on exactly the affected units. -/
+theorem force_doubt_exact (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) (hf : foG g = true) :
+    (fScope g a = false → (estepG U d E g).u a = E.u a) ∧
+    (fScope g a = true → ((estepG U d E g).u a).v = (E.u a).v ∧ ((estepG U d E g).u a).wd = (E.u a).wd ∧
+      ((estepG U d E g).u a).det = false ∧ ((estepG U d E g).u a).ex = false ∧
+      (tstatus (estepG U d E g) a).t = false) ∧
+    (estepG U d E g).sticky = E.sticky := by
+  have he : estepG U d E g = markF E g d := by simp [estepG, fo_unc g hf, hf]
+  rw [he]
+  refine ⟨markF_out E g d a, fun hs => ⟨markF_v E g d a, markF_wd E g d a, by simp [markF_det, hs],
+    by simp [markF_ex, hs], ?_⟩, rfl⟩
+  simp [tstatus, markF_fcov, hs]
+
+theorem applyAll_keep (U : List Addr) (a : Addr) : ∀ (g : List Event) (s s' : St), applyAll U s g = some s' →
+    (∀ e ∈ g, ∀ s0 : St, effOp s0 e a = s0 a) → s' a = s a
+  | [], s, s', h, _ => by simp [applyAll] at h; subst h; rfl
+  | e :: es, s, s', h, hg => by
+    simp only [applyAll] at h
+    split at h
+    · cases h
+    · rw [applyAll_keep U a es _ s' h (fun e' he' => hg e' (List.mem_cons_of_mem _ he')),
+        hg e List.mem_cons_self s]
+
+theorem applyAll_w (U : List Addr) (a : Addr) : ∀ (g : List Event) (s s' : St), applyAll U s g = some s' →
+    (∀ e ∈ g, ∀ s0 : St, WEq (effOp s0 e a) (s0 a)) → WEq (s' a) (s a)
+  | [], s, s', h, _ => by simp [applyAll] at h; subst h; exact WEq_refl _
+  | e :: es, s, s', h, hg => by
+    simp only [applyAll] at h
+    split at h
+    · cases h
+    · exact WEq_trans (applyAll_w U a es _ s' h (fun e' he' => hg e' (List.mem_cons_of_mem _ he')))
+        (hg e List.mem_cons_self s)
+
+/-- Commencements change a unit only inside their scope, and never its
+wording. -/
+theorem commences_keep (U : List Addr) (s : St) (h : List Event) (a : Addr)
+    (hc : ∀ e ∈ h, ∃ ex, e.op = .commence ex ∧ (isPre e.target a && !covers ex a) = false) :
+    cstepG U s h a = s a := by
+  unfold cstepG
+  cases hs : applyAll U s h with
+  | none => rfl
+  | some s' =>
+    refine applyAll_keep U a h s s' hs (fun e he s0 => ?_)
+    obtain ⟨ex, hop, hk⟩ := hc e he
+    simp only [Bool.and_eq_false_iff, Bool.not_eq_false'] at hk
+    rcases hk with hk | hk
+    · exact frame s0 e a hk
+    · exact commence_exception_keeps s0 e ex hop a hk
+
+theorem commences_w (U : List Addr) (s : St) (h : List Event) (a : Addr)
+    (hc : ∀ e ∈ h, ∃ ex, e.op = .commence ex) : WEq (cstepG U s h a) (s a) := by
+  unfold cstepG
+  cases hs : applyAll U s h with
+  | none => exact WEq_refl _
+  | some s' =>
+    refine applyAll_w U a h s s' hs (fun e he s0 => ?_)
+    obtain ⟨ex, hop⟩ := hc e he
+    exact commence_w s0 e ex hop a
+
+theorem foG_commence (g : List Event) (hf : foG g = true) : ∀ e ∈ g, ∃ ex, e.op = .commence ex := by
+  intro e he
+  simp only [foG, Bool.and_eq_true, List.all_eq_true] at hf
+  have := hf.2 e he
+  simp only [foEv, Bool.and_eq_true] at this
+  cases hop : e.op <;> rw [hop] at this <;> simp [isCommence] at this
+  exact ⟨_, rfl⟩
+
+/-- Every completion of a group of commencements of unresolved date (each
+taking effect now, or not now) is a step the engine stands for. -/
+theorem force_completion_allowed (U : List Addr) (E : Eng) (g : List Event) (c : St) (hf : foG g = true)
+    (p : Event → Bool) : Allowed U E g c (cstepG U c (g.filter p)) := by
+  refine ⟨c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
+  rw [fo_unc g hf, hf]; simp only [ite_true]
+  have hc := foG_commence g hf
+  refine ⟨fun a ha => commences_keep U c _ a (fun e he => ?_), fun a => commences_w U c _ a
+    (fun e he => hc e (List.mem_filter.1 he).1)⟩
+  obtain ⟨ex, hop⟩ := hc e (List.mem_filter.1 he).1
+  refine ⟨ex, hop, ?_⟩
+  cases hk : (isPre e.target a && !covers ex a) with
+  | false => rfl
+  | true =>
+    exfalso
+    have : fScope g a = true :=
+      List.any_eq_true.2 ⟨e, (List.mem_filter.1 he).1, by simpa [exOf, hop] using hk⟩
+    rw [this] at ha; cases ha
+
+/-- A commencement of unresolved date taking effect at a later step changes
+only units its scope covers (`fcov`), and no wording: a perturbation
+`Allowed` admits. -/
+theorem force_deferred_allowed (U : List Addr) (E : Eng) (h : List Event) (c : St)
+    (hs : ∀ e ∈ h, ∃ ex, e.op = .commence ex ∧ (e.target, ex) ∈ E.fsticky) :
+    (∀ a, fcov E a = false → cstepG U c h a = c a) ∧ (∀ a, WEq (cstepG U c h a) (c a)) := by
+  refine ⟨fun a ha => commences_keep U c h a (fun e he => ?_),
+    fun a => commences_w U c h a (fun e he => (hs e he).elim (fun ex h => ⟨ex, h.1⟩))⟩
+  obtain ⟨ex, hop, hm⟩ := hs e he
+  refine ⟨ex, hop, ?_⟩
+  cases hk : (isPre e.target a && !covers ex a) with
+  | false => rfl
+  | true =>
+    exfalso
+    have : fcov E a = true := List.any_eq_true.2 ⟨(e.target, ex), hm, hk⟩
+    rw [this] at ha; cases ha
+
+namespace WC
+def S1 : Addr := [(1, 1)]           -- § 1
+def P1 : Addr := [(1, 1), (2, 1)]  -- § 1 (1)
+def S2 : Addr := [(1, 2)]           -- § 2
+def S3 : Addr := [(1, 3)]           -- § 3
+def U : List Addr := [[], S1, P1, S2, S3]
+def base : St := baseSt [([], ⟨.awaiting, [], none⟩), (S1, ⟨.awaiting, [1], none⟩),
+  (P1, ⟨.awaiting, [2, 3], none⟩), (S2, ⟨.awaiting, [4], none⟩), (S3, ⟨.awaiting, [5], none⟩)]
+def ev (id : Nat) (op : Op) (t : Addr) (d : Nat) (certain := true) (pre := false) (co := false) : Event :=
+  ⟨id, id, op, t, pre, some d, d, id, id, certain, co⟩
+/-- The act's general commencement on day 2, with exceptions. -/
+def gen (ex : List Addr) : Event := ev 100 (.commence ex) [] 2
+/-- The excepted § 2's own commencement on day 4. -/
+def del : Event := ev 101 (.commence []) S2 4
+def at_ (es : List Event) (t : Nat) (a : Addr) : AU := (run U base es t).u a
+def lifeAt (es : List Event) (t : Nat) (a : Addr) : Life := (at_ es t a).v.life
+end WC
+
+open WC in
+/-- General commencement with an exception, and the excepted unit's own
+later commencement, at the day before, of and after each date (`del` on
+day 4, the general one on day 2): § 2 stays awaiting until day 4 inclusive
+of day 3, enters into force on day 4; every other unit enters on day 2; an
+exception of a paragraph keeps only the paragraph back. -/
+theorem witness_commence_exception :
+    (List.range 6).map (lifeAt [gen [S2], del] · S2) = [.awaiting, .awaiting, .awaiting, .awaiting, .inForce, .inForce] ∧
+    (List.range 6).map (lifeAt [gen [S2], del] · S1) = [.awaiting, .awaiting, .inForce, .inForce, .inForce, .inForce] ∧
+    (List.range 6).map (lifeAt [gen [S2], del] · S3) = [.awaiting, .awaiting, .inForce, .inForce, .inForce, .inForce] ∧
+    lifeAt [gen [S2], del] 2 [] = .inForce ∧
+    lifeAt [gen [P1]] 3 S1 = .inForce ∧ lifeAt [gen [P1]] 3 P1 = .awaiting ∧
+    (at_ [gen [S2], del] 3 S2).det = true ∧ (at_ [gen [S2], del] 4 S2).det = true ∧
+    lifeAt [gen [], del] 3 S2 = .inForce ∧ (at_ [gen [], del] 4 S2).blk = [.refused 101 .state] := by
+  decide
+
+open WC in
+/-- A change before the excepted unit commences: its wording changes on
+day 3 while it still awaits commencement, and it enters into force with the
+new wording on day 4; a replacement (re-enactment) likewise. Without the
+exception the same pre-commencement change is refused (`state`): § 2 is
+already in force. -/
+theorem witness_commence_amend :
+    at_ [gen [S2], del, ev 1 (.replaceText [4] [6] false) S2 3 (pre := true)] 3 S2 =
+      ⟨⟨.awaiting, [6], none⟩, true, true, true, [], 0, []⟩ ∧
+    at_ [gen [S2], del, ev 1 (.replaceText [4] [6] false) S2 3 (pre := true)] 4 S2 =
+      ⟨⟨.inForce, [6], none⟩, true, true, true, [], 0, []⟩ ∧
+    at_ [gen [S2], del, ev 1 (.reenact 2 [⟨[], [7], none, none⟩]) S2 3 (pre := true)] 4 S2 =
+      ⟨⟨.inForce, [7], none⟩, true, true, true, [], 0, []⟩ ∧
+    (at_ [gen [], del, ev 1 (.replaceText [4] [6] false) S2 3 (pre := true)] 3 S2).blk = [.refused 1 .state] := by
+  decide
+
+open WC in
+/-- A repeal before commencement: § 2 never commences, and its own later
+commencement leaves it so (determined). -/
+theorem witness_commence_repeal :
+    (List.range 6).map (lifeAt [gen [S2], del, ev 1 .repeal S2 3] · S2) =
+      [.awaiting, .awaiting, .awaiting, .never, .never, .never] ∧
+    (at_ [gen [S2], del, ev 1 .repeal S2 3] 5 S2).det = true := by
+  decide
+
+open WC in
+/-- A commencement of unresolved date whose doubt is the date only (from
+day 4): before day 4 nothing changes; from day 4 § 2's entry into force is
+unknown (lifecycle and time), its wording and existence stay known, and
+every other unit is untouched (exactly the affected units). A later
+re-enactment of § 2 does not settle its entry into force; the same
+commencement held with an operation-level doubt makes § 2 wholly
+uncertain. -/
+theorem witness_commence_unresolved :
+    let fo : Event := { ev 101 (.commence []) S2 4 (certain := false) (co := true) with eff := none }
+    at_ [gen [S2], fo] 3 S2 = ⟨⟨.awaiting, [4], none⟩, true, true, true, [], 0, []⟩ ∧
+    at_ [gen [S2], fo] 4 S2 = ⟨⟨.awaiting, [4], none⟩, false, false, true, [.held 101, .time 101], 4, []⟩ ∧
+    dims (run U base [gen [S2], fo] 5) S2 = ⟨true, true, false⟩ ∧
+    (tstatus (run U base [gen [S2], fo] 5) S2).t = false ∧
+    at_ [gen [S2], fo] 5 S1 = at_ [gen [S2]] 5 S1 ∧ at_ [gen [S2], fo] 5 S3 = at_ [gen [S2]] 5 S3 ∧
+    (at_ [gen [S2], fo, ev 2 (.reenact 2 [⟨[], [7], none, none⟩]) S2 5] 5 S2).ex = false ∧
+    (at_ [gen [S2], fo, ev 2 (.reenact 2 [⟨[], [7], none, none⟩]) S2 5] 5 S2).det = false ∧
+    (at_ [gen [S2], { fo with co := false }] 4 S2).wd = false := by
+  decide
+
+open WC in
+/-- An unresolved general commencement with an exception: its doubt reaches
+every unit but the excepted § 2, which stays determined. -/
+theorem witness_commence_unresolved_exception :
+    let fo : Event := { ev 100 (.commence [S2]) [] 2 (certain := false) (co := true) with eff := none }
+    (at_ [fo] 3 S1).ex = false ∧ (at_ [fo] 3 S1).wd = true ∧ (at_ [fo] 3 P1).ex = false ∧
+    at_ [fo] 3 S2 = ⟨⟨.awaiting, [4], none⟩, true, true, true, [], 0, []⟩ ∧
+    (tstatus (run U base [fo] 3) S2).t = true ∧ (tstatus (run U base [fo] 3) S3).t = false := by
   decide
 
 end CikLifecycle
