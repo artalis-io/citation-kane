@@ -98,3 +98,47 @@ That makes 3 engine classes, 1 base class and 1 ledger class.
 The 2026-12-31 snapshot is a **prospective reconstruction from the publications available
 now**. The actual corpus cutoff is issue 2026/194, whose latest instrument is dated 2026-12-12.
 Phase 2.1 evaluations add a snapshot at 2026-12-12 beside 2026-12-31.
+
+## 7. Integrity controls (added 2026-12-18 on review)
+
+`tools/mt_ledger_consolidate.py --v3` applies rules v3. Every split operation takes its fields
+from its own raw answer operation. Every entry carries `origins`: packet, carrier, unit,
+operation and old text.
+
+`tools/mt_ledger_check.py` checks five invariants against the raw answers:
+
+| Invariant | Meaning |
+| --- | --- |
+| I1 provenance | every entry has origins, and each is a raw answer operation |
+| I2 traceability | every per-operation field equals some origin's value |
+| I3 target–payload association | one single origin carries the unit, old text and payload together |
+| I4 sibling isolation | entries sharing a packet, whose own raw payloads differ, never share a payload |
+| I5 permutation invariance | five shuffled input orders give the same semantic mapping |
+
+**Results on the Mt. answers:**
+
+| Ledger | I1 | I2 | I3 | I4 | I5 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v2 (origins derived) | 0 | 4 | 2 | 2 | – |
+| `--mutant-first-payload` (the v2 defect, reproduced) | 0 | 4 | 2 | 2 | – |
+| v3, `--v3` | 0 | 0 | 0 | 0 | 0 |
+
+**Every v2 and mutant failure is at ledger:136 or ledger:244.**
+
+**I5 found a second, smaller order dependence**, and rules v3 fixes it:
+- When two packets recorded the same operation in different words, the representative came from
+  whichever answer was read first.
+- `--v3` takes it from the canonical origin instead: the least by packet, carrier and operation.
+- The copies that disagree are kept in `copy_disagreement`. That applies to 12 entries, for
+  example 2023/113's head with or without its label "(4a)", and the 2014/17 AB scope wording.
+
+**Outputs:**
+- `--v3` reproduces ledger v3 (`352ec249…`) on every semantic field.
+- With its origins and disagreements, it is kept as `mt-ledger.v3-origins.json` (`401433ea…`).
+- v1 and v2 still reproduce byte for byte, so they stay immutable and their evaluations stand.
+
+**Regression guard.** `tools/test_ledger_integrity.py` runs in `make check` on synthetic answers.
+It builds two substitutions in one packet, plus a copy in another packet worded differently. It
+requires:
+- `--v3` to pass I1–I5;
+- the first-payload mutant and `--v2` both to be rejected.

@@ -34,7 +34,13 @@ the sealed `mt-ledger.json` reproduces):
   Decisions (no § carrier) are grouped without the carrier.
 - Scope wording no longer splits a group: readers describe the same scope in different words.
 
-  tools/mt_ledger_consolidate.py LEDGER_DIR OUT_JSON [--second-order SECOND_ORDER_DIR] [--v2]
+**Rules v3** (`--v3`, 2026-12-18): v2's grouping, but a split operation's fields come from its
+own raw answer operation (the v2 defect copied them from the group's first member; ledger v3
+receipt). Every entry carries `origins`. `--permute SEED` shuffles the inputs (permutation
+control); `--mutant-first-payload` reproduces the v2 defect (mutation control). The integrity
+checker is `tools/mt_ledger_check.py`.
+
+  tools/mt_ledger_consolidate.py LEDGER_DIR OUT_JSON [--second-order SECOND_ORDER_DIR] [--v2 | --v3]
 """
 import glob
 import json
@@ -135,6 +141,74 @@ def regroup_v2(first_v1, answers):
     return out
 
 
+PER_OP = ("mt_unit", "scope", "old_text", "new_text_head", "new_text_tail", "commences")
+
+
+def regroup_v3(first_v1, answers, mutant=False):
+    """Rules v3 (2026-12-18): rules v2's grouping, with every split operation's fields taken from
+    its own raw answer operation, never from a sibling (the v2 defect, corrected in ledger v3).
+
+    Each entry carries `origins`: the raw answer operations it consolidates (packet, carrier,
+    unit, operation, old text). `--mutant-first-payload` reproduces the v2 defect for the
+    integrity checker's mutation control."""
+    raw = {}
+    for a in answers:
+        for ins in a.get("instructions", []):
+            car = (ins.get("where") or {}).get("carrier")
+            for op in ins.get("operations", []):
+                k = (a["packet"], car, norm_unit(op.get("mt_unit")), norm_op(op.get("operation"), op.get("old_text")),
+                     (op.get("old_text") or "").strip())
+                raw.setdefault(k, []).append((ins, op))
+    out = regroup_v2(first_v1, answers)
+    members = {}
+    for e in first_v1:
+        inst = e["instrument"]
+        sec = e["section"] or ("" if inst.startswith("H/") else e["carrier"])
+        members.setdefault((inst, sec, norm_unit(e["mt_unit"]), norm_op(e["operation"], e["old_text"])), []).append(e)
+    for e in out:
+        inst = e["instrument"]
+        sec = e["section"] or ("" if inst.startswith("H/") else e["carrier"])
+        g = (inst, sec, norm_unit(e["mt_unit"]), e["operation"])
+        origins = [o for m in members.get(g, []) for o in m.get("origins", [])]
+        if e.get("split_from_packet"):
+            k = (e["split_from_packet"], e["carrier"], norm_unit(e["mt_unit"]), e["operation"], (e["old_text"] or "").strip())
+            hits = raw.get(k, [])
+            if len(hits) != 1:
+                e["v3_unresolved_split"] = len(hits)
+            elif not mutant:
+                ins, op = hits[0]
+                for f in PER_OP:
+                    e[f] = op.get(f)
+                e["where"], e["evidence"] = ins.get("where"), ins.get("evidence")
+            origins = [o for o in origins if (o["packet"], o["carrier"], (o["old_text"] or "").strip())
+                       == (e["split_from_packet"], e["carrier"], (e["old_text"] or "").strip())] or origins
+        e["origins"] = sorted(origins, key=lambda o: json.dumps(o, sort_keys=True, ensure_ascii=False))
+        if not e.get("split_from_packet") and not mutant:
+            # Order independence: the representative fields come from the canonical origin (the
+            # least by packet, carrier, operation), never from whichever answer was read first.
+            # Copies that disagree on a field are listed, so the disagreement stays visible.
+            cands = []
+            for o in e["origins"]:
+                k = (o["packet"], o["carrier"], norm_unit(o["mt_unit"]), norm_op(o["operation"], o["old_text"]),
+                     (o["old_text"] or "").strip())
+                for ins, op in raw.get(k, []):
+                    cands.append((json.dumps([o["packet"], o["carrier"], op], sort_keys=True, ensure_ascii=False), o, ins, op))
+            if cands:
+                cands.sort(key=lambda c: c[0])
+                _, o, ins, op = cands[0]
+                for f in PER_OP:
+                    e[f] = op.get(f)
+                e["carrier"], e["where"], e["evidence"] = o["carrier"], ins.get("where"), ins.get("evidence")
+                dis = {f: sorted({json.dumps(c[3].get(f), ensure_ascii=False) for c in cands})
+                       for f in PER_OP if len({json.dumps(c[3].get(f), ensure_ascii=False) for c in cands}) > 1}
+                if len({c[1]["carrier"] for c in cands}) > 1:
+                    dis["carrier"] = sorted({c[1]["carrier"] for c in cands})
+                if dis:
+                    e["copy_disagreement"] = {f: [json.loads(x) if x.startswith(("\"", "{", "[", "n")) else x for x in v]
+                                              if f != "carrier" else v for f, v in dis.items()}
+    return out
+
+
 def load(d):
     out = []
     for f in sorted(glob.glob(os.path.join(d, "*.json"))):
@@ -151,6 +225,14 @@ def main():
         p = json.load(open(f))
         issue_of[p["packet"]] = p["issue_text"]
     answers = load(os.path.join(led, "answers")) + load(os.path.join(led, "answers-r2"))
+    if "--permute" in sys.argv:
+        # permutation-invariance control: shuffle the answers and their instructions
+        import random
+        rng = random.Random(sys.argv[sys.argv.index("--permute") + 1])
+        rng.shuffle(answers)
+        for a_ in answers:
+            rng.shuffle(a_.get("instructions", []))
+    v3 = "--v3" in sys.argv
     ops = {}
     second = []
     relations = {}
@@ -160,13 +242,15 @@ def main():
         if a["relation"] not in ("amends_mt", "amends_mt_amender", "lifecycle"):
             continue
         base = cand if re.match(r"^(TV|H)/", cand) else act_key(a.get("instrument_heading"))
-        for ins in a.get("instructions", []):
+        for ii, ins in enumerate(a.get("instructions", [])):
             carrier = ins.get("where", {}).get("carrier") or ""
             # A segmented packet's candidate is the instrument. Only regions without one
             # (unsegmented issues, correction sections) take it from the carrier.
             inst = cand if re.match(r"^(TV|H|R)/", cand) else (act_key(carrier) or base or cand)
             sec = section(carrier)
-            for op in ins.get("operations", []):
+            for oi, op in enumerate(ins.get("operations", [])):
+                origin = {"packet": a["packet"], "carrier": carrier, "mt_unit": op.get("mt_unit"),
+                          "operation": op.get("operation"), "old_text": op.get("old_text")}
                 try:
                     count = int(op.get("count") or 1)
                 except (TypeError, ValueError):
@@ -191,8 +275,14 @@ def main():
                 else:
                     e["count"] = max(e["count"], count)
                 e["packets"].append(a["packet"])
+                if v3:
+                    e.setdefault("origins", []).append(origin)
     first = sorted(ops.values(), key=lambda e: (e["instrument"], str(e["section"]), str(e["mt_unit"])))
-    if "--v2" in sys.argv:
+    if v3:
+        first = regroup_v3(first, answers, mutant="--mutant-first-payload" in sys.argv)
+        for e in first:
+            e["packets"] = sorted(set(e["packets"]))
+    elif "--v2" in sys.argv:
         first = regroup_v2(first, answers)
     carriers = {}
     for e in first:
