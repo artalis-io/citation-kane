@@ -190,7 +190,9 @@ static void test_split(void) {
 
 /* The base: an awaiting act (commenced on ACT by the runs below) with
  *   alcím:1 "Alapok"; 1. § (1) two sentences; (2) opening words, points a) b), closing words;
- *   2. §; 3. § */
+ *   2. §; (with two_subtitles: alcím:2 "Végek";) 3. § */
+static bool two_subtitles;
+
 static void base(ap_state *st) {
     cik_ap_state_init(&A, st);
 
@@ -204,9 +206,12 @@ static void base(ap_state *st) {
              {"§ 1 (2) a)", "a) írásban,\n", "", NULL},
              {"§ 1 (2) b)", "b) szóban\n", "", NULL},
              {"§ 2", "2. § A második szakasz.\n", "", NULL},
+             {"alcím:2", "2. ", "", "Végek\n"},
              {"§ 3", "3. § A harmadik.\n", "", NULL}};
 
     for (size_t i = 0; i < sizeof u / sizeof u[0]; i++) {
+        if (!two_subtitles && !strcmp(u[i].a, "alcím:2"))
+            continue;
         ap_addr a = AD(u[i].a);
         cik_status s =
             cik_ap_state_add(st, &a, AP_AWAITING, u[i].t, strlen(u[i].t), u[i].c, strlen(u[i].c),
@@ -555,6 +560,229 @@ static void test_conflict(void) {
     reset();
 }
 
+/* ---- payload boundaries: unit starts and references (design § 10) ------------------------ */
+
+static ap_bounds BD;
+
+/* The payload's unit starts: a range up to `to`, or the targets e[0..k). */
+static ap_pb_status bounds(uint8_t kind, const char *t, const char *to, size_t k, const char *e0,
+                           const char *e1, const char *e2) {
+    const char *ex[3] = {e0, e1, e2};
+    if (cik_ap_payload_bounds(&A, kind, t, strlen(t), to ? AP_PB_RANGE : AP_PB_LIST, ex, k, to, 0,
+                              &BD) != CIK_OK) {
+        fprintf(stderr, "bounds: %s\n", cik_last_error());
+        exit(1);
+    }
+    return BD.status;
+}
+
+/* Unit j starts with the words. */
+static bool starts_with(const char *t, size_t j, const char *w) {
+    return j < BD.n && !strncmp(t + BD.at[j], w, strlen(w));
+}
+
+static void test_payload_bounds(void) {
+    /* Mt. § 43 (3)-(4) as inserted in 2013 (2013. évi CCLII. törvény): "(4) bekezdésben" is a
+     * reference, single-line and after a line break */
+    const char *t = "(3) A felek megállapodására a munkaszerződésre vonatkozó szabályokat a (4) "
+                    "bekezdésben foglalt eltéréssel kell alkalmazni. (4) A (3) bekezdés szerinti "
+                    "megállapodást írásba kell foglalni.";
+    EXPECT(bounds(AP_K_PARAGRAPH, t, "4", 0, NULL, NULL, NULL) == AP_PB_OK && BD.n == 2 &&
+               starts_with(t, 1, "(4) A (3) bekezdés szerinti"),
+           "§ 43 (3)-(4): %d %zu %s", BD.status, BD.n, BD.why);
+    t = "(3) A felek megállapodására a munkaszerződésre vonatkozó szabályokat a\n(4) bekezdésben "
+        "foglalt eltéréssel kell alkalmazni.\n(4) A (3) bekezdés szerinti megállapodást írásba "
+        "kell foglalni.\n";
+    EXPECT(bounds(AP_K_PARAGRAPH, t, "4", 0, NULL, NULL, NULL) == AP_PB_OK && BD.n == 2 &&
+               starts_with(t, 1, "(4) A (3)"),
+           "§ 43 (3)-(4) in lines: %d %zu %s", BD.status, BD.n, BD.why);
+    /* Mt. § 64 (3)-(4) as inserted in 2022: "(2) és (4) bekezdése" inside a point */
+    t = "(3) A munkáltató megindokolja, ha a megszüntetésre d) a 128. § szerint, vagy e) a 61. § "
+        "(2) és (4) bekezdése szerinti kérelme miatt került sor. (4) A munkavállaló az indokolást "
+        "kérheti.";
+    EXPECT(bounds(AP_K_PARAGRAPH, t, "4", 0, NULL, NULL, NULL) == AP_PB_OK && BD.n == 2 &&
+               starts_with(t, 1, "(4) A munkavállaló"),
+           "§ 64 (3)-(4): %d %zu %s", BD.status, BD.n, BD.why);
+    /* a legitimate (3)-(5), with references to (2) mid-line and after a line break */
+    t = "(3) A (2) bekezdés szerinti kérelmet írásban kell benyújtani. (4) A kérelemre a (2) "
+        "bekezdést kell alkalmazni. (5) Az (1)–(2) bekezdés szerinti határidő harminc nap.";
+    EXPECT(bounds(AP_K_PARAGRAPH, t, "5", 0, NULL, NULL, NULL) == AP_PB_OK && BD.n == 3 &&
+               starts_with(t, 1, "(4) A kérelemre") && starts_with(t, 2, "(5) Az"),
+           "(3)-(5): %d %zu %s", BD.status, BD.n, BD.why);
+    EXPECT(bounds(AP_K_PARAGRAPH, t, NULL, 3, "3", "4", "5") == AP_PB_OK && BD.n == 3,
+           "(3)-(5) as targets: %d %zu %s", BD.status, BD.n, BD.why);
+    /* in lines, units start lines; a line may also start with a reference */
+    t = "(3) A (2) bekezdés szerinti kérelmet\nírásban kell benyújtani.\n(4) A kérelemre a\n"
+        "(2) bekezdést kell alkalmazni.\n(5) A határidő harminc nap.\n";
+    EXPECT(bounds(AP_K_PARAGRAPH, t, "5", 0, NULL, NULL, NULL) == AP_PB_OK && BD.n == 3 &&
+               starts_with(t, 1, "(4) A kérelemre") && starts_with(t, 2, "(5) A"),
+           "(3)-(5) in lines: %d %zu %s", BD.status, BD.n, BD.why);
+    /* an article alone makes a reference ("a (4) Kormány…" is not paragraph 4) */
+    t = "(3) A határidőt a (4) Kormányrendelet szerint kell számítani. (4) B.";
+    EXPECT(bounds(AP_K_PARAGRAPH, t, "4", 0, NULL, NULL, NULL) == AP_PB_OK && BD.n == 2 &&
+               starts_with(t, 1, "(4) B."),
+           "an article before a label: %d %zu", BD.status, BD.n);
+    /* sections: "69. § (1)–(2) bekezdésében" and "53. § szerinti" are references; an
+     * abbreviation's full stop ("Btk.") does not end a sentence */
+    t = "205. § (1) A felek a felmondási idő 69. § (1)–(2) bekezdésében, a tisztségviselő 53. § "
+        "szerinti védelmétől, a Btk. 160. § (2) bekezdés i) pontjától nem térhetnek el. 206. § A "
+        "munkáltató felel.";
+    EXPECT(bounds(AP_K_SECTION, t, "206", 0, NULL, NULL, NULL) == AP_PB_OK && BD.n == 2 &&
+               starts_with(t, 1, "206. § A"),
+           "§ 205-206: %d %zu %s", BD.status, BD.n, BD.why);
+    /* points: a conjunction may end a point; subpoints are not points (Mt. § 294 (1) m)-n)) */
+    t = "m) apa: a Ptk. szerint ma) apai jogállású férfi, vagy mb) örökbefogadó férfi, n) "
+        "gondozó: aki na) súlyos okból, és nb) gondozást nyújt.";
+    EXPECT(bounds(AP_K_POINT, t, "n", 0, NULL, NULL, NULL) == AP_PB_OK && BD.n == 2 &&
+               !strcmp(BD.label[1], "n"),
+           "m)-n) with subpoints: %d %zu %s", BD.status, BD.n, BD.why);
+    t = "c) írásban, és d) az a) pont szerint szóban.";
+    EXPECT(bounds(AP_K_POINT, t, "d", 0, NULL, NULL, NULL) == AP_PB_OK && BD.n == 2,
+           "a point after \"és\": %d %zu", BD.status, BD.n);
+    /* two readings: after a full stop, but followed by reference words */
+    t = "(3) A határidő lejárt. (4) bekezdés szerinti eljárás következik. (4) A kérelem.";
+    EXPECT(bounds(AP_K_PARAGRAPH, t, "4", 0, NULL, NULL, NULL) == AP_PB_AMBIGUOUS,
+           "a unit start or a reference: %d", BD.status);
+    t = "(3) A határidő lejárt. (4) bekezdés szerinti eljárás következik.";
+    EXPECT(bounds(AP_K_PARAGRAPH, t, "4", 0, NULL, NULL, NULL) == AP_PB_AMBIGUOUS,
+           "the only reading of (4) is two readings: %d", BD.status);
+    /* in lines, a label inside a line is not a unit start */
+    t = "(3) A tag felel. (4) Második mondat.\n(4) A tag fizet.\n";
+    EXPECT(bounds(AP_K_PARAGRAPH, t, "4", 0, NULL, NULL, NULL) == AP_PB_OK && BD.n == 2 &&
+               starts_with(t, 1, "(4) A tag fizet"),
+           "a label inside a line: %d %zu", BD.status, BD.n);
+    /* an expected label at two places */
+    t = "(3) A. (4) B. (4) C.";
+    EXPECT(bounds(AP_K_PARAGRAPH, t, "4", 0, NULL, NULL, NULL) == AP_PB_AMBIGUOUS,
+           "a label twice: %d", BD.status);
+    /* a unit the targets do not name; a single target with a second unit */
+    t = "(3) A. (5) C.";
+    EXPECT(bounds(AP_K_PARAGRAPH, t, NULL, 2, "3", "4", NULL) == AP_PB_LABEL,
+           "an unexpected label: %d", BD.status);
+    EXPECT(bounds(AP_K_PARAGRAPH, t, NULL, 1, "3", NULL, NULL) == AP_PB_LABEL,
+           "one target, two units: %d", BD.status);
+    EXPECT(bounds(AP_K_PARAGRAPH, "A felek.", "4", 0, NULL, NULL, NULL) == AP_PB_NO_LABEL,
+           "no label: %d", BD.status);
+    /* quoted text is not split */
+    t = "(3) A szöveg: „(4) Belső.” (4) Külső.";
+    EXPECT(bounds(AP_K_PARAGRAPH, t, "4", 0, NULL, NULL, NULL) == AP_PB_OK && BD.n == 2 &&
+               starts_with(t, 1, "(4) Külső"),
+           "quotes: %d %zu", BD.status, BD.n);
+
+    /* the engine: the § 43 shape inserted, each unit its own text */
+    ap_state st;
+    range(ev(AP_OP_INSERT, "§ 1 (3)", NULL,
+             "(3) A tag a (4) bekezdésben foglalt eltéréssel felel. (4) A (3) bekezdés szerinti "
+             "felelősség írásbeli.",
+             21000101, 1),
+          "§ 1 (3)", "§ 1 (4)");
+    run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (3)")->det &&
+               text_is(&st, U(&st, "§ 1 (3)"),
+                       "(3) A tag a (4) bekezdésben foglalt eltéréssel felel.") &&
+               text_is(&st, U(&st, "§ 1 (4)"), "(4) A (3) bekezdés szerinti felelősség írásbeli."),
+           "an inserted range with an inline reference");
+    cik_ap_state_free(&st);
+    reset();
+    /* the engine refuses an ambiguous boundary (boundary) and an unnamed unit (label) */
+    range(ev(AP_OP_INSERT, "§ 1 (3)", NULL, "(3) A. (4) B. (4) C.", 21000101, 1), "§ 1 (3)",
+          "§ 1 (4)");
+    refusal("§ 1 (3)", AP_R_BOUNDARY, "boundary");
+    ev(AP_OP_REENACT, "§ 1 (2)", NULL, "(2) A tag nyilatkozik. (3) A tag felel.", 21000101, 1);
+    refusal("§ 1 (2)", AP_R_LABEL, "a second unit in a one-target payload");
+}
+
+/* ---- compounds: a subtitle with its sections --------------------------------------------- */
+
+static bool title_is(const ap_node *u, const char *want) {
+    return u->has_title && u->title.n == strlen(want) && !memcmp(u->title.p, want, u->title.n);
+}
+
+static void test_compound(void) {
+    ap_state st;
+    two_subtitles = true;
+    /* subtitle 2 heads § 3: its title and its section, each to its own address */
+    ev(AP_OP_REENACT, "alcím:2", NULL, "2. Új végek 3. § (1) Az új harmadik. (2) A második rész.",
+       21000101, 1);
+    run(&st, 21001231);
+    const ap_node *a2 = U(&st, "alcím:2");
+    EXPECT(a2->det && title_is(a2, "Új végek"), "the title alone: %.*s", (int)a2->title.n,
+           a2->title.p);
+    EXPECT(U(&st, "§ 3")->det &&
+               text_is(&st, U(&st, "§ 3"), "3. § (1) Az új harmadik. (2) A második rész.") &&
+               U(&st, "§ 3 (2)")->life == AP_IN_FORCE,
+           "the contained section");
+    cik_ap_state_free(&st);
+    reset();
+    /* subtitle 1 heads § 1 and § 2: both */
+    ev(AP_OP_REENACT, "alcím:1", NULL, "1. Alapelvek 1. § Az első. 2. § A második.", 21000101, 1);
+    run(&st, 21001231);
+    EXPECT(text_is(&st, U(&st, "§ 1"), "1. § Az első.") &&
+               text_is(&st, U(&st, "§ 2"), "2. § A második.") &&
+               U(&st, "§ 1 (2)")->life == AP_REPEALED && title_is(U(&st, "alcím:1"), "Alapelvek"),
+           "a subtitle with two sections");
+    cik_ap_state_free(&st);
+    reset();
+    /* only one of the sections it heads: refused, and the sections it heads are uncertain */
+    ev(AP_OP_REENACT, "alcím:1", NULL, "1. Alapelvek 1. § Az első.", 21000101, 1);
+    run(&st, 21001231);
+    EXPECT(has_blk(U(&st, "alcím:1"), AP_B_REFUSED, AP_R_COMPOUND) && !U(&st, "§ 1")->det &&
+               !U(&st, "§ 2")->det && U(&st, "§ 3")->det,
+           "a subtitle without one of its sections");
+    cik_ap_state_free(&st);
+    reset();
+    /* a section the subtitle does not head */
+    ev(AP_OP_REENACT, "alcím:2", NULL, "2. Új végek 4. § Más.", 21000101, 1);
+    refusal("alcím:2", AP_R_COMPOUND, "a section the subtitle does not head");
+    /* a new subtitle with a section: only when the instruction names the section */
+    targets(
+        ev(AP_OP_INSERT, "alcím:2/A", NULL, "2/A. Toldás 3/A. § (1) Új. (2) Újabb.", 21000101, 1),
+        "alcím:2/A", "§ 3/A");
+    run(&st, 21001231);
+    EXPECT(U(&st, "alcím:2/A")->det && title_is(U(&st, "alcím:2/A"), "Toldás") &&
+               text_is(&st, U(&st, "§ 3/A"), "3/A. § (1) Új. (2) Újabb.") &&
+               U(&st, "§ 3/A (2)")->life == AP_IN_FORCE,
+           "a new subtitle with its named section");
+    cik_ap_state_free(&st);
+    reset();
+    ev(AP_OP_INSERT, "alcím:2/A", NULL, "2/A. Toldás 3/A. § Új.", 21000101, 1);
+    refusal("alcím:2/A", AP_R_COMPOUND, "a new subtitle's section unnamed");
+    ev(AP_OP_REENACT, "fejezet:I", NULL, "I. Új fejezet 1. § Az első.", 21000101, 1);
+    refusal("fejezet:I", AP_R_COMPOUND, "a chapter with a section");
+    /* a subtitle's payload without a section is its title, as before */
+    ev(AP_OP_REENACT, "alcím:2", NULL, "2. Záró rendelkezések", 21000101, 1);
+    run(&st, 21001231);
+    EXPECT(U(&st, "alcím:2")->det && title_is(U(&st, "alcím:2"), "Záró rendelkezések") &&
+               U(&st, "§ 3")->det && text_is(&st, U(&st, "§ 3"), "3. § A harmadik.\n"),
+           "a title alone");
+    cik_ap_state_free(&st);
+    reset();
+    /* a held compound leaves its section uncertain, not only the subtitle */
+    ev(AP_OP_REENACT, "alcím:2", NULL, "2. Új végek 3. § Az új harmadik.", 21000101, 1)->certain =
+        false;
+    run(&st, 21001231);
+    EXPECT(!U(&st, "alcím:2")->det && !U(&st, "§ 3")->det &&
+               has_blk(U(&st, "§ 3"), AP_B_HELD, -1) && U(&st, "§ 2")->det,
+           "a held compound");
+    cik_ap_state_free(&st);
+    reset();
+    /* a held compound with a section its subtitle does not head: that section's existence */
+    ev(AP_OP_REENACT, "alcím:1", NULL, "1. Új alapok 4. § Más.", 21000101, 1)->certain = false;
+    run(&st, 21001231);
+    EXPECT(!U(&st, "§ 4")->det && has_blk(U(&st, "§ 4"), AP_B_HELD, -1),
+           "a held compound's own section");
+    cik_ap_state_free(&st);
+    reset();
+    /* an unresolved time on a compound: its section stays uncertain after a later change */
+    ev(AP_OP_REENACT, "alcím:2", NULL, "2. Új végek 3. § Az új harmadik.", 0, 1);
+    ev(AP_OP_REENACT, "§ 3", NULL, "3. § Egészen új.", 21000601, 2);
+    run(&st, 21001231);
+    EXPECT(!U(&st, "§ 3")->det && has_blk(U(&st, "§ 3"), AP_B_TIME, -1), "an unresolved compound");
+    cik_ap_state_free(&st);
+    reset();
+    two_subtitles = false;
+}
+
 /* ---- allocation failure ------------------------------------------------------------------ */
 
 static long budget;
@@ -638,6 +866,8 @@ int main(void) {
     test_ranges();
     test_scopes();
     test_conflict();
+    test_payload_bounds();
+    test_compound();
     test_alloc_failure();
     if (failures) {
         fprintf(stderr, "test_apply: %d failures\n", failures);

@@ -195,6 +195,7 @@ static cik_status ensure(ap_state *st, const ap_addr *a) {
 cik_status cik_ap_state_clone(const ap_state *st, ap_state *out) {
     memset(out, 0, sizeof *out);
     out->a = st->a;
+    out->nbase = st->nbase;
     if (st->n) {
         out->node = cik_calloc(st->a, st->n, sizeof *out->node);
         if (!out->node)
@@ -235,9 +236,10 @@ const char *cik_ap_life_name(uint8_t life) {
 }
 
 const char *cik_ap_refusal_name(uint8_t r) {
-    static const char *const n[] = {"absent", "exists", "occurrence",      "label",
-                                    "state",  "anchor", "uncertain_input", "context"};
-    return r <= AP_R_CONTEXT ? n[r] : "?";
+    static const char *const n[] = {"absent",   "exists",  "occurrence",      "label",
+                                    "state",    "anchor",  "uncertain_input", "context",
+                                    "boundary", "compound"};
+    return r <= AP_R_COMPOUND ? n[r] : "?";
 }
 
 const char *cik_ap_blk_name(uint8_t k) {
@@ -389,6 +391,128 @@ static bool in_range(const ap_target *t, const ap_addr *a) {
            cik_ap_label_cmp(s->label, last_label(&t->to)) <= 0;
 }
 
+/* ---- compounds: a subtitle with its sections (C only; design § 10) ---------------------- */
+
+#define PRE_OK (-1)
+
+static bool is_container(uint8_t kind) {
+    return kind == AP_K_PART || kind == AP_K_CHAPTER || kind == AP_K_SUBTITLE;
+}
+
+/* Is the address under one of a compound payload's sections ("§ 196" in "87. A … 196. § …")? */
+static bool compound_covers(const ap_event *e, const ap_addr *a) {
+    if (!e->nsec || !e->top || e->label_bad || a->n == 0 || a->s[0].kind != AP_K_SECTION)
+        return false;
+    for (uint32_t j = 1; j < e->ntop; j++)
+        if (!strcmp(a->s[0].label, e->pay[e->top[j]].label))
+            return true;
+    return false;
+}
+
+/* The sections a base subtitle heads, by the base's document order: section labels in
+ * [*lo, *hi), from the first section after it to the first after the next container (*hi
+ * NULL: to the act's end). False when that cannot be read: the subtitle is not a base unit, a
+ * container follows it at once, or a container added after the base (live or uncertain) could
+ * lie inside the range (a subtitle numbered between this one and the next base subtitle, or
+ * any part or chapter). */
+static bool sub_range(const ap_state *st, const ap_addr *s, const char **lo, const char **hi) {
+    size_t i = 0, nb = st->nbase <= st->n ? st->nbase : st->n;
+    *lo = *hi = NULL;
+    while (i < nb && !cik_ap_addr_eq(&st->node[i].addr, s))
+        i++;
+    if (i >= nb || s->n != 1 || s->s[0].kind != AP_K_SUBTITLE)
+        return false;
+    const char *next_sub = NULL;
+    for (size_t j = i + 1; j < nb; j++) {
+        const ap_addr *x = &st->node[j].addr;
+        if (x->n != 1)
+            continue;
+        if (x->s[0].kind == AP_K_SECTION) {
+            if (!*lo)
+                *lo = x->s[0].label;
+            continue;
+        }
+        if (!*lo)
+            return false; /* heads no section */
+        for (size_t k = j + 1; k < nb && !*hi; k++)
+            if (st->node[k].addr.n == 1 && st->node[k].addr.s[0].kind == AP_K_SECTION)
+                *hi = st->node[k].addr.s[0].label;
+        for (size_t k = j; k < nb && !next_sub; k++)
+            if (st->node[k].addr.n == 1 && st->node[k].addr.s[0].kind == AP_K_SUBTITLE)
+                next_sub = st->node[k].addr.s[0].label;
+        break;
+    }
+    if (!*lo)
+        return false;
+    for (size_t j = nb; j < st->n; j++) {
+        const ap_node *u = &st->node[j];
+        if (u->addr.n != 1 || !is_container(u->addr.s[0].kind) || (u->life == AP_ABSENT && u->det))
+            continue;
+        if (u->addr.s[0].kind != AP_K_SUBTITLE)
+            return false;
+        if (cik_ap_label_cmp(u->addr.s[0].label, s->s[0].label) > 0 &&
+            (!next_sub || cik_ap_label_cmp(u->addr.s[0].label, next_sub) < 0))
+            return false;
+    }
+    return true;
+}
+
+static bool label_in(const char *l, const char *lo, const char *hi) {
+    return cik_ap_label_cmp(l, lo) >= 0 && (!hi || cik_ap_label_cmp(l, hi) < 0);
+}
+
+/* A compound with one target (the subtitle): may its sections be read from the state? They
+ * must be exactly the live sections the subtitle heads (sub_range), each determined. PRE_OK,
+ * or the refusal (AP_R_COMPOUND when they differ or cannot be read). */
+static int compound_heads(const ap_state *st, const ap_event *e) {
+    if (e->op != AP_OP_REENACT)
+        return AP_R_COMPOUND; /* a new subtitle heads nothing yet: its sections must be named */
+    const ap_node *u = cik_ap_find(st, &e->t[0].from);
+    if (!u || u->life == AP_ABSENT)
+        return u && !u->det ? AP_R_UNCERTAIN_INPUT : AP_R_ABSENT;
+    if (!u->det)
+        return AP_R_UNCERTAIN_INPUT;
+    if (!live(u->life))
+        return AP_R_STATE;
+    const char *lo, *hi;
+    if (!sub_range(st, &u->addr, &lo, &hi))
+        return AP_R_COMPOUND;
+    uint32_t cnt = 0;
+    for (size_t i = 0; i < st->n; i++) {
+        const ap_node *v = &st->node[i];
+        if (v->addr.n != 1 || v->addr.s[0].kind != AP_K_SECTION ||
+            !label_in(v->addr.s[0].label, lo, hi))
+            continue;
+        if (!v->det)
+            return AP_R_UNCERTAIN_INPUT;
+        if (live(v->life))
+            cnt++;
+    }
+    if (cnt != e->nsec)
+        return AP_R_COMPOUND;
+    for (uint32_t j = 1; j < e->ntop; j++) {
+        const char *l = e->pay[e->top[j]].label;
+        ap_addr x;
+        memset(&x, 0, sizeof x);
+        x.n = 1;
+        x.s[0].kind = AP_K_SECTION;
+        memcpy(x.s[0].label, l, AP_LABEL_MAX);
+        const ap_node *v = cik_ap_find(st, &x);
+        if (!v || !live(v->life) || !label_in(l, lo, hi))
+            return AP_R_COMPOUND;
+    }
+    return PRE_OK;
+}
+
+/* A one-target compound also covers the sections its subtitle heads in the base layout: a
+ * blocked compound leaves each of them uncertain (applied as read, it would replace them). */
+static bool heads_cover(const ap_state *st, const ap_event *e, const ap_addr *a) {
+    if (!e->nsec || e->nt != 1 || e->label_bad || a->n == 0 || a->s[0].kind != AP_K_SECTION)
+        return false;
+    const char *lo, *hi;
+    return sub_range(st, &e->t[0].from, &lo, &hi) && label_in(a->s[0].label, lo, hi);
+}
+
 /* The model's `covers (targets g)`: under a target, or under a sibling a range can name. */
 static bool ev_covers(const ap_event *e, const ap_addr *a) {
     for (uint32_t k = 0; k < e->nt; k++) {
@@ -407,7 +531,12 @@ static bool ev_covers(const ap_event *e, const ap_addr *a) {
         if (in_range(t, &cut))
             return true;
     }
-    return false;
+    return compound_covers(e, a);
+}
+
+/* ev_covers, with the sections a one-target compound's subtitle heads. */
+static bool st_covers(const ap_state *st, const ap_event *e, const ap_addr *a) {
+    return ev_covers(e, a) || heads_cover(st, e, a);
 }
 
 static bool sticky_covers(const ap_state *st, const ap_addr *a) {
@@ -450,7 +579,7 @@ static bool mark_group(ap_state *st, const ap_event *const *g, size_t ng, const 
     for (size_t i = 0; i < st->n; i++) {
         bool cov = false;
         for (size_t j = 0; j < ng && !cov; j++)
-            cov = ev_covers(g[j], &st->node[i].addr);
+            cov = st_covers(st, g[j], &st->node[i].addr);
         if (cov && !mark_node(st->a, &st->node[i], bs, nb, d))
             return false;
     }
@@ -499,8 +628,6 @@ static void journal_free(ap_state *st, ap_journal *j) {
 }
 
 /* ---- preconditions: the model's preOp, with scopes and context --------------------------- */
-
-#define PRE_OK (-1)
 
 static size_t total_whole(const ap_state *st, const ap_addr *t, const ap_buf *old) {
     size_t c = 0;
@@ -881,7 +1008,7 @@ static int expand(const ap_state *st, const ap_event *e, ap_uops *out) {
     out->n = 0;
     uint32_t used = 0;
     if ((e->op == AP_OP_REENACT || e->op == AP_OP_INSERT) && e->label_bad)
-        return AP_R_LABEL;
+        return e->bad_code ? e->bad_code : AP_R_LABEL;
     for (uint32_t k = 0; k < e->nt; k++) {
         const ap_target *t = &e->t[k];
         ap_addr list[512];
@@ -943,6 +1070,27 @@ static int expand(const ap_state *st, const ap_event *e, ap_uops *out) {
                 memcpy(o->lbl, e->pay[e->top[used]].label, AP_LABEL_MAX);
                 used++;
             }
+        }
+    }
+    if ((e->op == AP_OP_REENACT || e->op == AP_OP_INSERT) && e->nsec && e->nt == 1 && used == 1) {
+        /* a compound with one target: its sections, each to its own address, when they are
+         * exactly the ones the subtitle heads */
+        int r = compound_heads(st, e);
+        if (r != PRE_OK)
+            return r;
+        for (uint32_t j = 1; j < e->ntop; j++) {
+            if (!grow(st->a, (void **)&out->o, &out->cap, out->n + 1, sizeof *out->o, AP_NODES_MAX))
+                return -2;
+            ap_uop *o = &out->o[out->n++];
+            memset(o, 0, sizeof *o);
+            o->e = e;
+            o->target.n = 1;
+            o->target.s[0].kind = AP_K_SECTION;
+            memcpy(o->target.s[0].label, e->pay[e->top[j]].label, AP_LABEL_MAX);
+            o->pay = &e->pay[e->top[j]];
+            o->npay = e->top[j + 1] - e->top[j];
+            memcpy(o->lbl, e->pay[e->top[j]].label, AP_LABEL_MAX);
+            used++;
         }
     }
     if ((e->op == AP_OP_REENACT || e->op == AP_OP_INSERT) && used != e->ntop)
@@ -1007,6 +1155,17 @@ static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32
                     st->sticky[st->nsticky++] =
                         g[k]->t[t].range ? parent_of(&g[k]->t[t].from) : g[k]->t[t].from;
                 }
+        /* a compound's unresolved time covers its sections and those its subtitle heads */
+        for (size_t k = 0; k < ng && unresolved; k++)
+            for (size_t i = 0; i < st->n && g[k]->nsec; i++) {
+                const ap_addr *a = &st->node[i].addr;
+                if (a->n != 1 || !(compound_covers(g[k], a) || heads_cover(st, g[k], a)))
+                    continue;
+                if (!grow(st->a, (void **)&st->sticky, &st->capsticky, st->nsticky + 1,
+                          sizeof *st->sticky, AP_NODES_MAX))
+                    return false;
+                st->sticky[st->nsticky++] = *a;
+            }
         return true;
     }
     ap_journal j = {NULL, 0, 0};
@@ -1130,6 +1289,12 @@ static bool touches_under(const ap_state *st, const ap_event *e, const ap_event 
     }
     if (e->has_anchor && ev_covers(h, &e->anchor))
         return true;
+    /* a compound's sections, and those its subtitle heads */
+    for (size_t i = 0; i < st->n && e->nsec; i++) {
+        const ap_addr *a = &st->node[i].addr;
+        if (a->n == 1 && (compound_covers(e, a) || heads_cover(st, e, a)) && st_covers(st, h, a))
+            return true;
+    }
     return false;
 }
 
@@ -1171,9 +1336,9 @@ static bool commutes(const ap_state *s0, const ap_sched *sc, size_t gi, size_t g
             const ap_node *u = &x.node[i], *v = &y.node[i];
             bool cov = false;
             for (size_t k = 0; k < ng && !cov; k++)
-                cov = ev_covers(g[k], &u->addr);
+                cov = st_covers(s0, g[k], &u->addr);
             for (size_t k = 0; k < nh && !cov; k++)
-                cov = ev_covers(h[k], &u->addr);
+                cov = st_covers(s0, h[k], &u->addr);
             if (!cov)
                 continue;
             same = u->det && v->det && u->life == v->life && buf_eq(&u->text, &v->text) &&
@@ -1221,9 +1386,9 @@ static bool step_block(ap_state *st, const ap_sched *sc, size_t g0, size_t g1) {
                 for (size_t q = 0; q < st->n && ok; q++) {
                     bool cov = false;
                     for (size_t k = 0; k < ng && !cov; k++)
-                        cov = ev_covers(g[k], &st->node[q].addr);
+                        cov = st_covers(st, g[k], &st->node[q].addr);
                     for (size_t k = 0; k < nh && !cov; k++)
-                        cov = ev_covers(h[k], &st->node[q].addr);
+                        cov = st_covers(st, h[k], &st->node[q].addr);
                     if (cov)
                         ok = mark_node(st->a, &st->node[q], bs, 2, d);
                 }
@@ -1296,108 +1461,167 @@ void cik_ap_event_free(const cik_alloc *a, ap_event *e) {
     memset(e, 0, sizeof *e);
 }
 
-/* Splits the payload into units of the kind: [unit, its subtree] each. */
-static cik_status split_payload(const cik_alloc *a, ap_event *e, uint8_t kind) {
-    const char *t = e->new_.p ? e->new_.p : "";
-    size_t n = e->new_.n;
-    /* the units at the top level: a sequence of labels of the kind */
-    size_t starts[512];
-    char labs[512][AP_LABEL_MAX];
-    size_t ns = 0;
-    char lab[AP_LABEL_MAX];
-    size_t used;
-    size_t p0 = 0;
-    while (p0 < n && is_ws(t[p0]))
-        p0++;
-    if (!cik_ap_leading_label(kind, t + p0, n - p0, lab, &used)) {
+/* Appends one payload unit [b, en) of the kind, split into its subtree, as top unit k. */
+static cik_status add_unit(const cik_alloc *a, ap_event *e, const char *t, size_t b, size_t en,
+                           uint8_t kind, const char label[AP_LABEL_MAX], uint32_t k) {
+    while (en > b && is_ws(t[en - 1]))
+        en--;
+    ap_split sp;
+    cik_status s = cik_ap_split(a, kind, t + b, en - b, &sp);
+    if (s != CIK_OK)
+        return s;
+    if (sp.status != AP_SPLIT_OK) {
         e->label_bad = true;
+        e->bad_code = AP_R_LABEL;
+        cik_ap_split_free(a, &sp);
         return CIK_OK;
     }
-    starts[ns] = p0;
-    memcpy(labs[ns++], lab, AP_LABEL_MAX);
-    if (e->nt > 1 || (e->nt == 1 && e->t[0].range)) {
-        /* further units: the next label of the kind after white space */
-        for (size_t p = p0 + used; p < n && ns < 512; p++) {
-            if (!is_ws(t[p - 1]))
-                continue;
-            char l2[AP_LABEL_MAX];
-            size_t u2;
-            if (!cik_ap_leading_label(kind, t + p, n - p, l2, &u2))
-                continue;
-            bool expected = false;
-            if (e->t[0].range)
-                expected = cik_ap_label_cmp(l2, labs[ns - 1]) > 0 &&
-                           cik_ap_label_cmp(l2, last_label(&e->t[0].to)) <= 0;
-            else if (ns < e->nt)
-                expected = !strcmp(l2, last_label(&e->t[ns].from));
-            if (expected) {
-                starts[ns] = p;
-                memcpy(labs[ns++], l2, AP_LABEL_MAX);
-                p += u2 - 1;
-            }
-        }
+    e->top[k] = e->npay;
+    size_t bytes;
+    if (cik_mul_overflow((size_t)e->npay + sp.n, sizeof *e->pay, &bytes) ||
+        (size_t)e->npay + sp.n > AP_NODES_MAX) {
+        cik_ap_split_free(a, &sp);
+        return cik_fail(CIK_ERROR_LIMIT, "apply: payload too large");
     }
-    e->top = cik_calloc(a, ns + 1, sizeof *e->top);
-    if (!e->top)
+    ap_part *q = cik_realloc(a, e->pay, bytes);
+    if (!q) {
+        cik_ap_split_free(a, &sp);
         return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
-    for (size_t k = 0; k < ns; k++) {
-        size_t b = starts[k], en = k + 1 < ns ? starts[k + 1] : n;
-        while (en > b && is_ws(t[en - 1]))
-            en--;
-        ap_split sp;
-        cik_status s = cik_ap_split(a, kind, t + b, en - b, &sp);
-        if (s != CIK_OK)
-            return s;
-        if (sp.status != AP_SPLIT_OK) {
-            e->label_bad = true;
-            cik_ap_split_free(a, &sp);
-            return CIK_OK;
+    }
+    e->pay = q;
+    for (size_t i = 0; i < sp.n; i++) {
+        ap_part *pt = &e->pay[e->npay];
+        memset(pt, 0, sizeof *pt);
+        /* the relative address: the path of labels from the unit down to piece i */
+        size_t chain[AP_DEPTH_MAX];
+        size_t depth = 0;
+        for (size_t c = i; c != 0 && c != UINT32_MAX && depth < AP_DEPTH_MAX; c = sp.p[c].parent)
+            chain[depth++] = c;
+        pt->rel.n = (uint8_t)depth;
+        for (size_t d = 0; d < depth; d++) {
+            const ap_piece *pc = &sp.p[chain[depth - 1 - d]];
+            pt->rel.s[d].kind = pc->kind;
+            memcpy(pt->rel.s[d].label, pc->label, AP_LABEL_MAX);
         }
-        e->top[k] = e->npay;
-        size_t bytes;
-        if (cik_mul_overflow((size_t)e->npay + sp.n, sizeof *e->pay, &bytes)) {
-            cik_ap_split_free(a, &sp);
-            return cik_fail(CIK_ERROR_LIMIT, "apply: payload too large");
-        }
-        ap_part *q = cik_realloc(a, e->pay, bytes);
-        if (!q) {
+        memcpy(pt->label, sp.p[i].label, AP_LABEL_MAX);
+        const ap_piece *pc = &sp.p[i];
+        pt->kind = i == 0 ? kind : pc->kind;
+        if (!buf_set(a, &pt->text, t + b + pc->text.b, pc->text.e - pc->text.b) ||
+            !buf_set(a, &pt->close, t + b + pc->close.b, pc->close.e - pc->close.b) ||
+            !buf_set(a, &pt->title, t + b + pc->title.b,
+                     pc->has_title ? pc->title.e - pc->title.b : 0)) {
             cik_ap_split_free(a, &sp);
             return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
         }
-        e->pay = q;
-        for (size_t i = 0; i < sp.n; i++) {
-            ap_part *pt = &e->pay[e->npay];
-            memset(pt, 0, sizeof *pt);
-            /* the relative address: the path of labels from the unit down to piece i */
-            size_t chain[AP_DEPTH_MAX];
-            size_t depth = 0;
-            for (size_t c = i; c != 0 && c != UINT32_MAX && depth < AP_DEPTH_MAX;
-                 c = sp.p[c].parent)
-                chain[depth++] = c;
-            pt->rel.n = (uint8_t)depth;
-            for (size_t d = 0; d < depth; d++) {
-                const ap_piece *pc = &sp.p[chain[depth - 1 - d]];
-                pt->rel.s[d].kind = pc->kind;
-                memcpy(pt->rel.s[d].label, pc->label, AP_LABEL_MAX);
-            }
-            memcpy(pt->label, sp.p[i].label, AP_LABEL_MAX);
-            const ap_piece *pc = &sp.p[i];
-            if (!buf_set(a, &pt->text, t + b + pc->text.b, pc->text.e - pc->text.b) ||
-                !buf_set(a, &pt->close, t + b + pc->close.b, pc->close.e - pc->close.b) ||
-                !buf_set(a, &pt->title, t + b + pc->title.b,
-                         pc->has_title ? pc->title.e - pc->title.b : 0)) {
-                cik_ap_split_free(a, &sp);
-                return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
-            }
-            pt->has_title = pc->has_title;
-            e->npay++;
-        }
-        memcpy(e->pay[e->top[k]].label, labs[k], AP_LABEL_MAX);
-        cik_ap_split_free(a, &sp);
+        pt->has_title = pc->has_title;
+        e->npay++;
     }
-    e->top[ns] = e->npay;
-    e->ntop = (uint32_t)ns;
+    memcpy(e->pay[e->top[k]].label, label, AP_LABEL_MAX);
+    cik_ap_split_free(a, &sp);
     return CIK_OK;
+}
+
+static void bad_payload(ap_event *e, uint8_t code) {
+    e->label_bad = true;
+    e->bad_code = code;
+}
+
+static uint8_t pb_code(ap_pb_status s) {
+    return s == AP_PB_AMBIGUOUS ? AP_R_BOUNDARY : AP_R_LABEL;
+}
+
+/* Splits the payload into units of the kind: [unit, its subtree] each, at the boundaries
+ * cik_ap_payload_bounds finds (design § 10). A container's payload is its title, unless it
+ * holds sections: then a subtitle's is a compound (the subtitle's title, then each section;
+ * nsec), any other container's is refused AP_R_COMPOUND. */
+static cik_status split_payload(const cik_alloc *a, ap_event *e, uint8_t kind) {
+    const char *t = e->new_.p ? e->new_.p : "";
+    size_t n = e->new_.n;
+    bool range = e->t[0].range;
+    ap_bounds *bd = cik_calloc(a, 1, sizeof *bd);
+    if (!bd)
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
+    cik_status s = CIK_OK;
+    if (is_container(kind)) {
+        char lab[AP_LABEL_MAX];
+        size_t used = 0, p0 = 0;
+        while (p0 < n && is_ws(t[p0]))
+            p0++;
+        if (!cik_ap_leading_label(kind, t + p0, n - p0, lab, &used)) {
+            bad_payload(e, AP_R_LABEL);
+            goto done;
+        }
+        s = cik_ap_payload_bounds(a, AP_K_SECTION, t, n, AP_PB_CHAIN, NULL, 0, NULL, p0 + used, bd);
+        if (s != CIK_OK)
+            goto done;
+        if (bd->status != AP_PB_OK) {
+            bad_payload(e, pb_code(bd->status));
+            goto done;
+        }
+        uint32_t nsec = (uint32_t)bd->n;
+        if (nsec == 0 && (e->nt > 1 || range)) {
+            bad_payload(e, AP_R_COMPOUND); /* a list or range of containers */
+            goto done;
+        }
+        if (nsec > 0) {
+            /* a compound: a subtitle with its sections, one target or the sections named */
+            bool named = e->nt == 1 + nsec;
+            for (uint32_t j = 1; j < e->nt && named; j++) {
+                const ap_addr *x = &e->t[j].from;
+                named = !e->t[j].range && x->n == 1 && x->s[0].kind == AP_K_SECTION &&
+                        !strcmp(x->s[0].label, bd->label[j - 1]);
+            }
+            if (kind != AP_K_SUBTITLE || range || (e->nt != 1 && !named) ||
+                nsec + 1 > AP_PAY_UNITS_MAX) {
+                bad_payload(e, AP_R_COMPOUND);
+                goto done;
+            }
+        }
+        e->top = cik_calloc(a, (size_t)nsec + 2, sizeof *e->top);
+        if (!e->top) {
+            s = cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
+            goto done;
+        }
+        s = add_unit(a, e, t, p0, nsec ? bd->at[0] : n, kind, lab, 0);
+        for (uint32_t j = 0; j < nsec && s == CIK_OK && !e->label_bad; j++)
+            s = add_unit(a, e, t, bd->at[j], j + 1 < nsec ? bd->at[j + 1] : n, AP_K_SECTION,
+                         bd->label[j], j + 1);
+        if (s == CIK_OK && !e->label_bad) {
+            e->ntop = 1 + nsec;
+            e->nsec = nsec;
+            e->top[e->ntop] = e->npay;
+        }
+        goto done;
+    }
+    /* the expected labels: the targets' (a list), or a range's end */
+    const char *expect[AP_PAY_UNITS_MAX];
+    size_t k = 0;
+    for (uint32_t j = 0; j < e->nt && k < AP_PAY_UNITS_MAX; j++)
+        expect[k++] = e->t[j].from.n ? e->t[j].from.s[e->t[j].from.n - 1].label : "";
+    const ap_addr *to = &e->t[0].to;
+    s = cik_ap_payload_bounds(a, kind, t, n, range ? AP_PB_RANGE : AP_PB_LIST, expect, k,
+                              to->n ? to->s[to->n - 1].label : "", 0, bd);
+    if (s != CIK_OK)
+        goto done;
+    if (bd->status != AP_PB_OK) {
+        bad_payload(e, pb_code(bd->status));
+        goto done;
+    }
+    e->top = cik_calloc(a, bd->n + 1, sizeof *e->top);
+    if (!e->top) {
+        s = cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
+        goto done;
+    }
+    for (size_t j = 0; j < bd->n && s == CIK_OK && !e->label_bad; j++)
+        s = add_unit(a, e, t, bd->at[j], j + 1 < bd->n ? bd->at[j + 1] : n, kind, bd->label[j],
+                     (uint32_t)j);
+    if (s == CIK_OK && !e->label_bad) {
+        e->ntop = (uint32_t)bd->n;
+        e->top[e->ntop] = e->npay;
+    }
+done:
+    cik_free(a, bd);
+    return s;
 }
 
 cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
@@ -1405,6 +1629,8 @@ cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: prepare: bad arguments");
     if (n > AP_EVENTS_MAX)
         return cik_fail(CIK_ERROR_LIMIT, "apply: more than %u events", AP_EVENTS_MAX);
+    if (st->nbase == 0)
+        st->nbase = st->n; /* the base's units, before any the events add */
     ap_addr root;
     memset(&root, 0, sizeof root);
     cik_status s = ensure(st, &root);
@@ -1434,7 +1660,8 @@ cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
                 base = parent_of(t0);
                 if (base.n >= AP_DEPTH_MAX)
                     continue;
-                base.s[base.n].kind = kind;
+                /* a compound's sections are the act's: the subtitle's parent is the act */
+                base.s[base.n].kind = e->nsec && j > 0 ? AP_K_SECTION : kind;
                 memcpy(base.s[base.n].label, e->pay[e->top[j]].label, AP_LABEL_MAX);
                 base.n++;
             }

@@ -9,7 +9,7 @@
  *       exactly once, or the split is refused: exit 1 with the refusal and its byte offset.
  *
  *   amend-apply --base BASE.json --events EVENTS.jsonl --out DIR (--date YYYY-MM-DD)...
- *       [--dates FILE]
+ *       [--dates FILE] [--payloads FILE]
  *       Applies the events effective by each date to the base and writes DIR/DATE.jsonl, one
  *       line per unit that exists or whose existence is uncertain:
  *       {"address","kind","state","determined","own_determined","partly","text","own_text",
@@ -17,7 +17,9 @@
  *        "uncertain_descendants":[…]}
  *       "text" is the unit's full text (own words, live descendants, closing words) when it
  *       and every descendant are determined, else null; "partly" when the unit is determined
- *       and a descendant is not (design § 6 rule 3).
+ *       and a descendant is not (design § 6 rule 3). --payloads writes each REENACT and INSERT
+ *       payload's split (its units and their parts, or its refusal) to FILE, one line per
+ *       event.
  *
  * The event format (one JSON object per line):
  *   {"id", "instruction", "op": REENACT|INSERT|REPLACE_TEXT|REPEAL_TEXT|REPEAL|ANNUL|
@@ -770,8 +772,58 @@ static void write_units(const ap_state *st, FILE *f, const ev_meta *mt) {
     }
 }
 
+/* --payloads: each REENACT and INSERT payload's split, one JSON line per event:
+ * {"id","refusal": the payload's refusal or null,"units":[{"label","kind","parts":
+ * [{"rel","text","close","title"}]}]} */
+static void write_payloads(const char *path, const ap_event *ev, const ev_meta *mt, size_t n) {
+    FILE *f = fopen(path, "wb");
+    if (!f)
+        die("cannot write %s", path);
+    for (size_t i = 0; i < n; i++) {
+        const ap_event *e = &ev[i];
+        if (e->op != AP_OP_REENACT && e->op != AP_OP_INSERT)
+            continue;
+        fprintf(f, "{\"id\":");
+        out_str(f, mt[i].id, strlen(mt[i].id));
+        fprintf(f, ",\"refusal\":");
+        if (e->label_bad) {
+            const char *r = cik_ap_refusal_name(e->bad_code ? e->bad_code : AP_R_LABEL);
+            out_str(f, r, strlen(r));
+        } else
+            fprintf(f, "null");
+        fprintf(f, ",\"units\":[");
+        for (uint32_t j = 0; j < e->ntop && !e->label_bad; j++) {
+            const ap_part *t = &e->pay[e->top[j]];
+            fprintf(f, "%s{\"label\":", j ? "," : "");
+            out_str(f, t->label, strlen(t->label));
+            fprintf(f, ",\"kind\":\"%s\",\"parts\":[",
+                    kind_names[t->kind < AP_K_KINDS ? t->kind : 0]);
+            for (uint32_t q = e->top[j]; q < e->top[j + 1]; q++) {
+                const ap_part *pt = &e->pay[q];
+                char rs[256];
+                addr_str(&pt->rel, rs, sizeof rs);
+                fprintf(f, "%s{\"rel\":", q > e->top[j] ? "," : "");
+                out_str(f, rs, strlen(rs));
+                fprintf(f, ",\"text\":");
+                out_str(f, pt->text.p ? pt->text.p : "", pt->text.n);
+                fprintf(f, ",\"close\":");
+                out_str(f, pt->close.p ? pt->close.p : "", pt->close.n);
+                fprintf(f, ",\"title\":");
+                if (pt->has_title)
+                    out_str(f, pt->title.p ? pt->title.p : "", pt->title.n);
+                else
+                    fprintf(f, "null");
+                fputc('}', f);
+            }
+            fprintf(f, "]}");
+        }
+        fprintf(f, "]}\n");
+    }
+    fclose(f);
+}
+
 static int do_apply(const char *base, const char *events, const char *out, uint32_t *dates,
-                    size_t nd) {
+                    size_t nd, const char *payloads) {
     cik_alloc a;
     cik_alloc_init(&a, NULL);
     ap_state st0;
@@ -782,6 +834,8 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
     ap_event *ev = load_events(&a, events, &n, &mt);
     if (cik_ap_prepare(&st0, ev, n) != CIK_OK)
         die("%s", cik_last_error());
+    if (payloads)
+        write_payloads(payloads, ev, mt, n);
     if (MKDIR(out) != 0 && errno != EEXIST)
         die("cannot create %s", out);
     for (size_t k = 0; k < nd; k++) {
@@ -834,6 +888,7 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
 
 int main(int argc, char **argv) {
     const char *split = NULL, *kind = "act", *base = NULL, *events = NULL, *out = NULL;
+    const char *payloads = NULL;
     uint32_t dates[4096];
     size_t nd = 0;
     for (int i = 1; i < argc; i++) {
@@ -847,6 +902,8 @@ int main(int argc, char **argv) {
             events = argv[++i];
         else if (!strcmp(argv[i], "--out") && i + 1 < argc)
             out = argv[++i];
+        else if (!strcmp(argv[i], "--payloads") && i + 1 < argc)
+            payloads = argv[++i];
         else if (!strcmp(argv[i], "--date") && i + 1 < argc && nd < 4096)
             dates[nd++] = parse_date(argv[++i]);
         else if (!strcmp(argv[i], "--dates") && i + 1 < argc) {
@@ -868,7 +925,7 @@ int main(int argc, char **argv) {
         } else {
             fprintf(stderr, "usage: amend-apply --split FILE [--kind KIND]\n"
                             "       amend-apply --base BASE.json --events EVENTS.jsonl --out DIR "
-                            "(--date YYYY-MM-DD)... [--dates FILE]\n");
+                            "(--date YYYY-MM-DD)... [--dates FILE] [--payloads FILE]\n");
             return 2;
         }
     }
@@ -876,5 +933,5 @@ int main(int argc, char **argv) {
         return do_split(split, kind);
     if (!base || !events || !out || nd == 0)
         die("%s", "--base, --events, --out and a date are required");
-    return do_apply(base, events, out, dates, nd);
+    return do_apply(base, events, out, dates, nd, payloads);
 }

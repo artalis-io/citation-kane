@@ -16,8 +16,10 @@
  *
  * Beyond the model (tested by test/test_apply.c): real texts with scopes (the whole subtree,
  * opening words, closing words, a sentence, a title), target ranges and lists expanded at
- * application time, payloads split into subtrees by the structural splitter, the context
- * check (refusal AP_R_CONTEXT, skipped with a note when the parent is uncertain).
+ * application time, payloads split into subtrees by the structural splitter at the unit
+ * boundaries cik_ap_payload_bounds finds (refusals AP_R_LABEL, AP_R_BOUNDARY), a subtitle's
+ * payload with its sections applied as a compound (refusal AP_R_COMPOUND), the context check
+ * (refusal AP_R_CONTEXT, skipped with a note when the parent is uncertain).
  *
  * Addresses. A unit is a path of (kind, label): "§ 9 (2) a) aa)" is section 9, paragraph 2,
  * point a, subpoint aa; containers (part, chapter, subtitle) are numbered across the act and
@@ -134,6 +136,54 @@ bool cik_ap_split_accounts(const ap_split *s, size_t n, size_t *bad);
  * "(2a) …", "b" for "b) …", "87" for a subtitle "87. …"); its length, 0 when none. */
 size_t cik_ap_leading_label(uint8_t kind, const char *t, size_t n, char *label, size_t *used);
 
+/* ---- payload boundaries ------------------------------------------------------------------ */
+
+#define AP_PAY_UNITS_MAX 512u
+
+typedef enum {
+    AP_PB_OK = 0,
+    AP_PB_NO_LABEL,  /* the payload does not start with a label of the kind */
+    AP_PB_LABEL,     /* a unit start whose label the expectation does not name */
+    AP_PB_AMBIGUOUS, /* a label that can be read both as a unit start and as a reference, or
+                        a label that could start a unit at two places */
+    AP_PB_LIMIT      /* more than AP_PAY_UNITS_MAX units */
+} ap_pb_status;
+
+typedef enum {
+    AP_PB_LIST = 0, /* the units are the labels expect[0..k), in order */
+    AP_PB_RANGE,    /* successive labels from the first up to range_to */
+    AP_PB_CHAIN     /* sections inside a container's payload: successive labels from the
+                       first found after `from` (no unit at the payload's start) */
+} ap_pb_mode;
+
+/* The top-level unit starts of a payload of units of a kind (design § 10).
+ *
+ * A candidate is a label of the kind where a unit may start (at a line start in a multi-line
+ * payload, after white space in a single-line one), outside „…”. It is a reference, not a
+ * unit start, when the word before makes it one (an article or "§"; for paragraphs and
+ * sections also a conjunction, a dash or "szerinti"; for points "bekezdés…") or the words
+ * after do ("bekezdés…", "pont…", "§", "alpont"…, also after joined labels: "(2) és (4)
+ * bekezdése"). A reference whose preceding text ends a sentence or clause (".", ":", ";") can
+ * be read both ways: ambiguous. Every other candidate must be the next expected label, or a
+ * subpoint of the current point; an expected label at a second place, or an ambiguous
+ * candidate, is AP_PB_AMBIGUOUS, and any other label AP_PB_LABEL. Never guesses.
+ *
+ * In AP_PB_LIST and AP_PB_RANGE the first unit starts at the payload's first non-blank byte
+ * (its label is checked against the target by the engine's precondition; expect[0] is not
+ * used); `from` is unused. Errors only for memory. */
+typedef struct {
+    size_t at[AP_PAY_UNITS_MAX];
+    char label[AP_PAY_UNITS_MAX][AP_LABEL_MAX];
+    size_t n;
+    ap_pb_status status;
+    size_t where;
+    char why[160];
+} ap_bounds;
+
+cik_status cik_ap_payload_bounds(const cik_alloc *a, uint8_t kind, const char *t, size_t n,
+                                 ap_pb_mode mode, const char *const *expect, size_t k,
+                                 const char *range_to, size_t from, ap_bounds *out);
+
 /* ---- the engine -------------------------------------------------------------------------- */
 
 typedef enum { AP_ABSENT = 0, AP_AWAITING, AP_IN_FORCE, AP_REPEALED, AP_NEVER } ap_life;
@@ -157,7 +207,10 @@ typedef enum {
     AP_R_STATE,
     AP_R_ANCHOR,
     AP_R_UNCERTAIN_INPUT,
-    AP_R_CONTEXT
+    AP_R_CONTEXT,
+    AP_R_BOUNDARY, /* a payload's unit boundaries are ambiguous (cik_ap_payload_bounds) */
+    AP_R_COMPOUND  /* an unsupported compound replacement: a container payload with sections
+                      that are not exactly the ones it heads or the instruction names */
 } ap_refusal;
 
 typedef enum {
@@ -209,6 +262,7 @@ typedef struct {
     ap_buf text, close, title;
     bool has_title;
     char label[AP_LABEL_MAX]; /* its leading label */
+    uint8_t kind;             /* its kind (0: the target's) */
 } ap_part;
 
 typedef struct {
@@ -234,12 +288,20 @@ typedef struct {
     ap_buf old, new_;
     /* REENACT, INSERT: the payload split into units of the targets' kind (cik_ap_prepare):
      * unit j is parts [top[j], top[j + 1]) (top[ntop] == npay), each relative to its unit;
-     * label_bad when the payload has no readable label or its split is ambiguous */
+     * label_bad when the payload cannot be split, with the refusal bad_code (0: AP_R_LABEL):
+     * AP_R_LABEL no readable label, labels the targets do not name, or a unit's own split
+     * refused; AP_R_BOUNDARY an ambiguous unit boundary; AP_R_COMPOUND an unsupported
+     * compound. A subtitle's payload with sections (nsec > 0) is a compound: unit 0 is the
+     * subtitle (its title only), units 1..nsec its sections; with one target they must be
+     * exactly the sections the subtitle heads when applied, else the instruction names them
+     * as its further targets */
     ap_part *pay;
     uint32_t npay;
     uint32_t *top;
     uint32_t ntop;
+    uint32_t nsec;
     bool label_bad;
+    uint8_t bad_code;
     bool has_anchor;
     ap_addr anchor;
     bool has_ctx_open, has_ctx_close;
@@ -254,6 +316,7 @@ typedef struct {
     size_t nsticky, capsticky;
     uint32_t *applied;
     size_t napplied, capapplied;
+    size_t nbase; /* the base's units: node[0..nbase), in document order (cik_ap_prepare) */
 } ap_state;
 
 /* A state from a base: units in document order, each with its address, text, closing text,
@@ -267,9 +330,10 @@ void cik_ap_state_free(ap_state *st);
 const ap_node *cik_ap_find(const ap_state *st, const ap_addr *a);
 
 /* Prepares events (their ids must be their indices): splits each REENACT and INSERT payload
- * (new_) into units of its targets' kind (unless top is already set), and adds to the state's
- * universe every address the events can read or create (targets, their ancestors, anchors, payload
- * units), absent. */
+ * (new_) into units of its targets' kind (unless top is already set; a subtitle's into the
+ * subtitle and its sections), records the base's extent (nbase) on the first call, and adds to the
+ * state's universe every address the events can read or create (targets, their ancestors, anchors,
+ * payload units), absent. */
 cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n);
 void cik_ap_event_free(const cik_alloc *a, ap_event *e);
 /* A copy of a state (the commutation check uses it). */

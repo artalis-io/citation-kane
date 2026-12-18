@@ -10,6 +10,10 @@
  * bekezdés", "a) és b) pontja"). It refuses rather than guesses: a second place where a
  * child of the same kind could start inside a child is AP_SPLIT_AMBIGUOUS.
  *
+ * A payload's top-level unit starts are found by cik_ap_payload_bounds: a label of the targets'
+ * kind is a unit start only on the evidence (position, not a reference by the words before and
+ * after it, the next expected label), and two readings are refused, never chosen (apply.h).
+ *
  * Limit: closing words ("záró szövegrész") after a unit's last child are not told apart from
  * the last child's text; they are read as the child's, and the parent is flagged
  * possible_close when the child's text has a line break after "," or ";".
@@ -356,6 +360,128 @@ static bool reference_after(const char *t, size_t n, size_t q, uint8_t kind, boo
         return false;
     }
     return false;
+}
+
+/* The word before p, white space skipped: [*wb, *we), false when none. */
+static bool word_before(const char *t, size_t p, size_t *wb, size_t *we) {
+    size_t q = p;
+    while (q > 0 && is_ws(t[q - 1]))
+        q--;
+    if (q == 0)
+        return false;
+    size_t b = q;
+    while (b > 0 && !is_ws(t[b - 1]))
+        b--;
+    *wb = b;
+    *we = q;
+    return true;
+}
+
+static bool word_is(const char *t, size_t b, size_t e, const char *w) {
+    size_t l = strlen(w);
+    if (e - b != l)
+        return false;
+    /* the first letter in either case ("A (3) bekezdés" at a sentence start) */
+    if (l && t[b] != w[0] && !(is_upper_ascii(t[b]) && t[b] - 'A' + 'a' == w[0]))
+        return false;
+    return l < 2 || memcmp(t + b + 1, w + 1, l - 1) == 0;
+}
+
+/* Before a label at p: does the preceding word make it a reference? An article ("a (4)
+ * bekezdés", "az a) pont", "e (2) bekezdés"), a section sign ("61. § (2)"); for paragraphs
+ * and sections also a conjunction, a dash or "szerinti" ("(2) és (4) bekezdése", "(2)–(4)"),
+ * which a point may follow ("…, és d) …"); for points a paragraph reference ("(1) bekezdés
+ * l) pontja"). */
+static bool reference_before(const char *t, size_t p, uint8_t kind) {
+    size_t b, e;
+    if (!word_before(t, p, &b, &e))
+        return false;
+    static const char *const articles[] = {"a", "az", "e", "\xC2\xA7"};
+    static const char *const joins[] = {"\xC3\xA9s", "vagy",         "illetve",
+                                        "valamint",  "szerinti",     "\xE2\x80\x93",
+                                        "-",         "\xE2\x80\x94", "ill."};
+    for (size_t j = 0; j < sizeof articles / sizeof articles[0]; j++)
+        if (word_is(t, b, e, articles[j]))
+            return true;
+    if (kind == AP_K_PARAGRAPH || kind == AP_K_SECTION) {
+        for (size_t j = 0; j < sizeof joins / sizeof joins[0]; j++)
+            if (word_is(t, b, e, joins[j]))
+                return true;
+    } else if (e - b >= 6 && !memcmp(t + b, "bekezd", 6))
+        return true;
+    return false;
+}
+
+/* Lower-case first letter (ASCII, or á é í ó ö ő ú ü ű in UTF-8). */
+static bool lower_at(const char *t, size_t n, size_t p) {
+    if (p >= n)
+        return false;
+    if (is_lower(t[p]))
+        return true;
+    if (p + 1 < n) {
+        unsigned char c0 = (unsigned char)t[p], c1 = (unsigned char)t[p + 1];
+        if (c0 == 0xC3 && (c1 == 0xA1 || c1 == 0xA9 || c1 == 0xAD || c1 == 0xB3 || c1 == 0xB6 ||
+                           c1 == 0xBA || c1 == 0xBC))
+            return true;
+        if (c0 == 0xC5 && (c1 == 0x91 || c1 == 0xB1))
+            return true;
+    }
+    return false;
+}
+
+/* After a paragraph's or section's label token ending at q: do the words go on in lower case
+ * ("(4) bekezdésben", "53. § szerinti", "148. § (1) bekezdés a) pont")? A paragraph's and a
+ * section's own words start in upper case (a section's after its first paragraph's label);
+ * points start in lower case, so this test is not theirs. */
+static bool lower_after(const char *t, size_t n, size_t q, uint8_t kind) {
+    if (kind != AP_K_PARAGRAPH && kind != AP_K_SECTION)
+        return false;
+    for (int guard = 0; guard < 16; guard++) {
+        while (q < n && is_ws(t[q]))
+            q++;
+        bool moved = false;
+        if (kind == AP_K_SECTION && q < n && t[q] == '(') {
+            /* "196. § (1) …", "69. § (1)–(2) bekezdés": the paragraph's words decide */
+            size_t r = q + 1;
+            while (r < n && r - q < 6 && (is_digit(t[r]) || is_lower(t[r])))
+                r++;
+            if (r > q + 1 && r < n && is_digit(t[q + 1]) && t[r] == ')') {
+                q = r + 1;
+                moved = true;
+            }
+        }
+        if (!moved)
+            for (size_t j = 0; j < sizeof joiners / sizeof joiners[0]; j++)
+                if (kind == AP_K_SECTION && starts(t + q, n - q, joiners[j])) {
+                    q += strlen(joiners[j]);
+                    moved = true;
+                    break;
+                }
+        if (!moved)
+            return lower_at(t, n, q);
+    }
+    return false;
+}
+
+/* Structural evidence before a label at p: the text before it ends a sentence or a clause
+ * (":" or ";", or "." not after a number or a short capitalised word, an abbreviation:
+ * "[Btk.", "Kszvmtv.", "2013."), or there is none. */
+static bool unit_end_before(const char *t, size_t p) {
+    size_t q = p;
+    while (q > 0 && is_ws(t[q - 1]))
+        q--;
+    if (q == 0 || t[q - 1] == ':' || t[q - 1] == ';')
+        return true;
+    if (t[q - 1] != '.')
+        return false;
+    size_t b, e;
+    if (!word_before(t, q, &b, &e) || e - b < 2)
+        return true;
+    while (b < e && (t[b] == '[' || t[b] == '('))
+        b++;
+    if (b < e && is_digit(t[b]))
+        return false; /* a number or an ordinal */
+    return !(upper_at(t, e, b) && e - b <= 12);
 }
 
 size_t cik_ap_leading_label(uint8_t kind, const char *t, size_t n, char *label, size_t *used) {
@@ -1192,4 +1318,145 @@ void cik_ap_split_free(const cik_alloc *a, ap_split *s) {
     cik_free(a, s->p);
     cik_free(a, s->named);
     memset(s, 0, sizeof *s);
+}
+
+/* ---- payload boundaries ------------------------------------------------------------------ */
+
+static void pb_refuse(ap_bounds *o, ap_pb_status st, size_t at, const char *why) {
+    if (o->status != AP_PB_OK)
+        return;
+    o->status = st;
+    o->where = at;
+    size_t l = strlen(why);
+    if (l >= sizeof o->why)
+        l = sizeof o->why - 1;
+    memcpy(o->why, why, l);
+    o->why[l] = '\0';
+}
+
+static bool pb_push(ap_bounds *o, size_t at, const char *lab) {
+    if (o->n >= AP_PAY_UNITS_MAX) {
+        pb_refuse(o, AP_PB_LIMIT, at, "too many units in a payload");
+        return false;
+    }
+    o->at[o->n] = at;
+    memset(o->label[o->n], 0, AP_LABEL_MAX);
+    memcpy(o->label[o->n], lab, strlen(lab));
+    o->n++;
+    return true;
+}
+
+/* A label of the kind at p: [*lb, *le) the label, *te the token's end. */
+static bool pb_label_at(const char *t, size_t n, size_t p, uint8_t kind, bool numbered, size_t *lb,
+                        size_t *le, size_t *te) {
+    bool ok = false;
+    switch (kind) {
+    case AP_K_SECTION:
+        *lb = p;
+        ok = section_at(t, n, p, le, te);
+        break;
+    case AP_K_PARAGRAPH:
+        ok = paragraph_at(t, n, p, lb, le, te);
+        break;
+    case AP_K_POINT:
+    case AP_K_SUBPOINT:
+        ok = point_at(t, n, p, numbered, lb, le, te);
+        break;
+    default:
+        break;
+    }
+    return ok && *le > *lb && *le - *lb < AP_LABEL_MAX;
+}
+
+/* May a unit start at p? A line start (multi-line), after white space (single line). */
+static bool pb_position(const char *t, bool lines, size_t p) {
+    if (p == 0)
+        return true;
+    if (!lines)
+        return is_ws(t[p - 1]);
+    size_t q = p;
+    while (q > 0 && (t[q - 1] == ' ' || t[q - 1] == '\t'))
+        q--;
+    return q == 0 || t[q - 1] == '\n';
+}
+
+cik_status cik_ap_payload_bounds(const cik_alloc *a, uint8_t kind, const char *t, size_t n,
+                                 ap_pb_mode mode, const char *const *expect, size_t k,
+                                 const char *range_to, size_t from, ap_bounds *out) {
+    memset(out, 0, sizeof *out);
+    if (!a || (!t && n) || (mode == AP_PB_LIST && (!expect || k == 0)) ||
+        (mode == AP_PB_RANGE && !range_to))
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: payload bounds: bad arguments");
+    if (n > AP_TEXT_MAX)
+        return cik_fail(CIK_ERROR_LIMIT, "apply: payload longer than %u bytes", AP_TEXT_MAX);
+    if (!t)
+        t = "";
+    uint8_t *quoted = quote_mask(a, t, n);
+    if (!quoted)
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
+    bool lines = memchr(t, '\n', n) != NULL;
+    bool numbered = false;
+    size_t keep = 0, p = from;
+    if (mode != AP_PB_CHAIN) {
+        size_t p0 = 0, used = 0;
+        char lab[AP_LABEL_MAX];
+        while (p0 < n && is_ws(t[p0]))
+            p0++;
+        if (!cik_ap_leading_label(kind, t + p0, n - p0, lab, &used)) {
+            pb_refuse(out, AP_PB_NO_LABEL, p0, "the payload does not start with a unit's label");
+            goto done;
+        }
+        if (!pb_push(out, p0, lab))
+            goto done;
+        numbered = is_digit(lab[0]);
+        if (kind == AP_K_SUBPOINT && strlen(lab) > 1)
+            keep = strlen(lab) - 1; /* "aa" "ab": the point's letter */
+        p = p0 + used;
+    }
+    for (; p < n; p++) {
+        size_t lb, le, te;
+        if (quoted[p] || !pb_position(t, lines, p) ||
+            !pb_label_at(t, n, p, kind, numbered, &lb, &le, &te))
+            continue;
+        char lab[AP_LABEL_MAX];
+        memcpy(lab, t + lb, le - lb);
+        lab[le - lb] = '\0';
+        bool ref = reference_before(t, p, kind) || reference_after(t, n, te, kind, numbered) ||
+                   lower_after(t, n, te, kind);
+        if (ref && !unit_end_before(t, p))
+            continue; /* a reference */
+        const char *prev = out->n ? out->label[out->n - 1] : NULL;
+        for (size_t j = 0; j < out->n; j++)
+            if (!strcmp(out->label[j], lab)) {
+                pb_refuse(out, AP_PB_AMBIGUOUS, p, "a label that could start a unit at two places");
+                goto done;
+            }
+        if (ref) {
+            pb_refuse(out, AP_PB_AMBIGUOUS, p,
+                      "a label read both as a unit start and as a reference");
+            goto done;
+        }
+        bool next;
+        if (mode == AP_PB_LIST)
+            next = out->n < k && !strcmp(lab, expect[out->n]);
+        else if (mode == AP_PB_RANGE)
+            next = successor(prev, lab, keep) && cik_ap_label_cmp(lab, range_to) <= 0;
+        else
+            next = !prev || successor(prev, lab, 0);
+        if (next) {
+            if (!pb_push(out, p, lab))
+                goto done;
+            p = te - 1;
+            continue;
+        }
+        /* a subpoint of the current point ("ca)" in "c)") */
+        if ((kind == AP_K_POINT || kind == AP_K_SUBPOINT) && prev && !is_digit(lab[0]) &&
+            strlen(lab) > strlen(prev) && !strncmp(lab, prev, strlen(prev)))
+            continue;
+        pb_refuse(out, AP_PB_LABEL, p, "a unit start whose label is not the next expected");
+        goto done;
+    }
+done:
+    cik_free(a, quoted);
+    return CIK_OK;
 }
