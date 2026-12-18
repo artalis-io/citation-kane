@@ -50,7 +50,7 @@ from mt_phase2_samples import SEED, U_ALLOC  # noqa: E402
 from mt_phase2_score import ancestry, containers  # noqa: E402
 
 RUNS = {"A": "modes/A", "B": "modes/B", "C": "modes/C", "B-phase0b": "variants/B-phase0b",
-        "C-carrier": "variants/C-carrier"}
+        "C-carrier": "variants/C-carrier", "C-v3": "variants/C-v3"}
 
 
 def norm(s):
