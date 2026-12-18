@@ -22,6 +22,13 @@ re-extracted from the instrument's view:
 If the payload is not found, is ambiguous, or has an undecided join, the event is uncertain with
 that evidence. It is never repaired by hand.
 
+**Base fidelity (Phase 2.1 correction 4, off by default).** With `--fidelity WORDLEX`, each
+view a payload is read from is first corrected by `tools/mt_base_fidelity.py` (a space is
+inserted only where the PDF's word geometry and the lexicons agree; `--lexicon` is the frozen
+lexicon it consults). The corrections and their evidence go to `--fidelity-log`, the manifest
+binds the word lexicon and each corrected view's digest, and every payload span is also given in
+original view offsets (`span_original`). Without the flag the output is unchanged.
+
 **Dates.**
 - A leading ISO date in the ledger's commencement wins; otherwise the date in parentheses.
 - An unresolved condition takes the date fixed by an adjudicated second-order determination
@@ -38,8 +45,10 @@ Both go to `annotations`, not to events.
 pre-commencement events.
 
   tools/mt_ledger_records.py --ledger L --index INDEX --lexicon LEX --out EVENTS.jsonl --manifest M.json
+      [--fidelity WORDLEX --fidelity-log LOG.json [--pdf-dir DIR]]
 """
 import argparse
+import bisect
 import hashlib
 import json
 import os
@@ -176,7 +185,20 @@ def main():
     ap.add_argument("--instruction", choices=("section", "carrier"), default="section",
                     help="atomic group: the carrier section (registered) or the carrier unit "
                          "(a post-hoc variant)")
+    ap.add_argument("--fidelity", metavar="WORDLEX",
+                    help="correct each payload view's lost word spaces first (mt_base_fidelity.py); "
+                         "off by default, the registered driver")
+    ap.add_argument("--fidelity-log", help="the corrections and their evidence (with --fidelity)")
+    ap.add_argument("--pdf-dir", default=os.path.expanduser("~/artalis.io/data/citation-kane/mk/pdf"))
     a = ap.parse_args()
+    if a.fidelity and not a.fidelity_log:
+        ap.error("--fidelity needs --fidelity-log")
+    fid = None
+    if a.fidelity:
+        import sys
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import mt_base_fidelity as mbf
+        fid = {"lex": mbf.load_lex(a.fidelity), "frozen": mbf.load_lex(a.lexicon), "views": {}, "ins": {}}
     L = json.load(open(a.ledger))
     lex = lexicon(a.lexicon)
     idx = {}
@@ -221,6 +243,7 @@ def main():
         op = o["operation"]
         pre = inst == "TV/2012/86" and "lép hatályba" in (o.get("evidence") or "")
         new = None
+        pay = None
         if op in ("REENACT", "INSERT", "REPLACE_TITLE") or (op == "REPLACE_TEXT" and o.get("new_text_head")):
             head, tail = o.get("new_text_head") or "", o.get("new_text_tail") or ""
             if op == "REPLACE_TEXT" and norm(head) == norm(tail):
@@ -229,11 +252,28 @@ def main():
                 key = inst
                 vf = os.path.join(vdir, idx[key]["file"]) if key in idx else None
                 if vf and vf not in views:
-                    views[vf] = open(vf, encoding="utf-8").read()
+                    if fid is None:
+                        views[vf] = open(vf, encoding="utf-8").read()
+                    else:
+                        pdf = os.path.join(a.pdf_dir, os.path.basename(os.path.dirname(vf)) + ".pdf")
+                        fixed, fev = mbf.run_detect(vf, pdf, a.fidelity, a.lexicon, fid["lex"], fid["frozen"])
+                        views[vf] = fixed.decode("utf-8")
+                        raw = open(vf, "rb").read()
+                        # inserted spaces as character offsets of the corrected string
+                        ins = [len(raw[:o].decode("utf-8")) + k for k, o in enumerate(fev["map"]["inserted_at"])]
+                        fid["ins"][vf] = ins
+                        fid["views"][vf] = fev
                 if vf:
                     msec = re.match(r"§\s*(\d+(?:/[A-Z])?)", norm(o["mt_unit"]))
                     new, ev = find_payload(views[vf], head, tail, lex, o.get("evidence"),
                                            msec.group(1) if msec else None)
+                    if fid is not None:
+                        sp = ev.get("span") or (ev.get("evidence") or {}).get("span")
+                        if sp:
+                            ins = fid["ins"][vf]
+                            orig = [sp[0] - bisect.bisect_left(ins, sp[0]), sp[1] - bisect.bisect_left(ins, sp[1])]
+                            (ev if "span" in ev else ev["evidence"])["span_original"] = orig
+                            pay = {"view": vf, "span": sp, "span_original": orig}
                     if new is None:
                         blockers.append(dict(ev, evidence=dict(ev["evidence"], ledger=lid)))
                 else:
@@ -249,7 +289,8 @@ def main():
                 "position": [(o.get("where") or {}).get("issue_line") or 0, n * 4 + k],
                 "certain": not blockers, "blockers": blockers,
                 "provenance": {"ledger": lid, "carrier": o["carrier"], "packets": o.get("packets"),
-                               "commences": com, "determination": prov_time}})
+                               "commences": com, "determination": prov_time,
+                               **({"payload": pay} if fid is not None else {})}})
     with open(a.out, "w", encoding="utf-8") as f:
         for e in events:
             f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
@@ -260,6 +301,19 @@ def main():
            "output": {"path": os.path.realpath(a.out), "sha256": sha(a.out), "events": len(events),
                       "certain": sum(e["certain"] for e in events),
                       "uncertain": sum(not e["certain"] for e in events)}}
+    if fid is not None:
+        log = {"version": "cik-a3-base-fidelity/1/mode-c",
+               "views": {vf: {k: e[k] for k in ("inputs", "alignment", "output", "map", "corrections", "unconfirmed")}
+                         for vf, e in sorted(fid["views"].items())}}
+        with open(a.fidelity_log, "w", encoding="utf-8") as f:
+            json.dump(log, f, ensure_ascii=False, indent=1)
+        man["fidelity"] = {"wordlex": {"path": os.path.realpath(a.fidelity), "sha256": sha(a.fidelity)},
+                           "log": {"path": os.path.realpath(a.fidelity_log), "sha256": sha(a.fidelity_log)},
+                           "views": {vf: {"sha256": e["inputs"]["view"]["sha256"],
+                                          "corrected_sha256": e["output"]["sha256"],
+                                          "corrections": len(e["corrections"]),
+                                          "unconfirmed": len(e["unconfirmed"])}
+                                     for vf, e in sorted(fid["views"].items())}}
     json.dump(man, open(a.manifest, "w"), indent=1, ensure_ascii=False)
     print(json.dumps(man["output"]))
 
