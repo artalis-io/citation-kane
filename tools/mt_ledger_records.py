@@ -264,10 +264,13 @@ def canon(a):
 
 
 def containers(units):
-    """address -> its containers (subtitle, chapter, part), from the base tree's document order."""
+    """address -> its containers (subtitle, chapter, part), from the base tree's document order.
+
+    Document order is byte order (`spans.text[0]`). The tree's unit list is nested, not in
+    document order (alcím:2 at byte 400 is listed before § 1 at byte 152)."""
     cur = {"part": None, "chapter": None, "subtitle": None}
     out = {}
-    for u in units:
+    for u in sorted(units, key=lambda u: (u.get("spans") or {}).get("text", [0])[0]):
         k, a = u["kind"], u["address"]
         if k == "part":
             cur = {"part": a, "chapter": None, "subtitle": None}
