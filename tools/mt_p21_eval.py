@@ -145,7 +145,8 @@ def main():
         rdir = r["dir"] if os.path.isabs(r["dir"]) else os.path.join(P, r["dir"])
         v = {k["item"]: judge(rdir, k) for k in items}
         verdicts[r["name"]] = v
-        R = {"dir": rdir}
+        R = {"dir": rdir, "all_items": {s: sum(x == s for x in v.values()) for s in STATES},
+             "wrong_items_all": sorted(i for i, x in v.items() if x == "wrong")}
         rows = [(i, ustr[i], v.get(i)) for i in ustr if v.get(i)]
         sec = {k["item"]: re.match(r"(§ \d+(?:/[A-Z])?|\S+)", k["unit"]).group(1) for k in key["items"]}
         for grp, strata in (("all", ("S0", "S1", "S2")), ("changed", ("S1", "S2"))):
