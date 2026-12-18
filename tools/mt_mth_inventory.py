@@ -438,6 +438,33 @@ def commencement_of(payload):
             "note": "exported for the commencement workstream; not applied here"}
 
 
+def postponed_timing(recs):
+    """A change whose target lies in a section whose commencement a commencement instruction of
+    the act changes: the target's commencement is not the act's own, and the instruction is not
+    applied here, so the change's timing against its target is not established (T). Applied as
+    read, the target would come into force with the act on a date it awaited (the postponed
+    commencement, docs/a3/mt-p21-report.md § 4.2)."""
+    post = {}
+    for r in recs:
+        if r["class"] == "commencement" and (r["commencement"] or {}).get("postponed"):
+            for x in r["commencement"]["postponed"]["sections"]:
+                post[x] = (r["key"], r["commencement"]["postponed"]["from"])
+    for r in recs:
+        if r["class"] not in ("amendment", "commencement", "repeal"):
+            continue
+        ts = (r["evidence"].get("target") or {}).get("addresses") or []
+        hit = [(x, post[re.match(r"§ \d+(?:/[A-Z])?", x).group(0)]) for x in ts
+               if re.match(r"§ \d+(?:/[A-Z])?", x) and re.match(r"§ \d+(?:/[A-Z])?", x).group(0) in post]
+        if hit and r["evidence"].get("time"):
+            r["evidence"]["time_withheld"] = {
+                "why": "the target's section is postponed by a commencement instruction not applied here",
+                "instruction": hit[0][1][0], "target_commences": hit[0][1][1],
+                "read": r["evidence"]["time"]}
+            r["evidence"]["time"] = None
+            r["missing"] = sorted(set(r.get("missing", [])) | {"time"})
+    return recs
+
+
 # ---- events -------------------------------------------------------------------------------
 
 INV_REASONS = {"pre_inv_unresolved", "pre_target_commencement"}
@@ -625,7 +652,7 @@ def main():
     provs, dep, anomalies = provisions(t)
     timing = mth_timing(t, provs, dep)
     mtc = mt_commencement(a.mt_view)
-    recs = [classify(t, dep, p, timing, mtc) for p in provs]
+    recs = postponed_timing([classify(t, dep, p, timing, mtc) for p in provs])
     counts = {}
     for r in recs:
         counts[r["class"]] = counts.get(r["class"], 0) + 1

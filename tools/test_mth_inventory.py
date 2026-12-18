@@ -43,6 +43,8 @@ b) 115–131. §-a
 2013. január 1. napján lép hatályba.”
 (4) Az Mt. 99. §-a, valamint 100. §-a a következő szöveggel lép hatályba:
 „99. § Szöveg.”
+(5) Az Mt. 53. § (2) bekezdése a következő szöveggel lép hatályba:
+„(2) Szöveg.”
 HARMADIK RÉSZ
 3. Záró rendelkezések
 5. § (1) E törvény – a (2)–(3) bekezdésben foglalt kivétellel – 2012. július 1. napján lép hatályba.
@@ -69,7 +71,7 @@ def build():
         open(mt, "w", encoding="utf-8").write(MT)
         timing = inv.mth_timing(t, provs, dep)
         mtc = inv.mt_commencement(mt)
-    recs = [inv.classify(t, dep, p, timing, mtc) for p in provs]
+    recs = inv.postponed_timing([inv.classify(t, dep, p, timing, mtc) for p in provs])
     return {r["key"]: r for r in recs}, anom, timing
 
 
@@ -111,6 +113,8 @@ def main():
     check(R["4 (4)"]["class"] == "amendment" and "target" in R["4 (4)"]["missing"],
           "a designation outside the grammar leaves the target unestablished")
     check(timing["sections_excepted"] == [2, 3], "the exceptions' sections")
+    check(R["4 (5)"]["missing"] == ["time"] and R["4 (5)"]["evidence"]["time_withheld"]["instruction"] == "4 (3)",
+          "a change of a postponed section: its timing is not established")
     # annotation, modes A and B
     inventory = {"provisions": list(R.values())}
     events = [
@@ -139,7 +143,7 @@ def main():
     check(by["e6"]["inventory"]["class"] == "unclassified" and not by["e6"]["certain"],
           "an event from a provision without a mention: unclassified, held")
     check(lg["e7"]["missing"] == ["target"], "an unread target: held (E)")
-    check(unmatched == ["4 (3)"] and any(e["id"].endswith(":4 (3)") and e["op"] == "UNKNOWN" and not e["certain"]
+    check(unmatched == ["4 (3)", "4 (5)"] and any(e["id"].endswith(":4 (3)") and e["op"] == "UNKNOWN" and not e["certain"]
                                          for e in out), "a change without an event: a held UNKNOWN event")
     # mode C: the inventory only contradicts
     c1 = dict(ev("c1", "4 (2)", "REENACT", ["§ 206"], "206. § Második szakasz."), certain=True, blockers=[])
