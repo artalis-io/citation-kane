@@ -1237,6 +1237,142 @@ static void mem_tables(void) {
     printf("]\n");
 }
 
+/* ---- the hist rows: historical membership of structural repeals (A3 Phase 2.2) ---------- */
+
+/* The mem rows' base. Events: an insertion of § `sec` on `day` (promulgated on `prom`; time
+ * unresolved when !dated, held when !certain), ends and other changes; the run is on day 6.
+ * § 3 lies between §§ 2 and 4 (chapter 1, its subtitle not established), § 5 between § 4
+ * (chapter 1, subtitle 2) and § 6 (chapter 2): not established in either chapter, nor in
+ * subtitle 2, established in the part; § 7 after § 6: not established in chapter 2. */
+#define NHIST 24
+
+static void hist_insert(L_ev *e, unsigned sec, unsigned day) {
+    mem_insert(e, sec);
+    e->eff = day;
+    e->instr = 20 + sec;
+    e->inst = day;
+}
+
+static size_t hist_tmpl(unsigned k, L_ev *ev) {
+    L_addr ch1 = top1(AP_K_CHAPTER, 1), ch2 = top1(AP_K_CHAPTER, 2), sub2 = top1(AP_K_SUBTITLE, 2),
+           part = top1(AP_K_PART, 1), s2 = top1(AP_K_SECTION, 2), s5 = top1(AP_K_SECTION, 5);
+    static const unsigned w7[] = {7};
+    switch (k) {
+    case 0: /* chapter 1 repealed on day 2, § 5 inserted on day 3: never a member, applied */
+        mem_ev(&ev[0], 5, ch1, 2);
+        hist_insert(&ev[1], 5, 3);
+        return 2;
+    case 1: /* § 5 inserted on day 2, chapter 1 repealed on day 3: a possible member, refused */
+        hist_insert(&ev[0], 5, 2);
+        mem_ev(&ev[1], 5, ch1, 3);
+        return 2;
+    case 2: /* both on day 3: § 5 may exist at the end, refused */
+        hist_insert(&ev[0], 5, 3);
+        mem_ev(&ev[1], 5, ch1, 3);
+        ev[1].pos = 2;
+        return 2;
+    case 3: /* the insertion held: § 5 may exist, refused */
+        hist_insert(&ev[0], 5, 2);
+        ev[0].certain = 0;
+        mem_ev(&ev[1], 5, ch1, 3);
+        return 2;
+    case 4: /* the insertion of unresolved time, promulgated on day 2: may exist, refused */
+    case 5: /* ... promulgated on day 4: cannot exist on day 3, applied */
+        hist_insert(&ev[0], 5, 0);
+        ev[0].has_eff = 0;
+        ev[0].prom = k == 4 ? 2 : 4;
+        mem_ev(&ev[1], 5, ch1, 3);
+        return 2;
+    case 6: /* the end of unresolved time: may take effect after the insertion on day 3 */
+        mem_ev(&ev[0], 5, ch1, 2);
+        ev[0].has_eff = 0;
+        hist_insert(&ev[1], 5, 3);
+        return 2;
+    case 7: /* § 3 inserted on day 2, chapter 1 repealed on day 3: an established member, ended */
+        hist_insert(&ev[0], 3, 2);
+        mem_ev(&ev[1], 5, ch1, 3);
+        return 2;
+    case 8: /* § 2 repealed on day 2, chapter 1 on day 3: § 2 stays repealed */
+        mem_ev(&ev[0], 5, s2, 2);
+        mem_ev(&ev[1], 5, ch1, 3);
+        return 2;
+    case 9: /* chapter 1 repealed twice: the second is refused (`state`), nothing comes back */
+        mem_ev(&ev[0], 5, ch1, 2);
+        mem_ev(&ev[1], 5, ch1, 3);
+        return 2;
+    case 10: /* chapter 2 repealed on day 2, § 5 inserted on day 3: chapter 1 untouched */
+    case 11: /* ... § 5 inserted on day 2: refused, chapter 1's established members untouched */
+        mem_ev(&ev[0], 5, ch2, k == 10 ? 2 : 3);
+        hist_insert(&ev[1], 5, k == 10 ? 3 : 2);
+        return 2;
+    case 12: /* § 7 inserted on day 2 (after chapter 2's last section), chapter 1 repealed */
+    case 13: /* ... chapter 2 repealed: § 7 a possible member, refused */
+        hist_insert(&ev[0], 7, 2);
+        mem_ev(&ev[1], 5, k == 12 ? ch1 : ch2, 3);
+        return 2;
+    case 14: /* § 5 inserted on day 2, the part repealed on day 3: § 5 an established member */
+        hist_insert(&ev[0], 5, 2);
+        mem_ev(&ev[1], 5, part, 3);
+        return 2;
+    case 15: /* subtitle 2 repealed on day 3, § 5 inserted on day 2: refused */
+    case 16: /* ... § 5 inserted on day 4: applied */
+        hist_insert(&ev[0], 5, k == 15 ? 2 : 4);
+        mem_ev(&ev[1], 5, sub2, 3);
+        return 2;
+    case 17: /* chapter 1's heading changed by a held instruction (a renumbering the automatic
+                path cannot type), then the chapter repealed: its members uncertain */
+        mem_ev(&ev[0], 4, ch1, 2);
+        ev[0].certain = 0;
+        set_list(ev[0].nw, &ev[0].nnew, w7, 1);
+        mem_ev(&ev[1], 5, ch1, 3);
+        return 2;
+    case 18: /* § 5 inserted on day 2 and repealed on day 3, chapter 1 repealed on day 4: it
+                exists (repealed) at the end, a possible member, refused */
+        hist_insert(&ev[0], 5, 2);
+        mem_ev(&ev[1], 5, s5, 3);
+        mem_ev(&ev[2], 5, ch1, 4);
+        return 3;
+    case 19: /* the chapter's annulment, § 5 inserted after it */
+        mem_ev(&ev[0], 6, ch1, 2);
+        hist_insert(&ev[1], 5, 3);
+        return 2;
+    case 20: /* a held repeal of chapter 1 on day 2, § 5 inserted on day 3: § 5 not covered */
+    case 21: /* ... § 5 inserted on day 2: § 5 covered */
+        mem_ev(&ev[0], 5, ch1, k == 20 ? 2 : 3);
+        ev[0].certain = 0;
+        hist_insert(&ev[1], 5, k == 20 ? 3 : 2);
+        return 2;
+    case 22: /* chapter 1 repealed on day 3, read on day 2: not yet */
+        hist_insert(&ev[0], 3, 2);
+        mem_ev(&ev[1], 5, ch1, 3);
+        return 2;
+    default: /* § 3 and § 5 inserted on day 2, chapter 1 repealed on day 3: § 3 ended with the
+                chapter's established members, § 5 refused, so all of them uncertain */
+        hist_insert(&ev[0], 3, 2);
+        hist_insert(&ev[1], 5, 2);
+        mem_ev(&ev[2], 5, ch1, 3);
+        return 3;
+    }
+}
+
+static void hist_tables(void) {
+    printf("\ndef memRows1 : List String := [");
+    first = 1;
+    L_unit base[16];
+    size_t doc[16];
+    size_t nb = mem_base(base, doc);
+    for (unsigned k = 0; k < NHIST; k++) {
+        L_ev ev[4];
+        ev[0] = commence0();
+        size_t ne = 1 + hist_tmpl(k, &ev[1]);
+        printf("%s\n  \"", first ? "" : ",");
+        first = 0;
+        run_mem(base, doc, nb, ev, ne, k == 22 ? 2 : 6);
+        putchar('"');
+    }
+    printf("]\n");
+}
+
 /* ---- the typed rows (correction 7) ------------------------------------------------------- */
 
 /* typRows0: every pair of the pair templates, the first held with a content-only doubt, the
@@ -1368,6 +1504,7 @@ static void table(void) {
     typ_tables();
     own_tables();
     mem_tables();
+    hist_tables();
     printf("\nend CikLifecycle\n");
 }
 

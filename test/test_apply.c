@@ -1439,6 +1439,45 @@ static void test_containers(void) {
            "an added chapter heading");
     cik_ap_state_free(&st);
     reset();
+    /* historical membership (A3 Phase 2.2, design § 15): § 5 inserted after the chapter's
+     * repeal was never a member; the repeal applies to the members at its date */
+    ev(AP_OP_REPEAL, "fejezet:I", NULL, NULL, 21000101, 1);
+    ev(AP_OP_INSERT, "§ 5", NULL, "5. § Később.", 21000201, 2);
+    cont_run(&st, 21001231);
+    ap_addr s5 = AD("§ 5");
+    EXPECT(!cik_ap_may_exist(&st, &s5, 21000101) && cik_ap_may_exist(&st, &s5, 21000201) &&
+               U(&st, "§ 4")->life == AP_REPEALED && U(&st, "§ 4")->det &&
+               U(&st, "fejezet:I")->life == AP_REPEALED && U(&st, "§ 5")->life == AP_IN_FORCE &&
+               U(&st, "§ 5")->det && U(&st, "§ 6")->life == AP_IN_FORCE,
+           "a section inserted after the repeal is no member at its date");
+    cik_ap_state_free(&st);
+    reset();
+    /* an already repealed member stays repealed (no resurrection) */
+    ev(AP_OP_REPEAL, "§ 2", NULL, NULL, 21000101, 1);
+    ev(AP_OP_REPEAL, "fejezet:I", NULL, NULL, 21000201, 2);
+    cont_run(&st, 21001231);
+    EXPECT(U(&st, "§ 2")->life == AP_REPEALED && U(&st, "§ 2")->det &&
+               U(&st, "§ 4")->life == AP_REPEALED && U(&st, "§ 6")->life == AP_IN_FORCE,
+           "an already repealed member stays repealed");
+    cik_ap_state_free(&st);
+    reset();
+    /* a held change of the chapter's heading (a renumbering the automatic path cannot type)
+     * leaves its members uncertain, and the repeal after it is refused */
+    ev(AP_OP_REPLACE_TITLE, "fejezet:I", NULL, "Más\n", 21000101, 1)->certain = false;
+    ev(AP_OP_REPEAL, "fejezet:I", NULL, NULL, 21000201, 2);
+    cont_run(&st, 21001231);
+    EXPECT(!U(&st, "§ 2")->det && !U(&st, "§ 4")->det && has_blk(U(&st, "§ 2"), AP_B_HELD, -1) &&
+               U(&st, "§ 6")->det,
+           "a held change of a chapter covers its members");
+    cik_ap_state_free(&st);
+    reset();
+    /* an UNKNOWN on the act (the completeness guard) leaves every unit uncertain */
+    ev(AP_OP_UNKNOWN, "", NULL, NULL, 21000101, 1)->certain = false;
+    cont_run(&st, 21001231);
+    EXPECT(!U(&st, "§ 2")->det && !U(&st, "§ 6")->det && !U(&st, "fejezet:II")->det,
+           "an unknown instruction on the act");
+    cik_ap_state_free(&st);
+    reset();
 }
 
 /* ---- typed uncertainty (correction 7) ---------------------------------------------------- */

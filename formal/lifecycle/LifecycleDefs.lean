@@ -1141,12 +1141,43 @@ def nest (lay : Lay) (U : List Addr) : Addr → Addr
   | [] => []
   | s :: rest => chainOf lay U [s] ++ s :: rest
 
-/-- An event under the layout: a container end with units of unestablished
-membership becomes `unplacedEnd` (when typed), with a copy for each such unit;
-every address is nested. -/
-def trEv (lay : Lay) (U : List Addr) (e : Event) : List Event :=
+/-! ### Historical membership (A3 Phase 2.2, design § 15)
+
+A structural repeal (of a part, chapter or subtitle) ends the units that are its
+members **at its effective date**. A unit the base does not have can exist at a
+date only once an insertion or re-enactment that can create it has taken
+effect (`creates`; an unresolved time counts from its promulgation, its
+earliest possible step). Such a unit of unestablished membership is a possible
+member of an end only when it may exist at the end's date (`mayExist`): a unit
+created after the date was never a member, one created by it is. An end of
+unresolved time may take effect at any later step: every unit is read. -/
+
+/-- An insertion or re-enactment can create the top-level unit `x`: its target
+lies in `x`'s subtree or is an ancestor of `x`. -/
+def creates (f : Event) (x : Addr) : Bool :=
+  (match f.op with
+   | .insert .. => true
+   | .reenact .. => true
+   | _ => false) && (isPre x f.target || isPre f.target x)
+
+/-- May the top-level unit `x` exist when the end `e` takes effect? -/
+def mayExist (lay : Lay) (es : List Event) (e : Event) (x : Addr) : Bool :=
+  (posIn lay x).isSome ||
+    match e.eff with
+    | none => true
+    | some d => es.any (fun f => creates f x && decide (date f ≤ d))
+
+/-- The possible members of an end: units of unestablished membership in its
+target that may exist at its date (historical membership). -/
+def possD (lay : Lay) (U : List Addr) (es : List Event) (e : Event) : List Addr :=
+  U.filter (fun x => x.length == 1 && memI lay e.target x == none && mayExist lay es e x)
+
+/-- An event under the layout: a container end with possible members (`possD`)
+becomes `unplacedEnd` (when typed), with a copy for each of them; every address
+is nested. `es` is the run's event list, read for historical membership. -/
+def trEv (lay : Lay) (U : List Addr) (es : List Event) (e : Event) : List Event :=
   let t := nest lay U e.target
-  let D := U.filter (fun x => x.length == 1 && memI lay e.target x == none)
+  let D := possD lay U es e
   let endOp : Option Op := match e.op with
     | .repeal => some (.unplacedEnd false)
     | .annul => some (.unplacedEnd true)
@@ -1200,7 +1231,7 @@ def checkMem (xs : List Nat) : Bool :=
   | some (U, bs, es, t, ks, out) =>
     let lay : Lay := (bs.filter (fun b => b.1.length == 1)).map (fun b => (b.1, b.2.2))
     let nU := U.map (nest lay U)
-    encRunMem U nU (run nU (baseSt (bs.map (fun b => (nest lay U b.1, b.2.1)))) (es.flatMap (trEv lay U)) t) ks t == out
+    encRunMem U nU (run nU (baseSt (bs.map (fun b => (nest lay U b.1, b.2.1)))) (es.flatMap (trEv lay U es)) t) ks t == out
   | none => false
 
 def checkMemRow (s : String) : Bool := checkMem (nums s)

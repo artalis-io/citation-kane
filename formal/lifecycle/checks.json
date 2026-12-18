@@ -93,7 +93,17 @@
       "witness_typed_refusal",
       "witness_history",
       "witness_idempotent",
-      "witness_completeness"
+      "witness_completeness",
+      "memTable1",
+      "hist_later_irrelevant",
+      "hist_later_trEv",
+      "hist_earlier_member",
+      "hist_after_excluded",
+      "struct_end_exact",
+      "struct_end_local",
+      "struct_end_unknown",
+      "end_idempotent",
+      "witness_hist"
     ],
     "axiom_free": [
       "oneTable0",
@@ -127,7 +137,9 @@
       "witness_typed_refusal",
       "witness_history",
       "witness_idempotent",
-      "witness_completeness"
+      "witness_completeness",
+      "memTable1",
+      "witness_hist"
     ],
     "c_mutants": [
       {
@@ -252,7 +264,7 @@
       {
         "name": "container-end-not-propagated",
         "file": "src/apply/apply.c",
-        "from": "            (cend == SIZE_MAX || member_at(st, cend, &u->addr) != 1))",
+        "from": "            (cend == SIZE_MAX || member_at(st, cend, &u->addr, end_when(e)) != 1))",
         "to": "            (1))",
         "theorem": "memTable0"
       },
@@ -325,6 +337,55 @@
         "from": "        if (nd && !u->det)\n            ok = push_hist(a, u, d, e->id);",
         "to": "        if (nd)\n            ok = push_hist(a, u, d, e->id);",
         "theorem": "oneTable0"
+      },
+      {
+        "name": "membership-current-not-historical",
+        "file": "src/apply/apply.c",
+        "from": "    return m < 0 && !may_exist_ix(st, xi, d) ? 0 : m;",
+        "to": "    return m;",
+        "theorem": "memTable1"
+      },
+      {
+        "name": "container-heading-kept",
+        "file": "src/apply/apply.c",
+        "from": "        if (!cik_ap_prefix(&o->target, &u->addr) &&\n            (cend == SIZE_MAX || member_at(st, cend, &u->addr, end_when(e)) != 1))",
+        "to": "        if ((!cik_ap_prefix(&o->target, &u->addr) || i == cend) &&\n            (cend == SIZE_MAX || member_at(st, cend, &u->addr, end_when(e)) != 1))",
+        "theorem": "memTable1"
+      },
+      {
+        "name": "adjacent-container-touched",
+        "file": "src/apply/apply.c",
+        "from": "            (best == SIZE_MAX || doc_of(st, j) > doc_of(st, best)))",
+        "to": "            (best == SIZE_MAX || doc_of(st, j) < doc_of(st, best)))",
+        "theorem": "memTable1"
+      },
+      {
+        "name": "unknown-membership-as-empty",
+        "file": "src/apply/apply.c",
+        "from": "            if (member_hist(st, cend, i, end_when(e)) < 0) /* a possible member: never guessed */",
+        "to": "            if (member_hist(st, cend, i, end_when(e)) < -1) /* a possible member: never guessed */",
+        "theorem": "memTable1"
+      },
+      {
+        "name": "end-resurrects-repealed",
+        "file": "src/apply/apply.c",
+        "from": "    return l == AP_AWAITING ? AP_NEVER : l == AP_IN_FORCE ? AP_REPEALED : l;",
+        "to": "    return l == AP_AWAITING ? AP_NEVER : l == AP_IN_FORCE ? AP_REPEALED : l == AP_REPEALED ? AP_IN_FORCE : l;",
+        "theorem": "memTable1"
+      },
+      {
+        "name": "held-container-change-not-covering-members",
+        "file": "src/apply/apply.c",
+        "from": "    return container_end(st, e) != SIZE_MAX ? m != 0 : m == 1;",
+        "to": "    return container_end(st, e) != SIZE_MAX ? m != 0 : false;",
+        "theorem": "memTable1"
+      },
+      {
+        "name": "unresolved-end-read-at-promulgation",
+        "file": "src/apply/apply.c",
+        "from": "    return e->eff ? e->eff : UINT32_MAX;",
+        "to": "    return e->eff ? e->eff : e->prom;",
+        "theorem": "memTable1"
       }
     ]
   }

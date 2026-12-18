@@ -81,6 +81,14 @@ the reference semantics of the experimental reconstruction engine
     `k_label_only` and `k_monotone`, `typed_monotone`;
   - container membership (design § 13): `container_end_local`,
     `membership_refused`;
+  - structural repeal over historical membership (A3 Phase 2.2, design
+    § 15): `hist_later_irrelevant` and `hist_later_trEv` (events after the
+    end's date never change it), `hist_earlier_member` (a unit created by
+    the date is a possible member), `hist_after_excluded`,
+    `struct_end_exact` and `struct_end_local` (heading, members and their
+    subordinate structure, nothing else), `struct_end_unknown` (unknown
+    membership: the container and every possible member refused and
+    covered), `end_idempotent` (no resurrection);
   - witnesses by `decide`: resolution, the existence counterexample of the
     model notes, every refusal code, atomicity, pre-commencement, a
     same-date conflict, an unresolved time, locality, ownership (disputed
@@ -88,7 +96,7 @@ the reference semantics of the experimental reconstruction engine
     (`witness_scope`), typed operations on a disputed chain
     (`witness_scope_owner`), content recovery and its refusal, typed
     refusals, two resolved intervals, idempotence, completeness, membership
-    (`witness_membership`).
+    (`witness_membership`), historical membership (`witness_hist`).
 * Correspondence: rows exported by driver.c from the real C (`decide`, no
   axioms), each with every unit's typed status and completeness count:
   1,375 over hand-made bases (`oneTable0`-`twoTable4`), 285 typed rows
@@ -97,7 +105,8 @@ the reference semantics of the experimental reconstruction engine
   third hold and a second resolution, read on two dates), 840 over the
   ownership shapes (`ownTable0`-`ownTable2`: the real splitter's split of a
   composed text against the model's `shSplit`, with typed destructive
-  operations on the shapes' chains), 21 membership rows (`memTable0`),
+  operations on the shapes' chains), 21 membership rows (`memTable0`), 24
+  historical membership rows (`memTable1`),
   `coverage`; and 100,000 random event lists, with content-only doubts and
   completeness items, run against `run` (LifecycleRun.lean, `lean --run`).
 * Not modelled (the C's, tested by test/test_apply.c): text scopes other
@@ -467,7 +476,8 @@ theorem typTable1 :
 theorem coverage : oneRows0.length = 125 ∧ oneRows1.length = 125 ∧ twoRows0.length = 225 ∧
     twoRows1.length = 225 ∧ twoRows2.length = 225 ∧ twoRows3.length = 225 ∧
     twoRows4.length = 225 ∧ typRows0.length = 225 ∧ typRows1.length = 60 ∧
-    ownRows0.length = 360 ∧ ownRows1.length = 360 ∧ ownRows2.length = 120 ∧ memRows0.length = 21 := by decide
+    ownRows0.length = 360 ∧ ownRows1.length = 360 ∧ ownRows2.length = 120 ∧ memRows0.length = 21 ∧
+    memRows1.length = 24 := by decide
 
 theorem isPre_refl (a : Addr) : isPre a a = true := by
   induction a with
@@ -3989,6 +3999,144 @@ theorem witness_membership :
     nest lay U X4 = [(1, 1), (2, 1), (3, 2), (4, 4)] ∧ nest lay U X3 = [(1, 1), (2, 1), (4, 3)] ∧
     isPre (nest lay U C1) (nest lay U X4) = true ∧ isPre (nest lay U C1) (nest lay U X6) = false ∧
     isPre (nest lay U C1) (nest lay U X5) = false := by
+  decide
+
+/-! ## Structural repeal over historical membership (A3 Phase 2.2, design § 15)
+
+A repeal of a part, chapter or subtitle ends its heading and every unit of its
+membership **at the repeal's effective date**, with all their subordinate
+structure. The `hist` rows (`memRows1`) run the C on the `mem` base with
+insertions before, on and after the end's date, held and unresolved
+insertions and ends, an already repealed member, a repeal twice, adjacent
+chapters, the part and a subtitle, and a held change of the heading (a
+renumbering the automatic path cannot type). -/
+
+theorem memTable1 : memRows1.all checkMemRow = true := by decide
+
+/-- **Membership is historical (after the date excluded):** an event that takes
+effect after an end's date never changes the end's possible members, so never
+its translation. -/
+theorem hist_later_irrelevant (lay : Lay) (U : List Addr) (es : List Event) (e f : Event) (d : Nat)
+    (he : e.eff = some d) (hf : d < date f) :
+    possD lay U (f :: es) e = possD lay U es e := by
+  unfold possD mayExist
+  have h : decide (date f ≤ d) = false := by simp; omega
+  simp [he, h]
+
+theorem hist_later_trEv (lay : Lay) (U : List Addr) (es : List Event) (e f : Event) (d : Nat)
+    (he : e.eff = some d) (hf : d < date f) :
+    trEv lay U (f :: es) e = trEv lay U es e := by
+  simp only [trEv, hist_later_irrelevant lay U es e f d he hf]
+
+/-- **Membership is historical (before the date included):** a unit of
+unestablished membership created by an event that takes effect by the end's
+date is a possible member of the end. -/
+theorem hist_earlier_member (lay : Lay) (U : List Addr) (es : List Event) (e f : Event) (x : Addr) (d : Nat)
+    (he : e.eff = some d) (hf : f ∈ es) (hc : creates f x = true) (hd : date f ≤ d)
+    (hx : x ∈ U) (h1 : x.length = 1) (hm : memI lay e.target x = none) :
+    x ∈ possD lay U es e := by
+  unfold possD mayExist
+  simp only [List.mem_filter, he]
+  refine ⟨hx, ?_⟩
+  have hany : es.any (fun g => creates g x && decide (date g ≤ d)) = true :=
+    List.any_eq_true.mpr ⟨f, hf, by simp [hc, hd]⟩
+  simp [h1, hm, hany]
+
+/-- A unit the base does not have and no event creates by the end's date is
+never a possible member. -/
+theorem hist_after_excluded (lay : Lay) (U : List Addr) (es : List Event) (e : Event) (x : Addr) (d : Nat)
+    (he : e.eff = some d) (hb : posIn lay x = none)
+    (hn : ∀ f ∈ es, creates f x = true → d < date f) :
+    x ∉ possD lay U es e := by
+  unfold possD mayExist
+  have hany : es.any (fun g => creates g x && decide (date g ≤ d)) = false := by
+    apply List.any_eq_false.mpr
+    intro g hg hgc
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hgc
+    have := hn g hg hgc.1
+    omega
+  simp [he, hb, hany]
+
+/-- **Exact application:** a unit-level end with no possible member is one
+event on the nested container: its heading and every established member's
+subtree (`container_end_local`). -/
+theorem struct_end_exact (lay : Lay) (U : List Addr) (es : List Event) (e : Event)
+    (hop : e.op = .repeal ∨ e.op = .annul) (hD : possD lay U es e = []) :
+    trEv lay U es e = [{ e with target := nest lay U e.target }] := by
+  rcases hop with h | h <;> simp [trEv, h, hD]
+
+/-- **No effect outside membership:** with no possible member, the structural
+repeal ends exactly the units nested under the container (its heading, its
+members and their subordinate structure) and leaves every other unit as it
+was. -/
+theorem struct_end_local (lay : Lay) (U : List Addr) (es : List Event) (E : Eng) (e : Event) d (a : Addr)
+    (hop : e.op = .repeal ∨ e.op = .annul) (hD : possD lay U es e = []) :
+    ∀ e' ∈ trEv lay U es e,
+      (isPre (nest lay U e.target) (nest lay U a) = false → (aApply E e' d).u (nest lay U a) = E.u (nest lay U a)) ∧
+      (isPre (nest lay U e.target) (nest lay U a) = true →
+        ((aApply E e' d).u (nest lay U a)).v = endV (E.u (nest lay U a)).v) := by
+  rw [struct_end_exact lay U es e hop hD]
+  intro e' he'
+  simp only [List.mem_singleton] at he'
+  subst he'
+  exact container_end_local lay U E { e with target := nest lay U e.target } d e.target hop rfl a
+
+/-- **Unknown membership ⇒ uncertainty on the full candidate set:** with a
+possible member, the end and a copy for every possible member are
+`unplacedEnd`, refused `membership` with no effect (`membership_refused`), so
+the container's subtree and every possible member's are marked uncertain. -/
+theorem struct_end_unknown (lay : Lay) (U : List Addr) (es : List Event) (e : Event) (x : Addr)
+    (hop : e.op = .repeal ∨ e.op = .annul) (hc : isCont e.target = true) (hx : x ∈ possD lay U es e) :
+    (∃ e' ∈ trEv lay U es e, e'.target = nest lay U e.target ∧ unplaced e'.op = true) ∧
+    (∃ e' ∈ trEv lay U es e, e'.target = nest lay U x ∧ unplaced e'.op = true) := by
+  have hne : (possD lay U es e).isEmpty = false := by
+    cases h : possD lay U es e with
+    | nil => rw [h] at hx; simp at hx
+    | cons _ _ => rfl
+  rcases hop with h | h
+  · simp only [trEv, h, hc, hne, Bool.not_false, Bool.and_self, ite_true]
+    exact ⟨⟨_, List.mem_cons_self, rfl, rfl⟩,
+      ⟨_, List.mem_cons_of_mem _ (List.mem_map_of_mem hx), rfl, rfl⟩⟩
+  · simp only [trEv, h, hc, hne, Bool.not_false, Bool.and_self, ite_true]
+    exact ⟨⟨_, List.mem_cons_self, rfl, rfl⟩,
+      ⟨_, List.mem_cons_of_mem _ (List.mem_map_of_mem hx), rfl, rfl⟩⟩
+
+/-- **Idempotence, no resurrection:** an end of an ended unit changes nothing;
+a repealed, never commenced or absent unit stays as it is, and no end makes a
+unit live. -/
+theorem end_idempotent (v : UV) :
+    endV (endV v) = endV v ∧ (v.life = .repealed → endV v = v) ∧ (v.life = .never → endV v = v) ∧
+    (v.life = .absent → endV v = v) ∧ live (endV v).life = false := by
+  cases v with
+  | mk l t ti => cases l <;> simp [endV, endL, live]
+
+namespace WH
+open WM
+def rep (t : Addr) (d : Option Nat) : Event := ⟨1, 1, .repeal, t, false, d, 1, 1, 1, true, false⟩
+def ins (x : Addr) (l : Nat) (d : Nat) (prom := d) : Event := ⟨2, 2, .insert l [] none, x, false, some d, prom, 2, 2, true, false⟩
+def insU (x : Addr) (l : Nat) (prom : Nat) : Event := ⟨2, 2, .insert l [] none, x, false, none, prom, 2, 2, true, false⟩
+end WH
+
+open WM WH in
+/-- Non-vacuity of historical membership: § 5 (unestablished in chapter 1)
+inserted after the chapter's repeal is no possible member, inserted before or on
+the date, or with an unresolved time promulgated by then, it is; a promulgation
+after the date excludes it; an end of unresolved time reads every unit; § 3
+(established) and the part's members are never possible members; and the end
+with § 5 a possible member is refused with copies on chapter 1 and § 5. -/
+theorem witness_hist :
+    possD lay U [ins X5 5 3] (rep C1 (some 2)) = [] ∧
+    possD lay U [ins X5 5 2] (rep C1 (some 3)) = [X5] ∧
+    possD lay U [ins X5 5 3] (rep C1 (some 3)) = [X5] ∧
+    possD lay U [insU X5 5 2] (rep C1 (some 3)) = [X5] ∧
+    possD lay U [insU X5 5 4] (rep C1 (some 3)) = [] ∧
+    possD lay U [ins X5 5 3] (rep C1 none) = [X5] ∧
+    possD lay U [ins X3 3 2] (rep C1 (some 3)) = [] ∧
+    possD lay U [ins X5 5 2] (rep P (some 3)) = [] ∧
+    (trEv lay U [ins X5 5 2] (rep C1 (some 3))).map (fun e => (e.op, e.target)) =
+      [(.unplacedEnd false, nest lay U C1), (.unplacedEnd false, nest lay U X5)] ∧
+    (trEv lay U [ins X5 5 3] (rep C1 (some 2))).map (fun e => (e.op, e.target)) =
+      [(.repeal, nest lay U C1)] := by
   decide
 
 open W in
