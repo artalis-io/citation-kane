@@ -1,0 +1,90 @@
+# Experimental A3, Phase 2: run record
+
+This file records each Phase 2 step in order. The rules are in the
+[pre-registration](mt-phase2-preregistration.md). Anything not settled there is listed in §3 as
+a clarification or deviation, with the step it was made in.
+
+## 1. Before any mode runs
+
+### 1.1 Base split
+
+`build/amend-apply --split` on the base view gives the tree `eval/a3/phase2/base/mt-base.json`
+(format `cik-apply-base/1`). It has no diagnostics.
+
+**Accounting: 100%.**
+- A separate check assigns every byte of the 223,722-byte view.
+- Every byte falls in exactly one unit's text or close span, or in named matter.
+- The named matter is the front matter, one footnote marker and the signature.
+- Each unit's text is byte-identical to its span in the view.
+
+**The tree:**
+
+| Units | Count |
+| --- | ---: |
+| all | 1,851 |
+| sections | 299 |
+| paragraphs | 836 |
+| points | 559 |
+| subpoints | 9 |
+| subtitles | 118 |
+| chapters | 24 |
+| parts | 5 |
+
+### 1.2 Samples U, T and F
+
+`tools/mt_phase2_samples.py` read only the base tree and ledger v2. It refuses any mode output.
+- **Output:** `eval/a3/phase2/samples/samples.json`, SHA-256
+  `86b383cbdbf919540cc1bb378f949958b4a1d0181c94e0c8115948a00805d071`.
+- It was drawn before any mode was run.
+
+**The universe: 1,567 units.**
+- the base leaves;
+- 147 structural titles;
+- 100 ledger v2 targets that are not in the promulgated act.
+
+**Frames:**
+
+| Sample | Frame | Allocation | Note |
+| --- | --- | --- | --- |
+| U | unit-dates: S0 13,795, S1 3,483, S2 881 | as registered | |
+| T | REENACT 243, INSERT 68, REPLACE_TEXT 45, other 3 | other 3 of 5 | the frame has only 3 |
+| F | three length terciles: 9–64, 64–150, 150–713 characters | 20 each | |
+
+**Two ledger operations have no date.** Both are 2022/5 (§ 214 (1) f) INSERT and § 298 (5)
+REENACT). They take effect at the end of an emergency, on a day fixed by a Prime Minister's
+decision, and no such decision is in the ledger. They count in no stratum.
+
+## 2. Mode runs
+
+(Pending.)
+
+## 3. Clarifications and deviations
+
+**C1. Titles (§4).**
+- The registration names subtitle and section titles. The Mt.'s sections have no titles.
+- The universe takes the titles of every titled structural unit: subtitles, chapters and parts.
+
+**C2. Ledger-inserted units (§4).**
+- A ledger target that is not in the promulgated act is one unit, with its whole subtree.
+- It enters the universe from its earliest ledger effective date.
+- Its strata also count operations on its descendants.
+- The ledger holds no full payloads, so the children inside a re-enacted payload are not split
+  out before reading.
+
+**C3. The U frame (§5).**
+- "Unit-dates where the unit exists in the reader's reconstruction" cannot be known before
+  reading.
+- Each stratum is therefore drawn as a complete seeded permutation (seed
+  `20261217/mt-phase2/U/<stratum>`).
+- The readers take each permutation in order. A unit-date that does not exist in their
+  reconstruction is recorded and replaced by the next one, until the allocation is met.
+- The same applies to T, F and P (seeds `…/T/<op>`, `…/F/<tercile>`, `…/P/<mode>/<family>`).
+
+**C4. Resolution (design §6 against §9).**
+- The engine's proved semantics is narrower than design §6's wording. Its completions of an
+  uncertain event include any operation on the target, so re-enacting the same unit does not
+  resolve it.
+- Only a re-enactment of a unit whose existence is determined resolves a descendant, for example
+  a section re-enacted after an uncertain change to one of its paragraphs.
+- This is the engine registered in §1 of the pre-registration. It is reported as it is, and its
+  effect on determination is reported in §2.
