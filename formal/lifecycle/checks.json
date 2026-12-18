@@ -68,7 +68,8 @@
       "memTable0",
       "container_end_local",
       "membership_refused",
-      "witness_membership"
+      "witness_membership",
+      "witness_scope_owner"
     ],
     "axiom_free": [
       "oneTable0",
@@ -94,7 +95,8 @@
       "witness_owner_events",
       "witness_scope",
       "memTable0",
-      "witness_membership"
+      "witness_membership",
+      "witness_scope_owner"
     ],
     "c_mutants": [
       {

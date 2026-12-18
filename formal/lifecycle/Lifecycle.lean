@@ -635,8 +635,8 @@ theorem pre_res (U : List Addr) (s : St) {e e' : Event} (h : evRes e e') : preOp
   unfold preOp; rw [ht, hp]
   rcases opRes_cases h.1 with ho | ⟨l, p, q, h1, h2, hpq⟩ | ⟨l, an, p, q, h1, h2, hpq⟩
   · rw [ho]
-  · rw [h1, h2]
-  · rw [h1, h2]
+  · rw [h1, h2]; simp [illScoped, unplaced]
+  · rw [h1, h2]; simp [illScoped, unplaced]
 
 theorem eff_res_x (s : St) {e e' : Event} (h : evRes e e') (a : Addr) : XEq (effOp s e' a) (effOp s e a) := by
   have ht := (evRes_fields h).1
@@ -2626,6 +2626,25 @@ theorem witness_owner_events :
     ((E amb rC [ev 1 (.insert 4 [pe [] [8] none] none) D]).u D).blk = [.input 1] := by
   decide
 
+open WO in
+/-- Typed destructive operations on a disputed closing-words chain (A3 Phase 2.1
+integration): AnnulText and DeleteText of the disputed words on the last point,
+or AnnulText over the paragraph's subtree, read an undetermined own text, so
+they are held (`input`), never applied to a guessed owner; AnnulUnit of the last
+point needs only its existence and is applied, and the paragraph's full text is
+then not determined (the words may have gone with it); an ANNUL carrying the
+words is refused `scope`. -/
+theorem witness_scope_owner :
+    ((E amb rC [ev 1 (.annulText [5] false) C]).u C).blk = [.owner P 2, .input 1] ∧
+    ((E amb rC [ev 1 (.annulText [5] false) C]).u C).v.text = [4, 5] ∧
+    ((E amb rC [ev 1 (.repealText [5] false) C]).u C).blk = [.owner P 2, .input 1] ∧
+    ((E amb rC [ev 1 (.annulText [5] false) P]).u P).blk = [.owner P 2, .input 1] ∧
+    ((E amb rC [ev 1 .annul C]).u C).v.life = .repealed ∧ ((E amb rC [ev 1 .annul C]).u C).ex = true ∧
+    fullDet U (E amb rC [ev 1 .annul C]) P = false ∧
+    ((E amb rC [ev 1 (.unitWithOld true [5]) C]).u C).blk = [.owner P 2, .refused 1 .scope] ∧
+    ((E amb rC [ev 1 (.unitWithOld true [5]) C]).u C).v.life = .inForce := by
+  decide
+
 /-! ## Destructive scope (A3 Phase 2.1)
 
 A text-level operation never becomes a unit-level one: the types are distinct
@@ -2833,16 +2852,16 @@ unit and its subtree (§ 1 annulled ends § 1 (1)) and nothing above it; an
 untyped end with words, and AnnulText without words, are refused `scope` and
 change nothing; AnnulText of absent words is refused `occurrence`. -/
 theorem witness_scope :
-    at_ [ev 1 (.annulText [3] false) P1 2] 2 P1 = ⟨⟨.inForce, [2], none⟩, true, [], 0, []⟩ ∧
+    at_ [ev 1 (.annulText [3] false) P1 2] 2 P1 = ⟨⟨.inForce, [2], none⟩, true, true, [], 0, []⟩ ∧
     (at_ [ev 1 (.repealText [3] false) P1 2] 2 P1).v = (at_ [ev 1 (.annulText [3] false) P1 2] 2 P1).v ∧
     (at_ [ev 1 (.replaceText [3] [7] false) P1 2] 2 P1).v = ⟨.inForce, [2, 7], none⟩ ∧
-    (at_ [ev 1 (.reenact 1 [⟨[], [8], none⟩]) P1 2] 2 P1).v = ⟨.inForce, [8], none⟩ ∧
+    (at_ [ev 1 (.reenact 1 [⟨[], [8], none, none⟩]) P1 2] 2 P1).v = ⟨.inForce, [8], none⟩ ∧
     (at_ [ev 1 .annul P1 2] 2 P1).v.life = .repealed ∧
     (at_ [ev 1 .annul P1 2] 2 S).v.life = .inForce ∧
     (at_ [ev 1 .annul S 2] 2 P1).v.life = .repealed ∧
     (at_ [ev 1 .repeal P1 2] 2 P1).v.life = .repealed ∧
     (at_ [ev 1 .repeal P1 2] 2 T).v.life = .inForce ∧
-    at_ [ev 1 (.unitWithOld true [3]) P1 2] 2 P1 = ⟨⟨.inForce, [2, 3], none⟩, false, [.refused 1 .scope], 2, []⟩ ∧
+    at_ [ev 1 (.unitWithOld true [3]) P1 2] 2 P1 = ⟨⟨.inForce, [2, 3], none⟩, false, false, [.refused 1 .scope], 2, []⟩ ∧
     (at_ [ev 1 (.unitWithOld false [3]) P1 2] 2 P1).blk = [.refused 1 .scope] ∧
     (at_ [ev 1 (.annulText [] false) P1 2] 2 P1).blk = [.refused 1 .scope] ∧
     (at_ [ev 1 (.repealText [] false) P1 2] 2 P1).blk = [.refused 1 .scope] ∧
