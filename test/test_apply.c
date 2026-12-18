@@ -523,13 +523,21 @@ static void test_ownership_split(void) {
     f = frag_of(&s, AP_K_POINT, "b");
     EXPECT(f && f->evidence == AP_OWN_UNDECIDED && f->n == 2, "an upper-case line");
     cik_ap_split_free(&A, &s);
-    /* a line that starts like a label the splitter did not take (109. § (2): "c) rész..."
-     * read as a reference) is not closing words */
+    /* split correction (A3 Phase 2.2): "részmunkaidő" is a compound, not the reference word
+     * "rész", so 109. § (2) c) is a point and b) has no closing words */
     t = "(2) Arányosan kell alkalmazni, ha\na) évközben kezdődött,\nb) határozott időre vagy\n"
         "c) részmunkaidőre jött létre.\n";
     s = split(AP_K_PARAGRAPH, t);
+    EXPECT(piece(&s, AP_K_POINT, "c") &&
+               span_is(t, piece(&s, AP_K_POINT, "c")->text, "c) részmunkaidőre jött létre.\n"),
+           "a compound after a label");
     f = frag_of(&s, AP_K_POINT, "b");
-    EXPECT(f && f->evidence == AP_OWN_UNDECIDED, "a label-like line: %d", f ? f->evidence : -1);
+    EXPECT(!f && piece(&s, AP_K_POINT, "b")->own_top == UINT32_MAX, "b) is not a list end");
+    cik_ap_split_free(&A, &s);
+    /* the reference word itself, inflected, stays a reference */
+    t = "(2) A tag\na) írásban,\nb) a 2. melléklet\nc) részében írt módon felel.\n";
+    s = split(AP_K_PARAGRAPH, t);
+    EXPECT(!piece(&s, AP_K_POINT, "c"), "\"c) részében\" is a reference");
     cik_ap_split_free(&A, &s);
 
     /* one-line payloads: no line evidence; a last point of one word has none */

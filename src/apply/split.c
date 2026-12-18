@@ -326,6 +326,16 @@ static bool point_at(const char *t, size_t n, size_t p, bool numbered, size_t *l
 static const char *const ref_words[] = {"pont",        "alpont",  "bekezd", "\xC2\xA7",
                                         "fejezet",     "cikk",    "mell",   "alc",
                                         "r\xC3\xA9sz", "szakasz", "francia"};
+
+/* Split correction (A3 Phase 2.2, enumeration): a reference word that is only the first member
+ * of a compound is not a reference. "részmunkaidő" (part-time work) begins with "rész" (a Part
+ * of an act), but a list item "b) részmunkaidő." refers to nothing: a Part is never designated
+ * by a point label. Only this compound is excluded; every other continuation of "rész" stays a
+ * reference. */
+static bool compound_after(const char *t, size_t n, size_t q, const char *w) {
+    return !strcmp(w, "r\xC3\xA9sz") && starts(t + q, n - q, "r\xC3\xA9szmunk");
+}
+
 static const char *const joiners[] = {"\xC3\xA9s ", "vagy ",        "illetve ", "valamint ",
                                       ", ",         "\xE2\x80\x93", "-",        "\xE2\x80\x94"};
 
@@ -358,7 +368,7 @@ static bool reference_after(const char *t, size_t n, size_t q, uint8_t kind, boo
             continue;
         }
         for (size_t j = 0; j < sizeof ref_words / sizeof ref_words[0]; j++)
-            if (starts(t + q, n - q, ref_words[j]))
+            if (starts(t + q, n - q, ref_words[j]) && !compound_after(t, n, q, ref_words[j]))
                 return true;
         return false;
     }
