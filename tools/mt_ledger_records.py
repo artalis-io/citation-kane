@@ -495,7 +495,7 @@ def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None, ann
                 key = inst
                 vf = os.path.join(vdir, idx[key]["file"]) if key in idx else None
                 if vf and vf not in views:
-                    views[vf] = open(vf, encoding="utf-8").read()
+                    views[vf] = open(vf, encoding="utf-8", newline="").read()
                 if vf:
                     vrel = idx[key]["file"]
                     msec = re.match(r"§\s*(\d+(?:/[A-Z])?)", norm(o["mt_unit"]))
@@ -673,7 +673,7 @@ def self_test():
     # -- build: both corrections on a synthetic ledger and view
     with tempfile.TemporaryDirectory() as d:
         os.makedirs(os.path.join(d, "i"))
-        open(os.path.join(d, "i", "v.txt"), "w", encoding="utf-8").write(
+        open(os.path.join(d, "i", "v.txt"), "w", encoding="utf-8", newline="").write(
             "1. § (1) Az Mt. 1. § (1) bekezdése helyébe a következő rendelkezés lép:\n"
             "„(1) Első szöveg.”\n(2) Az Mt. 3. §-a helyébe a következő rendelkezés lép:\n„3. § Más.”\n")
         idx = {"TV/2012/1": {"date": "2012-01-06"}, "TV/2020/1": {"date": "2020-01-01", "file": "i/v.txt"}}
