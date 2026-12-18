@@ -1877,7 +1877,7 @@ cik_status cik_ap_run(ap_state *st, const ap_event *ev, size_t n, uint32_t date)
         return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
     }
     for (size_t i = 0; i < n; i++)
-        if (ev_date(&ev[i]) <= date) {
+        if (!ev[i].inert && ev_date(&ev[i]) <= date) {
             /* insertion by the key, stable */
             size_t q = sc.n++;
             while (q > 0 && key_cmp(sc.ev[q - 1], &ev[i]) > 0) {
@@ -2093,6 +2093,42 @@ done:
     return s;
 }
 
+/* ---- the instruction inventory (A3 Phase 2.2) -------------------------------------------- */
+
+bool cik_ap_op_destructive(uint8_t op) {
+    return op == AP_OP_REPEAL || op == AP_OP_ANNUL || op == AP_OP_REPEAL_TEXT ||
+           op == AP_OP_ANNUL_TEXT;
+}
+
+uint8_t cik_ap_inv_gate(uint8_t cls, uint8_t ev, uint8_t op) {
+    bool all = (ev & AP_EV_ALL) == AP_EV_ALL;
+    switch (cls) {
+    case AP_INV_NONE:
+        return AP_GATE_APPLY;
+    case AP_INV_TRANSIT:
+    case AP_INV_REF:
+        return AP_GATE_INERT;
+    case AP_INV_AMEND:
+    case AP_INV_COMMENCE:
+        return all && !cik_ap_op_destructive(op) ? AP_GATE_APPLY : AP_GATE_HOLD;
+    case AP_INV_REPEAL:
+        return all && cik_ap_op_destructive(op) ? AP_GATE_APPLY : AP_GATE_HOLD;
+    default:
+        return AP_GATE_HOLD;
+    }
+}
+
+void cik_ap_inv_apply(ap_event *e) {
+    uint8_t g = cik_ap_inv_gate(e->inv, e->inv_ev, e->op);
+    e->inert = g == AP_GATE_INERT;
+    if (g == AP_GATE_HOLD) {
+        e->certain = false;
+        e->content_only = false;
+        if (!(e->inv_ev & AP_EV_TIME))
+            e->eff = 0;
+    }
+}
+
 cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
     if (!st || !st->a || (!ev && n))
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: prepare: bad arguments");
@@ -2109,6 +2145,7 @@ cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
         ap_event *e = &ev[i];
         if (e->id != i || e->nt == 0)
             return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: event %zu: bad id or no target", i);
+        cik_ap_inv_apply(e);
         for (uint32_t k = 0; k < e->nt && s == CIK_OK; k++) {
             s = ensure(st, &e->t[k].from);
             if (s == CIK_OK && e->t[k].range)

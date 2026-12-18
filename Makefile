@@ -229,6 +229,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/a2b_measure.py --self-test
 	$(PYTHON) -I tools/qualification_audit_score.py --self-test
 	$(PYTHON) -I tools/mt_ledger_records.py --self-test
+	$(PYTHON) -I tools/test_mth_inventory.py
 
 SCORE_SETS = $(BUILD)/gold/synthetic.jsonl $(BUILD)/gold/edge_cases.jsonl test/gold/mk_sample.jsonl
 SCORE_LEVEL ?= full

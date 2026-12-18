@@ -404,6 +404,14 @@ typedef struct {
     ap_addr anchor;
     bool has_ctx_open, has_ctx_close;
     ap_buf ctx_open, ctx_close;
+    /* the instruction inventory's reading of the event's provision (A3 Phase 2.2, Mth.
+     * inventory): its class (ap_inv_class; AP_INV_NONE: no inventory, the event as given) and
+     * the evidence it established independently (AP_EV_* bits). cik_ap_prepare applies
+     * cik_ap_inv_gate: an inert event is never scheduled; a held one is uncertain, with an
+     * unresolved time when its timing is not established. */
+    uint8_t inv;
+    uint8_t inv_ev;
+    bool inert; /* set by cik_ap_prepare */
 } ap_event;
 
 typedef struct {
@@ -463,8 +471,8 @@ void cik_ap_event_free(const cik_alloc *a, ap_event *e);
 /* A copy of a state (the commutation check uses it). */
 cik_status cik_ap_state_clone(const ap_state *st, ap_state *out);
 
-/* Applies every event effective by `date` (an unresolved time counts from promulgation) to
- * st, as the model's `run`. The events must be prepared; st is the base. */
+/* Applies every event effective by `date`, except inert ones (an unresolved time counts from
+ * promulgation) to st, as the model's `run`. The events must be prepared; st is the base. */
 cik_status cik_ap_run(ap_state *st, const ap_event *ev, size_t n, uint32_t date);
 
 /* The unit's full text: its own text, its live descendants' in document order, its closing
@@ -488,6 +496,55 @@ const char *cik_ap_op_type(uint8_t op);
  * UNKNOWN event. Checked before every other precondition of a certain event, so such an event
  * is refused and its targets become uncertain; it is never executed at another level. */
 bool cik_ap_scope_typed(const ap_event *e);
+
+/* ---- the instruction inventory (A3 Phase 2.2, docs/a3/mt-p22-mth.md) ------------------- */
+
+/* The class an inventory gives a provision of an amending act that mentions the act
+ * reconstructed (exactly one): an amendment of its wording, a transitional applicability
+ * provision (which law applies to which relationships or time: no change of the text), a
+ * reference to an existing provision, a commencement instruction, a repeal; or unclassified.
+ * The numbers are fixed (formal/lifecycle). */
+typedef enum {
+    AP_INV_NONE = 0,
+    AP_INV_AMEND,
+    AP_INV_TRANSIT,
+    AP_INV_REF,
+    AP_INV_COMMENCE,
+    AP_INV_REPEAL,
+    AP_INV_UNCLASSIFIED,
+    AP_INV_KINDS
+} ap_inv_class;
+
+/* The evidence components an inventory establishes for a transformation, each from the
+ * provision's own text: its operation type, its target, its payload, its timing. */
+#define AP_EV_OP 1u
+#define AP_EV_TARGET 2u
+#define AP_EV_PAYLOAD 4u
+#define AP_EV_TIME 8u
+#define AP_EV_ALL 15u
+
+typedef enum { AP_GATE_APPLY = 0, AP_GATE_INERT, AP_GATE_HOLD } ap_gate;
+
+/* A destructive type: it ends a unit or removes words (REPEAL, ANNUL, REPEAL_TEXT,
+ * ANNUL_TEXT). */
+bool cik_ap_op_destructive(uint8_t op);
+
+/* The inventory's gate for an event of class cls, evidence ev and type op:
+ *   AP_INV_NONE                    apply (the event as given: no inventory);
+ *   AP_INV_TRANSIT, AP_INV_REF     inert: the provision changes no text, so the event changes
+ *                                  no unit, whatever its type (a reference or an applicability
+ *                                  rule is never evidence of a destructive operation);
+ *   AP_INV_AMEND, AP_INV_COMMENCE  apply when all four components are established and the type
+ *                                  is not destructive, else hold;
+ *   AP_INV_REPEAL                  apply when all four are established and the type is
+ *                                  destructive, else hold;
+ *   AP_INV_UNCLASSIFIED, unknown   hold.
+ * "apply" only lets the event's own certainty decide; it never makes an event certain. */
+uint8_t cik_ap_inv_gate(uint8_t cls, uint8_t ev, uint8_t op);
+
+/* Applies the gate to an event (cik_ap_prepare does it for every event): inert, or held
+ * (uncertain, operation-level; its time unresolved when AP_EV_TIME is missing). */
+void cik_ap_inv_apply(ap_event *e);
 
 /* ---- typed uncertainty (correction 7, docs/design/mt-p21-typed-uncertainty.md) ----------- */
 

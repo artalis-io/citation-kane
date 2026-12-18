@@ -100,6 +100,15 @@ the reference semantics of the experimental reconstruction engine
   operations on the shapes' chains), 21 membership rows (`memTable0`),
   `coverage`; and 100,000 random event lists, with content-only doubts and
   completeness items, run against `run` (LifecycleRun.lean, `lean --run`).
+* The instruction inventory (A3 Phase 2.2): an event may carry the class its
+  provision has in an inventory of the amending act and the components the
+  inventory established (operation type, target, payload, timing). `gate`
+  makes a transitional or reference provision's events inert, holds a
+  destructive type without the repeal class and all four components, and
+  leaves a held event's time unresolved without its timing component;
+  `runI` runs what it leaves (`gateTable`, `invTable`,
+  `transitional_reference_unchanged`, `destructive_needs_evidence`,
+  `missing_time_unresolved`, `unclassified_held`, `witness_inventory`).
 * Not modelled (the C's, tested by test/test_apply.c): text scopes other
   than the whole subtree (opening and closing words, a sentence, a title),
   target ranges and lists, the structural splitter beyond the ownership
@@ -4043,6 +4052,163 @@ ones not, and the status is the same with or without them. -/
 theorem witness_completeness :
     report (run U base [go] 3) [(1, 2), (2, 5)] 3 P1 = (⟨true, true, true, true⟩, [1]) ∧
     (report (run U base [go] 3) [] 3 P1).1 = ⟨true, true, true, true⟩ := by
+  decide
+
+
+/-! ## The instruction inventory (A3 Phase 2.2, docs/a3/mt-p22-mth.md)
+
+The gate (LifecycleDefs.lean: `gate`, `prepI`, `runI`) is the C's
+(`cik_ap_inv_gate`; `cik_ap_inv_apply`, run by `cik_ap_prepare` on every event;
+inert events left out of `cik_ap_run`'s schedule): `gateTable` on every class
+number, evidence pattern and type; `invTable` end to end on 378 rows (nine
+templates, every class, six evidence patterns: all four, each one missing,
+none; then a certain change of (1) a day later). -/
+
+theorem gateTable : gateRows = gateSpec := by decide
+
+namespace C0
+theorem invTable : ((invRows.drop 0).take 50).all checkInvRow = true := by decide
+end C0
+
+namespace C1
+theorem invTable : ((invRows.drop 50).take 50).all checkInvRow = true := by decide
+end C1
+
+namespace C2
+theorem invTable : ((invRows.drop 100).take 50).all checkInvRow = true := by decide
+end C2
+
+namespace C3
+theorem invTable : ((invRows.drop 150).take 50).all checkInvRow = true := by decide
+end C3
+
+namespace C4
+theorem invTable : ((invRows.drop 200).take 50).all checkInvRow = true := by decide
+end C4
+
+namespace C5
+theorem invTable : ((invRows.drop 250).take 50).all checkInvRow = true := by decide
+end C5
+
+namespace C6
+theorem invTable : ((invRows.drop 300).take 50).all checkInvRow = true := by decide
+end C6
+
+namespace C7
+theorem invTable : ((invRows.drop 350).take 50).all checkInvRow = true := by decide
+end C7
+
+theorem invTable :
+    invRows.length = 378 ∧
+    ((invRows.drop 0).take 50).all checkInvRow = true ∧
+    ((invRows.drop 50).take 50).all checkInvRow = true ∧
+    ((invRows.drop 100).take 50).all checkInvRow = true ∧
+    ((invRows.drop 150).take 50).all checkInvRow = true ∧
+    ((invRows.drop 200).take 50).all checkInvRow = true ∧
+    ((invRows.drop 250).take 50).all checkInvRow = true ∧
+    ((invRows.drop 300).take 50).all checkInvRow = true ∧
+    ((invRows.drop 350).take 50).all checkInvRow = true :=
+  ⟨by decide, C0.invTable, C1.invTable, C2.invTable, C3.invTable, C4.invTable, C5.invTable, C6.invTable, C7.invTable⟩
+
+/-- Without an inventory the gate is the identity: every earlier result about
+`run` holds for `runI` on events without one. -/
+theorem prepI_none (e : Event) : prepI noInv e = some e := rfl
+
+theorem inv_none (es : List Event) : invPrep (es.map (fun e => (e, noInv))) = es := by
+  induction es with
+  | nil => rfl
+  | cons e es ih =>
+    simp only [invPrep, List.map_cons, List.filterMap_cons, prepI_none] at ih ⊢
+    rw [ih]
+
+theorem run_inv_none (U : List Addr) (s : St) (es : List Event) (t : Nat) :
+    runI U s (es.map (fun e => (e, noInv))) t = run U s es t := by
+  simp only [runI, inv_none]
+
+/-- A transitional applicability provision or a reference changes no text:
+its events are inert, whatever their type. -/
+theorem nondestructive_class_inert (i : Inv) (o : Op) (h : i.cls = .transit ∨ i.cls = .ref) :
+    gate i o = .inert := by
+  rcases h with h | h <;> simp [gate, h]
+
+/-- An inert event leaves the state unchanged: the run with it, wherever it
+stands, is the run without it. -/
+theorem inert_unchanged (U : List Addr) (s : St) (xs ys : List (Event × Inv)) (t : Nat) (e : Event)
+    (i : Inv) (h : gate i e.op = .inert) : runI U s (xs ++ (e, i) :: ys) t = runI U s (xs ++ ys) t := by
+  simp [runI, invPrep, List.filterMap_append, prepI, h]
+
+/-- So a repeal (or any event) read from a transitional provision or a
+reference changes nothing: a reference is never evidence of a destructive
+operation. -/
+theorem transitional_reference_unchanged (U : List Addr) (s : St) (xs ys : List (Event × Inv)) (t : Nat)
+    (e : Event) (i : Inv) (h : i.cls = .transit ∨ i.cls = .ref) :
+    runI U s (xs ++ (e, i) :: ys) t = runI U s (xs ++ ys) t :=
+  inert_unchanged U s xs ys t e i (nondestructive_class_inert i e.op h)
+
+theorem prepI_cases (i : Inv) (e e' : Event) (h : prepI i e = some e') :
+    (gate i e.op = .apply ∧ e' = e) ∨
+    (gate i e.op = .hold ∧ e' = { e with certain := false, co := false, eff := if i.time then e.eff else none }) := by
+  unfold prepI at h
+  cases hg : gate i e.op <;> simp [hg] at h <;> simp [h]
+
+/-- A destructive event of an inventoried provision that the gate leaves
+certain has the repeal class and all four components: operation type,
+target, payload and timing. -/
+theorem destructive_needs_evidence (i : Inv) (e e' : Event) (hc : i.cls ≠ .none)
+    (hd : destructive e.op = true) (hp : prepI i e = some e') (hu : uncertainE e' = false) :
+    i.cls = .repeal ∧ all4 i = true := by
+  rcases prepI_cases i e e' hp with ⟨hg, _⟩ | ⟨_, he⟩
+  · obtain ⟨c, a, b, d, f⟩ := i
+    cases c <;> simp_all [gate, all4]
+  · subst he; simp [uncertainE] at hu
+
+/-- Without its timing component an inventoried event's time is unresolved:
+never "immediate", never its promulgation as a known date. -/
+theorem missing_time_unresolved (i : Inv) (e e' : Event) (hc : i.cls ≠ .none) (ht : i.time = false)
+    (hp : prepI i e = some e') : e'.eff = none := by
+  rcases prepI_cases i e e' hp with ⟨hg, _⟩ | ⟨_, he⟩
+  · obtain ⟨c, a, b, d, f⟩ := i
+    cases c <;> simp_all [gate, all4]
+  · subst he; simp [ht]
+
+/-- An unclassified provision's events are held. -/
+theorem unclassified_held (i : Inv) (e e' : Event) (hc : i.cls = .unclassified)
+    (hp : prepI i e = some e') : uncertainE e' = true := by
+  rcases prepI_cases i e e' hp with ⟨hg, _⟩ | ⟨_, he⟩
+  · simp [gate, hc] at hg
+  · subst he; simp [uncertainE]
+
+/-- The gate never makes an event certain, and never changes what it does. -/
+theorem gate_never_certifies (i : Inv) (e e' : Event) (hp : prepI i e = some e') :
+    e'.certain = true → e.certain = true := by
+  rcases prepI_cases i e e' hp with ⟨_, he⟩ | ⟨_, he⟩ <;> subst he <;> simp
+
+theorem gate_keeps_event (i : Inv) (e e' : Event) (hp : prepI i e = some e') :
+    e'.id = e.id ∧ e'.instr = e.instr ∧ e'.op = e.op ∧ e'.target = e.target ∧ e'.pre = e.pre ∧
+    e'.prom = e.prom ∧ e'.inst = e.inst ∧ e'.pos = e.pos := by
+  rcases prepI_cases i e e' hp with ⟨_, he⟩ | ⟨_, he⟩ <;> subst he <;> simp
+
+open W in
+/-- Non-vacuity of the inventory: a certain repeal of § 2 read from a
+transitional provision leaves the state as without it; from a repeal with all
+four components it ends § 2; without its timing it holds § 2 with an
+unresolved time; under the amendment class a repeal is held and a text change
+applies; an unclassified provision's repeal is held; after a reference's
+repeal a later change applies, after a held one it is `input`. -/
+theorem witness_inventory :
+    (runI U base [(go, noInv), (ev 1 .repeal T 2, ⟨.transit, true, true, true, true⟩)] 3).u T =
+      (run U base [go] 3).u T ∧
+    ((runI U base [(go, noInv), (ev 1 .repeal T 2, ⟨.repeal, true, true, true, true⟩)] 3).u T).v.life = .repealed ∧
+    ((runI U base [(go, noInv), (ev 1 .repeal T 2, ⟨.repeal, true, true, true, true⟩)] 3).u T).det = true ∧
+    ((runI U base [(go, noInv), (ev 1 .repeal T 2, ⟨.repeal, true, true, true, false⟩)] 3).u T).blk =
+      [.held 1, .time 1] ∧
+    ((runI U base [(go, noInv), (ev 1 .repeal T 2, ⟨.amend, true, true, true, true⟩)] 3).u T).blk = [.held 1] ∧
+    ((runI U base [(go, noInv), (ev 1 (.replaceText [4] [7] false) T 2, ⟨.amend, true, true, true, true⟩)] 3).u T).v.text = [7] ∧
+    ((runI U base [(go, noInv), (ev 1 .repeal T 2, ⟨.unclassified, true, true, true, true⟩)] 3).u T).det = false ∧
+    ((runI U base [(go, noInv), (ev 1 .repeal T 2, ⟨.ref, false, false, false, false⟩),
+        (ev 2 (.replaceText [4] [7] false) T 3, noInv)] 3).u T).v.text = [7] ∧
+    ((runI U base [(go, noInv), (ev 1 .repeal T 2, ⟨.repeal, true, false, true, true⟩),
+        (ev 2 (.replaceText [4] [7] false) T 3, noInv)] 3).u T).blk = [.held 1, .input 2] := by
   decide
 
 end CikLifecycle
