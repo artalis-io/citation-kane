@@ -128,6 +128,47 @@ def covers(t, a):
     return same_kind and label_key(lo) <= label_key(lab) <= label_key(hi)
 
 
+def base_containers(base):
+    """Each base top-level unit's containers (part, chapter, subtitle), by byte position in the
+    base (never its list order, which is nested)."""
+    if not base:
+        return {}
+    pos = {canon(u["address"]): u["spans"]["text"][0] for u in base["units"]
+           if (u.get("spans") or {}).get("text")}
+    cur = {"part": None, "chapter": None, "subtitle": None}
+    out = {}
+    for a in sorted((a for a in pos if container_kind(a)[0] or is_section(a)), key=lambda a: pos[a]):
+        k = container_kind(a)[0]
+        if k == "part":
+            out[a] = set()
+            cur = {"part": a, "chapter": None, "subtitle": None}
+        elif k == "chapter":
+            out[a] = {x for x in (cur["part"],) if x}
+            cur["chapter"], cur["subtitle"] = a, None
+        elif k == "subtitle":
+            out[a] = {x for x in (cur["part"], cur["chapter"]) if x}
+            cur["subtitle"] = a
+        else:
+            out[a] = {x for x in cur.values() if x}
+    return out
+
+
+def in_container(cmap, c, a):
+    """a lies in container c (design § 13): its top-level unit does by the base's byte order;
+    a section the base does not have does when both its label neighbours among the base's
+    sections do."""
+    top = a if container_kind(a)[0] else " ".join(a.split(" ")[:2])
+    if top in cmap:
+        return c in cmap[top]
+    if not is_section(top):
+        return False
+    secs = sorted((s for s in cmap if is_section(s)), key=lambda s: label_key(s[2:]))
+    lk = label_key(top[2:])
+    pred = [s for s in secs if label_key(s[2:]) < lk]
+    succ = [s for s in secs if label_key(s[2:]) > lk]
+    return bool(pred and succ and c in cmap[pred[-1]] and c in cmap[succ[0]])
+
+
 def ev_targets(e):
     ts = e.get("targets")
     if ts:
@@ -270,6 +311,16 @@ def census(evs, dates, st, applied, changes, base=None, ledger=None, records=Non
         return (u["state"], u["own_determined"]) if u else ("absent", True)
 
     prev = {dates[i]: dates[i - 1] for i in range(1, len(dates))}
+    cmap = base_containers(base)
+
+    def reaches(e, a):
+        """The event's targets cover a; a container's unit-level end also reaches its members
+        (design § 13)."""
+        if any(covers(t, a) for t in ev_targets(e)):
+            return True
+        return CLASS.get(e["op"]) == "end" and any(
+            isinstance(t, str) and container_kind(canon(t))[0] and in_container(cmap, canon(t), a)
+            for t in ev_targets(e))
 
     # 1. destructive operations
     destr = []
@@ -366,7 +417,7 @@ def census(evs, dates, st, applied, changes, base=None, ledger=None, records=Non
             s0, s1 = state(d0, a)[0], state(d1, a)[0]
             if s0 == s1:
                 continue
-            by = [x for x in new if x in byid and any(covers(t, a) for t in ev_targets(byid[x]))]
+            by = [x for x in new if x in byid and reaches(byid[x], a)]
             unit_by = [x for x in by if CLASS.get(byid[x]["op"]) in UNIT_CLASSES]
             item = {"unit": a, "from": s0, "to": s1, "dates": [d0, d1], "by": unit_by,
                     "determined": state(d1, a)[1]}
@@ -793,6 +844,19 @@ def self_test():
     expect(c["flags"] == {}, f"N9 an owner re-enacted qualifies: {c['flags']}")
     c = run(evs, live_units({"§ 1 (2)": owner(False)}), s2, [], ["re"])
     expect(c["flags"].get("clearing_unqualified") == 1, f"N9 existence undetermined: {c['flags']}")
+
+    # N10 (design § 13): a chapter's repeal that reaches its section is attributed and flags
+    # nothing (the section lies in the chapter by byte order, not by its address)
+    evs = [_ev("k", "REPEAL", "fejezet:I", D1, ledger=4)]
+    s1 = live_units({"fejezet:I": _u("fejezet:I", "repealed"), "§ 3": _u("§ 3", "repealed")})
+    c = run(evs, s1, s1, ["k"], ["k"])
+    expect(c["flags"] == {} and len(c["whole_unit_ends"]) == 2, f"N10 a chapter's end reaches its section: {c['flags']}")
+    # ... and a subtitle's: subtitle 1 holds § 1 by byte order (by list order subtitle 2 would)
+    ledger["first_order"].append({"operation": "REPEAL", "scope": None, "old_text": None})
+    evs = [_ev("s1", "REPEAL", "alcím:1", D1, ledger=len(ledger["first_order"]) - 1)]
+    s1 = live_units({a: _u(a, "repealed") for a in ("alcím:1", "§ 1", "§ 1 (1)", "§ 1 (2)")})
+    c = run(evs, s1, s1, ["s1"], ["s1"])
+    expect(c["flags"] == {}, f"N10 a subtitle's end reaches its section by byte order: {c['flags']}")
 
     print("mt_scope_census self-test: " + ("passed" if ok else "FAILED"))
     return ok

@@ -32,6 +32,12 @@
  *       relation a subtitle compound is checked against), one JSON line per subtitle;
  *       tools/a3_heads_check.py compares it with a reference hierarchy.
  *
+ *   amend-apply --members BASE.json
+ *       Prints each top-level unit of the base (section or container) with the part, chapter and
+ *       subtitle it lies in, by the base's document order (cik_ap_base_container, design § 13),
+ *       one JSON line per unit; tools/a3_members_check.py compares it with a reference
+ *       hierarchy.
+ *
  *       It also writes DATE.applied.json (the applied events, in order) and DATE.changes.jsonl:
  *       every change an applied operation made to a unit, with the operation's type
  *       {"address","event","op","type","date","from","to","text","title"} (provenance: a
@@ -916,6 +922,41 @@ static void write_payloads(const char *path, const ap_event *ev, const ev_meta *
     fclose(f);
 }
 
+/* --members: each base top-level unit's containers (container membership, design § 13):
+ * {"unit","part","chapter","subtitle"}, null where it lies in none of the kind. */
+static int do_members(const char *base) {
+    cik_alloc a;
+    cik_alloc_init(&a, NULL);
+    ap_state st;
+    cik_ap_state_init(&a, &st);
+    load_base(base, &st);
+    if (cik_ap_prepare(&st, NULL, 0) != CIK_OK)
+        die("%s", cik_last_error());
+    static const char *const kn[] = {"part", "chapter", "subtitle"};
+    for (size_t i = 0; i < st.n; i++) {
+        const ap_addr *x = &st.node[i].addr;
+        if (x->n != 1)
+            continue;
+        char xs[256];
+        addr_str(x, xs, sizeof xs);
+        printf("{\"unit\":");
+        out_str(stdout, xs, strlen(xs));
+        for (uint8_t k = 0; k < 3; k++) {
+            ap_addr c;
+            printf(",\"%s\":", kn[k]);
+            if (cik_ap_base_container(&st, x, (uint8_t)(AP_K_PART + k), &c)) {
+                char cs[256];
+                addr_str(&c, cs, sizeof cs);
+                out_str(stdout, cs, strlen(cs));
+            } else
+                printf("null");
+        }
+        printf("}\n");
+    }
+    cik_ap_state_free(&st);
+    return 0;
+}
+
 /* --heads: the sections each base subtitle heads (the compound check's relation), one JSON line
  * per subtitle: {"subtitle","sections":[…]} ("sections" null when it cannot be read). */
 static int do_heads(const char *base) {
@@ -1068,7 +1109,7 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
 
 int main(int argc, char **argv) {
     const char *split = NULL, *kind = "act", *base = NULL, *events = NULL, *out = NULL;
-    const char *payloads = NULL, *heads = NULL;
+    const char *payloads = NULL, *heads = NULL, *members = NULL;
     uint32_t dates[4096];
     size_t nd = 0;
     for (int i = 1; i < argc; i++) {
@@ -1084,6 +1125,8 @@ int main(int argc, char **argv) {
             out = argv[++i];
         else if (!strcmp(argv[i], "--heads") && i + 1 < argc)
             heads = argv[++i];
+        else if (!strcmp(argv[i], "--members") && i + 1 < argc)
+            members = argv[++i];
         else if (!strcmp(argv[i], "--payloads") && i + 1 < argc)
             payloads = argv[++i];
         else if (!strcmp(argv[i], "--date") && i + 1 < argc && nd < 4096)
@@ -1108,7 +1151,8 @@ int main(int argc, char **argv) {
             fprintf(stderr, "usage: amend-apply --split FILE [--kind KIND]\n"
                             "       amend-apply --base BASE.json --events EVENTS.jsonl --out DIR "
                             "(--date YYYY-MM-DD)... [--dates FILE] [--payloads FILE]\n"
-                            "       amend-apply --heads BASE.json\n");
+                            "       amend-apply --heads BASE.json\n"
+                            "       amend-apply --members BASE.json\n");
             return 2;
         }
     }
@@ -1116,6 +1160,8 @@ int main(int argc, char **argv) {
         return do_split(split, kind);
     if (heads)
         return do_heads(heads);
+    if (members)
+        return do_members(members);
     if (!base || !events || !out || nd == 0)
         die("%s", "--base, --events, --out and a date are required");
     return do_apply(base, events, out, dates, nd, payloads);

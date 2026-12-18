@@ -473,20 +473,20 @@ theorem pre_local (U : List Addr) (s1 s2 : St) (e : Event)
   | insert l p an =>
     have hp : s1 (parent e.target) = s2 (parent e.target) := hr _ (by simp [reads, hop])
     cases an with
-    | none => simp [illScoped, ht, hp]
+    | none => simp [illScoped, unplaced, ht, hp]
     | some x =>
       have hx : s1 x = s2 x := hr _ (by simp [reads, hop])
-      simp [illScoped, ht, hp, hx]
+      simp [illScoped, unplaced, ht, hp, hx]
   | replaceText o n al =>
     have hs : ∀ a ∈ subtree U e.target, s1 a = s2 a := fun a ha => hr a (by simp [reads, hop, ha])
-    simp [illScoped, ht, occOk, total_local U s1 s2 e.target o hs]
+    simp [illScoped, unplaced, ht, occOk, total_local U s1 s2 e.target o hs]
   | repealText o al =>
     have hs : ∀ a ∈ subtree U e.target, s1 a = s2 a := fun a ha => hr a (by simp [reads, hop, ha])
-    simp [illScoped, ht, occOk, total_local U s1 s2 e.target o hs]
+    simp [illScoped, unplaced, ht, occOk, total_local U s1 s2 e.target o hs]
   | annulText o al =>
     have hs : ∀ a ∈ subtree U e.target, s1 a = s2 a := fun a ha => hr a (by simp [reads, hop, ha])
-    simp [illScoped, ht, occOk, total_local U s1 s2 e.target o hs]
-  | _ => simp [illScoped, ht]
+    simp [illScoped, unplaced, ht, occOk, total_local U s1 s2 e.target o hs]
+  | _ => simp [illScoped, unplaced, ht]
 
 
 /-! ## Soundness of the engine's certainty -/
@@ -756,6 +756,9 @@ theorem eff_life_local (U : List Addr) (s1 s2 : St) (e : Event) (a : Addr) (h : 
   | unitWithOld f o =>
     have : ow e a = false := by simp [ow, hop]
     rw [hown this]
+  | unplacedEnd b =>
+    have : ow e a = false := by simp [ow, hop]
+    rw [hown this]
   | _ => rw [hop] at h; cases h
 
 theorem eff_x_self (s1 s2 : St) (e : Event) (a : Addr) (hw : ow e a = false) (ha : XEq (s1 a) (s2 a)) :
@@ -783,6 +786,7 @@ theorem eff_x_self (s1 s2 : St) (e : Event) (a : Addr) (hw : ow e a = false) (ha
   | repealText o al => simp only; split <;> split <;> simp_all [XEq]
   | annulText o al => simp only; split <;> split <;> simp_all [XEq]
   | unitWithOld f o => exact ⟨hl, hti⟩
+  | unplacedEnd b => exact ⟨hl, hti⟩
   | replaceTitle n => simp only; split <;> simp_all [XEq]
   | repeal => simp only; split <;> simp_all [XEq, endV]
   | annul => simp only; split <;> simp_all [XEq, endV]
@@ -1261,7 +1265,7 @@ theorem replacement_resolves (U : List Addr) d (E : Eng) (e : Event) (lbl : Nat)
   have hpo : preOp U (vals E) e = none := by
     have hl' : (E.u e.target).v.life ≠ .absent := by
       intro h; rw [h] at hlive; cases hlive
-    simp [preOp, illScoped, hop, vals, hlive, hpre, hlab, hl']
+    simp [preOp, illScoped, unplaced, hop, vals, hlive, hpre, hlab, hl']
   have hun : gUnc [e] = false := by
     cases he : e.eff with
     | none => rw [he] at heff; cases heff
@@ -2071,6 +2075,7 @@ theorem eff_absent (U : List Addr) (s : St) (e : Event) (a : Addr) (ha : a ∉ U
   | repealText o al => simp [hs, absentV, live]
   | annulText o al => simp [hs, absentV, live]
   | unitWithOld f o => simp [hs]
+  | unplacedEnd b => simp [hs]
 
 theorem cstepG_absent (U : List Addr) (g : List Event) (hg : InU U g) (a : Addr) (ha : a ∉ U) :
     ∀ s : St, s a = absentV → cstepG U s g a = absentV := by
@@ -2152,7 +2157,7 @@ theorem lifecycle_wf (U : List Addr) (s : St) (e : Event) (a : Addr) (hpre : pre
   | reenact l p =>
     have hlive : live (s e.target).life = true := by
       unfold preOp at hpre; rw [hop] at hpre
-      simp only [illScoped, Bool.false_eq_true, ite_false] at hpre
+      simp only [illScoped, unplaced, Bool.false_eq_true, ite_false] at hpre
       split at hpre
       · cases hpre
       · split at hpre
@@ -2168,7 +2173,7 @@ theorem lifecycle_wf (U : List Addr) (s : St) (e : Event) (a : Addr) (hpre : pre
   | insert l p an =>
     have hpl : (s e.target).life = .absent ∧ live (s (parent e.target)).life = true := by
       unfold preOp at hpre; rw [hop] at hpre
-      simp only [illScoped, Bool.false_eq_true, ite_false] at hpre
+      simp only [illScoped, unplaced, Bool.false_eq_true, ite_false] at hpre
       split at hpre
       · cases hpre
       · split at hpre
@@ -2186,6 +2191,7 @@ theorem lifecycle_wf (U : List Addr) (s : St) (e : Event) (a : Addr) (hpre : pre
   | repealText o al => simp only; split <;> exact Trans.refl _
   | annulText o al => simp only; split <;> exact Trans.refl _
   | unitWithOld f o => exact Trans.refl _
+  | unplacedEnd b => exact Trans.refl _
   | replaceTitle n => simp only; split <;> exact Trans.refl _
   | repeal => simp only; split
               · exact trans_endL _
@@ -2676,6 +2682,7 @@ theorem life_change_eff (s : St) (e : Event) (a : Addr) (h : (effOp s e a).life 
     | annul => rfl
     | commence => rfl
     | unitWithOld f o => exact absurd (by simp [effOp, hop]) h
+    | unplacedEnd b => exact absurd (by simp [effOp, hop]) h
     | replaceText o n al => exact absurd (text_existence_frame s e (by rw [hop]; rfl) a) h
     | repealText o al => exact absurd (text_existence_frame s e (by rw [hop]; rfl) a) h
     | annulText o al => exact absurd (text_existence_frame s e (by rw [hop]; rfl) a) h
@@ -2840,6 +2847,69 @@ theorem witness_scope :
     (at_ [ev 1 (.annulText [] false) P1 2] 2 P1).blk = [.refused 1 .scope] ∧
     (at_ [ev 1 (.repealText [] false) P1 2] 2 P1).blk = [.refused 1 .scope] ∧
     (at_ [ev 1 (.annulText [9] false) P1 2] 2 P1).blk = [.refused 1 .occurrence] := by
+  decide
+
+/-! ## Container membership (A3 Phase 2.1 integration, design § 13)
+
+The `mem` rows run the C on a base listed nested (containers before sections)
+with document positions; the model places every unit under its containers by
+document order (`nest`) and refuses an end whose membership is not established
+(`trEv`). -/
+
+theorem memTable0 : memRows0.all checkMemRow = true := by decide
+
+/-- **Container ends are local** (`destructive_local` generalised to container
+subtrees): a unit-level end of a container, placed by the layout, ends exactly
+the units of its subtree, which holds its established members' subtrees, and
+leaves every other unit as it was (existence frame). -/
+theorem container_end_local (lay : Lay) (U : List Addr) (E : Eng) (e : Event) d (c : Addr)
+    (h : e.op = .repeal ∨ e.op = .annul) (ht : e.target = nest lay U c) (a : Addr) :
+    (isPre (nest lay U c) (nest lay U a) = false → (aApply E e d).u (nest lay U a) = E.u (nest lay U a)) ∧
+    (isPre (nest lay U c) (nest lay U a) = true →
+      ((aApply E e d).u (nest lay U a)).v = endV (E.u (nest lay U a)).v) := by
+  rw [← ht]; exact destructive_local E e d h (nest lay U a)
+
+/-- An end whose membership is not established is refused `membership`, in
+every state, and has no effect: never guessed. -/
+theorem membership_refused (U : List Addr) (s : St) (e : Event) (b : Bool) (h : e.op = .unplacedEnd b) :
+    preOp U s e = some .membership ∧ effOp s e = s := by
+  refine ⟨by simp [preOp, h, illScoped, unplaced], ?_⟩
+  funext a; simp [effOp, h]
+
+namespace WM
+def P : Addr := [(1, 1)]
+def C1 : Addr := [(2, 1)]
+def S1 : Addr := [(3, 1)]
+def C2 : Addr := [(2, 2)]
+def S2 : Addr := [(3, 2)]
+def X1 : Addr := [(4, 1)]
+def X2 : Addr := [(4, 2)]
+def X3 : Addr := [(4, 3)]
+def X4 : Addr := [(4, 4)]
+def X5 : Addr := [(4, 5)]
+def X6 : Addr := [(4, 6)]
+/-- The `mem` rows' base, listed nested, with document positions. -/
+def lay : Lay := [(P, 10), (C1, 20), (S1, 30), (C2, 100), (S2, 60), (X1, 40), (X2, 50), (X4, 70), (X6, 110)]
+/-- The same units with their list positions as if they were document order. -/
+def listLay : Lay := [(P, 0), (C1, 1), (S1, 2), (C2, 3), (S2, 4), (X1, 5), (X2, 6), (X4, 7), (X6, 8)]
+def U : List Addr := [[], P, C1, S1, C2, S2, X1, X2, X3, X4, X5, X6]
+end WM
+
+open WM in
+/-- Non-vacuity of membership: by document order chapter 1 holds subtitle 2
+and § 4, not § 6; by list order § 4 would lie in chapter 2 (the defect the
+order excludes); an added § 3 between two of chapter 1's sections lies in it
+(its subtitle not established), an added § 5 at its end in neither chapter
+(not established); nesting places § 4 under part, chapter 1 and subtitle 2. -/
+theorem witness_membership :
+    memI lay C1 X4 = some true ∧ memI lay C1 S2 = some true ∧ memI lay C1 X6 = some false ∧
+    memI lay S2 X2 = some false ∧ memI lay C2 X6 = some true ∧
+    memI listLay C1 X4 = some false ∧ memI listLay C2 X4 = some true ∧
+    memI lay C1 X3 = some true ∧ memI lay S1 X3 = none ∧ memI lay C2 X3 = some false ∧
+    memI lay C1 X5 = none ∧ memI lay C2 X5 = none ∧ memI lay P X5 = some true ∧
+    nest lay U X4 = [(1, 1), (2, 1), (3, 2), (4, 4)] ∧ nest lay U X3 = [(1, 1), (2, 1), (4, 3)] ∧
+    isPre (nest lay U C1) (nest lay U X4) = true ∧ isPre (nest lay U C1) (nest lay U X6) = false ∧
+    isPre (nest lay U C1) (nest lay U X5) = false := by
   decide
 
 end CikLifecycle

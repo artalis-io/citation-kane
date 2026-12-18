@@ -130,7 +130,8 @@ static const char *const vocab[] = {
     "(3)"};
 #define NVOCAB (sizeof vocab / sizeof vocab[0])
 
-static int words_mode = 0; /* texts as numbered words (the own rows) or bytes 'A'-'I' */
+static const size_t *mem_docs; /* the mem rows' document positions, printed after each base unit */
+static int words_mode = 0;     /* texts as numbered words (the own rows) or bytes 'A'-'I' */
 
 static unsigned word_id(const char *w, size_t n) {
     for (unsigned k = 1; k < NVOCAB; k++)
@@ -761,6 +762,8 @@ static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_sha
             N(base[i].life);
             n_list(base[i].t, base[i].nt);
             n_opt(base[i].has_title, base[i].tl, base[i].ntl);
+            if (mem_docs)
+                N(mem_docs[i]);
         }
     }
     N(ne);
@@ -1032,6 +1035,189 @@ static void own_tables(void) {
     words_mode = 0;
 }
 
+/* ---- the mem rows: container membership (A3 Phase 2.1 integration, design § 13) ---------- */
+
+/* A base listed nested, as --split writes it (containers before sections), with document
+ * positions (LifecycleDefs.lean's Lay): part 1 (10), chapter 1 (20), subtitle 1 (30), § 1 (40)
+ * with (1) (41), § 2 (50), subtitle 2 (60), § 4 (70), chapter 2 (100), § 6 (110). */
+
+static size_t mem_base(L_unit *b, size_t *doc) {
+    static const struct {
+        unsigned n, lv[2], lb[2], t, ti;
+        size_t doc;
+    } u[] = {{0, {0, 0}, {0, 0}, 0, 0, 0},
+             {1, {AP_K_PART, 0}, {1, 0}, 0, 1, 10},
+             {1, {AP_K_CHAPTER, 0}, {1, 0}, 0, 2, 20},
+             {1, {AP_K_SUBTITLE, 0}, {1, 0}, 0, 3, 30},
+             {1, {AP_K_CHAPTER, 0}, {2, 0}, 0, 4, 100},
+             {1, {AP_K_SUBTITLE, 0}, {2, 0}, 0, 5, 60},
+             {1, {AP_K_SECTION, 0}, {1, 0}, 1, 0, 40},
+             {2, {AP_K_SECTION, AP_K_PARAGRAPH}, {1, 1}, 2, 0, 41},
+             {1, {AP_K_SECTION, 0}, {2, 0}, 3, 0, 50},
+             {1, {AP_K_SECTION, 0}, {4, 0}, 4, 0, 70},
+             {1, {AP_K_SECTION, 0}, {6, 0}, 6, 0, 110}};
+
+    size_t n = sizeof u / sizeof u[0];
+    for (size_t i = 0; i < n; i++) {
+        memset(&b[i], 0, sizeof b[i]);
+        b[i].a = LA(u[i].n, u[i].lv, u[i].lb);
+        b[i].life = 1;
+        if (u[i].t) {
+            b[i].nt = 1;
+            b[i].t[0] = u[i].t;
+        }
+        if (u[i].ti) {
+            b[i].has_title = 1;
+            b[i].ntl = 1;
+            b[i].tl[0] = u[i].ti;
+        }
+        doc[i] = u[i].doc;
+    }
+    return n;
+}
+
+static L_addr top1(unsigned kind, unsigned lb) {
+    unsigned lv[1] = {kind}, l[1] = {lb};
+    return LA(1, lv, l);
+}
+
+static void mem_ev(L_ev *e, unsigned op, L_addr t, unsigned day) {
+    memset(e, 0, sizeof *e);
+    e->op = op;
+    e->target = t;
+    e->certain = 1;
+    e->has_eff = 1;
+    e->eff = day;
+    e->prom = 1;
+    e->instr = day;
+    e->inst = day;
+    e->pos = 1;
+}
+
+static void mem_insert(L_ev *e, unsigned sec) {
+    mem_ev(e, 1, top1(AP_K_SECTION, sec), 2);
+    e->lbl = sec;
+    e->npe = 1;
+    e->pe[0].rel = A0();
+    e->pe[0].nt = 1;
+    e->pe[0].t[0] = 5;
+}
+
+/* The mem rows' events after the act's commencement (day 1); the run is on day 4. */
+#define NMEM 21
+
+static size_t mem_tmpl(unsigned k, L_ev *ev) {
+    L_addr ch1 = top1(AP_K_CHAPTER, 1), ch2 = top1(AP_K_CHAPTER, 2), sub1 = top1(AP_K_SUBTITLE, 1),
+           sub2 = top1(AP_K_SUBTITLE, 2), part = top1(AP_K_PART, 1), s2 = top1(AP_K_SECTION, 2),
+           s4 = top1(AP_K_SECTION, 4);
+    static const unsigned w6[] = {6}, w3[] = {3}, w8[] = {8}, w4[] = {4}, w7[] = {7};
+    switch (k) {
+    case 0:
+        return 0;
+    case 1: /* a chapter's repeal: its subtitles and sections */
+    case 2: /* ... its annulment */
+    case 3: /* a subtitle's repeal */
+    case 4: /* the part's */
+    case 5: /* the other chapter's */
+        mem_ev(&ev[0], k == 2 ? 6 : 5, k <= 2 ? ch1 : k == 3 ? sub2 : k == 4 ? part : ch2, 2);
+        return 1;
+    case 6: /* held */
+    case 7: /* of unresolved time */
+        mem_ev(&ev[0], 5, ch1, 2);
+        ev[0].certain = k != 6;
+        ev[0].has_eff = k != 7;
+        return 1;
+    case 8: /* the chapter's title replaced: the chapter only */
+        mem_ev(&ev[0], 4, ch1, 2);
+        set_list(ev[0].nw, &ev[0].nnew, w7, 1);
+        return 1;
+    case 9: /* a section's repeal */
+        mem_ev(&ev[0], 5, s2, 2);
+        return 1;
+    case 10: /* § 3 inserted inside chapter 1 (between §§ 2 and 4), then the chapter repealed */
+    case 11: /* ... then subtitle 1 repealed: § 3's subtitle is not established */
+    case 17: /* ... then chapter 2 repealed: § 3 is established outside it */
+        mem_insert(&ev[0], 3);
+        mem_ev(&ev[1], 5, k == 10 ? ch1 : k == 11 ? sub1 : ch2, 3);
+        return 2;
+    case 12: /* § 5 inserted at chapter 1's end (between §§ 4 and 6), then the chapter repealed */
+    case 13: /* ... held */
+    case 14: /* ... of unresolved time */
+        mem_insert(&ev[0], 5);
+        mem_ev(&ev[1], 5, ch1, 3);
+        ev[1].certain = k != 13;
+        ev[1].has_eff = k != 14;
+        return 2;
+    case 15: /* an ANNUL of chapter 1 carrying words: untyped, refused `scope` */
+    case 16: /* ... with § 5 inserted */
+        if (k == 16)
+            mem_insert(&ev[0], 5);
+        mem_ev(&ev[k == 16], 9, ch1, 3);
+        ev[k == 16].lbl = 1;
+        set_list(ev[k == 16].old, &ev[k == 16].nold, w6, 1);
+        return k == 16 ? 2 : 1;
+    case 18: /* subtitle 1 repealed, then a text change of its § 2: `state` */
+        mem_ev(&ev[0], 5, sub1, 2);
+        mem_ev(&ev[1], 2, s2, 3);
+        set_list(ev[1].old, &ev[1].nold, w3, 1);
+        set_list(ev[1].nw, &ev[1].nnew, w8, 1);
+        return 2;
+    case 19: /* a held text change of § 4, then chapter 1 repealed */
+        mem_ev(&ev[0], 2, s4, 2);
+        ev[0].certain = 0;
+        set_list(ev[0].old, &ev[0].nold, w4, 1);
+        set_list(ev[0].nw, &ev[0].nnew, w8, 1);
+        mem_ev(&ev[1], 5, ch1, 3);
+        return 2;
+    default: /* chapter 1 repealed, then its § 2: `state` */
+        mem_ev(&ev[0], 5, ch1, 2);
+        mem_ev(&ev[1], 5, s2, 3);
+        return 2;
+    }
+}
+
+static void run_mem(const L_unit *base, const size_t *doc, size_t nb, L_ev *ev, size_t ne,
+                    unsigned t) {
+    cik_alloc a;
+    cik_alloc_init(&a, NULL);
+    ap_state st;
+    cik_ap_state_init(&a, &st);
+    for (size_t i = 0; i < nb; i++) {
+        char tx[8], ti[8];
+        toks(base[i].t, base[i].nt, tx);
+        toks(base[i].tl, base[i].ntl, ti);
+        ap_addr x = to_c(&base[i].a);
+        if (cik_ap_state_add(&st, &x, (uint8_t)base[i].life, tx, base[i].nt, NULL, 0, ti,
+                             base[i].ntl, base[i].has_title) != CIK_OK) {
+            fprintf(stderr, "driver: %s\n", cik_last_error());
+            exit(1);
+        }
+        cik_ap_state_set_doc(&st, doc[i]);
+    }
+    mem_docs = doc;
+    run_case_on(&st, base, nb, NULL, ev, ne, t);
+    mem_docs = NULL;
+    cik_ap_state_free(&st);
+}
+
+static void mem_tables(void) {
+    printf("\ndef memRows0 : List String := [");
+    first = 1;
+    L_unit base[16];
+    size_t doc[16];
+    size_t nb = mem_base(base, doc);
+    for (unsigned k = 0; k < NMEM; k++) {
+        L_ev ev[3];
+        ev[0] = commence0();
+        size_t ne = 1 + mem_tmpl(k, &ev[1]);
+        printf("%s\n  \"", first ? "" : ",");
+        first = 0;
+        run_mem(base, doc, nb, ev, ne, 4);
+        putchar('"');
+    }
+    printf("]\n");
+}
+
 static void table(void) {
     sep = ' ';
     printf("-- Generated by formal/lifecycle/driver.c from src/apply/apply.c. Do not edit.\n"
@@ -1090,6 +1276,7 @@ static void table(void) {
         printf("]\n");
     }
     own_tables();
+    mem_tables();
     printf("\nend CikLifecycle\n");
 }
 

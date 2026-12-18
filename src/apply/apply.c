@@ -67,6 +67,7 @@ static bool node_copy(const cik_alloc *a, ap_node *dst, const ap_node *src) {
     memset(dst, 0, sizeof *dst);
     dst->addr = src->addr;
     dst->doc = src->doc;
+    memcpy(dst->cont, src->cont, sizeof dst->cont);
     dst->life = src->life;
     dst->det = src->det;
     dst->ex = src->ex;
@@ -272,8 +273,8 @@ const char *cik_ap_life_name(uint8_t life) {
 const char *cik_ap_refusal_name(uint8_t r) {
     static const char *const n[] = {"absent", "exists",   "occurrence",      "label",
                                     "state",  "anchor",   "uncertain_input", "context",
-                                    "scope",  "boundary", "compound"};
-    return r <= AP_R_COMPOUND ? n[r] : "?";
+                                    "scope",  "boundary", "compound",        "membership"};
+    return r <= AP_R_MEMBERSHIP ? n[r] : "?";
 }
 
 /* ---- operation types (apply.h): one table, no conversions -------------------------------- */
@@ -498,6 +499,198 @@ static size_t doc_of(const ap_state *st, size_t i) {
     return st->node[i].doc;
 }
 
+/* ---- container membership (A3 Phase 2.1 integration; design § 13) ------------------------ */
+
+static size_t base_count(const ap_state *st) {
+    return st->nbase && st->nbase <= st->n ? st->nbase : st->n;
+}
+
+static size_t node_index(const ap_state *st, const ap_addr *a) {
+    const ap_node *u = cik_ap_find(st, a);
+    return u ? (size_t)(u - st->node) : SIZE_MAX;
+}
+
+static bool top_unit(const ap_addr *a, ap_addr *out) {
+    if (a->n == 0)
+        return false;
+    *out = *a;
+    out->n = 1;
+    return true;
+}
+
+/* The base container of kind k (AP_K_PART, AP_K_CHAPTER, AP_K_SUBTITLE) of base top-level unit
+ * i, by document order: the last container of kind k before it, with no container of a higher
+ * level between them. SIZE_MAX when none. Quadratic; cik_ap_prepare caches it (cont). */
+static size_t base_cont_scan(const ap_state *st, size_t i, uint8_t k) {
+    size_t nb = base_count(st), best = SIZE_MAX, di = doc_of(st, i);
+    if (st->node[i].addr.n != 1 || k >= st->node[i].addr.s[0].kind)
+        return SIZE_MAX;
+    for (size_t j = 0; j < nb; j++) {
+        const ap_addr *x = &st->node[j].addr;
+        if (x->n == 1 && x->s[0].kind == k && doc_of(st, j) < di &&
+            (best == SIZE_MAX || doc_of(st, j) > doc_of(st, best)))
+            best = j;
+    }
+    if (best == SIZE_MAX)
+        return SIZE_MAX;
+    for (size_t j = 0; j < nb; j++) {
+        const ap_addr *x = &st->node[j].addr;
+        if (x->n == 1 && is_container(x->s[0].kind) && x->s[0].kind < k &&
+            doc_of(st, j) > doc_of(st, best) && doc_of(st, j) < di)
+            return SIZE_MAX;
+    }
+    return best;
+}
+
+static void cache_containers(ap_state *st) {
+    size_t nb = base_count(st);
+    for (size_t i = 0; i < st->n; i++)
+        for (uint8_t k = 0; k < 3; k++) {
+            size_t c = i < nb ? base_cont_scan(st, i, (uint8_t)(AP_K_PART + k)) : SIZE_MAX;
+            st->node[i].cont[k] = c == SIZE_MAX ? UINT32_MAX : (uint32_t)c;
+        }
+}
+
+static size_t base_cont(const ap_state *st, size_t i, uint8_t k) {
+    if (i >= base_count(st) || k < AP_K_PART || k > AP_K_SUBTITLE)
+        return SIZE_MAX;
+    uint32_t c = st->node[i].cont[k - AP_K_PART];
+    return c == UINT32_MAX ? SIZE_MAX : c;
+}
+
+/* Chapters are numbered in Roman numerals ("XVII", "XVII/A"): their order by value. */
+static unsigned long roman(const char **p) {
+    unsigned long v = 0, prev = 0;
+    for (;; (*p)++) {
+        unsigned long d = **p == 'I'   ? 1
+                          : **p == 'V' ? 5
+                          : **p == 'X' ? 10
+                          : **p == 'L' ? 50
+                          : **p == 'C' ? 100
+                          : **p == 'D' ? 500
+                          : **p == 'M' ? 1000
+                                       : 0;
+        if (!d || v > 100000ul)
+            break;
+        v += d;
+        if (d > prev && prev)
+            v -= 2 * prev;
+        prev = d;
+    }
+    return v;
+}
+
+static int cont_label_cmp(uint8_t kind, const char *a, const char *b) {
+    if (kind != AP_K_CHAPTER)
+        return cik_ap_label_cmp(a, b);
+    unsigned long va = roman(&a), vb = roman(&b);
+    if (va != vb)
+        return va < vb ? -1 : 1;
+    int c = strcmp(a, b);
+    return c < 0 ? -1 : c > 0 ? 1 : 0;
+}
+
+/* A container added after the base, not absent, of c's level or higher, whose heading may
+ * follow c's: its label predecessor of its kind in the base is c, or contains c. */
+static bool added_heading_in(const ap_state *st, size_t ci) {
+    size_t nb = base_count(st);
+    uint8_t kc = st->node[ci].addr.s[0].kind;
+    for (size_t j = nb; j < st->n; j++) {
+        const ap_node *v = &st->node[j];
+        if (v->addr.n != 1 || !is_container(v->addr.s[0].kind) || v->addr.s[0].kind > kc ||
+            (v->life == AP_ABSENT && v->det))
+            continue;
+        size_t p = SIZE_MAX;
+        for (size_t q = 0; q < nb; q++) {
+            const ap_addr *y = &st->node[q].addr;
+            uint8_t kv = v->addr.s[0].kind;
+            if (y->n == 1 && y->s[0].kind == kv &&
+                cont_label_cmp(kv, y->s[0].label, v->addr.s[0].label) < 0 &&
+                (p == SIZE_MAX ||
+                 cont_label_cmp(kv, y->s[0].label, st->node[p].addr.s[0].label) > 0))
+                p = q;
+        }
+        if (p != SIZE_MAX && (p == ci || base_cont(st, ci, v->addr.s[0].kind) == p))
+            return true;
+    }
+    return false;
+}
+
+/* 1, 0 or -1 (cik_ap_member) for node indices. */
+static int member_ix(const ap_state *st, size_t ci, size_t xi) {
+    size_t nb = base_count(st);
+    const ap_addr *c = &st->node[ci].addr, *x = &st->node[xi].addr;
+    if (c->n != 1 || x->n != 1 || !is_container(c->s[0].kind) || xi == ci ||
+        x->s[0].kind <= c->s[0].kind)
+        return 0;
+    if (ci >= nb)
+        return xi < nb ? 0 : -1; /* an added container: no base unit, no established member */
+    if (xi < nb) {
+        if (base_cont(st, xi, c->s[0].kind) != ci)
+            return 0;
+        return added_heading_in(st, ci) ? -1 : 1;
+    }
+    /* added after the base: its label neighbours of its kind in the base */
+    size_t p = SIZE_MAX, q = SIZE_MAX;
+    for (size_t j = 0; j < nb; j++) {
+        const ap_addr *y = &st->node[j].addr;
+        if (y->n != 1 || y->s[0].kind != x->s[0].kind)
+            continue;
+        uint8_t kx = x->s[0].kind;
+        int cmp = cont_label_cmp(kx, y->s[0].label, x->s[0].label);
+        if (cmp < 0 &&
+            (p == SIZE_MAX || cont_label_cmp(kx, y->s[0].label, st->node[p].addr.s[0].label) > 0))
+            p = j;
+        if (cmp > 0 &&
+            (q == SIZE_MAX || cont_label_cmp(kx, y->s[0].label, st->node[q].addr.s[0].label) < 0))
+            q = j;
+    }
+    int mp = p == SIZE_MAX ? 0 : member_ix(st, ci, p),
+        mq = q == SIZE_MAX ? 0 : member_ix(st, ci, q);
+    if (mp < 0 || mq < 0)
+        return -1;
+    return mp && mq ? 1 : !mp && !mq ? 0 : -1;
+}
+
+int cik_ap_member(const ap_state *st, const ap_addr *c, const ap_addr *x) {
+    size_t ci = node_index(st, c), xi = node_index(st, x);
+    return ci == SIZE_MAX || xi == SIZE_MAX ? 0 : member_ix(st, ci, xi);
+}
+
+bool cik_ap_base_container(const ap_state *st, const ap_addr *x, uint8_t kind, ap_addr *out) {
+    size_t xi = node_index(st, x);
+    size_t c = xi == SIZE_MAX ? SIZE_MAX : base_cont(st, xi, kind);
+    if (c == SIZE_MAX)
+        return false;
+    *out = st->node[c].addr;
+    return true;
+}
+
+/* A unit-level end (RepealUnit, AnnulUnit) of one container, typed: its node index, else
+ * SIZE_MAX. Its scope is the container's own subtree and every established member's. */
+static size_t container_end(const ap_state *st, const ap_event *e) {
+    if (cik_ap_op_class(e->op) != AP_CL_END || e->nt != 1 || e->t[0].range || e->t[0].from.n != 1 ||
+        !is_container(e->t[0].from.s[0].kind) || !cik_ap_scope_typed(e))
+        return SIZE_MAX;
+    return node_index(st, &e->t[0].from);
+}
+
+/* The membership of the unit at a (its top-level unit) in container ci: 1, 0 or -1. */
+static int member_at(const ap_state *st, size_t ci, const ap_addr *a) {
+    ap_addr x;
+    if (!top_unit(a, &x))
+        return 0;
+    size_t xi = node_index(st, &x);
+    return xi == SIZE_MAX ? 0 : member_ix(st, ci, xi);
+}
+
+/* Does a container end cover a: the container's subtree, or an established or possible
+ * member's (marking: a held or refused end leaves both uncertain)? */
+static bool cont_covers(const ap_state *st, const ap_event *e, const ap_addr *a) {
+    size_t ci = container_end(st, e);
+    return ci != SIZE_MAX && member_at(st, ci, a) != 0;
+}
+
 /* The first top-level base unit after document position d of the kind (AP_K_SECTION), or of
  * any container kind (AP_K_ROOT), or of the subtitle kind (AP_K_SUBTITLE); SIZE_MAX if none. */
 static size_t next_top(const ap_state *st, size_t nb, size_t d, uint8_t kind) {
@@ -635,9 +828,10 @@ static bool ev_covers(const ap_event *e, const ap_addr *a) {
     return compound_covers(e, a);
 }
 
-/* ev_covers, with the sections a one-target compound's subtitle heads. */
+/* ev_covers, with the sections a one-target compound's subtitle heads, and a container end's
+ * established and possible members. */
 static bool st_covers(const ap_state *st, const ap_event *e, const ap_addr *a) {
-    return ev_covers(e, a) || heads_cover(st, e, a);
+    return ev_covers(e, a) || heads_cover(st, e, a) || cont_covers(st, e, a);
 }
 
 static bool sticky_covers(const ap_state *st, const ap_addr *a) {
@@ -1037,11 +1231,14 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
     if (thas && !buf_set(a, &ttitle, tn->title.p, tn->title.n))
         return false;
     bool ok = true;
+    /* a container's end reaches its established members (design § 13) */
+    size_t cend = container_end(st, e);
     for (size_t i = 0; i < st->n && ok; i++) {
         ap_node *u = &st->node[i];
-        if (!cik_ap_prefix(&o->target, &u->addr))
+        if (!cik_ap_prefix(&o->target, &u->addr) &&
+            (cend == SIZE_MAX || member_at(st, cend, &u->addr) != 1))
             continue;
-        bool is_target = u->addr.n == o->target.n;
+        bool is_target = cik_ap_addr_eq(&u->addr, &o->target);
         bool ow = false, text_chg = false, title_chg = false;
         uint8_t life0 = u->life;
         const ap_part *own = NULL; /* a disputed payload unit: its chain's top part */
@@ -1178,6 +1375,11 @@ static int expand(const ap_state *st, const ap_event *e, ap_uops *out) {
     uint32_t used = 0;
     if ((e->op == AP_OP_REENACT || e->op == AP_OP_INSERT) && e->label_bad)
         return e->bad_code ? e->bad_code : AP_R_LABEL;
+    size_t cend = container_end(st, e);
+    if (cend != SIZE_MAX)
+        for (size_t i = 0; i < st->n; i++)
+            if (member_ix(st, cend, i) < 0) /* a possible member: never guessed */
+                return st->node[cend].ex ? AP_R_MEMBERSHIP : AP_R_UNCERTAIN_INPUT;
     for (uint32_t k = 0; k < e->nt; k++) {
         const ap_target *t = &e->t[k];
         ap_addr list[512];
@@ -1324,6 +1526,16 @@ static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32
                     st->sticky[st->nsticky++] =
                         g[k]->t[t].range ? parent_of(&g[k]->t[t].from) : g[k]->t[t].from;
                 }
+        /* a container end's unresolved time covers its established and possible members */
+        for (size_t k = 0; k < ng && unresolved; k++)
+            for (size_t i = 0; i < st->n && container_end(st, g[k]) != SIZE_MAX; i++) {
+                if (member_ix(st, container_end(st, g[k]), i) == 0)
+                    continue;
+                if (!grow(st->a, (void **)&st->sticky, &st->capsticky, st->nsticky + 1,
+                          sizeof *st->sticky, AP_NODES_MAX))
+                    return false;
+                st->sticky[st->nsticky++] = st->node[i].addr;
+            }
         /* a compound's unresolved time covers its sections and those its subtitle heads */
         for (size_t k = 0; k < ng && unresolved; k++)
             for (size_t i = 0; i < st->n && g[k]->nsec; i++) {
@@ -1457,6 +1669,11 @@ static bool touches_under(const ap_state *st, const ap_event *e, const ap_event 
     }
     if (e->has_anchor && ev_covers(h, &e->anchor))
         return true;
+    /* a container end's members, or h's: the units both cover */
+    if (container_end(st, e) != SIZE_MAX || container_end(st, h) != SIZE_MAX)
+        for (size_t i = 0; i < st->n; i++)
+            if (st_covers(st, e, &st->node[i].addr) && st_covers(st, h, &st->node[i].addr))
+                return true;
     /* a compound's sections, and those its subtitle heads */
     for (size_t i = 0; i < st->n && e->nsec; i++) {
         const ap_addr *a = &st->node[i].addr;
@@ -1802,8 +2019,10 @@ cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: prepare: bad arguments");
     if (n > AP_EVENTS_MAX)
         return cik_fail(CIK_ERROR_LIMIT, "apply: more than %u events", AP_EVENTS_MAX);
-    if (st->nbase == 0)
+    if (st->nbase == 0) {
         st->nbase = st->n; /* the base's units, before any the events add */
+        cache_containers(st);
+    }
     ap_addr root;
     memset(&root, 0, sizeof root);
     cik_status s = ensure(st, &root);

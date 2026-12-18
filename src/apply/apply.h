@@ -272,10 +272,13 @@ typedef enum {
     AP_R_ANCHOR,
     AP_R_UNCERTAIN_INPUT,
     AP_R_CONTEXT,
-    AP_R_SCOPE,    /* the type and its scope or texts disagree (ap_op): never applied */
-    AP_R_BOUNDARY, /* a payload's unit boundaries are ambiguous (cik_ap_payload_bounds) */
-    AP_R_COMPOUND  /* an unsupported compound replacement: a container payload with sections
-                      that are not exactly the ones it heads or the instruction names */
+    AP_R_SCOPE,     /* the type and its scope or texts disagree (ap_op): never applied */
+    AP_R_BOUNDARY,  /* a payload's unit boundaries are ambiguous (cik_ap_payload_bounds) */
+    AP_R_COMPOUND,  /* an unsupported compound replacement: a container payload with sections
+                       that are not exactly the ones it heads or the instruction names */
+    AP_R_MEMBERSHIP /* a unit-level end of a container whose membership is not established for
+                       some unit (cik_ap_member): never guessed; its possible members become
+                       uncertain (A3 Phase 2.1 integration, design § 13) */
 } ap_refusal;
 
 typedef enum {
@@ -337,8 +340,10 @@ typedef struct {
     uint32_t nhist;
     uint32_t *note; /* events whose context check was skipped (parent uncertain) */
     uint32_t nnote;
-    size_t doc;  /* its place in the act's document order (base units; cik_ap_state_set_doc) */
-    ap_chg *chg; /* the changes applied operations made to it, in order */
+    size_t doc;       /* its place in the act's document order (base units; cik_ap_state_set_doc) */
+    uint32_t cont[3]; /* a base top-level unit's part, chapter and subtitle (node indices, by
+                         document order; UINT32_MAX none), set by cik_ap_prepare */
+    ap_chg *chg;      /* the changes applied operations made to it, in order */
     uint32_t nchg;
 } ap_node;
 
@@ -428,6 +433,21 @@ cik_status cik_ap_state_own(ap_state *st, const ap_addr *addr, const ap_addr *to
 bool cik_ap_subtitle_heads(const ap_state *st, const ap_addr *s, const char **lo, const char **hi);
 /* The unit at an address, or NULL when the universe has none. */
 const ap_node *cik_ap_find(const ap_state *st, const ap_addr *a);
+
+/* Container membership (A3 Phase 2.1 integration, design § 13). Does the top-level unit x lie
+ * in the container c (both addresses of one step; part, chapter, subtitle; x of a lower
+ * level)? 1 established, 0 established not, -1 not established. A base unit's containers come
+ * from the base's document order (doc), never its list order: the last container of the kind
+ * before it with no container of a higher level between. A unit added after the base lies in c
+ * when its label neighbours of its kind in the base both do, outside when neither does, and
+ * is not established otherwise; a container added after the base contains no base unit and no
+ * established added one. A base member is not established when a container of c's level or
+ * higher, added after the base and not absent, follows c's heading (it may have taken the
+ * member). After cik_ap_prepare. */
+int cik_ap_member(const ap_state *st, const ap_addr *c, const ap_addr *x);
+/* A base top-level unit's container of the kind (by document order) into *out; false when none
+ * or x is not a base top-level unit. After cik_ap_prepare. */
+bool cik_ap_base_container(const ap_state *st, const ap_addr *x, uint8_t kind, ap_addr *out);
 
 /* Prepares events (their ids must be their indices): splits each REENACT and INSERT payload
  * (new_) into units of its targets' kind (unless top is already set; a subtitle's into the

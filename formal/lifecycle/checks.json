@@ -64,7 +64,11 @@
       "scope_attributed",
       "run_scope_attributed",
       "run_text_life",
-      "witness_scope"
+      "witness_scope",
+      "memTable0",
+      "container_end_local",
+      "membership_refused",
+      "witness_membership"
     ],
     "axiom_free": [
       "oneTable0",
@@ -88,7 +92,9 @@
       "witness_locality",
       "witness_ownership",
       "witness_owner_events",
-      "witness_scope"
+      "witness_scope",
+      "memTable0",
+      "witness_membership"
     ],
     "c_mutants": [
       {
@@ -209,6 +215,27 @@
         "from": "        if (e->old.n != 0) /* a unit-level end never carries words */\n            return false;\n",
         "to": "",
         "theorem": "oneTable0"
+      },
+      {
+        "name": "container-end-not-propagated",
+        "file": "src/apply/apply.c",
+        "from": "            (cend == SIZE_MAX || member_at(st, cend, &u->addr) != 1))",
+        "to": "            (1))",
+        "theorem": "memTable0"
+      },
+      {
+        "name": "membership-from-list-order",
+        "file": "src/apply/apply.c",
+        "from": "    return st->node[i].doc;",
+        "to": "    return i;",
+        "theorem": "memTable0"
+      },
+      {
+        "name": "inserted-section-assigned-without-evidence",
+        "file": "src/apply/apply.c",
+        "from": "    return mp && mq ? 1 : !mp && !mq ? 0 : -1;",
+        "to": "    return mp || mq ? 1 : 0;",
+        "theorem": "memTable0"
       }
     ]
   }

@@ -154,11 +154,18 @@ inductive Op where
   | commence
   | annulText (old : List Nat) (all : Bool)
   | unitWithOld (annul : Bool) (old : List Nat)
+  | unplacedEnd (annul : Bool)
 deriving DecidableEq, Repr
 
 inductive Refusal where
-  | absent | exists_ | occurrence | label | state | anchor | uncertainInput | scope
+  | absent | exists_ | occurrence | label | state | anchor | uncertainInput | scope | membership
 deriving DecidableEq, Repr
+
+/-- A unit-level end of a container whose membership is not established for
+some unit (`unplacedEnd`, design § 13): never guessed, refused `membership`. -/
+def unplaced : Op → Bool
+  | .unplacedEnd _ => true
+  | _ => false
 
 /-- The text-level types: they change words of live texts, never a unit's
 existence or lifecycle (`text_existence_frame`). -/
@@ -270,6 +277,7 @@ def occOk (U : List Addr) (s : St) (t : Addr) (old : List Nat) (all : Bool) : Bo
 
 def preOp (U : List Addr) (s : St) (e : Event) : Option Refusal :=
   if illScoped e.op then some .scope else
+  if unplaced e.op then some .membership else
   match e.op with
   | .insert lbl _ anc =>
     if (s e.target).life != .absent then some .exists_
@@ -330,6 +338,7 @@ def effOp (s : St) (e : Event) : St := fun a =>
   | .annulText old _ =>
     if isPre e.target a && live (s a).life then { s a with text := replAll old [] (s a).text } else s a
   | .unitWithOld .. => s a
+  | .unplacedEnd _ => s a
   | .replaceTitle new => if a == e.target then { s a with title := some new } else s a
   | .repeal => if isPre e.target a then endV (s a) else s a
   | .annul => if isPre e.target a then endV (s a) else s a
@@ -461,6 +470,7 @@ def lifeOp : Op → Bool
   | .commence => true
   | .replaceTitle _ => true
   | .unitWithOld .. => true
+  | .unplacedEnd _ => true
   | _ => false
 
 /-- The engine can decide the event's precondition and effect: a text
@@ -851,7 +861,7 @@ def lifeN' (l : Life) : Nat := lifeN l
 
 def refN : Refusal → Nat
   | .absent => 0 | .exists_ => 1 | .occurrence => 2 | .label => 3 | .state => 4 | .anchor => 5
-  | .uncertainInput => 6 | .scope => 8
+  | .uncertainInput => 6 | .scope => 8 | .membership => 11
 
 def blkN : Blk → List Nat
   | .held e => [0, e, 0]
@@ -928,5 +938,155 @@ def checkOwn (xs : List Nat) : Bool :=
   | none => false
 
 def checkOwnRow (s : String) : Bool := checkOwn (nums s)
+
+/-! ## Container membership (A3 Phase 2.1 integration, design § 13)
+
+The C keeps containers (part 1, chapter 2, subtitle 3) and sections (4) as flat
+top-level addresses. The model places every unit under the containers it lies
+in, so that a container's subtree is its members' subtrees (`nest`) and the
+model's ends, markings and full texts reach them. Membership comes from the
+base's document order (`Lay`: each base top-level unit's position), never its
+list order: a base unit lies in the last container of a kind before it with no
+container of a higher level between them (`contAt`). A unit the base does not
+have lies in a container when its label neighbours of its kind in the base both
+do, outside when neither does, and is not established otherwise (`memI`); a
+container the base does not have contains no base unit and no established added
+one. An end of a container with a unit of unestablished membership is refused
+`membership`, and the unit is covered like the container (the event's copies
+`unplacedEnd`, `trEv`): never guessed. The C's further rule for an added heading
+(cik_ap_member) is not modelled: the `mem` rows have no added containers. -/
+
+/-- A layout: the base's top-level units and their document positions. -/
+abbrev Lay := List (Addr × Nat)
+
+def topKind : Addr → Nat
+  | [(k, _)] => k
+  | _ => 0
+
+def topLabel : Addr → Nat
+  | [(_, l)] => l
+  | _ => 0
+
+def isCont (a : Addr) : Bool := topKind a == 1 || topKind a == 2 || topKind a == 3
+
+def posIn (lay : Lay) (x : Addr) : Option Nat := (lay.find? (fun p => p.1 == x)).map Prod.snd
+
+/-- The entry with the largest number (`lastBy`), the smallest (`firstBy`). -/
+def lastBy : List (Addr × Nat) → Option (Addr × Nat)
+  | [] => none
+  | p :: ps => match lastBy ps with
+    | none => some p
+    | some q => if p.2 > q.2 then some p else some q
+
+def firstBy : List (Addr × Nat) → Option (Addr × Nat)
+  | [] => none
+  | p :: ps => match firstBy ps with
+    | none => some p
+    | some q => if p.2 < q.2 then some p else some q
+
+/-- The base container of kind `k` of a base top-level unit of kind `kx` at
+position `p`, by document order. -/
+def contAt (lay : Lay) (k kx p : Nat) : Option Addr :=
+  if k ≥ kx then none else
+  match lastBy (lay.filter (fun c => topKind c.1 == k && decide (c.2 < p))) with
+  | none => none
+  | some c =>
+    if lay.any (fun d => isCont d.1 && decide (topKind d.1 < k) && decide (c.2 < d.2) && decide (d.2 < p)) then none
+    else some c.1
+
+/-- A base top-level unit lies in a container. -/
+def membB (lay : Lay) (c x : Addr) : Bool :=
+  match posIn lay x with
+  | some p => contAt lay (topKind c) (topKind x) p == some c
+  | none => false
+
+def labOf (lay : Lay) (x : Addr) (lt : Bool) : List (Addr × Nat) :=
+  (lay.filter (fun y => topKind y.1 == topKind x &&
+    (if lt then decide (topLabel y.1 < topLabel x) else decide (topLabel x < topLabel y.1)))).map
+    (fun y => (y.1, topLabel y.1))
+
+/-- Membership of a top-level unit in a container: established (`some b`) or
+not (`none`). -/
+def memI (lay : Lay) (c x : Addr) : Option Bool :=
+  if !isCont c || x == c || x.length != 1 || decide (topKind x ≤ topKind c) then some false
+  else if (posIn lay c).isNone then (if (posIn lay x).isSome then some false else none)
+  else if (posIn lay x).isSome then some (membB lay c x)
+  else
+    let mp := match lastBy (labOf lay x true) with | some y => membB lay c y.1 | none => false
+    let mq := match firstBy (labOf lay x false) with | some y => membB lay c y.1 | none => false
+    if mp && mq then some true else if !mp && !mq then some false else none
+
+/-- The steps of the containers a top-level unit is established in, outermost first. -/
+def chainOf (lay : Lay) (U : List Addr) (x : Addr) : List (Nat × Nat) :=
+  [1, 2, 3].flatMap (fun k =>
+    match U.find? (fun c => c.length == 1 && topKind c == k && memI lay c x == some true) with
+    | some c => c
+    | none => [])
+
+/-- A unit's address under its containers. -/
+def nest (lay : Lay) (U : List Addr) : Addr → Addr
+  | [] => []
+  | s :: rest => chainOf lay U [s] ++ s :: rest
+
+/-- An event under the layout: a container end with units of unestablished
+membership becomes `unplacedEnd` (when typed), with a copy for each such unit;
+every address is nested. -/
+def trEv (lay : Lay) (U : List Addr) (e : Event) : List Event :=
+  let t := nest lay U e.target
+  let D := U.filter (fun x => x.length == 1 && memI lay e.target x == none)
+  let endOp : Option Op := match e.op with
+    | .repeal => some (.unplacedEnd false)
+    | .annul => some (.unplacedEnd true)
+    | .unitWithOld _ _ => some e.op
+    | _ => none
+  match endOp with
+  | some o =>
+    if isCont e.target && !D.isEmpty then
+      { e with op := o, target := t } :: D.map (fun x => { e with op := .unplacedEnd (o == .unplacedEnd true), target := nest lay U x })
+    else [{ e with target := t }]
+  | none =>
+    match e.op with
+    | .insert l p anc => [{ e with op := .insert l p (anc.map (nest lay U)), target := t }]
+    | _ => [{ e with target := t }]
+
+def memEntry (xs : List Nat) : Option ((Addr × UV × Nat) × List Nat) := do
+  let (a, r) ← addr xs
+  let (v, r) ← uv r
+  let (d, r) ← take r
+  pure ((a, v, d), r)
+
+/-- A membership case: universe, base units with document positions (listed
+nested), events, date; the C's report follows. -/
+def parseMem (xs : List Nat) : Option (List Addr × List (Addr × UV × Nat) × List Event × Nat × List Nat) := do
+  let (nu, r) ← take xs
+  let (U, r) ← many addr nu r
+  let (nb, r) ← take r
+  let (bs, r) ← many memEntry nb r
+  let (ne, r) ← take r
+  let (es, r) ← many event ne r
+  let (t, r) ← take r
+  pure (U, bs, es, t, r)
+
+/-- The report of a membership row: per unit its report, and its full text
+determined over its subtree in the C's flat addresses (a container's reported
+full text is its heading; its members report their own). -/
+def encRunMem (U nU : List Addr) (E : Eng) : List Nat :=
+  let P := U.zip nU
+  [E.applied.length] ++ E.applied ++ P.flatMap (fun p => encAU (E.u p.2) ++
+    [if (P.filter (fun q => isPre p.1 q.1)).all (fun q => (E.u q.2).det ||
+        ((E.u q.2).ex && !(E.u q.2).blk.isEmpty && (E.u q.2).blk.all (chainIn nU E p.2 (E.u q.2).v.life)))
+     then 1 else 0])
+
+/-- A membership row: the model, run on the nested addresses its layout gives,
+reports for each unit what the C reports for the flat one. -/
+def checkMem (xs : List Nat) : Bool :=
+  match parseMem xs with
+  | some (U, bs, es, t, out) =>
+    let lay : Lay := (bs.filter (fun b => b.1.length == 1)).map (fun b => (b.1, b.2.2))
+    let nU := U.map (nest lay U)
+    encRunMem U nU (run nU (baseSt (bs.map (fun b => (nest lay U b.1, b.2.1)))) (es.flatMap (trEv lay U)) t) == out
+  | none => false
+
+def checkMemRow (s : String) : Bool := checkMem (nums s)
 
 end CikLifecycle

@@ -148,6 +148,23 @@ MUTANTS = [  # (name, file, text, replacement)
     ("compound reads section values", "src/apply/apply.c",
      "        if (!v->ex)\n            return AP_R_UNCERTAIN_INPUT;\n        if (live(v->life))",
      "        if (!v->det)\n            return AP_R_UNCERTAIN_INPUT;\n        if (live(v->life))"),
+    # container membership (design § 13)
+    ("container end not propagated", "src/apply/apply.c",
+     "            (cend == SIZE_MAX || member_at(st, cend, &u->addr) != 1))",
+     "            (1))"),
+    ("membership from list order", "src/apply/apply.c",
+     "    return st->node[i].doc;", "    return i;"),
+    ("inserted section assigned without evidence", "src/apply/apply.c",
+     "    return mp && mq ? 1 : !mp && !mq ? 0 : -1;", "    return mp || mq ? 1 : 0;"),
+    ("possible members not covered", "src/apply/apply.c",
+     "    return ci != SIZE_MAX && member_at(st, ci, a) != 0;",
+     "    return ci != SIZE_MAX && member_at(st, ci, a) == 1;"),
+    ("added heading ignored", "src/apply/apply.c",
+     "        return added_heading_in(st, ci) ? -1 : 1;", "        return 1;"),
+    ("membership refusal skipped", "src/apply/apply.c",
+     "            if (member_ix(st, cend, i) < 0) /* a possible member: never guessed */",
+     "            if (0)"),
+
 ]
 
 

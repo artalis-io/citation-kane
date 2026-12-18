@@ -1295,6 +1295,150 @@ static void test_compound_ownership(void) {
     two_subtitles = false;
 }
 
+/* ---- container membership (A3 Phase 2.1 integration, design § 13) ------------------------- */
+
+/* A base listed nested, as --split writes it (containers before sections), with document
+ * positions: part 1 (10), chapter I (20), subtitle 1 (30), § 1 (40), § 2 (50), subtitle 2 (60),
+ * § 4 (70), chapter II (100), § 6 (110). By document order chapter I holds subtitles 1 and 2
+ * and §§ 1, 2, 4; chapter II holds § 6. By list order every section would follow chapter II
+ * and subtitle 2. */
+static void cont_base(ap_state *st) {
+    cik_ap_state_init(&A, st);
+
+    struct {
+        const char *a, *t, *ti;
+        size_t doc;
+    } u[] = {{"", "", NULL, 0},
+             {"rész:1", "ELSŐ RÉSZ ", "Általános\n", 10},
+             {"fejezet:I", "I. Fejezet ", "Bevezetés\n", 20},
+             {"alcím:1", "1. ", "Cél\n", 30},
+             {"fejezet:II", "II. Fejezet ", "Záró\n", 100},
+             {"alcím:2", "2. ", "Hatály\n", 60},
+             {"§ 1", "1. § ", NULL, 40},
+             {"§ 1 (1)", "(1) Az első.\n", NULL, 41},
+             {"§ 2", "2. § A második.\n", NULL, 50},
+             {"§ 4", "4. § A negyedik.\n", NULL, 70},
+             {"§ 6", "6. § A hatodik.\n", NULL, 110}};
+
+    for (size_t i = 0; i < sizeof u / sizeof u[0]; i++) {
+        ap_addr a = AD(u[i].a);
+        if (cik_ap_state_add(st, &a, AP_AWAITING, u[i].t, strlen(u[i].t), NULL, 0, u[i].ti,
+                             u[i].ti ? strlen(u[i].ti) : 0, u[i].ti != NULL) != CIK_OK) {
+            fprintf(stderr, "base: %s\n", cik_last_error());
+            exit(1);
+        }
+        cik_ap_state_set_doc(st, u[i].doc);
+    }
+}
+
+static void cont_run(ap_state *st, uint32_t date) {
+    cont_base(st);
+    ev(AP_OP_COMMENCE, "", NULL, NULL, ACT, 0);
+    if (cik_ap_prepare(st, events, nev) != CIK_OK || cik_ap_run(st, events, nev, date) != CIK_OK) {
+        fprintf(stderr, "run: %s\n", cik_last_error());
+        exit(1);
+    }
+}
+
+static int member(const ap_state *st, const char *c, const char *x) {
+    ap_addr ca = AD(c), xa = AD(x);
+    return cik_ap_member(st, &ca, &xa);
+}
+
+static void test_containers(void) {
+    ap_state st;
+    /* membership from document order */
+    cont_run(&st, 21001231);
+    EXPECT(member(&st, "fejezet:I", "§ 1") == 1 && member(&st, "fejezet:I", "§ 4") == 1 &&
+               member(&st, "fejezet:I", "alcím:2") == 1 && member(&st, "fejezet:I", "§ 6") == 0 &&
+               member(&st, "fejezet:II", "§ 6") == 1 && member(&st, "alcím:1", "§ 2") == 1 &&
+               member(&st, "alcím:2", "§ 2") == 0 && member(&st, "alcím:2", "§ 6") == 0 &&
+               member(&st, "rész:1", "§ 6") == 1 && member(&st, "rész:1", "fejezet:II") == 1,
+           "membership by document order");
+    ap_addr x = AD("§ 4"), c, s2 = AD("alcím:2");
+    EXPECT(cik_ap_base_container(&st, &x, AP_K_SUBTITLE, &c) && cik_ap_addr_eq(&c, &s2),
+           "base container");
+    cik_ap_state_free(&st);
+    reset();
+    /* a chapter's repeal ends its subtitles and sections, nothing else */
+    ev(AP_OP_REPEAL, "fejezet:I", NULL, NULL, 21000101, 1);
+    cont_run(&st, 21001231);
+    EXPECT(U(&st, "fejezet:I")->life == AP_REPEALED && U(&st, "alcím:1")->life == AP_REPEALED &&
+               U(&st, "alcím:2")->life == AP_REPEALED && U(&st, "§ 1")->life == AP_REPEALED &&
+               U(&st, "§ 1 (1)")->life == AP_REPEALED && U(&st, "§ 2")->life == AP_REPEALED &&
+               U(&st, "§ 4")->life == AP_REPEALED && U(&st, "§ 4")->det,
+           "chapter I ended with its members");
+    EXPECT(U(&st, "fejezet:II")->life == AP_IN_FORCE && U(&st, "§ 6")->life == AP_IN_FORCE &&
+               U(&st, "rész:1")->life == AP_IN_FORCE && U(&st, "§ 6")->det,
+           "nothing outside chapter I");
+    cik_ap_state_free(&st);
+    reset();
+    /* a subtitle's repeal: its own section only */
+    ev(AP_OP_ANNUL, "alcím:2", NULL, NULL, 21000101, 1);
+    cont_run(&st, 21001231);
+    EXPECT(U(&st, "§ 4")->life == AP_REPEALED && U(&st, "§ 2")->life == AP_IN_FORCE &&
+               U(&st, "§ 6")->life == AP_IN_FORCE,
+           "subtitle 2 annulled with § 4 only");
+    cik_ap_state_free(&st);
+    reset();
+    /* a held repeal of the chapter leaves its members uncertain */
+    ev(AP_OP_REPEAL, "fejezet:I", NULL, NULL, 21000101, 1)->certain = false;
+    cont_run(&st, 21001231);
+    EXPECT(!U(&st, "§ 2")->det && has_blk(U(&st, "§ 2"), AP_B_HELD, -1) && U(&st, "§ 6")->det,
+           "a held chapter repeal");
+    cik_ap_state_free(&st);
+    reset();
+    /* a container's reported full text is its heading: an uncertain member is reported on the
+     * member */
+    ev(AP_OP_REPLACE_TEXT, "§ 2", "második", "kettedik", 21000101, 1)->certain = false;
+    cont_run(&st, 21001231);
+    EXPECT(cik_ap_full_det(&st, U(&st, "fejezet:I")) && !U(&st, "§ 2")->det,
+           "a chapter's heading and an uncertain member");
+    cik_ap_state_free(&st);
+    reset();
+    /* an inserted section between two sections of chapter I: a member of it, not of a
+     * subtitle (§ 2 is in subtitle 1, § 4 in subtitle 2) */
+    ev(AP_OP_INSERT, "§ 3", NULL, "3. § A beszúrt.", 21000101, 1);
+    ev(AP_OP_REPEAL, "fejezet:I", NULL, NULL, 21000201, 2);
+    cont_run(&st, 21001231);
+    EXPECT(member(&st, "fejezet:I", "§ 3") == 1 && member(&st, "alcím:1", "§ 3") == -1 &&
+               U(&st, "§ 3")->life == AP_REPEALED && U(&st, "§ 3")->det,
+           "an inserted section inside the chapter is ended with it");
+    cik_ap_state_free(&st);
+    reset();
+    ev(AP_OP_INSERT, "§ 3", NULL, "3. § A beszúrt.", 21000101, 1);
+    ev(AP_OP_REPEAL, "alcím:1", NULL, NULL, 21000201, 2);
+    cont_run(&st, 21001231);
+    EXPECT(has_blk(U(&st, "alcím:1"), AP_B_REFUSED, AP_R_MEMBERSHIP) &&
+               has_blk(U(&st, "§ 3"), AP_B_REFUSED, AP_R_MEMBERSHIP) &&
+               U(&st, "§ 3")->life == AP_IN_FORCE && !U(&st, "§ 3")->det && !U(&st, "§ 2")->det &&
+               U(&st, "§ 4")->det,
+           "subtitle 1's repeal: § 3's membership not established, refused, never guessed");
+    cik_ap_state_free(&st);
+    reset();
+    /* an inserted section after the chapter's last section: not established either way */
+    ev(AP_OP_INSERT, "§ 5", NULL, "5. § A határon.", 21000101, 1);
+    ev(AP_OP_REPEAL, "fejezet:I", NULL, NULL, 21000201, 2);
+    cont_run(&st, 21001231);
+    EXPECT(member(&st, "fejezet:I", "§ 5") == -1 &&
+               has_blk(U(&st, "§ 5"), AP_B_REFUSED, AP_R_MEMBERSHIP) &&
+               U(&st, "§ 4")->life == AP_IN_FORCE && !U(&st, "§ 4")->det && U(&st, "§ 6")->det,
+           "a boundary insertion holds the chapter's end");
+    cik_ap_state_free(&st);
+    reset();
+    /* a chapter added after the base, after chapter I: chapter I's members are no longer
+     * established (the new heading may have taken some); the added chapter heads no base unit */
+    ev(AP_OP_INSERT, "fejezet:I/A", NULL, "I/A. Fejezet Új", 21000101, 1);
+    ev(AP_OP_REPEAL, "fejezet:I", NULL, NULL, 21000201, 2);
+    cont_run(&st, 21001231);
+    EXPECT(member(&st, "fejezet:I", "§ 4") == -1 && member(&st, "fejezet:I/A", "§ 4") == 0 &&
+               member(&st, "fejezet:II", "§ 6") == 1 &&
+               has_blk(U(&st, "§ 4"), AP_B_REFUSED, AP_R_MEMBERSHIP),
+           "an added chapter heading");
+    cik_ap_state_free(&st);
+    reset();
+}
+
 static void test_alloc_failure(void) {
     cik_allocator fa = {sizeof fa, NULL, f_alloc, f_realloc, f_free};
     cik_alloc fail;
@@ -1366,6 +1510,7 @@ int main(void) {
     test_payload_bounds();
     test_compound();
     test_compound_ownership();
+    test_containers();
     test_alloc_failure();
     if (failures) {
         fprintf(stderr, "test_apply: %d failures\n", failures);

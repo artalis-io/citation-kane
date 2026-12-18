@@ -474,6 +474,49 @@ Receipt: [a3-p21-scope](../validation/a3-p21-scope-2026-12-18.md).
   registered default reproduces Phase 2's events byte for byte.
 - **Model.** `formal/lifecycle` has AnnulText, the untyped boundary event, the `scope` refusal,
   and the destructive-scope theorems (`text_existence_frame`, `run_scope_attributed`, ...).
-- **Limit: containers.** Containers (part, chapter, subtitle) are flat addresses, not ancestors
-  of their sections. A container's repeal ends the container unit only; its sections stay live.
-  The scope census flags it (`container_end_members_live`); it is not corrected here.
+- **Containers.** Containers (part, chapter, subtitle) were flat addresses, not ancestors of
+  their sections, so a container's repeal ended the container unit only (the census's
+  `container_end_members_live`). Corrected by container membership (§ 13).
+
+## 13. Container membership (A3 Phase 2.1 integration, 2026-12-18)
+
+The defect (found by the scope census): the engine kept containers as flat addresses, so 2016/49's
+repeal of chapter XVII (ledger:151) ended only `fejezet:XVII`, and §§ 223–227 stayed in force and
+determined (150 silent unit-dates in mode C). Made in the model first (`formal/lifecycle`, the
+`mem` rows), then in the C.
+
+1. **Membership from document order** (`cik_ap_member`, the model's `memI`). A base top-level unit
+   (section or container) lies in the last container of a kind before it, by the base's document
+   order (`ap_node.doc`, set from `spans.text[0]`), with no container of a higher level between
+   them. Never the base JSON's unit list, which is nested. Checked against the independent
+   gazette reference (`tools/a3_members_check.py`): every section's part, chapter and subtitle,
+   every subtitle's chapter and part, every chapter's part.
+2. **Units added after the base.** An added section (or container) lies in a container when its
+   label neighbours of its kind in the base both do (position evidence), outside when neither
+   does, and its membership is **not established** otherwise (a section at a container's
+   boundary). An added container contains no base unit and no established added one. A base
+   member is not established when an added container of its container's level or higher, not
+   absent, follows the container's heading (it may have taken the member; C only, not in the
+   model's rows).
+3. **Ends reach the members** (`container_end_local`). A RepealUnit or AnnulUnit of a container
+   ends its own subtree and every established member's subtree, and nothing else (existence
+   frame). Held, refused and unresolved ends cover the members and the units of unestablished
+   membership. A container's reported full text stays its heading (its own flat subtree); each
+   member reports its own determination.
+4. **Never guessed** (`membership_refused`). An end of a container with a unit of unestablished
+   membership is refused with the new code `membership`; the container, its members and those
+   units become uncertain.
+5. **Not changed.** A re-enactment of a container with sections stays governed by the compound
+   rule (§ 10): its payload's sections, or the sections a subtitle heads. Text and title operations
+   on a container act on the container's own words only (beyond the model).
+6. **Model.** The C keeps flat addresses; the model nests them by the layout (`nest`): each unit
+   under the containers it is established in, so a container's subtree is its members' subtrees.
+   An end with units of unestablished membership is the refused `unplacedEnd`, with a copy for each
+   such unit in the same instruction (`trEv`), so the refusal covers them atomically. The `mem`
+   rows (`memTable0`) run the real C on a base listed nested with document positions: chapter and
+   subtitle ends, part ends, held and unresolved ends, an added section inside a chapter and at its
+   boundary, an untyped end carrying words, title and text changes.
+7. **Census.** `tools/mt_scope_census.py` attributes a member's end to its container's unit-level
+   end (membership by the base's byte order; an added section when both its label neighbours lie
+   in the container), so these ends are neither unattributed nor without a source (controls N10).
+
