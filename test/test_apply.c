@@ -3,7 +3,9 @@
  * its accounting, every refusal code, atomicity, uncertainty and its resolution, unresolved
  * times, pre-commencement, ranges and target lists, scopes, the context check, same-date
  * conflicts, the ownership of a list's closing words (notes of 2026-12-18; the shapes are the
- * Mt.'s, the words invented or taken from its lists), and allocation failure.
+ * Mt.'s, the words invented or taken from its lists), typed uncertainty (correction 7: the
+ * content-only evidence rule, content recovery, typed refusals, the status, completeness), and
+ * allocation failure.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  */
 #include <stdio.h>
@@ -1439,6 +1441,171 @@ static void test_containers(void) {
     reset();
 }
 
+/* ---- typed uncertainty (correction 7) ---------------------------------------------------- */
+
+static void test_typed_evidence(void) {
+    /* the evidence rule (design § 3): every verdict confirmed, no refusal, only payload reasons */
+    ap_doubt d = {true, true, false, 1u << 24, false};
+    EXPECT(cik_ap_content_only(&d), "typed evidence: payload join, verified");
+    d.reasons = 1u << 29;
+    EXPECT(cik_ap_content_only(&d), "typed evidence: payload repair, verified");
+    d.reasons = (1u << 24) | (1u << 29);
+    EXPECT(cik_ap_content_only(&d), "typed evidence: both payload reasons");
+    d.verify_confirmed = false;
+    EXPECT(!cik_ap_content_only(&d),
+           "typed evidence: content-only without every verdict confirmed");
+    d.verify_confirmed = true;
+    d.reasons = (1u << 24) | (1u << 27);
+    EXPECT(!cik_ap_content_only(&d), "typed evidence: content-only with an inventory reason");
+    d.reasons = 1u << 16;
+    EXPECT(!cik_ap_content_only(&d), "typed evidence: content-only with a timing reason");
+    d.reasons = 0;
+    EXPECT(!cik_ap_content_only(&d), "typed evidence: content-only with no reason");
+    d.reasons = 1u << 24;
+    d.refusal = true;
+    EXPECT(!cik_ap_content_only(&d), "typed evidence: content-only despite a refusal");
+    d.refusal = false;
+    d.record = false;
+    EXPECT(!cik_ap_content_only(&d), "typed evidence: content-only without a record");
+    ap_doubt c = {false, false, false, 0, true};
+    EXPECT(cik_ap_content_only(&c), "typed evidence: mode C payload blocker");
+    EXPECT(!cik_ap_content_only(NULL), "typed evidence: none");
+}
+
+static ap_event *held_co(uint8_t op, const char *target, const char *old, const char *new_,
+                         uint32_t eff) {
+    ap_event *h = ev(op, target, old, new_, eff, 1);
+    h->certain = false;
+    h->content_only = true;
+    return h;
+}
+
+static void test_typed_engine(void) {
+    ap_state st;
+    ap_status ts;
+    /* content recovery (design § 4, the 140. § shape): a content-only held text change keeps
+     * the unit's existence, and a certain re-enactment of the unit itself determines it */
+    held_co(AP_OP_REPLACE_TEXT, "§ 2", "második", "x", 21000101);
+    run(&st, 21000101);
+    EXPECT(!U(&st, "§ 2")->det && U(&st, "§ 2")->ex, "typed: content-only keeps existence");
+    cik_ap_status(&st, U(&st, "§ 2"), NULL, 0, 21000101, &ts);
+    EXPECT(ts.e && !ts.c && ts.s && ts.t && ts.k == 0, "typed: status of a content-only hold");
+    cik_ap_state_free(&st);
+    reset();
+    held_co(AP_OP_REPLACE_TEXT, "§ 2", "második", "x", 21000101);
+    ev(AP_OP_REENACT, "§ 2", NULL, "2. § Új szöveg.", 21000601, 2);
+    run(&st, 21001231);
+    const ap_node *u = U(&st, "§ 2");
+    EXPECT(u->det && u->nhist == 1 && u->hist[0].from == 21000101 && u->hist[0].to == 21000601 &&
+               text_is(&st, u, "2. § Új szöveg."),
+           "typed: content recovery: det %d hist %u", u->det, u->nhist);
+    cik_ap_state_free(&st);
+    reset();
+    /* the same hold operation-level: no recovery (model notes 1) */
+    ev(AP_OP_REPLACE_TEXT, "§ 2", "második", "x", 21000101, 1)->certain = false;
+    ev(AP_OP_REENACT, "§ 2", NULL, "2. § Új szöveg.", 21000601, 2);
+    run(&st, 21001231);
+    EXPECT(!U(&st, "§ 2")->det && !U(&st, "§ 2")->ex && has_blk(U(&st, "§ 2"), AP_B_INPUT, -1),
+           "typed: operation-level hold, no recovery");
+    cik_ap_state_free(&st);
+    reset();
+    /* a text substitution never recovers content: it needs the content */
+    held_co(AP_OP_REPLACE_TEXT, "§ 2", "második", "x", 21000101);
+    ev(AP_OP_REPLACE_TEXT, "§ 2", "A", "Ez a", 21000601, 2);
+    run(&st, 21001231);
+    EXPECT(!U(&st, "§ 2")->det && has_blk(U(&st, "§ 2"), AP_B_INPUT, -1),
+           "typed: a text substitution on unknown content");
+    cik_ap_state_free(&st);
+    reset();
+    /* a content-only flag on a repeal or a title change is operation-level */
+    static const uint8_t ops[] = {AP_OP_REPEAL, AP_OP_REPLACE_TITLE};
+    for (size_t k = 0; k < 2; k++) {
+        held_co(ops[k], "§ 2", NULL, "Cím", 21000101);
+        run(&st, 21000101);
+        EXPECT(!U(&st, "§ 2")->ex, "typed: content-only on a structural operation %u", ops[k]);
+        cik_ap_state_free(&st);
+        reset();
+    }
+    held_co(AP_OP_REPLACE_TEXT, "alcím:1", "Alapok", "Elvek", 21000101)->scope = AP_SCOPE_TITLE;
+    run(&st, 21000101);
+    EXPECT(!U(&st, "alcím:1")->ex, "typed: a content-only change of a title keeps existence");
+    cik_ap_state_free(&st);
+    reset();
+    held_co(AP_OP_REPLACE_TEXT, "§ 2", "második", "x", 0);
+    run(&st, 21000101);
+    cik_ap_status(&st, U(&st, "§ 2"), NULL, 0, 21000101, &ts);
+    EXPECT(!U(&st, "§ 2")->ex && !ts.t && !ts.e, "typed: an undated content-only hold");
+    cik_ap_state_free(&st);
+    reset();
+    /* a content-only re-enactment keeps its target's existence, not its descendants' */
+    held_co(AP_OP_REENACT, "§ 1 (2)", NULL, "(2) A tag\na) levélben,\nb) szóban\nnyilatkozik.",
+            21000101);
+    run(&st, 21000101);
+    EXPECT(U(&st, "§ 1 (2)")->ex && !U(&st, "§ 1 (2) a)")->ex && U(&st, "§ 1 (1)")->det,
+           "typed: content-only re-enactment");
+    cik_ap_state_free(&st);
+    reset();
+    /* typed refusals: an occurrence or context refusal of a text change raises content only;
+     * a state refusal existence too; a label refusal structure */
+    ev(AP_OP_REPLACE_TEXT, "§ 1 (1)", "nincs", "x", 21000101, 1);
+    ev(AP_OP_REENACT, "§ 1 (1)", NULL, "(1) Új.", 21000601, 2);
+    run(&st, 21000101);
+    EXPECT(U(&st, "§ 1 (1)")->ex && !U(&st, "§ 1 (1)")->det, "typed: occurrence refusal");
+    cik_ap_state_free(&st);
+    reset();
+    ev(AP_OP_REPLACE_TEXT, "§ 1 (1)", "nincs", "x", 21000101, 1);
+    ev(AP_OP_REENACT, "§ 1 (1)", NULL, "(1) Új.", 21000601, 2);
+    run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (1)")->det && text_is(&st, U(&st, "§ 1 (1)"), "(1) Új."),
+           "typed: occurrence refusal then recovery");
+    cik_ap_state_free(&st);
+    reset();
+    ap_event *h = ev(AP_OP_REPLACE_TEXT, "§ 1 (2) a)", "írásban", "levélben", 21000101, 1);
+    h->has_ctx_open = true;
+    setb(&h->ctx_open, "A  tagság");
+    run(&st, 21000101);
+    EXPECT(U(&st, "§ 1 (2) a)")->ex && has_blk(U(&st, "§ 1 (2) a)"), AP_B_REFUSED, AP_R_CONTEXT),
+           "typed: context refusal");
+    cik_ap_state_free(&st);
+    reset();
+    ev(AP_OP_REPEAL, "§ 2", NULL, NULL, 21000101, 1);
+    ev(AP_OP_REPLACE_TEXT, "§ 2", "második", "x", 21000201, 2);
+    run(&st, 21001231);
+    EXPECT(!U(&st, "§ 2")->ex && has_blk(U(&st, "§ 2"), AP_B_REFUSED, AP_R_STATE),
+           "typed: state refusal raises existence");
+    cik_ap_state_free(&st);
+    reset();
+    ev(AP_OP_REENACT, "§ 2", NULL, "3. § Más.", 21000101, 1);
+    run(&st, 21000101);
+    cik_ap_status(&st, U(&st, "§ 2"), NULL, 0, 21000101, &ts);
+    EXPECT(!ts.e && !ts.c && !ts.s && ts.t, "typed: label refusal raises structure");
+    cik_ap_state_free(&st);
+    reset();
+    /* completeness is a label: counted by date, and nothing else changes */
+    ap_kitem k[3] = {{0, 20190613}, {1, 21000101}, {2, 21000102}};
+    run(&st, 21000101);
+    ap_status t0, t1;
+    cik_ap_status(&st, U(&st, "§ 2"), NULL, 0, 21000101, &t0);
+    cik_ap_status(&st, U(&st, "§ 2"), k, 3, 21000101, &t1);
+    EXPECT(t1.k == 2 && t0.k == 0 && t1.e == t0.e && t1.c == t0.c && t1.s == t0.s && t1.t == t0.t &&
+               t1.c,
+           "typed: completeness is a label (k %u)", t1.k);
+    cik_ap_state_free(&st);
+    reset();
+}
+
+/* The possible owners of a list's closing words are the chain's units, never a sibling. */
+static void test_typed_ownership(void) {
+    const char *t = "(1) A tag\na) írásban, ha a\nSzerződés így szól,\nb) szóban, ha a fél "
+                    "kéri\nMás esetben is.\n";
+    ap_split s = split(AP_K_PARAGRAPH, t);
+    EXPECT(s.status == AP_SPLIT_OK, "typed ownership: %s", s.why);
+    const ap_piece *a = piece(&s, AP_K_POINT, "a"), *b = piece(&s, AP_K_POINT, "b");
+    EXPECT(a && a->own_top == UINT32_MAX, "typed: ownership ambiguity reaches a sibling");
+    EXPECT(b && b->own_top != UINT32_MAX, "typed: the last point is a possible owner");
+    cik_ap_split_free(&A, &s);
+}
+
 static void test_alloc_failure(void) {
     cik_allocator fa = {sizeof fa, NULL, f_alloc, f_realloc, f_free};
     cik_alloc fail;
@@ -1511,6 +1678,9 @@ int main(void) {
     test_compound();
     test_compound_ownership();
     test_containers();
+    test_typed_evidence();
+    test_typed_engine();
+    test_typed_ownership();
     test_alloc_failure();
     if (failures) {
         fprintf(stderr, "test_apply: %d failures\n", failures);

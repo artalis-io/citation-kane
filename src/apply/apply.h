@@ -374,6 +374,10 @@ typedef struct {
     uint32_t inst;   /* the instrument's rank (instruments in identifier order) */
     uint32_t pos[3]; /* carrier, operation, target index (ties broken by input order) */
     bool certain;
+    /* held with a content-only doubt (typed uncertainty, correction 7): set from the record's
+     * evidence by cik_ap_content_only; honoured only for a dated text operation (not of a title)
+     * or a re-enactment of one target that keeps its title (the model's coEv) */
+    bool content_only;
     ap_target *t;
     uint32_t nt;
     uint8_t scope;
@@ -484,6 +488,46 @@ const char *cik_ap_op_type(uint8_t op);
  * UNKNOWN event. Checked before every other precondition of a certain event, so such an event
  * is refused and its targets become uncertain; it is never executed at another level. */
 bool cik_ap_scope_typed(const ap_event *e);
+
+/* ---- typed uncertainty (correction 7, docs/design/mt-p21-typed-uncertainty.md) ----------- */
+
+/* The evidence of a held event's doubt (design § 3). Modes A and B: its records' verifier
+ * verdicts, refusals and reason bits; mode C: a ledger operation held by a payload blocker. */
+typedef struct {
+    bool record;           /* a record's evidence (verify, refusal, reasons below) */
+    bool verify_confirmed; /* every verifier verdict present and confirmed */
+    bool refusal;          /* the record carries a refusal */
+    uint32_t reasons;      /* its reason bits (all of them) */
+    bool payload_blocker;  /* mode C: the ledger operation's blocker is a payload blocker */
+} ap_doubt;
+
+/* The reason bits that concern only the payload: pre_payload_join, pre_payload_repair. */
+#define AP_PAYLOAD_REASONS ((1u << 24) | (1u << 29))
+
+/* The doubt is content only: a record whose operation, target and time are verified (every
+ * verdict confirmed, no refusal) and that only payload reasons hold, or a mode C ledger
+ * operation with a payload blocker. Anything else is operation-level (Phase 2's rule). */
+bool cik_ap_content_only(const ap_doubt *d);
+
+/* A unit's typed status (the model's tstatus and kOf): existence, content (its words, given
+ * its existence), structure (who owns its words, its label), time known; and the number of
+ * completeness items (missing issues, open items) whose earliest publication is by `date`. */
+typedef struct {
+    bool e, c, s, t;
+    uint32_t k;
+} ap_status;
+
+typedef struct {
+    uint32_t id;   /* the caller's */
+    uint32_t from; /* the earliest possible publication, yyyymmdd */
+} ap_kitem;
+
+void cik_ap_status(const ap_state *st, const ap_node *u, const ap_kitem *k, size_t nk,
+                   uint32_t date, ap_status *out);
+/* An unresolved time covers the unit. */
+bool cik_ap_time_open(const ap_state *st, const ap_node *u);
+/* The blocker raises structure (an owner of disputed words, a refused label). */
+bool cik_ap_blk_structural(const ap_blk *b);
 
 const char *cik_ap_life_name(uint8_t life);
 const char *cik_ap_refusal_name(uint8_t r);

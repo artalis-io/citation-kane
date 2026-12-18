@@ -24,8 +24,23 @@
  *       disputed words whose chain lies inside the unit, design § 11), else null; "partly"
  *       when the unit is determined and its full text is not (design § 6 rule 3). A base
  *       unit's "own" marks it a possible owner of disputed words (blocker "ownership").
+ *       Each line also carries the unit's typed status (correction 7,
+ *       docs/design/mt-p21-typed-uncertainty.md § 7):
+ *       "status":{"existence","content","structure","time","completeness"}, each "known" or
+ *       {"unknown":[blockers]} (completeness: the items' ids), and "conditional_on":[ids].
+ *
+ *       --typed       reads each held event's evidence (its blockers' "evidence": the record's
+ *                     "verify" verdicts, "refusal" and reason names "all"; in mode C a blocker
+ *                     code "payload_join" or "payload_head") and gives the engine its content-only
+ *                     doubts (cik_ap_content_only). Without it every doubt is operation-level.
+ *       --conditional FILE   completeness items, one JSON object per line: {"id", "from"}, the
+ *                     date from which the item (a missing issue, an open item) could reach a unit.
  *       --payloads writes each REENACT and INSERT payload's split (its units and their parts,
  *       with each part's ownership, or its refusal) to FILE, one line per event.
+ *       It also writes DATE.applied.json (the applied events, in order) and DATE.changes.jsonl:
+ *       every change an applied operation made to a unit, with the operation's type
+ *       {"address","event","op","type","date","from","to","text","title"} (provenance: a
+ *       lifecycle change names a unit-level type, a text change the text type that made it).
  *
  *   amend-apply --heads BASE.json
  *       Prints the sections each subtitle of the base heads, in the base's document order (the
@@ -37,11 +52,6 @@
  *       subtitle it lies in, by the base's document order (cik_ap_base_container, design § 13),
  *       one JSON line per unit; tools/a3_members_check.py compares it with a reference
  *       hierarchy.
- *
- *       It also writes DATE.applied.json (the applied events, in order) and DATE.changes.jsonl:
- *       every change an applied operation made to a unit, with the operation's type
- *       {"address","event","op","type","date","from","to","text","title"} (provenance: a
- *       lifecycle change names a unit-level type, a text change the text type that made it).
  *
  * The event format (one JSON object per line):
  *   {"id", "instruction", "op": REENACT|INSERT|REPLACE_TEXT|REPEAL_TEXT|ANNUL_TEXT|REPEAL|ANNUL|
@@ -532,6 +542,77 @@ typedef struct {
     char *blockers; /* the record's own blockers, as JSON */
 } ev_meta;
 
+/* The records' reason bits by name (tools/mt_reconstruct_auto.py, REASONS). */
+static const char *const reason_names[] = {"no_witness",
+                                           "witness_record",
+                                           "witness_text",
+                                           "witness_place",
+                                           "witness_instrument",
+                                           "witness_stale",
+                                           "own_not_unique",
+                                           "own_date",
+                                           "targets_differ",
+                                           "target_ambiguous",
+                                           "target_unknown",
+                                           "witness_version",
+                                           "witness_partition",
+                                           "witness_interval",
+                                           "id_designation_only",
+                                           "target_unestablished",
+                                           "pre_target_commencement",
+                                           "pre_second_order",
+                                           "pre_division",
+                                           "pre_time",
+                                           "pre_group",
+                                           "pre_source",
+                                           "evidence_untrusted",
+                                           "pre_instruction",
+                                           "pre_payload_join",
+                                           "pre_semantics",
+                                           "pre_inv_missing",
+                                           "pre_inv_surplus",
+                                           "pre_inv_unresolved",
+                                           "pre_payload_repair"};
+
+static uint32_t reason_bit(const char *name) {
+    for (uint32_t k = 0; k < sizeof reason_names / sizeof reason_names[0]; k++)
+        if (!strcmp(name, reason_names[k]))
+            return 1u << k;
+    if (!strncmp(name, "bit", 3)) {
+        int b = atoi(name + 3);
+        if (b >= 0 && b < 32)
+            return 1u << b;
+    }
+    return 1u << 31; /* an unknown name is never a payload reason */
+}
+
+/* One blocker's evidence of a held event (design § 3). */
+static void blocker_doubt(const jv *b, ap_doubt *d) {
+    memset(d, 0, sizeof *d);
+    const char *code = jstr(b, "code");
+    if (code && (!strcmp(code, "payload_join") || !strcmp(code, "payload_head"))) {
+        d->payload_blocker = true;
+        return;
+    }
+    const jv *ev = jget(b, "evidence");
+    if (!ev || ev->t != J_OBJ)
+        return;
+    const jv *vf = jget(ev, "verify"), *all = jget(ev, "all"), *rf = jget(ev, "refusal");
+    if (!vf || vf->t != J_OBJ || !all || all->t != J_ARR)
+        return;
+    d->record = true;
+    d->verify_confirmed = vf->n > 0;
+    for (size_t k = 0; k < vf->n; k++)
+        if (vf->items[k].t != J_STR || strcmp(vf->items[k].s, "confirmed") != 0)
+            d->verify_confirmed = false;
+    d->refusal = rf && ((rf->t == J_ARR && rf->n > 0) || rf->t == J_STR || rf->t == J_OBJ);
+    for (size_t k = 0; k < all->n; k++)
+        if (all->items[k].t == J_STR)
+            d->reasons |= reason_bit(all->items[k].s);
+}
+
+static bool typed_mode = false;
+
 static char **interned;
 static size_t ninterned;
 
@@ -645,6 +726,15 @@ static ap_event *load_events(const cik_alloc *a, const char *path, size_t *count
             for (size_t k = 0; k < pos->n && k < 2; k++)
                 e->pos[k] = (uint32_t)pos->items[k].num;
         e->certain = jbool(o, "certain", true);
+        if (typed_mode && !e->certain && bl && bl->t == J_ARR && bl->n > 0) {
+            bool co = true;
+            for (size_t k = 0; k < bl->n && co; k++) {
+                ap_doubt d;
+                blocker_doubt(&bl->items[k], &d);
+                co = cik_ap_content_only(&d);
+            }
+            e->content_only = co;
+        }
         const jv *tg = jget(o, "targets");
         const jv *t1 = jget(o, "target");
         if (tg && tg->t == J_ARR && tg->n) {
@@ -779,7 +869,126 @@ static void out_blk(FILE *f, const ap_state *st, const ap_blk *b, const ev_meta 
     fputc('}', f);
 }
 
-static void write_units(const ap_state *st, FILE *f, const ev_meta *mt) {
+/* A blocker named compactly (the status lists): its code and event, or the chain's top. */
+static void out_blk_ref(FILE *f, const ap_state *st, const ap_blk *b, const ev_meta *mt) {
+    if (b->kind == AP_B_OWNER) {
+        char ts[256] = "";
+        if (b->ev < st->n)
+            addr_str(&st->node[b->ev].addr, ts, sizeof ts);
+        fprintf(f, "{\"code\":\"%s\",\"top\":", cik_ap_blk_name(b->kind));
+        out_str(f, ts, strlen(ts));
+        fputc('}', f);
+        return;
+    }
+    fprintf(f, "{\"code\":\"%s\",\"event\":", cik_ap_blk_name(b->kind));
+    out_str(f, mt[b->ev].id, strlen(mt[b->ev].id));
+    if (b->kind == AP_B_REFUSED)
+        fprintf(f, ",\"refusal\":\"%s\"", cik_ap_refusal_name(b->code));
+    fputc('}', f);
+}
+
+/* The completeness items (--conditional). */
+static ap_kitem *kitems;
+static char **kids;
+static size_t nkitems;
+
+enum { SEL_NONSTRUCT, SEL_STRUCT, SEL_TIME };
+
+static void out_component(FILE *f, const ap_state *st, const ap_node *u, const ev_meta *mt,
+                          const char *name, bool known, int sel) {
+    fprintf(f, "\"%s\":", name);
+    if (known) {
+        fprintf(f, "\"known\"");
+        return;
+    }
+    fprintf(f, "{\"unknown\":[");
+    bool first = true;
+    for (uint32_t k = 0; k < u->nblk; k++) {
+        const ap_blk *b = &u->blk[k];
+        bool s = cik_ap_blk_structural(b);
+        bool take = sel == SEL_STRUCT ? s
+                    : sel == SEL_TIME ? b->kind == AP_B_TIME
+                                      : b->kind != AP_B_OWNER;
+        if (!take)
+            continue;
+        if (!first)
+            fputc(',', f);
+        first = false;
+        out_blk_ref(f, st, b, mt);
+    }
+    fprintf(f, "]}");
+}
+
+/* The typed status (design § 7) and the completeness label. */
+static void write_status(FILE *f, const ap_state *st, const ap_node *u, const ev_meta *mt,
+                         uint32_t date) {
+    ap_status ts;
+    cik_ap_status(st, u, kitems, nkitems, date, &ts);
+    fprintf(f, ",\"status\":{");
+    out_component(f, st, u, mt, "existence", ts.e, SEL_NONSTRUCT);
+    fputc(',', f);
+    out_component(f, st, u, mt, "content", ts.c, SEL_NONSTRUCT);
+    fputc(',', f);
+    out_component(f, st, u, mt, "structure", ts.s, SEL_STRUCT);
+    fputc(',', f);
+    out_component(f, st, u, mt, "time", ts.t, SEL_TIME);
+    fprintf(f, ",\"completeness\":");
+    if (ts.k == 0)
+        fprintf(f, "\"known\"");
+    else {
+        fprintf(f, "{\"unknown\":[");
+        bool first = true;
+        for (size_t q = 0; q < nkitems; q++)
+            if (kitems[q].from <= date) {
+                if (!first)
+                    fputc(',', f);
+                first = false;
+                out_str(f, kids[q], strlen(kids[q]));
+            }
+        fprintf(f, "]}");
+    }
+    fprintf(f, "},\"conditional_on\":[");
+    bool first = true;
+    for (size_t q = 0; q < nkitems; q++)
+        if (kitems[q].from <= date) {
+            if (!first)
+                fputc(',', f);
+            first = false;
+            out_str(f, kids[q], strlen(kids[q]));
+        }
+    fputc(']', f);
+}
+
+static void load_conditional(const char *path) {
+    size_t n;
+    char *t = read_file(path, &n);
+    for (const char *p = t, *e = t + n; p < e;) {
+        const char *le = memchr(p, '\n', (size_t)(e - p));
+        if (!le)
+            le = e;
+        jp x = {p, le, NULL};
+        ws(&x);
+        if (x.p < le) {
+            jv o;
+            if (!jvalue(&x, &o, 0) || o.t != J_OBJ || !jstr(&o, "id") || !jstr(&o, "from"))
+                die("bad completeness item in %s", path);
+            kitems = realloc(kitems, (nkitems + 1) * sizeof *kitems);
+            kids = realloc(kids, (nkitems + 1) * sizeof *kids);
+            if (!kitems || !kids)
+                die("%s", "out of memory");
+            kids[nkitems] = xmalloc(strlen(jstr(&o, "id")) + 1);
+            strcpy(kids[nkitems], jstr(&o, "id"));
+            kitems[nkitems].id = (uint32_t)nkitems;
+            kitems[nkitems].from = parse_date(jstr(&o, "from"));
+            nkitems++;
+            jfree(&o);
+        }
+        p = le + 1;
+    }
+    free(t);
+}
+
+static void write_units(const ap_state *st, FILE *f, const ev_meta *mt, uint32_t date) {
     for (size_t i = 0; i < st->n; i++) {
         const ap_node *u = &st->node[i];
         if (u->life == AP_ABSENT && u->det)
@@ -858,7 +1067,9 @@ static void write_units(const ap_state *st, FILE *f, const ev_meta *mt) {
             first = false;
             out_str(f, vs, strlen(vs));
         }
-        fprintf(f, "]}\n");
+        fputc(']', f);
+        write_status(f, st, u, mt, date);
+        fprintf(f, "}\n");
     }
 }
 
@@ -1061,7 +1272,7 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
         FILE *f = fopen(path, "wb");
         if (!f)
             die("cannot write %s", path);
-        write_units(&st, f, mt);
+        write_units(&st, f, mt, dates[k]);
         fclose(f);
         /* The events applied, in application order: provenance for the scorer. */
         /* Every change an applied operation made, with its type: provenance for the scope
@@ -1108,7 +1319,8 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
 }
 
 int main(int argc, char **argv) {
-    const char *split = NULL, *kind = "act", *base = NULL, *events = NULL, *out = NULL;
+    const char *split = NULL, *kind = "act", *base = NULL, *events = NULL, *out = NULL,
+               *cond = NULL;
     const char *payloads = NULL, *heads = NULL, *members = NULL;
     uint32_t dates[4096];
     size_t nd = 0;
@@ -1129,6 +1341,10 @@ int main(int argc, char **argv) {
             members = argv[++i];
         else if (!strcmp(argv[i], "--payloads") && i + 1 < argc)
             payloads = argv[++i];
+        else if (!strcmp(argv[i], "--typed"))
+            typed_mode = true;
+        else if (!strcmp(argv[i], "--conditional") && i + 1 < argc)
+            cond = argv[++i];
         else if (!strcmp(argv[i], "--date") && i + 1 < argc && nd < 4096)
             dates[nd++] = parse_date(argv[++i]);
         else if (!strcmp(argv[i], "--dates") && i + 1 < argc) {
@@ -1150,7 +1366,8 @@ int main(int argc, char **argv) {
         } else {
             fprintf(stderr, "usage: amend-apply --split FILE [--kind KIND]\n"
                             "       amend-apply --base BASE.json --events EVENTS.jsonl --out DIR "
-                            "(--date YYYY-MM-DD)... [--dates FILE] [--payloads FILE]\n"
+                            "(--date YYYY-MM-DD)... [--dates FILE] [--payloads FILE] [--typed] "
+                            "[--conditional FILE]\n"
                             "       amend-apply --heads BASE.json\n"
                             "       amend-apply --members BASE.json\n");
             return 2;
@@ -1164,5 +1381,12 @@ int main(int argc, char **argv) {
         return do_members(members);
     if (!base || !events || !out || nd == 0)
         die("%s", "--base, --events, --out and a date are required");
-    return do_apply(base, events, out, dates, nd, payloads);
+    if (cond)
+        load_conditional(cond);
+    int rc = do_apply(base, events, out, dates, nd, payloads);
+    for (size_t i = 0; i < nkitems; i++)
+        free(kids[i]);
+    free(kids);
+    free(kitems);
+    return rc;
 }

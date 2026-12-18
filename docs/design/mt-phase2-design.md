@@ -520,3 +520,109 @@ determined (150 silent unit-dates in mode C). Made in the model first (`formal/l
    end (membership by the base's byte order; an added section when both its label neighbours lie
    in the container), so these ends are neither unattributed nor without a source (controls N10).
 
+## 14. Model notes (2026-12-18): typed uncertainty (correction 7)
+
+Correction 7 of Phase 2.1 (the approved design `mt-p21-typed-uncertainty.md` on
+`fix/a3-p21-design`, with its correction of 2026-12-18: the "replace or create" row is inactive).
+Each note is a rule of both the Lean model (`formal/lifecycle`) and the C engine, made in the model
+first.
+
+1. **The status** (`tstatus`, C `cik_ap_status`). Every unit reports five components:
+   - **E**, existence: the engine's `ex` (§ 11 note 4);
+   - **C**, content: the value is determined, or the existence is and only structural blockers
+     stand (its words are fixed, their owner is not);
+   - **S**, structure: no structural blocker (a possible owner of disputed words, a refused label);
+   - **T**, time: no unresolved time covers the unit;
+   - **K**, completeness: a label, the missing issues and open items whose earliest publication
+     is by the date (`kOf`). It is computed from those items alone.
+
+   `determined` keeps its meaning (C and S known for the unit and its subtree, `fullDet`), so the
+   Phase 2 scorers still run. C and S known together are the determined value (`cs_det`).
+2. **Content-only doubt** (`coEv`). A held event's doubt is content only when both hold:
+   - **its evidence says so** (design § 3; C `cik_ap_content_only`, read by `amend-apply --typed`):
+     - its record's verifier verdicts are all `confirmed`, it has no refusal, and only payload
+       reasons hold it (`pre_payload_join`, `pre_payload_repair`); or
+     - in mode C, its blocker is a payload blocker (`payload_join`, `payload_head`);
+   - **its operation cannot change existence**:
+     - a dated text operation (in the C, not of a title);
+     - or a dated re-enactment whose payload keeps its target's title (in the C, also one target,
+       no range, a readable one-unit payload).
+
+   Everything else is operation-level, Phase 2's rule. That includes an insertion, repeal,
+   annulment, title replacement or commencement with a payload doubt, and any undated event.
+3. **Typed completions** (`coAlt`, `typed_completion_allowed`). A content completion of a text
+   operation is any text operation on its target, or skipping it. A content completion of a
+   re-enactment is a re-enactment with any payload that keeps the target's title, or skipping it.
+   - Such a completion keeps the lifecycle and title of `coKeep`'s units. For a text operation
+     these are its whole subtree. For a re-enactment, its target only: the payload may restructure
+     the descendants, so their existence becomes unknown.
+   - A held group marks its targets with `markK`. Their existence is kept where every event of the
+     group over the unit keeps it, no event of the group is undated (`keepG`), and no unresolved
+     time covers the unit.
+   - `Allowed` (the concrete steps the engine stands for) gains this conjunct: an uncertain
+     group's concrete step keeps the lifecycle and title of `keepG`'s units.
+   - **Changed statement:** `completion_allowed` (Phase 2's completions, any operation on the
+     target) now assumes the group's doubts are operation-level (`∀ e ∈ g, coEv e = false`).
+     Without that hypothesis it is false: a completion may repeal a unit whose existence a
+     content-only doubt keeps.
+4. **Typed refusals** (`refKeep`). A refused instruction is not applied, in the model and in the
+   C. Its marking is policy. It decides which components the engine claims to doubt.
+   - An `occurrence` refusal of an instruction whose every operation over the unit is a text
+     operation raises only C. In the C, a `context` refusal does the same (the model has no
+     context check).
+   - `absent`, `exists`, `state` and `anchor` refusals raise E and C, as before.
+   - A `label` refusal raises E, C and S: the S label is added to the operation-level marking.
+   - *Deviation from design § 5.* The design's row "context → C" is restricted to text
+     operations. A re-enactment, insertion or repeal refused on context stays operation-level,
+     since a context failure can mean a wrong parent.
+5. **`uncertain_input` stays operation-level** (E and C raised; `uncertainty_propagates`).
+   Readiness was already split by correction 1 (`ready_needs`): a text operation needs C, a
+   re-enactment needs E. A design the proofs reject: keeping E for an `input`-held instruction
+   of text operations.
+   - It breaks `uncertainty_monotone`. With one more event held, the same text change can be
+     `input` (and would keep E), while in the run with more certainty it is refused `absent` (and
+     raises E).
+   - A typing of refusals and inputs by operation family alone would avoid that, but it would
+     contradict "absent → E". It is not made.
+6. **Monotonicity.** `flipE` holds the event with an operation-level doubt (`co := false`).
+   - `uncertainty_monotone` keeps its statement. It now reads: holding one more event, or
+     turning a content-only doubt into an operation-level one, never makes a unit determined.
+   - `typed_monotone` states this component by component, for E, the value (C and S together)
+     and T.
+   - The order `Le` relates no blocker lists, so C and S are not ordered separately.
+7. **Recovery** (design § 4).
+   - A content-only hold leaves the unit's existence known. A later certain, dated
+     re-enactment of the unit itself then determines it (`content_recovery`, the § 140 shape,
+     `witness_content_recovery`).
+   - With E unknown, a re-enactment of the unit resolves neither E nor C
+     (`existence_not_recovered_by_replace`).
+   - A text substitution never resolves C (`replace_text_no_recovery`).
+   - Only an applied certain group that overwrites a unit clears its components
+     (`recovery_sound`).
+   - "Replace or create" stays inactive (the design's correction of 2026-12-18).
+   - *Deviation from design § 4.* A repeal or annulment of a unit whose existence is unknown does
+     not make it "known absent". Its precondition (the unit exists) is undecided, so it is held
+     `input`, as before.
+8. **The other properties.**
+   - **History** (`history_preserved`): later blocks only append resolved intervals.
+   - **Idempotence**: re-marking the same uncertainty changes nothing (`idempotent_mark`).
+     Re-applying an applied re-enactment, on any date, leaves every unit as it was
+     (`idempotent_reenact`).
+   - **Frame** (`typed_frame`): a step changes nothing outside its targets' subtrees.
+   - **Dependency closure** (`dependency_closure`): a determined full text has E, C and T known
+     throughout its subtree. It rests on two run invariants, `Inv` and `DX` (`run_IX`).
+   - **Ownership** (`ownership_common_ancestor`): the possible owners' common ancestor keeps a
+     fixed full text, while each owner's own text varies.
+   - **Completeness** (`k_label_only`, `k_monotone`): K changes no other component and never
+     shrinks with the date.
+9. **Completeness items** (`amend-apply --conditional`).
+   - **The four missing issues**, each from the date of the issue before it in the views index:
+     - 2019/100 from 2019-06-13;
+     - 2022/1 from 2022-01-01;
+     - 2026/120 from 2026-08-27;
+     - 2026/142 from 2026-09-29.
+   - **In modes A and B, the drivers' open items**, one per instrument, from the instrument's
+     publication date.
+   - The Phase 2 pre-registration labelled 2026/120 and 2026/142 only at 2026-12-31. By the
+     issues' neighbours, they could reach 2026-09-27, 2026-10-01 and 2026-11-14 too. The new
+     label is wider. The registered one is unchanged.

@@ -165,6 +165,24 @@ MUTANTS = [  # (name, file, text, replacement)
      "            if (member_ix(st, cend, i) < 0) /* a possible member: never guessed */",
      "            if (0)"),
 
+    # typed uncertainty (correction 7); the engine's typed rules also have the C mutants of
+    # formal/lifecycle/checks.json (the typ tables)
+    ("content-only without every verdict confirmed", "src/apply/apply.c",
+     "    return d->record && d->verify_confirmed && !d->refusal && d->reasons != 0 &&",
+     "    return d->record && !d->refusal && d->reasons != 0 &&"),
+    ("content-only with any reason", "src/apply/apply.c",
+     "           (d->reasons & ~AP_PAYLOAD_REASONS) == 0;", "           true;"),
+    ("content-only despite a refusal", "src/apply/apply.c",
+     "    return d->record && d->verify_confirmed && !d->refusal && d->reasons != 0 &&",
+     "    return d->record && d->verify_confirmed && d->reasons != 0 &&"),
+    ("content-only for a title change", "src/apply/apply.c",
+     "    return cik_ap_op_class(e->op) == AP_CL_TEXT && e->scope != AP_SCOPE_TITLE;",
+     "    return cik_ap_op_class(e->op) == AP_CL_TEXT;"),
+    ("ownership ambiguity reaching a sibling", "src/apply/split.c",
+     "            if (P == UINT32_MAX || P >= n || s->p[P].kind == AP_K_ROOT || last[P] != cur)",
+     "            if (P == UINT32_MAX || P >= n || s->p[P].kind == AP_K_ROOT)"),
+    ("context refusal raising existence", "src/apply/apply.c",
+     "    if (code != AP_R_OCCURRENCE && code != AP_R_CONTEXT)", "    if (code != AP_R_OCCURRENCE)"),
 ]
 
 

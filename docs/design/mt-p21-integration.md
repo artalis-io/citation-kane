@@ -73,3 +73,22 @@ the registered event digests A `4f39f8e7…`, B `54bdcabf…`, C `72540d86…` a
 `8085d82a…`, `ff653745…`, `5a850307…`). The combined table (2,215 rows) is exported; its Lean
 check, the differential and the C mutants are run one job at a time under the shared lock and
 recorded in the integration receipt, with the interaction checks.
+
+## 5. The typed-uncertainty merge (correction 7, `fix/a3-p21-typed` b3c00f6)
+
+Merged last, after the container correction. The branch starts from ownership (ade692e); every
+other branch's semantics is kept.
+
+| Point | Typed branch | Combined |
+| --- | --- | --- |
+| `textOp` | its own `textOp`: ReplaceText, DeleteText (content completions and occurrence refusals keep lifecycles) | renamed `wordOp` and extended with AnnulText (an operation on words); the scope branch's `textOp` (also ReplaceTitle, for `text_existence_frame`) keeps its name. `coOp`, `coKeep`, `refKeep`, `coAlt` use `wordOp` |
+| C `text_op` | REPLACE_TEXT or REPEAL_TEXT, not of a title | every type of class `AP_CL_TEXT` (with ANNUL_TEXT), not of a title |
+| `mark_group` | `ev_covers` with the keep rule (`markK`) | `st_covers` (compounds, container members) with the keep rule; `keep_held` and `keep_refused` read the units an event covers through `st_covers` too |
+| Event, report | `co`, typed status, K items | kept; the `mem` rows print and check them (`encRunMem` gains `encTS`, `parseMem` the K items) |
+| Typed rows | pairs of 14 templates | pairs of 15, with AnnulText (225 and 60 rows) |
+| Design doc | its notes as § 12 | § 14 here (§ 12 is the typed operations, § 13 container membership); the dated typed receipt keeps its own numbering |
+
+Proof changes for the combination (no statement changed): `eff_text_x`, `coAlt_self`,
+`coKeep_x` gained the AnnulText case; `scope_attributed` reads `markK_v` where the typed
+`estepG` marks held and refused groups with `markK`.
+
