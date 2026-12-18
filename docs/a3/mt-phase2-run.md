@@ -156,3 +156,28 @@ byte-identical to the macOS arm64 (Apple clang) run.
   application order. The engine (`src/apply`, under `formal/lifecycle`) is unchanged.
 - Rerun at c0f506d, all 141 sealed state files are byte-identical. The applied lists are kept
   in `phase2/provenance/<M>/`.
+
+**C7. T truth is the operation's own unit (§5).**
+- The first readers' instructions asked for "the whole quoted text". When a provision quotes
+  several units at once, readers differed: some gave the whole quotation, some only the item's
+  unit.
+- The third-reader instructions fixed it: the text the provision enacts for the entry's own unit,
+  from its label.
+- Every T disagreement was decided on that basis.
+
+## 4. Readers
+
+**First reading.**
+- 29 packets of fresh blind readers produced 625 readings, covering 663 sample items: U 345
+  with its reserve, P 180, T 78, F 60.
+- Every answer parsed. U used 60/120/120 items, after skipping those the readers found did not
+  exist.
+
+**Third readers.** 38 disagreements went to 4 fresh third readers. They saw unlabelled
+candidates and decided from the PDFs:
+- 35 matched a candidate;
+- 1 was written by the third reader;
+- 2 were ruled non-existent (§ 47 b) and c) after the 2023 restructuring; the first reader had
+  given the successor's text).
+
+The results are in [mt-phase2-report.md](mt-phase2-report.md).
