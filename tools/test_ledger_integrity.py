@@ -35,7 +35,10 @@ def answer(packet, ops_by_carrier, scope="words"):
 
 
 def run(args, ok=True):
-    r = subprocess.run([sys.executable, "-I"] + args, capture_output=True, text=True)
+    # UTF-8 everywhere: on Windows the default encoding is cp1252, and the fixtures are Hungarian.
+    env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    r = subprocess.run([sys.executable, "-X", "utf8", "-I"] + args, capture_output=True, encoding="utf-8",
+                       env=env)
     if ok and r.returncode != 0:
         sys.exit(f"FAIL: {' '.join(args)}\n{r.stdout}\n{r.stderr}")
     return r
@@ -50,16 +53,17 @@ def main():
         led = os.path.join(t, "ledger")
         os.makedirs(os.path.join(led, "answers"))
         os.makedirs(os.path.join(led, "answers-r2"))
-        json.dump(answer("P-1", [("§ 9 (a)", [op1]), ("§ 9 (b)", [op2])]),
-                  open(os.path.join(led, "answers", "P-1.json"), "w"), ensure_ascii=False)
-        json.dump(answer("P-2", [("§ 9 (a)", [op1])], scope="the words"),
-                  open(os.path.join(led, "answers", "P-2.json"), "w"), ensure_ascii=False)
+        for name, a in (("P-1", answer("P-1", [("§ 9 (a)", [op1]), ("§ 9 (b)", [op2])])),
+                        ("P-2", answer("P-2", [("§ 9 (a)", [op1])], scope="the words"))):
+            with open(os.path.join(led, "answers", name + ".json"), "w", encoding="utf-8") as f:
+                json.dump(a, f, ensure_ascii=False)
         ans = [os.path.join(led, "answers"), os.path.join(led, "answers-r2")]
         v3, mut, v2 = (os.path.join(t, x) for x in ("v3.json", "mut.json", "v2.json"))
         run([CONS, led, v3, "--v3"])
         run([CONS, led, mut, "--v3", "--mutant-first-payload"])
         run([CONS, led, v2, "--v2"])
-        L = json.load(open(v3))["first_order"]
+        with open(v3, encoding="utf-8") as f:
+            L = json.load(f)["first_order"]
         assert len(L) == 2, L
         assert {e["new_text_head"] for e in L} == {"új joga", "új jog"}, L
         r = run([CHECK, v3, "--answers"] + ans + ["--consolidator", CONS, "--ledger-dir", led])
