@@ -58,7 +58,7 @@ jobs:
     # formal/: CBMC and Lean, with the versions and checksums pinned in
     # formal/tools.json (formal/README.md). Four jobs, each under its own time limit:
     # ingest (A2c.5), qualify (policies 2 and 3, with its fifteen mutants), the A2c.6 areas
-    # (payload, completeness) and the others.
+    # (payload, completeness), A3 (lifecycle: proofs, and its mutants in shards) and the others.
     name: formal (${{ matrix.areas.name }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -70,7 +70,17 @@ jobs:
           - {name: "A2c.5", args: "--area ingest"}
           - {name: "qualify", args: "--area qualify"}
           - {name: "A2c.6", args: "--area payload --area completeness"}
-          - {name: "A3", args: "--area lifecycle"}
+          # A3: the proofs, then the C mutants in eight shards (each mutant re-elaborates the
+          # whole model, about ten minutes, so one job cannot hold them all)
+          - {name: "A3", args: "--area lifecycle --no-mutants"}
+          - {name: "A3 mutants 1/8", args: "--area lifecycle --mutant-shard 1/8"}
+          - {name: "A3 mutants 2/8", args: "--area lifecycle --mutant-shard 2/8"}
+          - {name: "A3 mutants 3/8", args: "--area lifecycle --mutant-shard 3/8"}
+          - {name: "A3 mutants 4/8", args: "--area lifecycle --mutant-shard 4/8"}
+          - {name: "A3 mutants 5/8", args: "--area lifecycle --mutant-shard 5/8"}
+          - {name: "A3 mutants 6/8", args: "--area lifecycle --mutant-shard 6/8"}
+          - {name: "A3 mutants 7/8", args: "--area lifecycle --mutant-shard 7/8"}
+          - {name: "A3 mutants 8/8", args: "--area lifecycle --mutant-shard 8/8"}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Fetch the pinned CBMC and Lean

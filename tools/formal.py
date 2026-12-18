@@ -2,7 +2,7 @@
 """Run the formal checks in formal/ (make formal-check).
 
 Usage: formal.py [--area A ...] [--skip A ...] [--only CHECK] [--review]
-                 [--rss-mb MB] [--timeout S]
+                 [--no-mutants | --mutant-shard K/N] [--rss-mb MB] [--timeout S]
        formal.py --fetch DIR      download the pinned Lean and print CIK_LEAN=...
 
 Each directory of formal/ is an area (formal/README.md) with:
@@ -32,7 +32,9 @@ main or data file, and each `axiom_free` theorem (the tables, proved by
 `decide`) must depend on no axioms. Each C mutant is applied to a copy of
 the sources; the driver is rebuilt from it, the table regenerated, and Lean
 must then fail with an error in the named theorem, which shows the proof
-depends on that piece of C (--no-mutants skips them).
+depends on that piece of C (--no-mutants skips them; --mutant-shard K/N runs
+only the mutants whose index is K-1 modulo N and no other check, so the N
+shards together run each mutant exactly once).
 
 Jobs run one at a time. Each is killed when its resident memory passes
 --rss-mb (default 6144) or it runs longer than --timeout seconds (default
@@ -174,7 +176,12 @@ def run_mutants(area, spec, a, lean):
     """Each C mutant: rebuild the driver from mutated sources, regenerate the
     table, and require Lean to fail in the named theorem."""
     ok = True
-    for m in spec.get("c_mutants", []):
+    muts = spec.get("c_mutants", [])
+    if a.mutant_shard:  # shard K of N: the mutants whose index is K-1 modulo N
+        k, n = a.mutant_shard
+        muts = [m for i, m in enumerate(muts) if i % n == k - 1]
+        print(f"formal {area}: mutant shard {k}/{n}: {len(muts)} of {len(spec.get('c_mutants', []))}", flush=True)
+    for m in muts:
         with tempfile.TemporaryDirectory() as tmp:
             root = mutant_tree(tmp, m)
             d = root / "formal" / area
@@ -212,6 +219,8 @@ def run_mutants(area, spec, a, lean):
 def run_lean(area, spec, a):
     if a.only and a.only != "lean":
         return True
+    if a.mutant_shard:  # a mutant shard runs its share of the C mutants and nothing else
+        return run_mutants(area, spec, a, lean_binary())
     d = FORMAL / area
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "driver"
@@ -313,6 +322,13 @@ def fetch(dest):
     print(f"CIK_LEAN={dest / spec['dir'] / 'bin' / 'lean'}")
 
 
+def shard(v):
+    k, _, n = v.partition("/")
+    if not (k.isdigit() and n.isdigit() and 1 <= int(k) <= int(n)):
+        raise argparse.ArgumentTypeError("expected K/N with 1 <= K <= N")
+    return int(k), int(n)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--area", action="append")
@@ -322,6 +338,8 @@ def main():
                     help="after reviewing an area against changed C, record the new hashes and stop")
     ap.add_argument("--fetch")
     ap.add_argument("--no-mutants", action="store_true", help="skip the C mutants (each reruns Lean)")
+    ap.add_argument("--mutant-shard", type=shard, metavar="K/N",
+                    help="run only the C mutants with index K-1 modulo N, and no other check (CI splits them)")
     ap.add_argument("--rss-mb", type=int, default=6144)
     ap.add_argument("--timeout", type=int, default=1800)
     a = ap.parse_args()
@@ -340,7 +358,7 @@ def main():
         ok = source_map(area, a.review)
         if "lean" in spec:
             ok &= run_lean(area, spec["lean"], a)
-        for check in spec.get("cbmc", []):
+        for check in ([] if a.mutant_shard else spec.get("cbmc", [])):
             ok &= run_cbmc(area, check, a)
         print(f"formal {area}: {'pass' if ok else 'FAIL'} ({time.time() - start:.0f} s)", flush=True)
         failed += not ok
