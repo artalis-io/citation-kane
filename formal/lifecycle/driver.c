@@ -5,6 +5,12 @@
  *                    model's `run` on each and must agree (`decide`)
  *   driver random N  N random cases as number lines, for LifecycleRun.lean
  *
+ * The `own` rows (notes of 2026-12-18): small acts with a list whose closing words the
+ * evidence may or may not give an owner (LifecycleDefs.lean's Shape), composed from numbered
+ * words (`vocab`), split by the real splitter (cik_ap_split), loaded with its ownership
+ * (cik_ap_state_own) and run; the model derives the base and ownership from the shape alone
+ * (`shSplit`), so a splitter that establishes an owner without evidence fails the rows.
+ *
  * The domain: the act (the empty address), sections 1-3 (kind 4), paragraphs (1)-(3) of
  * section 1 (kind 5); texts are tokens 1-9, written to the C as the bytes 'A'-'I'; dates are
  * day numbers 1-9 of January 2020. Every case starts from an awaiting act commenced on day 1
@@ -31,6 +37,7 @@ typedef struct {
 
 typedef struct {
     unsigned id, instr, op, lbl, npe;
+    unsigned shtop, pw; /* op 8: a re-enactment with the shape payload (top, pw) */
     L_pe pe[3];
     int has_anchor;
     L_addr anchor;
@@ -64,16 +71,19 @@ static L_addr A2(unsigned s, unsigned p) {
     return a;
 }
 
-static void label_str(unsigned kind, unsigned lb, char *out) {
-    if (kind == AP_K_POINT || kind == AP_K_SUBPOINT)
+/* A label: numbers; a point's letter; a subpoint's its point's letter and its own. */
+static void label_str(unsigned kind, unsigned lb, unsigned prev, char *out) {
+    if (kind == AP_K_POINT)
         snprintf(out, AP_LABEL_MAX, "%c", 'a' + lb - 1);
+    else if (kind == AP_K_SUBPOINT)
+        snprintf(out, AP_LABEL_MAX, "%c%c", 'a' + prev - 1, 'a' + lb - 1);
     else
         snprintf(out, AP_LABEL_MAX, "%u", lb);
 }
 
 static unsigned label_num(unsigned kind, const char *s) {
     if (kind == AP_K_POINT || kind == AP_K_SUBPOINT)
-        return (unsigned)(s[0] - 'a' + 1);
+        return (unsigned)(s[strlen(s) - 1] - 'a' + 1);
     return (unsigned)atoi(s);
 }
 
@@ -83,9 +93,50 @@ static ap_addr to_c(const L_addr *a) {
     x.n = (uint8_t)a->n;
     for (unsigned k = 0; k < a->n; k++) {
         x.s[k].kind = (uint8_t)a->lv[k];
-        label_str(a->lv[k], a->lb[k], x.s[k].label);
+        label_str(a->lv[k], a->lb[k], k ? a->lb[k - 1] : 0, x.s[k].label);
     }
     return x;
+}
+
+/* ---- the words of the `own` rows (LifecycleDefs.lean's numbering) ----------------------- */
+
+static const char *const vocab[] = {
+    "",
+    "1.",
+    "\xC2\xA7",
+    "2.",
+    "(1)",
+    "(2)",
+    "a)",
+    "b)",
+    "c)",
+    "ca)",
+    "cb)",
+    "d)",
+    "Nyito",
+    "alma",
+    "korte",
+    "szilva",
+    "Cnyit",
+    "barack",
+    "zaro",
+    "Zaro",
+    "szo",
+    "masodik",
+    "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+    "eper",
+    "dinnye",
+    "cc)",
+    "(3)"};
+#define NVOCAB (sizeof vocab / sizeof vocab[0])
+
+static int words_mode = 0; /* texts as numbered words (the own rows) or bytes 'A'-'I' */
+
+static unsigned word_id(const char *w, size_t n) {
+    for (unsigned k = 1; k < NVOCAB; k++)
+        if (strlen(vocab[k]) == n && !memcmp(vocab[k], w, n))
+            return k;
+    return 0;
 }
 
 static void toks(const unsigned *t, unsigned n, char *out) {
@@ -329,10 +380,41 @@ static void n_list(const unsigned *t, unsigned n) {
         N(t[k]);
 }
 
+/* A unit's own text (its text, then its closing words), as the model's tokens. */
+static void n_own(const ap_buf *t, const ap_buf *c) {
+    if (!words_mode) {
+        N(t->n + c->n);
+        for (size_t k = 0; k < t->n; k++)
+            N((unsigned long)(t->p[k] - 'A' + 1));
+        for (size_t k = 0; k < c->n; k++)
+            N((unsigned long)(c->p[k] - 'A' + 1));
+        return;
+    }
+    unsigned ids[256];
+    unsigned m = 0;
+    const ap_buf *bs[2] = {t, c};
+    for (int j = 0; j < 2; j++)
+        for (size_t k = 0; k < bs[j]->n;) {
+            const char *p = bs[j]->p;
+            if (p[k] == ' ' || p[k] == '\n') {
+                k++;
+                continue;
+            }
+            size_t q = k;
+            while (q < bs[j]->n && p[q] != ' ' && p[q] != '\n')
+                q++;
+            if (m < 256)
+                ids[m++] = word_id(p + k, q - k);
+            k = q;
+        }
+    N(m);
+    for (unsigned k = 0; k < m; k++)
+        N(ids[k]);
+}
+
 static void n_bytes(const ap_buf *b) {
-    N(b->n);
-    for (size_t k = 0; k < b->n; k++)
-        N((unsigned long)(b->p[k] - 'A' + 1));
+    static const ap_buf none = {NULL, 0};
+    n_own(b, &none);
 }
 
 static void n_opt(int has, const unsigned *t, unsigned n) {
@@ -354,6 +436,7 @@ static void n_ev(const L_ev *e) {
             n_addr(&e->pe[k].rel);
             n_list(e->pe[k].t, e->pe[k].nt);
             n_opt(e->pe[k].has_title, e->pe[k].tl, e->pe[k].ntl);
+            N(0); /* its ownership: established */
         }
         if (e->op == 1) {
             N(e->has_anchor ? 1 : 0);
@@ -373,6 +456,11 @@ static void n_ev(const L_ev *e) {
     case 4:
         n_list(e->nw, e->nnew);
         break;
+    case 8:
+        N(e->lbl);
+        N(e->shtop);
+        N(e->pw);
+        break;
     default:
         break;
     }
@@ -390,40 +478,178 @@ static unsigned ldate(uint32_t d) {
     return d ? (unsigned)(d - 20200100u) : 0;
 }
 
-static void n_blk(const ap_blk *b) {
-    static const unsigned tag[] = {0, 1, 2, 3, 4};
+static void n_blk(const ap_state *st, const ap_blk *b) {
+    static const unsigned tag[] = {0, 1, 2, 3, 4, 5};
     N(tag[b->kind]);
+    if (b->kind == AP_B_OWNER) {
+        N(b->n);
+        n_caddr(&st->node[b->ev].addr);
+        return;
+    }
     N(b->ev);
     N(b->kind == AP_B_REFUSED ? b->code : 0);
 }
 
 static void set_buf(ap_buf *b, const unsigned *t, unsigned n) {
-    b->n = n;
+    b->n = 0;
     b->p = NULL;
-    if (n) {
+    if (!n)
+        return;
+    if (!words_mode) {
+        b->n = n;
         b->p = malloc(n);
         for (unsigned k = 0; k < n; k++)
             b->p[k] = (char)('A' + t[k] - 1);
+        return;
+    }
+    size_t len = 0;
+    for (unsigned k = 0; k < n; k++)
+        len += strlen(vocab[t[k]]) + 1;
+    b->p = malloc(len);
+    for (unsigned k = 0; k < n; k++) {
+        size_t l = strlen(vocab[t[k]]);
+        memcpy(b->p + b->n, vocab[t[k]], l);
+        b->n += l;
+        if (k + 1 < n)
+            b->p[b->n++] = ' ';
     }
 }
 
-/* Runs the C on a case and prints it with the C's report. */
-static void run_case(const L_unit *base, size_t nb, L_ev *ev, size_t ne, unsigned t) {
-    cik_alloc a;
-    cik_alloc_init(&a, NULL);
-    ap_state st;
-    cik_ap_state_init(&a, &st);
-    for (size_t i = 0; i < nb; i++) {
-        char tx[8], ti[8];
-        toks(base[i].t, base[i].nt, tx);
-        toks(base[i].tl, base[i].ntl, ti);
-        ap_addr x = to_c(&base[i].a);
-        if (cik_ap_state_add(&st, &x, (uint8_t)base[i].life, tx, base[i].nt, NULL, 0, ti,
-                             base[i].ntl, base[i].has_title) != CIK_OK) {
+/* Prints the shape's text (LifecycleDefs.lean's Shape; one line per unit). */
+typedef struct {
+    unsigned top, open, nest, copen, line;
+} L_shape;
+
+static void put_words(char *out, size_t *n, const unsigned *ids, unsigned k) {
+    for (unsigned j = 0; j < k; j++) {
+        if (j)
+            out[(*n)++] = ' ';
+        size_t l = strlen(vocab[ids[j]]);
+        memcpy(out + *n, vocab[ids[j]], l);
+        *n += l;
+    }
+}
+
+#define W(...)                                                                                     \
+    do {                                                                                           \
+        static const unsigned w_[] = {__VA_ARGS__};                                                \
+        put_words(out, &n, w_, sizeof w_ / sizeof w_[0]);                                          \
+    } while (0)
+#define NL() (out[n++] = '\n')
+#define SP() (out[n++] = ' ')
+
+static size_t shape_text(const L_shape *sh, char *out) {
+    size_t n = 0;
+    W(1, 2);
+    if (sh->top == 0) {
+        SP();
+        W(4);
+    }
+    if (sh->open) {
+        SP();
+        W(12);
+    }
+    NL();
+    if (sh->top == 2) {
+        W(4, 13);
+        NL();
+        W(5, 15);
+    } else {
+        W(6, 13);
+        NL();
+        W(7, 14);
+        NL();
+        if (sh->nest) {
+            W(8);
+            if (sh->copen) {
+                SP();
+                W(16);
+            }
+            NL();
+            W(9, 17);
+            NL();
+            W(10, 15);
+        } else
+            W(8, 15);
+    }
+    if (sh->line == 2) {
+        SP();
+        W(22);
+    }
+    if (sh->line == 1 || sh->line == 2) {
+        NL();
+        W(18, 20);
+    } else if (sh->line == 3) {
+        NL();
+        W(19, 20);
+    }
+    NL();
+    if (sh->top == 0) {
+        W(5, 21);
+        NL();
+    }
+    W(3, 2, 21);
+    NL();
+    out[n] = '\0';
+    return n;
+}
+
+/* The one-line payload re-enacting the list's unit (LifecycleDefs.lean's shPay). */
+static size_t pay_text(unsigned top, unsigned pw, char *out) {
+    size_t n = 0;
+    if (top == 0)
+        W(4, 12);
+    else
+        W(1, 2, 12);
+    SP();
+    if (top == 2)
+        W(4, 13, 5, 15);
+    else
+        W(6, 13, 7, 14, 8, 15);
+    if (pw == 2) {
+        SP();
+        W(18, 20);
+    }
+    out[n] = '\0';
+    return n;
+}
+
+/* The C's state from a split, as amend-apply loads it: addresses from the pieces, texts,
+ * closing words, titles, and every possible owner of disputed words. */
+static void state_from_split(ap_state *st, const char *t, const ap_split *sp) {
+    ap_addr *addr = calloc(sp->n + 1, sizeof *addr);
+    for (size_t i = 0; i < sp->n; i++) {
+        const ap_piece *p = &sp->p[i];
+        ap_addr x;
+        memset(&x, 0, sizeof x);
+        if (p->parent != UINT32_MAX && sp->p[p->parent].kind >= AP_K_SECTION)
+            x = addr[p->parent];
+        if (p->kind != AP_K_ROOT && x.n < AP_DEPTH_MAX) {
+            x.s[x.n].kind = p->kind;
+            memcpy(x.s[x.n].label, p->label, AP_LABEL_MAX);
+            x.n++;
+        }
+        addr[i] = x;
+        if (cik_ap_state_add(st, &x, AP_AWAITING, t + p->text.b, p->text.e - p->text.b,
+                             t + p->close.b, p->close.e - p->close.b, t + p->title.b,
+                             p->has_title ? p->title.e - p->title.b : 0, p->has_title) != CIK_OK) {
             fprintf(stderr, "driver: %s\n", cik_last_error());
             exit(1);
         }
     }
+    for (size_t i = 0; i < sp->n; i++)
+        if (sp->p[i].own_top != UINT32_MAX &&
+            cik_ap_state_own(st, &addr[i], &addr[sp->p[i].own_top], sp->p[i].own_n) != CIK_OK) {
+            fprintf(stderr, "driver: %s\n", cik_last_error());
+            exit(1);
+        }
+    free(addr);
+}
+
+/* Runs the C on a case and prints it with the C's report: the base (base, nb) or the shape
+ * (sh: the state is already built from its split). */
+static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_shape *sh, L_ev *ev,
+                        size_t ne, unsigned t) {
     ap_event *ce = calloc(ne + 1, sizeof *ce);
     for (size_t i = 0; i < ne; i++) {
         L_ev *e = &ev[i];
@@ -431,14 +657,14 @@ static void run_case(const L_unit *base, size_t nb, L_ev *ev, size_t ne, unsigne
         ap_event *c = &ce[i];
         c->id = (uint32_t)i;
         c->group = e->instr;
-        c->op = (uint8_t)(e->op == 0   ? AP_OP_REENACT
-                          : e->op == 1 ? AP_OP_INSERT
-                          : e->op == 2 ? AP_OP_REPLACE_TEXT
-                          : e->op == 3 ? AP_OP_REPEAL_TEXT
-                          : e->op == 4 ? AP_OP_REPLACE_TITLE
-                          : e->op == 5 ? AP_OP_REPEAL
-                          : e->op == 6 ? AP_OP_ANNUL
-                                       : AP_OP_COMMENCE);
+        c->op = (uint8_t)(e->op == 0 || e->op == 8 ? AP_OP_REENACT
+                          : e->op == 1             ? AP_OP_INSERT
+                          : e->op == 2             ? AP_OP_REPLACE_TEXT
+                          : e->op == 3             ? AP_OP_REPEAL_TEXT
+                          : e->op == 4             ? AP_OP_REPLACE_TITLE
+                          : e->op == 5             ? AP_OP_REPEAL
+                          : e->op == 6             ? AP_OP_ANNUL
+                                                   : AP_OP_COMMENCE);
         c->pre = e->pre;
         c->eff = e->has_eff ? cdate(e->eff) : 0;
         c->prom = cdate(e->prom);
@@ -455,7 +681,13 @@ static void run_case(const L_unit *base, size_t nb, L_ev *ev, size_t ne, unsigne
             c->has_anchor = true;
             c->anchor = to_c(&e->anchor);
         }
-        if (e->op <= 1) {
+        if (e->op == 8) {
+            char pt[512];
+            size_t pn = pay_text(e->shtop, e->pw, pt);
+            c->new_.p = malloc(pn);
+            memcpy(c->new_.p, pt, pn);
+            c->new_.n = pn;
+        } else if (e->op <= 1) {
             c->npay = e->npe;
             c->pay = calloc(e->npe, sizeof *c->pay);
             c->top = calloc(2, sizeof *c->top);
@@ -466,20 +698,22 @@ static void run_case(const L_unit *base, size_t nb, L_ev *ev, size_t ne, unsigne
                 set_buf(&c->pay[k].text, e->pe[k].t, e->pe[k].nt);
                 c->pay[k].has_title = e->pe[k].has_title;
                 set_buf(&c->pay[k].title, e->pe[k].tl, e->pe[k].ntl);
+                c->pay[k].own = -1;
             }
-            label_str(e->target.n ? e->target.lv[e->target.n - 1] : AP_K_SECTION, e->lbl,
-                      c->pay[0].label);
+            unsigned tn = e->target.n;
+            label_str(tn ? e->target.lv[tn - 1] : AP_K_SECTION, e->lbl,
+                      tn > 1 ? e->target.lb[tn - 2] : 0, c->pay[0].label);
         }
     }
-    if (cik_ap_prepare(&st, ce, ne) != CIK_OK) {
+    if (cik_ap_prepare(st, ce, ne) != CIK_OK) {
         fprintf(stderr, "driver: %s\n", cik_last_error());
         exit(1);
     }
-    size_t nu = st.n;
+    size_t nu = st->n;
     ap_addr *U = calloc(nu + 1, sizeof *U);
     for (size_t i = 0; i < nu; i++)
-        U[i] = st.node[i].addr;
-    if (cik_ap_run(&st, ce, ne, cdate(t)) != CIK_OK) {
+        U[i] = st->node[i].addr;
+    if (cik_ap_run(st, ce, ne, cdate(t)) != CIK_OK) {
         fprintf(stderr, "driver: %s\n", cik_last_error());
         exit(1);
     }
@@ -487,32 +721,41 @@ static void run_case(const L_unit *base, size_t nb, L_ev *ev, size_t ne, unsigne
     N(nu);
     for (size_t i = 0; i < nu; i++)
         n_caddr(&U[i]);
-    N(nb);
-    for (size_t i = 0; i < nb; i++) {
-        n_addr(&base[i].a);
-        N(base[i].life);
-        n_list(base[i].t, base[i].nt);
-        n_opt(base[i].has_title, base[i].tl, base[i].ntl);
+    if (sh) {
+        N(sh->top);
+        N(sh->open);
+        N(sh->nest);
+        N(sh->copen);
+        N(sh->line);
+    } else {
+        N(nb);
+        for (size_t i = 0; i < nb; i++) {
+            n_addr(&base[i].a);
+            N(base[i].life);
+            n_list(base[i].t, base[i].nt);
+            n_opt(base[i].has_title, base[i].tl, base[i].ntl);
+        }
     }
     N(ne);
     for (size_t i = 0; i < ne; i++)
         n_ev(&ev[i]);
     N(t);
     /* the report */
-    N(st.napplied);
-    for (size_t i = 0; i < st.napplied; i++)
-        N(st.applied[i]);
+    N(st->napplied);
+    for (size_t i = 0; i < st->napplied; i++)
+        N(st->applied[i]);
     for (size_t i = 0; i < nu; i++) {
-        const ap_node *u = cik_ap_find(&st, &U[i]);
+        const ap_node *u = cik_ap_find(st, &U[i]);
         N(u->life);
-        n_bytes(&u->text);
+        n_own(&u->text, &u->close);
         N(u->has_title ? 1 : 0);
         if (u->has_title)
             n_bytes(&u->title);
         N(u->det ? 1 : 0);
+        N(u->ex ? 1 : 0);
         N(u->nblk);
         for (uint32_t k = 0; k < u->nblk; k++)
-            n_blk(&u->blk[k]);
+            n_blk(st, &u->blk[k]);
         N(u->nhist);
         for (uint32_t k = 0; k < u->nhist; k++) {
             N(ldate(u->hist[k].from));
@@ -520,22 +763,54 @@ static void run_case(const L_unit *base, size_t nb, L_ev *ev, size_t ne, unsigne
             N(u->hist[k].by);
             N(u->hist[k].nblk);
             for (uint32_t q = 0; q < u->hist[k].nblk; q++)
-                n_blk(&u->hist[k].blk[q]);
+                n_blk(st, &u->hist[k].blk[q]);
         }
+        N(cik_ap_full_det(st, u) ? 1 : 0);
     }
-    for (size_t i = 0; i < ne; i++) {
-        free(ce[i].old.p);
-        free(ce[i].new_.p);
-        for (uint32_t k = 0; k < ce[i].npay; k++) {
-            free(ce[i].pay[k].text.p);
-            free(ce[i].pay[k].title.p);
-        }
-        free(ce[i].pay);
-        free(ce[i].top);
-        free(ce[i].t);
-    }
+    for (size_t i = 0; i < ne; i++)
+        cik_ap_event_free(st->a, &ce[i]);
     free(ce);
     free(U);
+}
+
+/* Runs the C on a case from a base. */
+static void run_case(const L_unit *base, size_t nb, L_ev *ev, size_t ne, unsigned t) {
+    cik_alloc a;
+    cik_alloc_init(&a, NULL);
+    ap_state st;
+    cik_ap_state_init(&a, &st);
+    for (size_t i = 0; i < nb; i++) {
+        char tx[8], ti[8];
+        toks(base[i].t, base[i].nt, tx);
+        toks(base[i].tl, base[i].ntl, ti);
+        ap_addr x = to_c(&base[i].a);
+        if (cik_ap_state_add(&st, &x, (uint8_t)base[i].life, tx, base[i].nt, NULL, 0, ti,
+                             base[i].ntl, base[i].has_title) != CIK_OK) {
+            fprintf(stderr, "driver: %s\n", cik_last_error());
+            exit(1);
+        }
+    }
+    run_case_on(&st, base, nb, NULL, ev, ne, t);
+    cik_ap_state_free(&st);
+}
+
+/* Runs the C on a case from a shape's text, split by the real splitter. */
+static void run_shape(const L_shape *sh, L_ev *ev, size_t ne, unsigned t) {
+    cik_alloc a;
+    cik_alloc_init(&a, NULL);
+    char text[1024];
+    size_t n = shape_text(sh, text);
+    ap_split sp;
+    if (cik_ap_split(&a, AP_K_ROOT, text, n, &sp) != CIK_OK || sp.status != AP_SPLIT_OK) {
+        fprintf(stderr, "driver: shape %u%u%u%u%u does not split: %s\n", sh->top, sh->open,
+                sh->nest, sh->copen, sh->line, sp.why);
+        exit(1);
+    }
+    ap_state st;
+    cik_ap_state_init(&a, &st);
+    state_from_split(&st, text, &sp);
+    cik_ap_split_free(&a, &sp);
+    run_case_on(&st, NULL, 0, sh, ev, ne, t);
     cik_ap_state_free(&st);
 }
 
@@ -558,6 +833,151 @@ static void variant(L_ev *e, unsigned v) {
     e->eff = v == 3 ? 1 : 2;
     e->prom = 1;
     e->pre = v >= 3;
+}
+
+/* ---- the own rows ------------------------------------------------------------------------ */
+
+static L_addr LA(unsigned n, const unsigned *lv, const unsigned *lb) {
+    L_addr a;
+    memset(&a, 0, sizeof a);
+    a.n = n;
+    for (unsigned k = 0; k < n; k++) {
+        a.lv[k] = lv[k];
+        a.lb[k] = lb[k];
+    }
+    return a;
+}
+
+/* The shape's addresses (LifecycleDefs.lean: shList, shPt, shLeaf). */
+static L_addr sh_list(const L_shape *sh) {
+    static const unsigned lv[] = {AP_K_SECTION, AP_K_PARAGRAPH}, lb[] = {1, 1};
+    return LA(sh->top == 0 ? 2 : 1, lv, lb);
+}
+
+static L_addr sh_child(L_addr a, unsigned kind, unsigned lb) {
+    a.lv[a.n] = kind;
+    a.lb[a.n] = lb;
+    a.n++;
+    return a;
+}
+
+static L_addr sh_leaf(const L_shape *sh) {
+    if (sh->top == 2)
+        return sh_child(A1(1), AP_K_PARAGRAPH, 2);
+    L_addr c = sh_child(sh_list(sh), AP_K_POINT, 3);
+    return sh->nest ? sh_child(c, AP_K_SUBPOINT, 2) : c;
+}
+
+static void set_pe(L_pe *p, L_addr rel, unsigned w0, unsigned w1) {
+    memset(p, 0, sizeof *p);
+    p->rel = rel;
+    p->nt = 2;
+    p->t[0] = w0;
+    p->t[1] = w1;
+}
+
+/* The own rows' events: 0 none; 1 a held and 2 a certain text change of the list's first unit
+ * ("alma" -> "eper"); 3 the same on the list's unit (its whole subtree); 4 and 5 a
+ * re-enactment of the list's unit with a one-line payload whose last unit has one word
+ * (established) or three (disputed); 6 a re-enactment and 7 a repeal of the list's last
+ * descendant; 8 an insertion after it; 9 a repeal of section 1. */
+#define NOWN 10
+
+static void own_tmpl(unsigned k, const L_shape *sh, L_ev *e) {
+    static const unsigned alma[] = {13}, eper[] = {23};
+    memset(e, 0, sizeof *e);
+    L_addr first =
+        sh->top == 2 ? sh_child(A1(1), AP_K_PARAGRAPH, 1) : sh_child(sh_list(sh), AP_K_POINT, 1);
+    L_addr leaf = sh_leaf(sh);
+    switch (k) {
+    case 1:
+    case 2:
+    case 3:
+        e->op = 2;
+        e->target = k == 3 ? sh_list(sh) : first;
+        set_list(e->old, &e->nold, alma, 1);
+        set_list(e->nw, &e->nnew, eper, 1);
+        break;
+    case 4:
+    case 5:
+        e->op = 8;
+        e->lbl = 1;
+        e->shtop = sh->top;
+        e->pw = k == 4 ? 1 : 2;
+        e->target = sh_list(sh);
+        break;
+    case 6: {
+        static const unsigned word[] = {0, 0, 0, 0, 0, 5, 8, 10};
+        e->op = 0;
+        e->lbl = leaf.lb[leaf.n - 1];
+        e->target = leaf;
+        e->npe = 1;
+        set_pe(&e->pe[0], A0(), word[leaf.lv[leaf.n - 1]], 24);
+        break;
+    }
+    case 7:
+        e->op = 5;
+        e->target = leaf;
+        break;
+    case 8: {
+        e->op = 1;
+        e->npe = 1;
+        if (sh->top == 2) {
+            e->lbl = 3;
+            e->target = sh_child(A1(1), AP_K_PARAGRAPH, 3);
+            set_pe(&e->pe[0], A0(), 26, 24);
+        } else if (sh->nest) {
+            e->lbl = 3;
+            e->target = sh_child(sh_child(sh_list(sh), AP_K_POINT, 3), AP_K_SUBPOINT, 3);
+            set_pe(&e->pe[0], A0(), 25, 24);
+        } else {
+            e->lbl = 4;
+            e->target = sh_child(sh_list(sh), AP_K_POINT, 4);
+            set_pe(&e->pe[0], A0(), 11, 24);
+        }
+        break;
+    }
+    case 9:
+        e->op = 5;
+        e->target = A1(1);
+        break;
+    default:
+        e->op = 7;
+        e->target = A0();
+        break;
+    }
+    e->certain = k != 1;
+    e->has_eff = 1;
+    e->eff = 2;
+    e->prom = 1;
+    e->instr = 1;
+    e->inst = 1;
+    e->pos = 1;
+}
+
+static void own_tables(void) {
+    words_mode = 1;
+    for (unsigned top = 0; top < 3; top++) {
+        printf("\ndef ownRows%u : List String := [", top);
+        first = 1;
+        for (unsigned open = 0; open < 2; open++)
+            for (unsigned nest = 0; nest < (top == 2 ? 1u : 2u); nest++)
+                for (unsigned copen = 0; copen < (nest ? 2u : 1u); copen++)
+                    for (unsigned line = 0; line < 4; line++)
+                        for (unsigned k = 0; k < NOWN; k++) {
+                            L_shape sh = {top, open, nest, copen, line};
+                            L_ev ev[2];
+                            ev[0] = commence0();
+                            own_tmpl(k, &sh, &ev[1]);
+                            size_t ne = k == 0 ? 1 : 2;
+                            printf("%s\n  \"", first ? "" : ",");
+                            first = 0;
+                            run_shape(&sh, ev, ne, 3);
+                            putchar('"');
+                        }
+        printf("]\n");
+    }
+    words_mode = 0;
 }
 
 static void table(void) {
@@ -617,6 +1037,7 @@ static void table(void) {
             }
         printf("]\n");
     }
+    own_tables();
     printf("\nend CikLifecycle\n");
 }
 

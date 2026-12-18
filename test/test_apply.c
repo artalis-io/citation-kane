@@ -2,7 +2,8 @@
  * Tests of the experimental reconstruction engine (src/apply): the structural splitter and
  * its accounting, every refusal code, atomicity, uncertainty and its resolution, unresolved
  * times, pre-commencement, ranges and target lists, scopes, the context check, same-date
- * conflicts, and allocation failure. Every text is invented.
+ * conflicts, the ownership of a list's closing words (notes of 2026-12-18; the shapes are the
+ * Mt.'s, the words invented or taken from its lists), and allocation failure.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
  */
 #include <stdio.h>
@@ -382,15 +383,18 @@ static void test_uncertainty(void) {
     reset();
     /* a re-enactment of (2) resolves a), with the interval in its history */
     ev(AP_OP_REPLACE_TEXT, "§ 1 (2) a)", "írásban", "levélben", 21000101, 1)->certain = false;
-    ev(AP_OP_REENACT, "§ 1 (2)", NULL, "(2) A tag a) levélben, b) szóban nyilatkozik.", 21000601,
+    ev(AP_OP_REENACT, "§ 1 (2)", NULL, "(2) A tag\na) levélben,\nb) szóban\nnyilatkozik.", 21000601,
        2);
     run(&st, 21000601);
     const ap_node *a = U(&st, "§ 1 (2) a)");
     EXPECT(a->det && a->nhist == 1 && a->hist[0].from == 21000101 && a->hist[0].to == 21000601 &&
                a->hist[0].nblk == 1 && a->hist[0].blk[0].kind == AP_B_HELD,
            "resolution: det %d hist %u", a->det, a->nhist);
-    EXPECT(text_is(&st, U(&st, "§ 1 (2)"), "(2) A tag a) levélben, b) szóban nyilatkozik."),
+    EXPECT(text_is(&st, U(&st, "§ 1 (2)"), "(2) A tag\na) levélben,\nb) szóban\nnyilatkozik."),
            "the re-enacted text");
+    EXPECT(U(&st, "§ 1 (2)")->det && U(&st, "§ 1 (2) b)")->det &&
+               U(&st, "§ 1 (2)")->close.n == strlen("nyilatkozik."),
+           "the payload's closing words are its own (a block break)");
     cik_ap_state_free(&st);
     reset();
     /* the unit itself: its own re-enactment does not resolve it (model notes 1) */
@@ -402,12 +406,280 @@ static void test_uncertainty(void) {
     reset();
     /* an unresolved time is never resolved */
     ev(AP_OP_REPLACE_TEXT, "§ 1 (2) a)", "írásban", "levélben", 0, 1);
-    ev(AP_OP_REENACT, "§ 1 (2)", NULL, "(2) A tag a) levélben, b) szóban nyilatkozik.", 21000601,
+    ev(AP_OP_REENACT, "§ 1 (2)", NULL, "(2) A tag\na) levélben,\nb) szóban\nnyilatkozik.", 21000601,
        2);
     run(&st, 21001231);
     EXPECT(!U(&st, "§ 1 (2) a)")->det && has_blk(U(&st, "§ 1 (2) a)"), AP_B_TIME, -1) &&
                U(&st, "§ 1 (2)")->det,
            "unresolved time");
+    cik_ap_state_free(&st);
+    reset();
+}
+
+/* ---- ownership of a list's closing words (notes of 2026-12-18) -------------------------- */
+
+static const ap_frag *frag_of(const ap_split *s, uint8_t kind, const char *leaf) {
+    for (size_t i = 0; i < s->nfrag; i++)
+        if (s->p[s->frag[i].leaf].kind == kind && !strcmp(s->p[s->frag[i].leaf].label, leaf))
+            return &s->frag[i];
+    return NULL;
+}
+
+static void test_ownership_split(void) {
+    /* closing words after points (the Mt.'s 85. § (1)): a short line, then a line in lower
+     * case: a new block, the paragraph's closing words (established) */
+    const char *t =
+        "85. § (1) A felek megállapodása vagy kollektív szerződés\n"
+        "a) a 63. § (1) bekezdésében,\nb) a 64–67. §-ban,\nc) a 82. § (1) bekezdésében\n"
+        "foglaltaktól nem térhet el.\n(2) Kollektív szerződés eltérhet.\n";
+    ap_split s = split(AP_K_SECTION, t);
+    const ap_piece *p1 = piece(&s, AP_K_PARAGRAPH, "1"), *pc = piece(&s, AP_K_POINT, "c");
+    const ap_frag *f = frag_of(&s, AP_K_POINT, "c");
+    EXPECT(s.status == AP_SPLIT_OK && p1 && pc && f, "85: %s", s.why);
+    EXPECT(pc && span_is(t, pc->text, "c) a 82. § (1) bekezdésében\n") && pc->own_top == UINT32_MAX,
+           "85: c) holds its own words only, established");
+    EXPECT(p1 && span_is(t, p1->close, "foglaltaktól nem térhet el.\n") && !p1->possible_close &&
+               p1->own_top == UINT32_MAX,
+           "85: the closing words are (1)'s");
+    EXPECT(f && f->evidence == AP_OWN_BLOCK_BREAK && f->n == 1 && &s.p[f->owner] == p1,
+           "85: the evidence");
+    size_t bad;
+    EXPECT(cik_ap_split_accounts(&s, strlen(t), &bad), "85: accounting");
+    cik_ap_split_free(&A, &s);
+
+    /* a last point ending in "." with no closing words (109. § (2) a)-b)): one line */
+    t = "(2) Az (1) bekezdésben foglaltakat arányosan kell alkalmazni, ha\n"
+        "a) a munkaviszony évközben kezdődött,\nb) határozott időre jött létre.\n";
+    s = split(AP_K_PARAGRAPH, t);
+    f = frag_of(&s, AP_K_POINT, "b");
+    EXPECT(f && f->evidence == AP_OWN_ONE_LINE && f->n == 1 &&
+               piece(&s, AP_K_POINT, "b")->own_top == UINT32_MAX &&
+               !piece(&s, AP_K_PARAGRAPH, "2")->possible_close,
+           "a one-line last point owns its words");
+    cik_ap_split_free(&A, &s);
+
+    /* a wrapped last point (71. § (1) c)): a long line: the words after it may be c)'s or the
+     * paragraph's; both possible owners undetermined */
+    t = "(1) Csoportos létszámcsökkentésnek minősül, ha a munkáltató a döntést megelőző félévre\n"
+        "a) húsznál több munkavállaló esetén legalább tíz munkavállaló,\n"
+        "b) háromszáz vagy annál több munkavállaló foglalkoztatása esetén legalább harminc "
+        "munkavállaló\nmunkaviszonyát kívánja megszüntetni.\n";
+    s = split(AP_K_PARAGRAPH, t);
+    f = frag_of(&s, AP_K_POINT, "b");
+    p1 = piece(&s, AP_K_PARAGRAPH, "1");
+    const ap_piece *pb = piece(&s, AP_K_POINT, "b");
+    EXPECT(f && f->evidence == AP_OWN_UNDECIDED && f->n == 2 && f->owner == UINT32_MAX,
+           "71: undecided");
+    EXPECT(pb && p1 && pb->own_top != UINT32_MAX && &s.p[pb->own_top] == p1 && pb->own_n == 2 &&
+               p1->own_top != UINT32_MAX && p1->possible_close && !pb->possible_close,
+           "71: b) and (1) possible owners");
+    EXPECT(pb && span_is(t, f->span, "munkaviszonyát kívánja megszüntetni.\n") &&
+               pb->text.e == strlen(t),
+           "71: the words stay with b) in the split's reading");
+    cik_ap_split_free(&A, &s);
+
+    /* nested subpoints: the words after ab) may close a) or (1); ab) does not own them */
+    t = "(1) A munkáltató\na) a következő adatokat:\naa) a nevét,\nab) a címét\nközli.\n";
+    s = split(AP_K_PARAGRAPH, t);
+    f = frag_of(&s, AP_K_SUBPOINT, "ab");
+    const ap_piece *pa = piece(&s, AP_K_POINT, "a"), *pab = piece(&s, AP_K_SUBPOINT, "ab");
+    p1 = piece(&s, AP_K_PARAGRAPH, "1");
+    EXPECT(f && f->evidence == AP_OWN_BLOCK_BREAK && f->n == 2 && f->owner == UINT32_MAX,
+           "nested: a block break, two possible closers");
+    EXPECT(pab && pa && p1 && pab->own_top == UINT32_MAX &&
+               span_is(t, pab->text, "ab) a címét\n") && span_is(t, pa->close, "közli.\n") &&
+               &s.p[pa->own_top] == p1 && &s.p[p1->own_top] == p1 && pa->own_n == 2,
+           "nested: a) and (1) possible owners, ab) established");
+    cik_ap_split_free(&A, &s);
+
+    /* closing words after a paragraph list in a section: a section's paragraphs have no
+     * opening words above them, so the last paragraph owns its lines */
+    t = "5. § (1) Az első bekezdés.\n(2) A második bekezdés\nfolytatódik.\n";
+    s = split(AP_K_SECTION, t);
+    f = frag_of(&s, AP_K_PARAGRAPH, "2");
+    EXPECT(f && f->evidence == AP_OWN_NO_OPENING && f->n == 1 &&
+               piece(&s, AP_K_PARAGRAPH, "2")->own_top == UINT32_MAX,
+           "a section's last paragraph owns its words");
+    cik_ap_split_free(&A, &s);
+    /* ... unless the section has opening words: then a block break gives them to it */
+    t = "5. § A szakasz szerint\n(1) az első,\n(2) a második\nalkalmazandó.\n";
+    s = split(AP_K_SECTION, t);
+    f = frag_of(&s, AP_K_PARAGRAPH, "2");
+    EXPECT(f && f->evidence == AP_OWN_BLOCK_BREAK && f->n == 1 && f->owner == 0 &&
+               span_is(t, s.p[0].close, "alkalmazandó.\n"),
+           "a section's closing words");
+    cik_ap_split_free(&A, &s);
+
+    /* a short line, then an upper-case line: not established */
+    t = "(1) A tag\na) írásban,\nb) szóban\nA tag felel.\n";
+    s = split(AP_K_PARAGRAPH, t);
+    f = frag_of(&s, AP_K_POINT, "b");
+    EXPECT(f && f->evidence == AP_OWN_UNDECIDED && f->n == 2, "an upper-case line");
+    cik_ap_split_free(&A, &s);
+    /* a line that starts like a label the splitter did not take (109. § (2): "c) rész..."
+     * read as a reference) is not closing words */
+    t = "(2) Arányosan kell alkalmazni, ha\na) évközben kezdődött,\nb) határozott időre vagy\n"
+        "c) részmunkaidőre jött létre.\n";
+    s = split(AP_K_PARAGRAPH, t);
+    f = frag_of(&s, AP_K_POINT, "b");
+    EXPECT(f && f->evidence == AP_OWN_UNDECIDED, "a label-like line: %d", f ? f->evidence : -1);
+    cik_ap_split_free(&A, &s);
+
+    /* one-line payloads: no line evidence; a last point of one word has none */
+    t = "(2) A tag a) levélben, b) szóban nyilatkozik.";
+    s = split(AP_K_PARAGRAPH, t);
+    f = frag_of(&s, AP_K_POINT, "b");
+    EXPECT(f && f->evidence == AP_OWN_UNDECIDED && f->n == 2 &&
+               span_is(t, f->span, "nyilatkozik.") && piece(&s, AP_K_POINT, "b")->own_n == 2 &&
+               s.p[0].own_n == 2,
+           "a one-line payload's closing words");
+    cik_ap_split_free(&A, &s);
+    t = "(2) A tag a) levélben, b) szóban.";
+    s = split(AP_K_PARAGRAPH, t);
+    f = frag_of(&s, AP_K_POINT, "b");
+    EXPECT(f && f->evidence == AP_OWN_ONE_WORD && piece(&s, AP_K_POINT, "b")->own_top == UINT32_MAX,
+           "a one-word last point");
+    cik_ap_split_free(&A, &s);
+}
+
+/* A state from a section's split, as amend-apply loads a base, and the act around it. */
+static void base_split(ap_state *st, const char *t) {
+    cik_ap_state_init(&A, st);
+    ap_split s = split(AP_K_ROOT, t);
+    if (s.status != AP_SPLIT_OK) {
+        fprintf(stderr, "base split: %s\n", s.why);
+        exit(1);
+    }
+    ap_addr addr[64];
+    for (size_t i = 0; i < s.n && i < 64; i++) {
+        const ap_piece *p = &s.p[i];
+        ap_addr x;
+        memset(&x, 0, sizeof x);
+        if (p->parent != UINT32_MAX && s.p[p->parent].kind >= AP_K_SECTION)
+            x = addr[p->parent];
+        if (p->kind != AP_K_ROOT) {
+            x.s[x.n].kind = p->kind;
+            memcpy(x.s[x.n].label, p->label, AP_LABEL_MAX);
+            x.n++;
+        }
+        addr[i] = x;
+        cik_ap_state_add(st, &x, AP_AWAITING, t + p->text.b, p->text.e - p->text.b, t + p->close.b,
+                         p->close.e - p->close.b, NULL, 0, false);
+    }
+    for (size_t i = 0; i < s.n && i < 64; i++)
+        if (s.p[i].own_top != UINT32_MAX)
+            EXPECT(cik_ap_state_own(st, &addr[i], &addr[s.p[i].own_top], s.p[i].own_n) == CIK_OK,
+                   "own");
+    cik_ap_split_free(&A, &s);
+}
+
+/* The 71. § shape: a wrapped last point whose next line may be closing words. */
+static const char *const OWN_BASE =
+    "1. § (1) A munkáltató csoportos létszámcsökkentésnek minősülő döntést hoz, ha a félévre\n"
+    "a) húsznál több munkavállaló esetén legalább tíz munkavállaló,\n"
+    "b) háromszáz vagy annál több munkavállaló foglalkoztatása esetén legalább harminc "
+    "munkavállaló\nmunkaviszonyát kívánja megszüntetni.\n(2) A második bekezdés.\n"
+    "2. § A második szakasz.\n";
+
+static void own_run(ap_state *st, uint32_t date) {
+    base_split(st, OWN_BASE);
+    ev(AP_OP_COMMENCE, "", NULL, NULL, ACT, 0);
+    if (cik_ap_prepare(st, events, nev) != CIK_OK || cik_ap_run(st, events, nev, date) != CIK_OK) {
+        fprintf(stderr, "run: %s\n", cik_last_error());
+        exit(1);
+    }
+}
+
+static void test_ownership_engine(void) {
+    ap_state st;
+    /* the possible owners undetermined, their existence determined; the sibling, the second
+     * paragraph and the section's full text determined */
+    own_run(&st, 21001231);
+    const ap_node *p1 = U(&st, "§ 1 (1)"), *pb = U(&st, "§ 1 (1) b)"), *pa = U(&st, "§ 1 (1) a)");
+    EXPECT(!pb->det && pb->ex && has_blk(pb, AP_B_OWNER, -1) && !p1->det && p1->ex &&
+               has_blk(p1, AP_B_OWNER, -1),
+           "the last point and its paragraph undetermined");
+    EXPECT(pa->det && U(&st, "§ 1 (2)")->det && U(&st, "§ 1")->det, "the others determined");
+    EXPECT(cik_ap_full_det(&st, p1) && cik_ap_full_det(&st, U(&st, "§ 1")) &&
+               !cik_ap_full_det(&st, pb) && !cik_ap_subtree_det(&st, p1),
+           "full texts: (1) and § 1 determined, b) not");
+    cik_ap_state_free(&st);
+    reset();
+    /* a text change of a) applies; a text change of the paragraph's subtree is undecided */
+    ev(AP_OP_REPLACE_TEXT, "§ 1 (1) a)", "húsznál", "tíznél", 21000101, 1);
+    own_run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (1) a)")->det && cik_ap_full_det(&st, U(&st, "§ 1 (1)")),
+           "a sibling's change keeps the full text");
+    cik_ap_state_free(&st);
+    reset();
+    ev(AP_OP_REPLACE_TEXT, "§ 1 (1)", "húsznál", "tíznél", 21000101, 1);
+    own_run(&st, 21001231);
+    EXPECT(has_blk(U(&st, "§ 1 (1) a)"), AP_B_INPUT, -1) && !U(&st, "§ 1 (1) a)")->ex,
+           "a whole-subtree change reads a disputed unit");
+    cik_ap_state_free(&st);
+    reset();
+    ap_event *e = ev(AP_OP_REPLACE_TEXT, "§ 1 (1)", "megszüntetni", "x", 21000101, 1);
+    e->scope = AP_SCOPE_CLOSING;
+    own_run(&st, 21001231);
+    EXPECT(has_blk(U(&st, "§ 1 (1)"), AP_B_INPUT, -1), "closing words of a disputed unit");
+    cik_ap_state_free(&st);
+    reset();
+    /* an insertion after the last point: where the words go depends on their owner */
+    ev(AP_OP_INSERT, "§ 1 (1) c)", NULL, "c) új pont", 21000101, 1);
+    own_run(&st, 21001231);
+    EXPECT(has_blk(U(&st, "§ 1 (1) c)"), AP_B_INPUT, -1), "an insertion under a disputed unit");
+    cik_ap_state_free(&st);
+    reset();
+    /* a held change of a): the paragraph's full text undetermined */
+    ev(AP_OP_REPLACE_TEXT, "§ 1 (1) a)", "húsznál", "tíznél", 21000101, 1)->certain = false;
+    own_run(&st, 21001231);
+    EXPECT(!cik_ap_full_det(&st, U(&st, "§ 1 (1)")), "a held sibling");
+    cik_ap_state_free(&st);
+    reset();
+    /* the paragraph re-enacted with established closing words: everything resolved */
+    ev(AP_OP_REENACT, "§ 1 (1)", NULL,
+       "(1) A munkáltató döntést hoz, ha\na) egy,\nb) kettő\nmunkaviszonyát megszünteti.", 21000101,
+       1);
+    own_run(&st, 21001231);
+    p1 = U(&st, "§ 1 (1)");
+    pb = U(&st, "§ 1 (1) b)");
+    EXPECT(p1->det && pb->det && p1->nhist == 1 && p1->hist[0].blk[0].kind == AP_B_OWNER &&
+               text_is(&st, pb, "b) kettő\n"),
+           "re-enactment of the parent resolves both");
+    cik_ap_state_free(&st);
+    reset();
+    /* ... with a one-line payload whose closing words are disputed: existence only */
+    ev(AP_OP_REENACT, "§ 1 (1)", NULL, "(1) A munkáltató döntést hoz, ha a) egy, b) kettő esetén.",
+       21000101, 1);
+    own_run(&st, 21001231);
+    p1 = U(&st, "§ 1 (1)");
+    pb = U(&st, "§ 1 (1) b)");
+    EXPECT(!p1->det && p1->ex && !pb->det && pb->ex && U(&st, "§ 1 (1) a)")->det &&
+               has_blk(pb, AP_B_OWNER, -1) && cik_ap_full_det(&st, p1),
+           "a disputed payload: possible owners undetermined, the full text determined");
+    cik_ap_state_free(&st);
+    reset();
+    /* the last point alone re-enacted: its own text resolved, the parent's not, and the
+     * parent's full text no longer determined (the words may have gone with it) */
+    ev(AP_OP_REENACT, "§ 1 (1) b)", NULL, "b) kettő", 21000101, 1);
+    own_run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (1) b)")->det && !U(&st, "§ 1 (1)")->det &&
+               !cik_ap_full_det(&st, U(&st, "§ 1 (1)")),
+           "the last point re-enacted alone");
+    cik_ap_state_free(&st);
+    reset();
+    /* ... or repealed alone */
+    ev(AP_OP_REPEAL, "§ 1 (1) b)", NULL, NULL, 21000101, 1);
+    own_run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (1) b)")->life == AP_REPEALED && !cik_ap_full_det(&st, U(&st, "§ 1 (1)")),
+           "the last point repealed alone");
+    cik_ap_state_free(&st);
+    reset();
+    /* the section repealed: every possible owner ended alike, the full text determined */
+    ev(AP_OP_REPEAL, "§ 1", NULL, NULL, 21000101, 1);
+    own_run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (1) b)")->life == AP_REPEALED && cik_ap_full_det(&st, U(&st, "§ 1")),
+           "the section repealed");
     cik_ap_state_free(&st);
     reset();
 }
@@ -634,6 +906,8 @@ int main(void) {
     test_refusals();
     test_atomic();
     test_uncertainty();
+    test_ownership_split();
+    test_ownership_engine();
     test_precommencement();
     test_ranges();
     test_scopes();

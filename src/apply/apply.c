@@ -67,6 +67,7 @@ static bool node_copy(const cik_alloc *a, ap_node *dst, const ap_node *src) {
     dst->addr = src->addr;
     dst->life = src->life;
     dst->det = src->det;
+    dst->ex = src->ex;
     dst->has_title = src->has_title;
     dst->since = src->since;
     if (!buf_set(a, &dst->text, src->text.p, src->text.n) ||
@@ -168,6 +169,7 @@ cik_status cik_ap_state_add(ap_state *st, const ap_addr *addr, uint8_t life, con
     u->addr = *addr;
     u->life = life;
     u->det = true;
+    u->ex = true;
     u->has_title = has_title;
     if (!buf_set(st->a, &u->text, text, tn) || !buf_set(st->a, &u->close, close, cn) ||
         !buf_set(st->a, &u->title, title, ttn)) {
@@ -175,6 +177,23 @@ cik_status cik_ap_state_add(ap_state *st, const ap_addr *addr, uint8_t life, con
         return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
     }
     st->n++;
+    return CIK_OK;
+}
+
+static bool add_blk(const cik_alloc *a, ap_node *u, ap_blk b);
+
+cik_status cik_ap_state_own(ap_state *st, const ap_addr *addr, const ap_addr *top, uint32_t n) {
+    if (!st || !st->a || !addr || !top || n < 2)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: bad ownership");
+    ap_node *u = find_mut(st, addr);
+    ap_node *t = find_mut(st, top);
+    if (!u || !t || !cik_ap_prefix(top, addr))
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT,
+                        "apply: ownership names a unit not in the base");
+    u->det = false;
+    u->ex = true;
+    if (!add_blk(st->a, u, (ap_blk){AP_B_OWNER, 0, (uint32_t)(t - st->node), n}))
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
     return CIK_OK;
 }
 
@@ -241,9 +260,9 @@ const char *cik_ap_refusal_name(uint8_t r) {
 }
 
 const char *cik_ap_blk_name(uint8_t k) {
-    static const char *const n[] = {"held", "time_unresolved", "refused", "uncertain_input",
-                                    "same_date_conflict"};
-    return k <= AP_B_CONFLICT ? n[k] : "?";
+    static const char *const n[] = {
+        "held", "time_unresolved", "refused", "uncertain_input", "same_date_conflict", "ownership"};
+    return k <= AP_B_OWNER ? n[k] : "?";
 }
 
 /* ---- texts ------------------------------------------------------------------------------- */
@@ -421,7 +440,8 @@ static bool sticky_covers(const ap_state *st, const ap_addr *a) {
 
 static bool add_blk(const cik_alloc *a, ap_node *u, ap_blk b) {
     for (uint32_t k = 0; k < u->nblk; k++)
-        if (u->blk[k].kind == b.kind && u->blk[k].code == b.code && u->blk[k].ev == b.ev)
+        if (u->blk[k].kind == b.kind && u->blk[k].code == b.code && u->blk[k].ev == b.ev &&
+            u->blk[k].n == b.n)
             return true;
     size_t bytes;
     if (cik_mul_overflow((size_t)u->nblk + 1, sizeof *u->blk, &bytes))
@@ -438,6 +458,7 @@ static bool mark_node(const cik_alloc *a, ap_node *u, const ap_blk *bs, size_t n
     if (u->det)
         u->since = d;
     u->det = false;
+    u->ex = false;
     for (size_t k = 0; k < nb; k++)
         if (!add_blk(a, u, bs[k]))
             return false;
@@ -619,10 +640,19 @@ static int pre_uop(const ap_state *st, const ap_uop *o) {
     }
 }
 
-/* The model's `reads`: are they all determined? */
+/* The model's `lifeOp`: preconditions and effect read only the target's lifecycle and title. */
+static bool life_op(uint8_t op) {
+    return op == AP_OP_REENACT || op == AP_OP_REPEAL || op == AP_OP_ANNUL || op == AP_OP_COMMENCE ||
+           op == AP_OP_REPLACE_TITLE;
+}
+
+/* The model's `ready`: a `lifeOp` needs its target's existence determined; any other
+ * operation needs what it reads (`reads`) determined. */
 static bool reads_det(const ap_state *st, const ap_uop *o) {
     const ap_event *e = o->e;
     const ap_node *u = cik_ap_find(st, &o->target);
+    if (life_op(e->op))
+        return !u || u->ex;
     if (u && !u->det)
         return false;
     if (e->op == AP_OP_INSERT) {
@@ -670,7 +700,7 @@ static int context_check(const ap_state *st, const ap_uop *o) {
     const ap_node *p = cik_ap_find(st, &pa);
     if (!p)
         return 0;
-    if (!cik_ap_subtree_det(st, p))
+    if (!cik_ap_full_det(st, p))
         return -1;
     size_t n = cik_ap_render(st, p, NULL, 0);
     size_t cap = n + e->ctx_open.n + e->ctx_close.n + 3;
@@ -789,6 +819,8 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
             continue;
         bool is_target = u->addr.n == o->target.n;
         bool ow = false;
+        const ap_part *own = NULL; /* a disputed payload unit: its chain's top part */
+        uint32_t own_n = 0;
         if (!journal_save(st, j, i)) {
             ok = false;
             break;
@@ -799,6 +831,10 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
             const ap_part *pt = part_at(o, &u->addr);
             if (pt || is_target) {
                 ow = true;
+                if (pt && pt->own_n >= 2 && pt->own >= 0 && (uint32_t)pt->own < e->npay) {
+                    own = &e->pay[pt->own];
+                    own_n = pt->own_n;
+                }
                 uint8_t nl = e->op == AP_OP_REENACT ? tlife : plife;
                 static const ap_buf empty = {NULL, 0};
                 const ap_buf *t = pt ? &pt->text : &empty, *c = pt ? &pt->close : &empty;
@@ -849,15 +885,38 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
         }
         if (!ok)
             break;
-        bool nd = (ow || u->det) && !sticky_covers(st, &u->addr);
+        /* aApply: an overwrite determines the unit when the payload establishes its own
+         * text; a disputed one leaves its existence determined and its text not */
+        bool sk = sticky_covers(st, &u->addr);
+        bool nd = (ow ? own == NULL : u->det) && !sk;
+        bool ne = (ow || u->ex) && !sk;
         if (nd && !u->det)
             ok = push_hist(a, u, d, e->id);
         else if (nd) {
             cik_free(a, u->blk);
             u->blk = NULL;
             u->nblk = 0;
+        } else {
+            if (u->det)
+                u->since = d;
+            if (ow) { /* an overwritten unit drops its earlier owner blockers */
+                uint32_t m = 0;
+                for (uint32_t k = 0; k < u->nblk; k++)
+                    if (u->blk[k].kind != AP_B_OWNER)
+                        u->blk[m++] = u->blk[k];
+                u->nblk = m;
+            }
+            if (own) {
+                ap_addr top = o->target;
+                for (uint8_t k = 0; k < own->rel.n && top.n < AP_DEPTH_MAX; k++)
+                    top.s[top.n++] = own->rel.s[k];
+                ap_node *tn2 = find_mut(st, &top);
+                ok = tn2 &&
+                     add_blk(a, u, (ap_blk){AP_B_OWNER, 0, (uint32_t)(tn2 - st->node), own_n});
+            }
         }
         u->det = nd;
+        u->ex = ne;
     }
     buf_free(a, &ttitle);
     return ok;
@@ -991,9 +1050,9 @@ static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32
         size_t nb = 0;
         for (size_t k = 0; k < ng && nb + 2 <= 64; k++) {
             if (!g[k]->certain)
-                bs[nb++] = (ap_blk){AP_B_HELD, 0, g[k]->id};
+                bs[nb++] = (ap_blk){AP_B_HELD, 0, g[k]->id, 0};
             if (g[k]->eff == 0)
-                bs[nb++] = (ap_blk){AP_B_TIME, 0, g[k]->id};
+                bs[nb++] = (ap_blk){AP_B_TIME, 0, g[k]->id, 0};
         }
         if (!mark_group(st, g, ng, bs, nb, d))
             return false;
@@ -1011,7 +1070,7 @@ static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32
     }
     ap_journal j = {NULL, 0, 0};
     ap_uops ops = {NULL, 0, 0};
-    ap_blk fail = {0, 0, 0};
+    ap_blk fail = {0, 0, 0, 0};
     bool failed = false, ok = true;
     /* context skips to note once the group applies */
     uint32_t skipped[256];
@@ -1024,25 +1083,25 @@ static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32
             break;
         }
         if (r == AP_R_UNCERTAIN_INPUT) {
-            fail = (ap_blk){AP_B_INPUT, 0, g[k]->id};
+            fail = (ap_blk){AP_B_INPUT, 0, g[k]->id, 0};
             failed = true;
             break;
         }
         if (r != PRE_OK) {
-            fail = (ap_blk){AP_B_REFUSED, (uint8_t)r, g[k]->id};
+            fail = (ap_blk){AP_B_REFUSED, (uint8_t)r, g[k]->id, 0};
             failed = true;
             break;
         }
         for (size_t q = 0; q < ops.n && !failed && ok; q++) {
             const ap_uop *o = &ops.o[q];
             if (!reads_det(st, o)) {
-                fail = (ap_blk){AP_B_INPUT, 0, g[k]->id};
+                fail = (ap_blk){AP_B_INPUT, 0, g[k]->id, 0};
                 failed = true;
                 break;
             }
             int pr = pre_uop(st, o);
             if (pr != PRE_OK) {
-                fail = (ap_blk){AP_B_REFUSED, (uint8_t)pr, g[k]->id};
+                fail = (ap_blk){AP_B_REFUSED, (uint8_t)pr, g[k]->id, 0};
                 failed = true;
                 break;
             }
@@ -1052,7 +1111,7 @@ static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32
                 break;
             }
             if (cx == 0) {
-                fail = (ap_blk){AP_B_REFUSED, AP_R_CONTEXT, g[k]->id};
+                fail = (ap_blk){AP_B_REFUSED, AP_R_CONTEXT, g[k]->id, 0};
                 failed = true;
                 break;
             }
@@ -1217,7 +1276,7 @@ static bool step_block(ap_state *st, const ap_sched *sc, size_t g0, size_t g1) {
             bool c;
             ok = commutes(&s0, sc, i, j, d, &c);
             if (ok && !c) {
-                ap_blk bs[2] = {{AP_B_CONFLICT, 0, g[0]->id}, {AP_B_CONFLICT, 0, h[0]->id}};
+                ap_blk bs[2] = {{AP_B_CONFLICT, 0, g[0]->id, 0}, {AP_B_CONFLICT, 0, h[0]->id, 0}};
                 for (size_t q = 0; q < st->n && ok; q++) {
                     bool cov = false;
                     for (size_t k = 0; k < ng && !cov; k++)
@@ -1390,6 +1449,11 @@ static cik_status split_payload(const cik_alloc *a, ap_event *e, uint8_t kind) {
                 return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
             }
             pt->has_title = pc->has_title;
+            pt->own = -1;
+            if (pc->own_top != UINT32_MAX && pc->own_n >= 2) {
+                pt->own = (int32_t)(e->top[k] + pc->own_top);
+                pt->own_n = pc->own_n;
+            }
             e->npay++;
         }
         memcpy(e->pay[e->top[k]].label, labs[k], AP_LABEL_MAX);
@@ -1516,5 +1580,41 @@ bool cik_ap_subtree_det(const ap_state *st, const ap_node *u) {
     for (size_t i = 0; i < st->n; i++)
         if (cik_ap_prefix(&u->addr, &st->node[i].addr) && !st->node[i].det)
             return false;
+    return true;
+}
+
+static bool has_blk(const ap_node *u, const ap_blk *b) {
+    for (uint32_t k = 0; k < u->nblk; k++)
+        if (u->blk[k].kind == b->kind && u->blk[k].code == b->code && u->blk[k].ev == b->ev &&
+            u->blk[k].n == b->n)
+            return true;
+    return false;
+}
+
+/* The model's chainIn: the chain of an owner blocker is intact and inside a. */
+static bool chain_in(const ap_state *st, const ap_addr *a, uint8_t life, const ap_blk *b) {
+    if (b->kind != AP_B_OWNER || b->ev >= st->n || !cik_ap_prefix(a, &st->node[b->ev].addr))
+        return false;
+    uint32_t carriers = 0;
+    for (size_t i = 0; i < st->n; i++)
+        if (has_blk(&st->node[i], b)) {
+            if (st->node[i].life != life)
+                return false;
+            carriers++;
+        }
+    return carriers == b->n;
+}
+
+bool cik_ap_full_det(const ap_state *st, const ap_node *u) {
+    for (size_t i = 0; i < st->n; i++) {
+        const ap_node *v = &st->node[i];
+        if (!cik_ap_prefix(&u->addr, &v->addr) || v->det)
+            continue;
+        if (!v->ex || v->nblk == 0)
+            return false;
+        for (uint32_t k = 0; k < v->nblk; k++)
+            if (!chain_in(st, &u->addr, v->life, &v->blk[k]))
+                return false;
+    }
     return true;
 }
