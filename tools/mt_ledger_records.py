@@ -173,6 +173,9 @@ def main():
     ap.add_argument("--lexicon", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--manifest", required=True)
+    ap.add_argument("--instruction", choices=("section", "carrier"), default="section",
+                    help="atomic group: the carrier section (registered) or the carrier unit "
+                         "(a post-hoc variant)")
     a = ap.parse_args()
     L = json.load(open(a.ledger))
     lex = lexicon(a.lexicon)
@@ -238,7 +241,7 @@ def main():
         for k, sc in enumerate(scope_of(o.get("scope"))):
             events.append({
                 "id": lid + (f":s{sc['n']}" if sc["kind"] == "sentence" else ""),
-                "instruction": f"{inst}#{o.get('section') or o['carrier']}",
+                "instruction": f"{inst}#{o['carrier'] if a.instruction == 'carrier' else (o.get('section') or o['carrier'])}",
                 "op": op, "pre_commencement": pre,
                 "target": target_of(o["mt_unit"]), "scope": sc, "all_occurrences": False,
                 "old": o.get("old_text") or None, "new": new,
@@ -250,7 +253,7 @@ def main():
     with open(a.out, "w", encoding="utf-8") as f:
         for e in events:
             f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
-    man = {"version": "cik-a3-mt-ledger-events/1",
+    man = {"version": "cik-a3-mt-ledger-events/1", "instruction": a.instruction,
            "inputs": {k: {"path": os.path.realpath(p), "sha256": sha(p)}
                       for k, p in (("ledger", a.ledger), ("index", a.index), ("lexicon", a.lexicon))},
            "annotations": annotations,

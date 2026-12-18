@@ -796,6 +796,18 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
             die("cannot write %s", path);
         write_units(&st, f, mt);
         fclose(f);
+        /* The events applied, in application order: provenance for the scorer. */
+        snprintf(path, sizeof path, "%s/%s.applied.json", out, ds);
+        f = fopen(path, "wb");
+        if (!f)
+            die("cannot write %s", path);
+        fputc('[', f);
+        for (size_t i = 0; i < st.napplied; i++) {
+            fputs(i ? "," : "", f);
+            out_str(f, mt[st.applied[i]].id, strlen(mt[st.applied[i]].id));
+        }
+        fputs("]\n", f);
+        fclose(f);
         size_t det = 0, total = 0;
         for (size_t i = 0; i < st.n; i++)
             if (st.node[i].life != AP_ABSENT || !st.node[i].det) {
