@@ -1215,7 +1215,7 @@ provision, a commencement instruction, a repeal, or unclassified. For a
 transformation it establishes, each from the provision's own text, four
 components: the operation type, the target, the payload and the timing. An
 event read from a provision carries the class and the components established
-(`Inv`; `noInv`, class `none`: no inventory, the event as given).
+(`InvR`; `noInv`, class `none`: no inventory, the event as given).
 
 The gate (`gate`): a transitional or reference provision changes no text, so
 its events are inert, whatever their type: a reference is never evidence of a
@@ -1231,7 +1231,7 @@ inductive Cls where
   | none | amend | transit | ref | commence | repeal | unclassified
 deriving DecidableEq, Repr
 
-structure Inv where
+structure InvR where
   cls : Cls
   op : Bool
   tgt : Bool
@@ -1239,7 +1239,7 @@ structure Inv where
   time : Bool
 deriving DecidableEq, Repr
 
-def noInv : Inv := ⟨.none, false, false, false, false⟩
+def noInv : InvR := ⟨.none, false, false, false, false⟩
 
 inductive Gate where
   | apply | inert | hold
@@ -1255,9 +1255,9 @@ def destructive : Op → Bool
   | .unplacedEnd _ => true
   | _ => false
 
-def all4 (i : Inv) : Bool := i.op && i.tgt && i.pay && i.time
+def all4 (i : InvR) : Bool := i.op && i.tgt && i.pay && i.time
 
-def gate (i : Inv) (o : Op) : Gate :=
+def gate (i : InvR) (o : Op) : Gate :=
   match i.cls with
   | .none => .apply
   | .transit => .inert
@@ -1268,15 +1268,15 @@ def gate (i : Inv) (o : Op) : Gate :=
   | .unclassified => .hold
 
 /-- One event through the gate: dropped (inert), as given, or held. -/
-def prepI (i : Inv) (e : Event) : Option Event :=
+def prepI (i : InvR) (e : Event) : Option Event :=
   match gate i e.op with
   | .inert => none
   | .apply => some e
   | .hold => some { e with certain := false, co := false, eff := if i.time then e.eff else none }
 
-def invPrep (es : List (Event × Inv)) : List Event := es.filterMap (fun p => prepI p.2 p.1)
+def invPrep (es : List (Event × InvR)) : List Event := es.filterMap (fun p => prepI p.2 p.1)
 
-def runI (U : List Addr) (s : St) (es : List (Event × Inv)) (t : Nat) : Eng := run U s (invPrep es) t
+def runI (U : List Addr) (s : St) (es : List (Event × InvR)) (t : Nat) : Eng := run U s (invPrep es) t
 
 /-- The class and evidence numbers (src/apply/apply.h: ap_inv_class, AP_EV_*;
 a class number the C does not know is unclassified). -/
@@ -1285,7 +1285,7 @@ def clsOf (n : Nat) : Cls :=
   | 0 => .none | 1 => .amend | 2 => .transit | 3 => .ref | 4 => .commence | 5 => .repeal
   | _ => .unclassified
 
-def invOf (c b : Nat) : Inv := ⟨clsOf c, b % 2 == 1, b / 2 % 2 == 1, b / 4 % 2 == 1, b / 8 % 2 == 1⟩
+def invOf (c b : Nat) : InvR := ⟨clsOf c, b % 2 == 1, b / 2 % 2 == 1, b / 4 % 2 == 1, b / 8 % 2 == 1⟩
 
 def gateN : Gate → Nat
   | .apply => 0 | .inert => 1 | .hold => 2
@@ -1304,7 +1304,7 @@ def gateSpec : List Nat :=
     (List.range 9).map (fun k => gateN (gate (invOf c b) (opOfCode k)))))
 
 /-- An event with its inventory: the event, then its class and evidence bits. -/
-def eventI (xs : List Nat) : Option ((Event × Inv) × List Nat) := do
+def eventI (xs : List Nat) : Option ((Event × InvR) × List Nat) := do
   let (e, r) ← event xs
   let (c, r) ← take r
   let (b, r) ← take r
@@ -1313,7 +1313,7 @@ def eventI (xs : List Nat) : Option ((Event × Inv) × List Nat) := do
 /-- An inventory case: universe, base units, events with their inventory,
 date, K items; the C's report follows. -/
 def parseInv (xs : List Nat) :
-    Option (List Addr × List (Addr × UV) × List (Event × Inv) × Nat × List (Nat × Nat) × List Nat) := do
+    Option (List Addr × List (Addr × UV) × List (Event × InvR) × Nat × List (Nat × Nat) × List Nat) := do
   let (nu, r) ← take xs
   let (U, r) ← many addr nu r
   let (nb, r) ← take r

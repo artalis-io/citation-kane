@@ -4127,25 +4127,25 @@ theorem run_inv_none (U : List Addr) (s : St) (es : List Event) (t : Nat) :
 
 /-- A transitional applicability provision or a reference changes no text:
 its events are inert, whatever their type. -/
-theorem nondestructive_class_inert (i : Inv) (o : Op) (h : i.cls = .transit ∨ i.cls = .ref) :
+theorem nondestructive_class_inert (i : InvR) (o : Op) (h : i.cls = .transit ∨ i.cls = .ref) :
     gate i o = .inert := by
   rcases h with h | h <;> simp [gate, h]
 
 /-- An inert event leaves the state unchanged: the run with it, wherever it
 stands, is the run without it. -/
-theorem inert_unchanged (U : List Addr) (s : St) (xs ys : List (Event × Inv)) (t : Nat) (e : Event)
-    (i : Inv) (h : gate i e.op = .inert) : runI U s (xs ++ (e, i) :: ys) t = runI U s (xs ++ ys) t := by
+theorem inert_unchanged (U : List Addr) (s : St) (xs ys : List (Event × InvR)) (t : Nat) (e : Event)
+    (i : InvR) (h : gate i e.op = .inert) : runI U s (xs ++ (e, i) :: ys) t = runI U s (xs ++ ys) t := by
   simp [runI, invPrep, List.filterMap_append, prepI, h]
 
 /-- So a repeal (or any event) read from a transitional provision or a
 reference changes nothing: a reference is never evidence of a destructive
 operation. -/
-theorem transitional_reference_unchanged (U : List Addr) (s : St) (xs ys : List (Event × Inv)) (t : Nat)
-    (e : Event) (i : Inv) (h : i.cls = .transit ∨ i.cls = .ref) :
+theorem transitional_reference_unchanged (U : List Addr) (s : St) (xs ys : List (Event × InvR)) (t : Nat)
+    (e : Event) (i : InvR) (h : i.cls = .transit ∨ i.cls = .ref) :
     runI U s (xs ++ (e, i) :: ys) t = runI U s (xs ++ ys) t :=
   inert_unchanged U s xs ys t e i (nondestructive_class_inert i e.op h)
 
-theorem prepI_cases (i : Inv) (e e' : Event) (h : prepI i e = some e') :
+theorem prepI_cases (i : InvR) (e e' : Event) (h : prepI i e = some e') :
     (gate i e.op = .apply ∧ e' = e) ∨
     (gate i e.op = .hold ∧ e' = { e with certain := false, co := false, eff := if i.time then e.eff else none }) := by
   unfold prepI at h
@@ -4154,7 +4154,7 @@ theorem prepI_cases (i : Inv) (e e' : Event) (h : prepI i e = some e') :
 /-- A destructive event of an inventoried provision that the gate leaves
 certain has the repeal class and all four components: operation type,
 target, payload and timing. -/
-theorem destructive_needs_evidence (i : Inv) (e e' : Event) (hc : i.cls ≠ .none)
+theorem destructive_needs_evidence (i : InvR) (e e' : Event) (hc : i.cls ≠ .none)
     (hd : destructive e.op = true) (hp : prepI i e = some e') (hu : uncertainE e' = false) :
     i.cls = .repeal ∧ all4 i = true := by
   rcases prepI_cases i e e' hp with ⟨hg, _⟩ | ⟨_, he⟩
@@ -4164,7 +4164,7 @@ theorem destructive_needs_evidence (i : Inv) (e e' : Event) (hc : i.cls ≠ .non
 
 /-- Without its timing component an inventoried event's time is unresolved:
 never "immediate", never its promulgation as a known date. -/
-theorem missing_time_unresolved (i : Inv) (e e' : Event) (hc : i.cls ≠ .none) (ht : i.time = false)
+theorem missing_time_unresolved (i : InvR) (e e' : Event) (hc : i.cls ≠ .none) (ht : i.time = false)
     (hp : prepI i e = some e') : e'.eff = none := by
   rcases prepI_cases i e e' hp with ⟨hg, _⟩ | ⟨_, he⟩
   · obtain ⟨c, a, b, d, f⟩ := i
@@ -4172,18 +4172,18 @@ theorem missing_time_unresolved (i : Inv) (e e' : Event) (hc : i.cls ≠ .none) 
   · subst he; simp [ht]
 
 /-- An unclassified provision's events are held. -/
-theorem unclassified_held (i : Inv) (e e' : Event) (hc : i.cls = .unclassified)
+theorem unclassified_held (i : InvR) (e e' : Event) (hc : i.cls = .unclassified)
     (hp : prepI i e = some e') : uncertainE e' = true := by
   rcases prepI_cases i e e' hp with ⟨hg, _⟩ | ⟨_, he⟩
   · simp [gate, hc] at hg
   · subst he; simp [uncertainE]
 
 /-- The gate never makes an event certain, and never changes what it does. -/
-theorem gate_never_certifies (i : Inv) (e e' : Event) (hp : prepI i e = some e') :
+theorem gate_never_certifies (i : InvR) (e e' : Event) (hp : prepI i e = some e') :
     e'.certain = true → e.certain = true := by
   rcases prepI_cases i e e' hp with ⟨_, he⟩ | ⟨_, he⟩ <;> subst he <;> simp
 
-theorem gate_keeps_event (i : Inv) (e e' : Event) (hp : prepI i e = some e') :
+theorem gate_keeps_event (i : InvR) (e e' : Event) (hp : prepI i e = some e') :
     e'.id = e.id ∧ e'.instr = e.instr ∧ e'.op = e.op ∧ e'.target = e.target ∧ e'.pre = e.pre ∧
     e'.prom = e.prom ∧ e'.inst = e.inst ∧ e'.pos = e.pos := by
   rcases prepI_cases i e e' hp with ⟨_, he⟩ | ⟨_, he⟩ <;> subst he <;> simp
