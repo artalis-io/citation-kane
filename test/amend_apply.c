@@ -37,6 +37,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#else
+#define MKDIR(p) mkdir((p), 0777)
+#endif
 
 #include "../src/apply/apply.h"
 
@@ -776,7 +782,7 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
     ap_event *ev = load_events(&a, events, &n, &mt);
     if (cik_ap_prepare(&st0, ev, n) != CIK_OK)
         die("%s", cik_last_error());
-    if (mkdir(out, 0777) != 0 && errno != EEXIST)
+    if (MKDIR(out) != 0 && errno != EEXIST)
         die("cannot create %s", out);
     for (size_t k = 0; k < nd; k++) {
         ap_state st;
@@ -785,7 +791,7 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
         char ds[16], path[4096];
         date_str(dates[k], ds);
         snprintf(path, sizeof path, "%s/%s.jsonl", out, ds);
-        FILE *f = fopen(path, "w");
+        FILE *f = fopen(path, "wb");
         if (!f)
             die("cannot write %s", path);
         write_units(&st, f, mt);
