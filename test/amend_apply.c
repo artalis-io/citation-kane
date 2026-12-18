@@ -15,7 +15,8 @@
  *       [--dates FILE] [--payloads FILE]
  *       Applies the events effective by each date to the base and writes DIR/DATE.jsonl, one
  *       line per unit that exists or whose existence is uncertain:
- *       {"address","kind","state","determined","own_determined","partly","text","own_text",
+ *       {"address","kind","state","determined","own_determined","existence_determined","partly",
+ *        "text","own_text",
  *        "title","blockers":[…],"history":[…],"resolved_by","context_unchecked":[…],
  *        "uncertain_descendants":[…]}
  *       "text" is the unit's full text (own words, live descendants, closing words) when it is
@@ -31,15 +32,22 @@
  *       relation a subtitle compound is checked against), one JSON line per subtitle;
  *       tools/a3_heads_check.py compares it with a reference hierarchy.
  *
+ *       It also writes DATE.applied.json (the applied events, in order) and DATE.changes.jsonl:
+ *       every change an applied operation made to a unit, with the operation's type
+ *       {"address","event","op","type","date","from","to","text","title"} (provenance: a
+ *       lifecycle change names a unit-level type, a text change the text type that made it).
+ *
  * The event format (one JSON object per line):
- *   {"id", "instruction", "op": REENACT|INSERT|REPLACE_TEXT|REPEAL_TEXT|REPEAL|ANNUL|
- *    REPLACE_TITLE|COMMENCE, "pre_commencement", "target": "§ 9 (2)" | {"from","to"},
- *    or "targets": [...], "scope": {"kind": whole|opening|closing|sentence|title, "n"},
- *    "all_occurrences", "old", "new", "effective": date|null, "promulgated", "instrument",
- *    "position": [carrier, operation], "certain", "blockers": [...], "provenance",
- *    "context": {"opening", "closing"}, "anchor": address}
- * The act itself is the target "" (or "*"). Instruments are ordered by their identifiers'
- * bytes; an instruction's operations with one effective date form one atomic group.
+ *   {"id", "instruction", "op": REENACT|INSERT|REPLACE_TEXT|REPEAL_TEXT|ANNUL_TEXT|REPEAL|ANNUL|
+ *    REPLACE_TITLE|COMMENCE|UNKNOWN (one name per type, src/apply/apply.h), "pre_commencement",
+ * "target": "§ 9 (2)" | {"from","to"}, or "targets": [...], "scope": {"kind":
+ * whole|opening|closing|sentence|title, "n"}, "all_occurrences", "old", "new", "effective":
+ * date|null, "promulgated", "instrument", "position": [carrier, operation], "certain", "blockers":
+ * [...], "provenance", "context": {"opening", "closing"}, "anchor": address} An unknown op or scope
+ * kind stops the run. A type that disagrees with its scope or texts (a REPEAL or ANNUL with "old",
+ * a text type without it, a certain UNKNOWN) is refused by the engine with the code "scope" and
+ * never applied. The act itself is the target "" (or "*"). Instruments are ordered by their
+ * identifiers' bytes; an instruction's operations with one effective date form one atomic group.
  *
  * Uses the library's internal headers; not installed.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
@@ -590,8 +598,6 @@ static ap_event *load_events(const cik_alloc *a, const char *path, size_t *count
         p = le + 1;
     }
     qsort(inst_ids, ninst, sizeof *inst_ids, cmp_str);
-    static const char *const ops[] = {"REENACT",       "INSERT", "REPLACE_TEXT", "REPEAL_TEXT",
-                                      "REPLACE_TITLE", "REPEAL", "ANNUL",        "COMMENCE"};
     static const char *const scopes[] = {"whole", "opening", "closing", "sentence", "title"};
     for (size_t i = 0; i < m; i++) {
         const jv *o = &objs[i];
@@ -611,10 +617,11 @@ static ap_event *load_events(const cik_alloc *a, const char *path, size_t *count
             memcpy(mt[i].blockers, bl->raw, bl->rawn);
             mt[i].blockers[bl->rawn] = '\0';
         }
+        /* the type, by its one name (no aliases, no conversion: src/apply/apply.h) */
         const char *op = jstr(o, "op");
         int opk = -1;
-        for (int k = 0; k < 8 && op; k++)
-            if (!strcmp(op, ops[k]))
+        for (int k = 0; k < AP_OP_KINDS && op; k++)
+            if (!strcmp(op, cik_ap_op_name((uint8_t)k)))
                 opk = k;
         if (opk < 0)
             die("unknown op %s", op ? op : "(none)");
@@ -645,11 +652,19 @@ static ap_event *load_events(const cik_alloc *a, const char *path, size_t *count
             parse_target(t1, &e->t[0]);
         } else
             die("event %s without a target", mt[i].id);
+        /* the scope: absent is whole; a kind the engine does not know is refused, never read
+         * as whole (a scope is never widened) */
         const jv *sc = jget(o, "scope");
+        if (sc && sc->t != J_NULL && sc->t != J_OBJ)
+            die("event %s: a scope is an object", mt[i].id);
         const char *sk = sc ? jstr(sc, "kind") : NULL;
+        int sck = sk ? -1 : 0;
         for (int k = 0; k < 5 && sk; k++)
             if (!strcmp(sk, scopes[k]))
-                e->scope = (uint8_t)k;
+                sck = k;
+        if (sck < 0)
+            die("unknown scope kind %s", sk);
+        e->scope = (uint8_t)sck;
         const jv *sn = sc ? jget(sc, "n") : NULL;
         e->sentence = sn && sn->t == J_NUM ? (uint32_t)sn->num : 0;
         e->all = jbool(o, "all_occurrences", false);
@@ -770,10 +785,10 @@ static void write_units(const ap_state *st, FILE *f, const ev_meta *mt) {
         out_str(f, as, strlen(as));
         fprintf(f,
                 ",\"kind\":\"%s\",\"state\":\"%s\",\"determined\":%s,\"own_determined\":%s,"
-                "\"partly\":%s,\"text\":",
+                "\"existence_determined\":%s,\"partly\":%s,\"text\":",
                 kind_names[u->addr.n ? u->addr.s[u->addr.n - 1].kind : 0],
                 cik_ap_life_name(u->life), sub ? "true" : "false", u->det ? "true" : "false",
-                u->det && !sub ? "true" : "false");
+                u->ex ? "true" : "false", u->det && !sub ? "true" : "false");
         if (sub && u->life != AP_ABSENT) {
             size_t n = cik_ap_render(st, u, NULL, 0);
             char *b = xmalloc(n + 1);
@@ -954,6 +969,31 @@ static int do_heads(const char *base) {
     return 0;
 }
 
+static void write_changes(const ap_state *st, FILE *f, const ev_meta *mt) {
+    for (size_t i = 0; i < st->n; i++) {
+        const ap_node *u = &st->node[i];
+        if (!u->nchg)
+            continue;
+        char as[256];
+        addr_str(&u->addr, as, sizeof as);
+        for (uint32_t k = 0; k < u->nchg; k++) {
+            const ap_chg *c = &u->chg[k];
+            char ds[16];
+            date_str(c->date, ds);
+            fprintf(f, "{\"address\":");
+            out_str(f, as, strlen(as));
+            fprintf(f, ",\"event\":");
+            out_str(f, mt[c->ev].id, strlen(mt[c->ev].id));
+            fprintf(f,
+                    ",\"op\":\"%s\",\"type\":\"%s\",\"date\":\"%s\",\"from\":\"%s\",\"to\":\"%s\","
+                    "\"text\":%s,\"title\":%s}\n",
+                    cik_ap_op_name(c->op), cik_ap_op_type(c->op), ds,
+                    cik_ap_life_name(c->life_from), cik_ap_life_name(c->life_to),
+                    c->text ? "true" : "false", c->title ? "true" : "false");
+        }
+    }
+}
+
 static int do_apply(const char *base, const char *events, const char *out, uint32_t *dates,
                     size_t nd, const char *payloads) {
     cik_alloc a;
@@ -983,6 +1023,14 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
         write_units(&st, f, mt);
         fclose(f);
         /* The events applied, in application order: provenance for the scorer. */
+        /* Every change an applied operation made, with its type: provenance for the scope
+         * census (tools/mt_scope_census.py). */
+        snprintf(path, sizeof path, "%s/%s.changes.jsonl", out, ds);
+        f = fopen(path, "wb");
+        if (!f)
+            die("cannot write %s", path);
+        write_changes(&st, f, mt);
+        fclose(f);
         snprintf(path, sizeof path, "%s/%s.applied.json", out, ds);
         f = fopen(path, "wb");
         if (!f)

@@ -454,3 +454,26 @@ and was made in the model first.
     predict: if the words were the point's, the re-enactment removes them; if the parent's, it
     leaves them. It decides nothing. A re-enactment of the parent resolves through the engine
     (note 5) when its own split establishes the owner.
+
+## 12. Operation types and destructive scope (A3 Phase 2.1, 2026-12-18)
+
+Receipt: [a3-p21-scope](../validation/a3-p21-scope-2026-12-18.md).
+
+- **Typed operations.** The engine has one type per legal operation and one event-file name per
+  type: ReEnactUnit (`REENACT`), Insert (`INSERT`), ReplaceText (`REPLACE_TEXT`), DeleteText
+  (`REPEAL_TEXT`), AnnulText (`ANNUL_TEXT`), ReplaceTitle (`REPLACE_TITLE`), RepealUnit
+  (`REPEAL`), AnnulUnit (`ANNUL`), Commence (`COMMENCE`), and Unknown (`UNKNOWN`, held only).
+  AnnulText and DeleteText have the same textual effect and stay distinct; the type that changed
+  a unit is reported (`DATE.changes.jsonl`).
+- **No conversion.** A unit-level type with old text or a scope other than whole, a text type
+  without old text, and a certain UNKNOWN are refused with the code `scope` before any other
+  precondition, and never applied. The event parser stops on an unknown op or scope kind (a
+  scope is never read as whole).
+- **Drivers.** `--types typed` converts by an explicit, total table (source operation x scope
+  -> type); anything else is an UNKNOWN event with the blocker `conversion_refused`. The
+  registered default reproduces Phase 2's events byte for byte.
+- **Model.** `formal/lifecycle` has AnnulText, the untyped boundary event, the `scope` refusal,
+  and the destructive-scope theorems (`text_existence_frame`, `run_scope_attributed`, ...).
+- **Limit: containers.** Containers (part, chapter, subtitle) are flat addresses, not ancestors
+  of their sections. A container's repeal ends the container unit only; its sections stay live.
+  The scope census flags it (`container_end_members_live`); it is not corrected here.

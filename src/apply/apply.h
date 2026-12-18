@@ -220,6 +220,25 @@ cik_status cik_ap_payload_bounds(const cik_alloc *a, uint8_t kind, const char *t
 
 typedef enum { AP_ABSENT = 0, AP_AWAITING, AP_IN_FORCE, AP_REPEALED, AP_NEVER } ap_life;
 
+/* The engine's operation types (A3 Phase 2.1, docs/validation/a3-p21-scope-2026-12-18.md).
+ * Each legal operation keeps its own type, even where two types have the same textual effect
+ * (REPEAL_TEXT and ANNUL_TEXT): the type that changed a unit is reported (ap_chg). Event-file
+ * name, type name, scope class:
+ *
+ *   AP_OP_REENACT       REENACT        ReEnactUnit   unit (replaces the target's subtree)
+ *   AP_OP_INSERT        INSERT         Insert        unit (creates the target's subtree)
+ *   AP_OP_REPLACE_TEXT  REPLACE_TEXT   ReplaceText   text (old words, exactly once or all)
+ *   AP_OP_REPEAL_TEXT   REPEAL_TEXT    DeleteText    text (old words removed by a repeal)
+ *   AP_OP_REPLACE_TITLE REPLACE_TITLE  ReplaceTitle  title
+ *   AP_OP_REPEAL        REPEAL         RepealUnit    unit end (the target's subtree ends)
+ *   AP_OP_ANNUL         ANNUL          AnnulUnit     unit end (annulled by the Court)
+ *   AP_OP_COMMENCE      COMMENCE       Commence      unit (awaiting -> in force)
+ *   AP_OP_ANNUL_TEXT    ANNUL_TEXT     AnnulText     text (old words annulled by the Court)
+ *   AP_OP_UNKNOWN       UNKNOWN        Unknown       none: only an uncertain (held) event
+ *
+ * No conversion between them: a unit-level type that carries old text or a non-whole scope,
+ * a text type without old text, or an UNKNOWN event that is certain, is refused with
+ * AP_R_SCOPE and never applied (ap_scope_typed). The numbers are fixed (formal/lifecycle). */
 typedef enum {
     AP_OP_REENACT = 0,
     AP_OP_INSERT,
@@ -228,8 +247,21 @@ typedef enum {
     AP_OP_REPLACE_TITLE,
     AP_OP_REPEAL,
     AP_OP_ANNUL,
-    AP_OP_COMMENCE
+    AP_OP_COMMENCE,
+    AP_OP_ANNUL_TEXT,
+    AP_OP_UNKNOWN,
+    AP_OP_KINDS
 } ap_op;
+
+/* The scope class of a type: what of the target it can change. */
+typedef enum {
+    AP_CL_STRUCTURE = 0, /* REENACT, INSERT: the subtree's units and their lifecycles */
+    AP_CL_END,           /* REPEAL, ANNUL: the subtree's lifecycles end */
+    AP_CL_TEXT,          /* REPLACE_TEXT, REPEAL_TEXT, ANNUL_TEXT: words of live texts only */
+    AP_CL_TITLE,         /* REPLACE_TITLE: the target's title only */
+    AP_CL_COMMENCE,      /* COMMENCE: awaiting units of the subtree come into force */
+    AP_CL_NONE           /* UNKNOWN: nothing (never applied) */
+} ap_class;
 
 typedef enum {
     AP_R_ABSENT = 0,
@@ -240,6 +272,7 @@ typedef enum {
     AP_R_ANCHOR,
     AP_R_UNCERTAIN_INPUT,
     AP_R_CONTEXT,
+    AP_R_SCOPE,    /* the type and its scope or texts disagree (ap_op): never applied */
     AP_R_BOUNDARY, /* a payload's unit boundaries are ambiguous (cik_ap_payload_bounds) */
     AP_R_COMPOUND  /* an unsupported compound replacement: a container payload with sections
                       that are not exactly the ones it heads or the instruction names */
@@ -281,6 +314,15 @@ typedef struct {
     uint32_t nblk;
 } ap_iv;
 
+/* One change an applied operation made to a unit (provenance, A3 Phase 2.1): the event, its
+ * type, the date, the lifecycle before and after, and whether its text or title changed. */
+typedef struct {
+    uint32_t ev, date;
+    uint8_t op; /* ap_op */
+    uint8_t life_from, life_to;
+    bool text, title;
+} ap_chg;
+
 typedef struct {
     ap_addr addr;
     uint8_t life; /* ap_life */
@@ -295,7 +337,9 @@ typedef struct {
     uint32_t nhist;
     uint32_t *note; /* events whose context check was skipped (parent uncertain) */
     uint32_t nnote;
-    size_t doc; /* its place in the act's document order (base units; cik_ap_state_set_doc) */
+    size_t doc;  /* its place in the act's document order (base units; cik_ap_state_set_doc) */
+    ap_chg *chg; /* the changes applied operations made to it, in order */
+    uint32_t nchg;
 } ap_node;
 
 /* A payload unit, relative to its target (rel.n == 0 is the target itself). */
@@ -408,6 +452,18 @@ bool cik_ap_subtree_det(const ap_state *st, const ap_node *u);
  * determined, or has its existence determined and only owner blockers of intact chains
  * inside the unit (top in its subtree, every possible owner still a carrier, one lifecycle). */
 bool cik_ap_full_det(const ap_state *st, const ap_node *u);
+
+/* The type's class (AP_CL_NONE for an unknown number). */
+uint8_t cik_ap_op_class(uint8_t op);
+/* The event-file name ("ANNUL_TEXT") and the type name ("AnnulText"); "?" when unknown. */
+const char *cik_ap_op_name(uint8_t op);
+const char *cik_ap_op_type(uint8_t op);
+/* Does the event's type agree with its scope and texts? False (refusal AP_R_SCOPE) for a
+ * unit-level type (AP_CL_STRUCTURE, AP_CL_END, AP_CL_COMMENCE) with old text, or AP_CL_END or
+ * AP_CL_COMMENCE with a scope other than whole; a text type (AP_CL_TEXT) without old text; an
+ * UNKNOWN event. Checked before every other precondition of a certain event, so such an event
+ * is refused and its targets become uncertain; it is never executed at another level. */
+bool cik_ap_scope_typed(const ap_event *e);
 
 const char *cik_ap_life_name(uint8_t life);
 const char *cik_ap_refusal_name(uint8_t r);

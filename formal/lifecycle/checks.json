@@ -56,7 +56,15 @@
       "witness_unresolved",
       "witness_locality",
       "witness_ownership",
-      "witness_owner_events"
+      "witness_owner_events",
+      "text_existence_frame",
+      "annulText_as_deleteText",
+      "illScoped_refused",
+      "destructive_local",
+      "scope_attributed",
+      "run_scope_attributed",
+      "run_text_life",
+      "witness_scope"
     ],
     "axiom_free": [
       "oneTable0",
@@ -79,7 +87,8 @@
       "witness_unresolved",
       "witness_locality",
       "witness_ownership",
-      "witness_owner_events"
+      "witness_owner_events",
+      "witness_scope"
     ],
     "c_mutants": [
       {
@@ -179,6 +188,27 @@
         "from": "        return !u || u->ex;",
         "to": "        return !u || u->det;",
         "theorem": "ownTable0"
+      },
+      {
+        "name": "annul-text-as-annul-unit",
+        "file": "src/apply/apply.c",
+        "from": "        switch (cik_ap_op_class(e->op)) {\n        case AP_CL_STRUCTURE: {",
+        "to": "        switch (e->op == AP_OP_ANNUL_TEXT ? AP_CL_END : cik_ap_op_class(e->op)) {\n        case AP_CL_STRUCTURE: {",
+        "theorem": "oneTable0"
+      },
+      {
+        "name": "annul-text-old-ignored",
+        "file": "src/apply/apply.c",
+        "from": "    case AP_OP_REPEAL_TEXT:\n    case AP_OP_ANNUL_TEXT:\n        return occ_ok",
+        "to": "    case AP_OP_REPEAL_TEXT:\n        return occ_ok",
+        "theorem": "oneTable0"
+      },
+      {
+        "name": "annul-with-old-accepted-as-unit",
+        "file": "src/apply/apply.c",
+        "from": "        if (e->old.n != 0) /* a unit-level end never carries words */\n            return false;\n",
+        "to": "",
+        "theorem": "oneTable0"
       }
     ]
   }

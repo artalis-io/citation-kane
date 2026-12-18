@@ -37,7 +37,7 @@ typedef struct {
 
 typedef struct {
     unsigned id, instr, op, lbl, npe;
-    unsigned shtop, pw; /* op 8: a re-enactment with the shape payload (top, pw) */
+    unsigned shtop, pw; /* op 10: a re-enactment with the shape payload (top, pw) */
     L_pe pe[3];
     int has_anchor;
     L_addr anchor;
@@ -151,7 +151,7 @@ static uint32_t cdate(unsigned d) {
 
 /* ---- the events -------------------------------------------------------------------------- */
 
-#define NT 20
+#define NT 25
 
 static void set_list(unsigned *dst, unsigned *n, const unsigned *src, unsigned k) {
     *n = k;
@@ -293,6 +293,26 @@ static void tmpl(unsigned k, L_ev *e) {
         p[0].has_title = 1;
         p[0].ntl = 1;
         p[0].tl[0] = 6;
+        break;
+    case 20: /* (1): AnnulText "C", exactly once: (1) stays in force with "B" */
+    case 21: /* (1): AnnulText "I": no occurrence */
+        e->op = 8;
+        e->target = A2(1, 1);
+        set_list(e->old, &e->nold, k == 20 ? t3 : t9, 1);
+        break;
+    case 22: /* (1): AnnulText without words: refused `scope` */
+        e->op = 8;
+        e->target = A2(1, 1);
+        break;
+    case 23: /* (1): DeleteText without words: refused `scope` */
+        e->op = 3;
+        e->target = A2(1, 1);
+        break;
+    case 24: /* (1): an ANNUL carrying old words (untyped): refused `scope`, never a unit end */
+        e->op = 9;
+        e->lbl = 1;
+        e->target = A2(1, 1);
+        set_list(e->old, &e->nold, t3, 1);
         break;
     default:
         e->op = 5;
@@ -450,13 +470,18 @@ static void n_ev(const L_ev *e) {
         N(e->all ? 1 : 0);
         break;
     case 3:
+    case 8:
         n_list(e->old, e->nold);
         N(e->all ? 1 : 0);
+        break;
+    case 9:
+        N(e->lbl);
+        n_list(e->old, e->nold);
         break;
     case 4:
         n_list(e->nw, e->nnew);
         break;
-    case 8:
+    case 10:
         N(e->lbl);
         N(e->shtop);
         N(e->pw);
@@ -657,14 +682,16 @@ static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_sha
         ap_event *c = &ce[i];
         c->id = (uint32_t)i;
         c->group = e->instr;
-        c->op = (uint8_t)(e->op == 0 || e->op == 8 ? AP_OP_REENACT
-                          : e->op == 1             ? AP_OP_INSERT
-                          : e->op == 2             ? AP_OP_REPLACE_TEXT
-                          : e->op == 3             ? AP_OP_REPEAL_TEXT
-                          : e->op == 4             ? AP_OP_REPLACE_TITLE
-                          : e->op == 5             ? AP_OP_REPEAL
-                          : e->op == 6             ? AP_OP_ANNUL
-                                                   : AP_OP_COMMENCE);
+        c->op = (uint8_t)(e->op == 0 || e->op == 10 ? AP_OP_REENACT
+                          : e->op == 1              ? AP_OP_INSERT
+                          : e->op == 2              ? AP_OP_REPLACE_TEXT
+                          : e->op == 3              ? AP_OP_REPEAL_TEXT
+                          : e->op == 4              ? AP_OP_REPLACE_TITLE
+                          : e->op == 5              ? AP_OP_REPEAL
+                          : e->op == 6              ? AP_OP_ANNUL
+                          : e->op == 8              ? AP_OP_ANNUL_TEXT
+                          : e->op == 9              ? (e->lbl ? AP_OP_ANNUL : AP_OP_REPEAL)
+                                                    : AP_OP_COMMENCE);
         c->pre = e->pre;
         c->eff = e->has_eff ? cdate(e->eff) : 0;
         c->prom = cdate(e->prom);
@@ -681,7 +708,7 @@ static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_sha
             c->has_anchor = true;
             c->anchor = to_c(&e->anchor);
         }
-        if (e->op == 8) {
+        if (e->op == 10) {
             char pt[512];
             size_t pn = pay_text(e->shtop, e->pw, pt);
             c->new_.p = malloc(pn);
@@ -880,8 +907,12 @@ static void set_pe(L_pe *p, L_addr rel, unsigned w0, unsigned w1) {
  * ("alma" -> "eper"); 3 the same on the list's unit (its whole subtree); 4 and 5 a
  * re-enactment of the list's unit with a one-line payload whose last unit has one word
  * (established) or three (disputed); 6 a re-enactment and 7 a repeal of the list's last
- * descendant; 8 an insertion after it; 9 a repeal of section 1. */
-#define NOWN 10
+ * descendant; 8 an insertion after it; 9 a repeal of section 1. Typed destructive
+ * operations on the chain (A3 Phase 2.1 integration): 10 an AnnulText and 11 a DeleteText of
+ * the words in question ("szo") on the list's last descendant; 12 an AnnulText of them on the
+ * list's unit (its whole subtree); 13 an AnnulUnit of the last descendant; 14 an ANNUL
+ * carrying the words (untyped, refused `scope`) on it. */
+#define NOWN 15
 
 static void own_tmpl(unsigned k, const L_shape *sh, L_ev *e) {
     static const unsigned alma[] = {13}, eper[] = {23};
@@ -900,7 +931,7 @@ static void own_tmpl(unsigned k, const L_shape *sh, L_ev *e) {
         break;
     case 4:
     case 5:
-        e->op = 8;
+        e->op = 10;
         e->lbl = 1;
         e->shtop = sh->top;
         e->pw = k == 4 ? 1 : 2;
@@ -941,6 +972,27 @@ static void own_tmpl(unsigned k, const L_shape *sh, L_ev *e) {
         e->op = 5;
         e->target = A1(1);
         break;
+    case 10:
+    case 11:
+    case 12: {
+        static const unsigned szo[] = {20};
+        e->op = k == 11 ? 3 : 8;
+        e->target = k == 12 ? sh_list(sh) : leaf;
+        set_list(e->old, &e->nold, szo, 1);
+        break;
+    }
+    case 13:
+        e->op = 6;
+        e->target = leaf;
+        break;
+    case 14: {
+        static const unsigned szo[] = {20};
+        e->op = 9;
+        e->lbl = 1;
+        e->target = leaf;
+        set_list(e->old, &e->nold, szo, 1);
+        break;
+    }
     default:
         e->op = 7;
         e->target = A0();
@@ -1013,8 +1065,8 @@ static void table(void) {
         first = 1;
         L_unit base[5];
         size_t nb = base_of(0, base);
-        /* the pairs use 14 of the templates (the other refusals are single events' rows) */
-        static const unsigned pt[] = {0, 1, 3, 4, 5, 6, 8, 9, 11, 12, 13, 15, 17, 18};
+        /* the pairs use 15 of the templates (the other refusals are single events' rows) */
+        static const unsigned pt[] = {0, 1, 3, 4, 5, 6, 8, 9, 11, 12, 13, 15, 17, 18, 20};
         const unsigned np = sizeof pt / sizeof pt[0];
         for (unsigned i1 = 0; i1 < np; i1++)
             for (unsigned i2 = 0; i2 < np; i2++) {
