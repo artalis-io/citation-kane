@@ -142,3 +142,32 @@ It builds two substitutions in one packet, plus a copy in another packet worded 
 requires:
 - `--v3` to pass I1–I5;
 - the first-payload mutant and `--v2` both to be rejected.
+
+## 8. Adjudicating the conflicting copies (v3.1)
+
+Choosing deterministically between conflicting copies gives reproducibility, not correctness. Of
+the 12 entries whose copies disagree, a disagreement is **material** when any of these holds:
+- the old text differs;
+- a payload head is not a prefix of the other, or a tail is not a suffix of the other;
+- the unit label is present in one copy and absent in the other;
+- the commencement date differs.
+
+**Material: 3 entries.** Two fresh adjudicators, J3 and J4 (`answers-2-J3.json`,
+`answers-2-J4.json`), read the gazette independently and agree on all three:
+
+| Entry | Question | Finding | v3 | v3.1 |
+| --- | --- | --- | --- | --- |
+| ledger:002 (H/2023/AB/8, § 294 (1) g) gg)) | does it annul words? | no. It declares the provision as in force until 2022-12-31 unconstitutional and bans its application; nothing is annulled and no words are named (2023-088 p.50) | old text „rokkantsági ellátásban részesül,” (one copy) | **corrected**: no old text |
+| ledger:144 (2015/17, § 101 (1) i)) | is the label printed? | yes, "i) a kereskedelemről …" (2015-041 p.4) | head with "i)" | confirmed |
+| ledger:355 (2023/113, § 122 (4a)) | is the label printed? | yes, "(4a) A munkáltató …" (2023-189 p.4) | head with "(4a)" | confirmed |
+
+`tools/mt_ledger_adjudicate.py` applies `adjudications-v3.1.json`.
+- It refuses any entry where the adjudicators disagree.
+- Each adjudicated field leaves `copy_disagreement`, and the entry gains `adjudicated`, with the
+  evidence.
+
+**Output:** `mt-ledger.v3.1.json`, SHA-256 `27ebc22779fbce33e8cdedbfa5ad32fec1881bb8137a8b1c49330f36b1b6dcba`.
+- 10 entries stay explicitly **disputed**, every one non-material: carrier wording, scope wording,
+  the extent of a head or tail, and equivalent commencement descriptions.
+- ledger:002 is an annotation in mode C, the application ban, so the correction does not change
+  any engine event. It does matter for the destructive-operation census.
