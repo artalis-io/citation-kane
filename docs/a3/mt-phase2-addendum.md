@@ -100,7 +100,27 @@ The texts are right. The lifecycle state is wrong, on every main or pair date in
 fix needs the base commencement read per section, as amended before it took effect. That is a
 separately authorised corrective, not done here.
 
-## 4. Ledger v2 consolidation
+## 4. Further silent errors in registered mode C (destructive-scope census, fix/a3-p21-scope)
+
+The exhaustive census (`tools/mt_scope_census.py`) adds the following.
+
+**A third annulment of words.**
+- H/2025/AB/1 (ledger:003) annuls only the last phrase of sentence 2 of § 146 (2). It went through
+  the same wrong conversion, so the unit is "repealed, determined" at 5 unit-dates.
+- Registered C therefore has **23 silent unit-dates** from words annulments: § 65 (5) 7,
+  § 276 (8) 11, § 146 (2) 5. It also has 31 repealed-but-undetermined unit-dates for § 65 (5).
+
+**A chapter repeal that does not reach its sections.**
+- The engine keeps containers as flat addresses. So 2016/49's repeal of chapter XVII
+  (ledger:151) ends only `fejezet:XVII`.
+- §§ 223–227 stay in force **and determined**: **150 silent unit-dates** in every mode C run,
+  registered or corrected. This is the largest silent-error source found so far.
+- In A and B the repeal is not applied at all, which is the silent omission already reported.
+
+**Neither class was visible to the 300-item U sample.** A permanent exhaustive census is
+therefore part of every Phase 2.1 evaluation.
+
+## 5. Ledger v2 consolidation
 
 See the [ledger v3 receipt](mt-ledger-v3-receipt.md):
 - 2 entries were corrected after independent adjudication;
