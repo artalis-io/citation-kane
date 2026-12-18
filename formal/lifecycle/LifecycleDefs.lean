@@ -81,6 +81,13 @@ structure PE where
   title : Option (List Nat)
 deriving DecidableEq, Repr
 
+/-- The operation types (src/apply/apply.h). Each legal operation keeps its
+own type: `repealText` (DeleteText) and `annulText` (AnnulText) have the same
+textual effect and stay distinct; `repeal` (RepealUnit) and `annul`
+(AnnulUnit) end a unit and carry no words. `unitWithOld` is an event at the
+engine's boundary that is not typed: a unit-level end carrying old words (an
+ANNUL or REPEAL with `old`, `annul` telling which). It is always refused
+(`scope`), never executed at either level (A3 Phase 2.1). -/
 inductive Op where
   | reenact (lbl : Nat) (pay : List PE)
   | insert (lbl : Nat) (pay : List PE) (anchor : Option Addr)
@@ -90,11 +97,41 @@ inductive Op where
   | repeal
   | annul
   | commence
+  | annulText (old : List Nat) (all : Bool)
+  | unitWithOld (annul : Bool) (old : List Nat)
 deriving DecidableEq, Repr
 
 inductive Refusal where
-  | absent | exists_ | occurrence | label | state | anchor | uncertainInput
+  | absent | exists_ | occurrence | label | state | anchor | uncertainInput | scope
 deriving DecidableEq, Repr
+
+/-- The text-level types: they change words of live texts, never a unit's
+existence or lifecycle (`text_existence_frame`). -/
+def textOp : Op → Bool
+  | .replaceText .. => true
+  | .repealText .. => true
+  | .annulText .. => true
+  | .replaceTitle _ => true
+  | _ => false
+
+/-- The unit-level types: the only ones that change a lifecycle
+(`scope_attributed`). -/
+def unitOp : Op → Bool
+  | .reenact .. => true
+  | .insert .. => true
+  | .repeal => true
+  | .annul => true
+  | .commence => true
+  | _ => false
+
+/-- A type that disagrees with its texts: a text type without old words, or
+an untyped unit-level end with words. Refused before anything else. -/
+def illScoped : Op → Bool
+  | .replaceText old _ _ => old.isEmpty
+  | .repealText old _ => old.isEmpty
+  | .annulText old _ => old.isEmpty
+  | .unitWithOld .. => true
+  | _ => false
 
 structure Event where
   id : Nat
@@ -171,6 +208,7 @@ def occOk (U : List Addr) (s : St) (t : Addr) (old : List Nat) (all : Bool) : Bo
   !old.isEmpty && (let n := total U s t old; if all then decide (1 ≤ n) else n == 1)
 
 def preOp (U : List Addr) (s : St) (e : Event) : Option Refusal :=
+  if illScoped e.op then some .scope else
   match e.op with
   | .insert lbl _ anc =>
     if (s e.target).life != .absent then some .exists_
@@ -193,6 +231,7 @@ def preOp (U : List Addr) (s : St) (e : Event) : Option Refusal :=
       | .reenact lbl _ => if lastLabel e.target == some lbl then none else some .label
       | .replaceText old _ all => if occOk U s e.target old all then none else some .occurrence
       | .repealText old all => if occOk U s e.target old all then none else some .occurrence
+      | .annulText old all => if occOk U s e.target old all then none else some .occurrence
       | .replaceTitle _ => if (s e.target).title.isSome then none else some .absent
       | _ => none
 
@@ -203,6 +242,7 @@ def reads (U : List Addr) (e : Event) : List Addr :=
   | .insert _ _ anc => e.target :: parent e.target :: anc.toList
   | .replaceText .. => e.target :: subtree U e.target
   | .repealText .. => e.target :: subtree U e.target
+  | .annulText .. => e.target :: subtree U e.target
   | _ => [e.target]
 
 /-! ## Effects -/
@@ -226,6 +266,9 @@ def effOp (s : St) (e : Event) : St := fun a =>
     if isPre e.target a && live (s a).life then { s a with text := replAll old new (s a).text } else s a
   | .repealText old _ =>
     if isPre e.target a && live (s a).life then { s a with text := replAll old [] (s a).text } else s a
+  | .annulText old _ =>
+    if isPre e.target a && live (s a).life then { s a with text := replAll old [] (s a).text } else s a
+  | .unitWithOld .. => s a
   | .replaceTitle new => if a == e.target then { s a with title := some new } else s a
   | .repeal => if isPre e.target a then endV (s a) else s a
   | .annul => if isPre e.target a then endV (s a) else s a
@@ -510,6 +553,14 @@ def op (xs : List Nat) : Option (Op × List Nat) := do
     pure (.replaceTitle n, r)
   | 5 => pure (.repeal, r)
   | 6 => pure (.annul, r)
+  | 8 => do
+    let (o, r) ← nList r
+    let (al, r) ← take r
+    pure (.annulText o (al == 1), r)
+  | 9 => do
+    let (f, r) ← take r
+    let (o, r) ← nList r
+    pure (.unitWithOld (f == 1) o, r)
   | _ => pure (.commence, r)
 
 def event (xs : List Nat) : Option (Event × List Nat) := do
@@ -536,7 +587,7 @@ def lifeN' (l : Life) : Nat := lifeN l
 
 def refN : Refusal → Nat
   | .absent => 0 | .exists_ => 1 | .occurrence => 2 | .label => 3 | .state => 4 | .anchor => 5
-  | .uncertainInput => 6
+  | .uncertainInput => 6 | .scope => 8
 
 def blkN : Blk → List Nat
   | .held e => [0, e, 0]

@@ -48,6 +48,7 @@ static void node_free(const cik_alloc *a, ap_node *u) {
         cik_free(a, u->hist[k].blk);
     cik_free(a, u->hist);
     cik_free(a, u->note);
+    cik_free(a, u->chg);
     memset(u, 0, sizeof *u);
 }
 
@@ -93,6 +94,13 @@ static bool node_copy(const cik_alloc *a, ap_node *dst, const ap_node *src) {
             goto bad;
         memcpy(dst->note, src->note, src->nnote * sizeof *src->note);
         dst->nnote = src->nnote;
+    }
+    if (src->nchg) {
+        dst->chg = cik_calloc(a, src->nchg, sizeof *dst->chg);
+        if (!dst->chg)
+            goto bad;
+        memcpy(dst->chg, src->chg, src->nchg * sizeof *src->chg);
+        dst->nchg = src->nchg;
     }
     return true;
 bad:
@@ -235,9 +243,57 @@ const char *cik_ap_life_name(uint8_t life) {
 }
 
 const char *cik_ap_refusal_name(uint8_t r) {
-    static const char *const n[] = {"absent", "exists", "occurrence",      "label",
-                                    "state",  "anchor", "uncertain_input", "context"};
-    return r <= AP_R_CONTEXT ? n[r] : "?";
+    static const char *const n[] = {"absent", "exists",          "occurrence", "label", "state",
+                                    "anchor", "uncertain_input", "context",    "scope"};
+    return r <= AP_R_SCOPE ? n[r] : "?";
+}
+
+/* ---- operation types (apply.h): one table, no conversions -------------------------------- */
+
+static const struct {
+    const char *name, *type;
+    uint8_t cls;
+} op_table[AP_OP_KINDS] = {
+    [AP_OP_REENACT] = {"REENACT", "ReEnactUnit", AP_CL_STRUCTURE},
+    [AP_OP_INSERT] = {"INSERT", "Insert", AP_CL_STRUCTURE},
+    [AP_OP_REPLACE_TEXT] = {"REPLACE_TEXT", "ReplaceText", AP_CL_TEXT},
+    [AP_OP_REPEAL_TEXT] = {"REPEAL_TEXT", "DeleteText", AP_CL_TEXT},
+    [AP_OP_REPLACE_TITLE] = {"REPLACE_TITLE", "ReplaceTitle", AP_CL_TITLE},
+    [AP_OP_REPEAL] = {"REPEAL", "RepealUnit", AP_CL_END},
+    [AP_OP_ANNUL] = {"ANNUL", "AnnulUnit", AP_CL_END},
+    [AP_OP_COMMENCE] = {"COMMENCE", "Commence", AP_CL_COMMENCE},
+    [AP_OP_ANNUL_TEXT] = {"ANNUL_TEXT", "AnnulText", AP_CL_TEXT},
+    [AP_OP_UNKNOWN] = {"UNKNOWN", "Unknown", AP_CL_NONE},
+};
+
+uint8_t cik_ap_op_class(uint8_t op) {
+    return op < AP_OP_KINDS ? op_table[op].cls : AP_CL_NONE;
+}
+
+const char *cik_ap_op_name(uint8_t op) {
+    return op < AP_OP_KINDS ? op_table[op].name : "?";
+}
+
+const char *cik_ap_op_type(uint8_t op) {
+    return op < AP_OP_KINDS ? op_table[op].type : "?";
+}
+
+bool cik_ap_scope_typed(const ap_event *e) {
+    switch (cik_ap_op_class(e->op)) {
+    case AP_CL_TEXT:
+        return e->old.n != 0; /* the words it acts on */
+    case AP_CL_END:
+        if (e->old.n != 0) /* a unit-level end never carries words */
+            return false;
+        return e->scope == AP_SCOPE_WHOLE;
+    case AP_CL_COMMENCE:
+        return e->old.n == 0 && e->scope == AP_SCOPE_WHOLE;
+    case AP_CL_STRUCTURE:
+    case AP_CL_TITLE:
+        return e->old.n == 0;
+    default:
+        return false; /* UNKNOWN: held only */
+    }
 }
 
 const char *cik_ap_blk_name(uint8_t k) {
@@ -572,6 +628,8 @@ static int pre_uop(const ap_state *st, const ap_uop *o) {
     const ap_event *e = o->e;
     const ap_node *u = cik_ap_find(st, &o->target);
     uint8_t life = u ? u->life : AP_ABSENT;
+    if (!cik_ap_scope_typed(e))
+        return AP_R_SCOPE;
     if (e->op == AP_OP_INSERT) {
         ap_addr pa = parent_of(&o->target);
         const ap_node *p = cik_ap_find(st, &pa);
@@ -611,6 +669,7 @@ static int pre_uop(const ap_state *st, const ap_uop *o) {
         return PRE_OK;
     case AP_OP_REPLACE_TEXT:
     case AP_OP_REPEAL_TEXT:
+    case AP_OP_ANNUL_TEXT:
         return occ_ok(st, u, e) ? PRE_OK : AP_R_OCCURRENCE;
     case AP_OP_REPLACE_TITLE:
         return u->has_title ? PRE_OK : AP_R_ABSENT;
@@ -636,7 +695,7 @@ static bool reads_det(const ap_state *st, const ap_uop *o) {
                 return false;
         }
     }
-    if ((e->op == AP_OP_REPLACE_TEXT || e->op == AP_OP_REPEAL_TEXT) && e->scope == AP_SCOPE_WHOLE)
+    if (cik_ap_op_class(e->op) == AP_CL_TEXT && e->scope == AP_SCOPE_WHOLE)
         for (size_t i = 0; i < st->n; i++)
             if (cik_ap_prefix(&o->target, &st->node[i].addr) && !st->node[i].det)
                 return false;
@@ -770,6 +829,18 @@ static bool push_hist(const cik_alloc *a, ap_node *u, uint32_t d, uint32_t by) {
     return true;
 }
 
+static bool push_chg(const cik_alloc *a, ap_node *u, ap_chg c) {
+    size_t bytes;
+    if (cik_mul_overflow((size_t)u->nchg + 1, sizeof *u->chg, &bytes))
+        return false;
+    ap_chg *q = cik_realloc(a, u->chg, bytes);
+    if (!q)
+        return false;
+    u->chg = q;
+    u->chg[u->nchg++] = c;
+    return true;
+}
+
 /* One operation applied: values by the effect, certainty and resolution as aApply. */
 static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) {
     const ap_event *e = o->e;
@@ -788,14 +859,14 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
         if (!cik_ap_prefix(&o->target, &u->addr))
             continue;
         bool is_target = u->addr.n == o->target.n;
-        bool ow = false;
+        bool ow = false, text_chg = false, title_chg = false;
+        uint8_t life0 = u->life;
         if (!journal_save(st, j, i)) {
             ok = false;
             break;
         }
-        switch (e->op) {
-        case AP_OP_REENACT:
-        case AP_OP_INSERT: {
+        switch (cik_ap_op_class(e->op)) {
+        case AP_CL_STRUCTURE: {
             const ap_part *pt = part_at(o, &u->addr);
             if (pt || is_target) {
                 ow = true;
@@ -809,44 +880,57 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
                     ti = &ttitle;
                 }
                 ok = set_value(a, u, nl, t, c, ti, ht);
+                text_chg = true;
+                title_chg = ht;
             } else if (e->op == AP_OP_REENACT)
                 u->life = end_life(u->life);
             break;
         }
-        case AP_OP_REPLACE_TEXT:
-        case AP_OP_REPEAL_TEXT: {
+        case AP_CL_TEXT: {
+            /* ReplaceText puts the new words; DeleteText and AnnulText remove the old ones (the
+             * same textual effect, distinct types). The unit's lifecycle never changes. */
             static const ap_buf none = {NULL, 0};
-            const ap_buf *nw = e->op == AP_OP_REPEAL_TEXT ? &none : &e->new_;
+            const ap_buf *nw = e->op == AP_OP_REPLACE_TEXT ? &e->new_ : &none;
             if (e->scope == AP_SCOPE_WHOLE) {
-                if (live(u->life))
+                if (live(u->life)) {
+                    text_chg = count_in(u->text.p, u->text.n, e->old.p, e->old.n) +
+                                   count_in(u->close.p, u->close.n, e->old.p, e->old.n) >
+                               0;
                     ok = replace_in(a, &u->text, 0, u->text.n, &e->old, nw) &&
                          replace_in(a, &u->close, 0, u->close.n, &e->old, nw);
+                }
             } else if (is_target) {
                 const ap_buf *rb;
                 size_t b, en;
-                if (scope_region(u, e, &rb, &b, &en))
+                if (scope_region(u, e, &rb, &b, &en)) {
+                    text_chg = count_in(rb->p ? rb->p + b : "", en - b, e->old.p, e->old.n) > 0;
+                    title_chg = text_chg && rb == &u->title;
+                    text_chg = text_chg && !title_chg;
                     ok = replace_in(a, (ap_buf *)rb, b, en, &e->old, nw);
+                }
             }
             break;
         }
-        case AP_OP_REPLACE_TITLE:
+        case AP_CL_TITLE:
             if (is_target) {
                 buf_free(a, &u->title);
                 ok = buf_set(a, &u->title, e->new_.p, e->new_.n);
                 u->has_title = true;
+                title_chg = true;
             }
             break;
-        case AP_OP_REPEAL:
-        case AP_OP_ANNUL:
+        case AP_CL_END:
             u->life = end_life(u->life);
             break;
-        case AP_OP_COMMENCE:
+        case AP_CL_COMMENCE:
             if (u->life == AP_AWAITING)
                 u->life = AP_IN_FORCE;
             break;
         default:
             break;
         }
+        if (ok && (u->life != life0 || text_chg || title_chg))
+            ok = push_chg(a, u, (ap_chg){e->id, d, e->op, life0, u->life, text_chg, title_chg});
         if (!ok)
             break;
         bool nd = (ow || u->det) && !sticky_covers(st, &u->addr);
@@ -1119,8 +1203,7 @@ static bool touches_under(const ap_state *st, const ap_event *e, const ap_event 
             if (ev_covers(h, &pa))
                 return true;
         }
-        if (t->range || ((e->op == AP_OP_REPLACE_TEXT || e->op == AP_OP_REPEAL_TEXT) &&
-                         e->scope == AP_SCOPE_WHOLE))
+        if (t->range || (cik_ap_op_class(e->op) == AP_CL_TEXT && e->scope == AP_SCOPE_WHOLE))
             for (size_t i = 0; i < st->n; i++) {
                 const ap_addr *a = &st->node[i].addr;
                 bool in = t->range ? in_range(t, a) : cik_ap_prefix(&t->from, a);

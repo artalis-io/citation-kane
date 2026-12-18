@@ -37,7 +37,16 @@ Both go to `annotations`, not to events.
 **Pre-commencement.** The Mth.'s changes worded "a következő szöveggel lép hatályba" are
 pre-commencement events.
 
-  tools/mt_ledger_records.py --ledger L --index INDEX --lexicon LEX --out EVENTS.jsonl --manifest M.json
+**Operation types (`--types`).** `registered` (the default) writes the ledger's operation as the
+event's op, as Phase 2 registered it (byte-identical events). It loses destructive scope: an
+ANNUL of words (Constitutional Court "szövegrésze … megsemmisíti") becomes the engine's
+whole-unit ANNUL with old text. `typed` (A3 Phase 2.1) converts by one explicit, total table,
+`CONVERSION`: (ledger operation, scope class, old text present) -> (engine type, scope). A
+words annulment is ANNUL_TEXT, never ANNUL. Anything not in the table is refused: an UNKNOWN
+event, always uncertain, with the blocker `conversion_refused` and its evidence. Every typed
+event records its conversion in `provenance.conversion`.
+
+  tools/mt_ledger_records.py --ledger L --index INDEX --lexicon LEX --out EVENTS.jsonl --manifest M.json [--types typed]
 """
 import argparse
 import hashlib
@@ -154,6 +163,77 @@ def scope_of(s):
     return [{"kind": "whole", "n": None}]
 
 
+def scope_class(s):
+    """The ledger scope's class: what part of the unit the operation acts on."""
+    s = norm(s).lower()
+    if not s:
+        return "default"
+    if s.startswith("words"):
+        return "words"
+    if re.search(r"sentence \d+", s):
+        return "sentence"
+    if s.startswith("closing"):
+        return "closing"
+    if s.startswith("title"):
+        return "title"
+    if s.startswith("whole"):
+        return "unit"
+    if s.startswith("before the title"):
+        return "placement"
+    if s.startswith("new subtitle") or re.match(r"subtitle \S+ replaced in full", s):
+        return "compound"
+    return "other"
+
+
+# The conversion table (typed mode): (ledger operation, scope class, old text present) ->
+# engine type. Total by refusal: a key not here is refused. Text-level sources map only to
+# text-level types, unit-level sources only to unit-level types; no implicit conversion.
+CONVERSION = {
+    ("REPEAL", "default", False): "REPEAL",
+    ("REPEAL", "unit", False): "REPEAL",
+    ("REPEAL_TEXT", "default", True): "REPEAL_TEXT",
+    ("REPEAL_TEXT", "words", True): "REPEAL_TEXT",
+    ("ANNUL", "default", False): "ANNUL",
+    ("ANNUL", "unit", False): "ANNUL",
+    ("ANNUL", "words", True): "ANNUL_TEXT",
+    ("ANNUL", "sentence", True): "ANNUL_TEXT",
+    ("REPLACE_TEXT", "default", True): "REPLACE_TEXT",
+    ("REPLACE_TEXT", "words", True): "REPLACE_TEXT",
+    ("REPLACE_TEXT", "sentence", True): "REPLACE_TEXT",
+    ("REPLACE_TEXT", "closing", True): "REPLACE_TEXT",
+    ("REENACT", "default", False): "REENACT",
+    ("REENACT", "unit", False): "REENACT",
+    ("REENACT", "compound", False): "REENACT",
+    ("INSERT", "default", False): "INSERT",
+    ("INSERT", "placement", False): "INSERT",
+    ("INSERT", "compound", False): "INSERT",
+    ("INSERT", "title", False): "INSERT",
+    ("REPLACE_TITLE", "title", False): "REPLACE_TITLE",
+}
+# The engine's text-level and unit-level types (src/apply/apply.h): the table never crosses.
+TEXT_TYPES = {"REPLACE_TEXT", "REPEAL_TEXT", "ANNUL_TEXT", "REPLACE_TITLE"}
+TEXT_SOURCES = {"REPLACE_TEXT", "REPEAL_TEXT", "REPLACE_TITLE"}
+
+
+def check_table():
+    """The table never crosses levels: a text-level source (a text operation, or an annulment
+    of words: old text present) gives a text-level type, a unit-level source a unit-level one."""
+    for (op, cls, old), t in CONVERSION.items():
+        text_src = op in TEXT_SOURCES or (op == "ANNUL" and old)
+        if text_src != (t in TEXT_TYPES) or (t in TEXT_TYPES and t != "REPLACE_TITLE") != old:
+            raise SystemExit(f"conversion table crosses levels: {(op, cls, old)} -> {t}")
+
+
+def convert(op, scope, old):
+    """(engine type, conversion record) or (None, refusal evidence)."""
+    key = (op, scope_class(scope), bool(old))
+    t = CONVERSION.get(key)
+    rec = {"source": op, "scope": scope, "scope_class": key[1], "old_text": bool(old)}
+    if t is None:
+        return None, rec
+    return t, dict(rec, type=t)
+
+
 def target_of(u):
     u = norm(u)
     m = re.match(r"(\d+(?:/[A-Z])?)\.\s*alcím", u)
@@ -176,7 +256,11 @@ def main():
     ap.add_argument("--instruction", choices=("section", "carrier"), default="section",
                     help="atomic group: the carrier section (registered) or the carrier unit "
                          "(a post-hoc variant)")
+    ap.add_argument("--types", choices=("registered", "typed"), default="registered",
+                    help="operation types: the ledger's operation as registered, or the typed "
+                         "conversion table (A3 Phase 2.1)")
     a = ap.parse_args()
+    check_table()
     L = json.load(open(a.ledger))
     lex = lexicon(a.lexicon)
     idx = {}
@@ -219,9 +303,17 @@ def main():
             else:
                 blockers.append({"code": "time_unresolved", "evidence": {"ledger": lid, "commences": com}})
         op = o["operation"]
+        conv = None
+        if a.types == "typed":
+            t, conv = convert(op, o.get("scope"), o.get("old_text"))
+            if t is None:
+                blockers.append({"code": "conversion_refused", "evidence": dict(conv, ledger=lid)})
+                t = "UNKNOWN"
+            op = t
         pre = inst == "TV/2012/86" and "lép hatályba" in (o.get("evidence") or "")
         new = None
-        if op in ("REENACT", "INSERT", "REPLACE_TITLE") or (op == "REPLACE_TEXT" and o.get("new_text_head")):
+        if (op in ("REENACT", "INSERT", "REPLACE_TITLE")
+                or (op == "REPLACE_TEXT" and o.get("new_text_head"))):
             head, tail = o.get("new_text_head") or "", o.get("new_text_tail") or ""
             if op == "REPLACE_TEXT" and norm(head) == norm(tail):
                 new = norm(head)
@@ -239,6 +331,10 @@ def main():
                 else:
                     blockers.append({"code": "payload_view", "evidence": {"ledger": lid, "instrument": inst}})
         for k, sc in enumerate(scope_of(o.get("scope"))):
+            prov = {"ledger": lid, "carrier": o["carrier"], "packets": o.get("packets"),
+                    "commences": com, "determination": prov_time}
+            if conv is not None:
+                prov["conversion"] = conv
             events.append({
                 "id": lid + (f":s{sc['n']}" if sc["kind"] == "sentence" else ""),
                 "instruction": f"{inst}#{o['carrier'] if a.instruction == 'carrier' else (o.get('section') or o['carrier'])}",
@@ -248,8 +344,7 @@ def main():
                 "effective": eff, "promulgated": idx[inst]["date"], "instrument": inst,
                 "position": [(o.get("where") or {}).get("issue_line") or 0, n * 4 + k],
                 "certain": not blockers, "blockers": blockers,
-                "provenance": {"ledger": lid, "carrier": o["carrier"], "packets": o.get("packets"),
-                               "commences": com, "determination": prov_time}})
+                "provenance": prov})
     with open(a.out, "w", encoding="utf-8") as f:
         for e in events:
             f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
@@ -257,6 +352,8 @@ def main():
            "inputs": {k: {"path": os.path.realpath(p), "sha256": sha(p)}
                       for k, p in (("ledger", a.ledger), ("index", a.index), ("lexicon", a.lexicon))},
            "annotations": annotations,
+           **({"types": "typed", "conversion": {"|".join(map(str, k)): v for k, v in CONVERSION.items()}}
+              if a.types == "typed" else {}),
            "output": {"path": os.path.realpath(a.out), "sha256": sha(a.out), "events": len(events),
                       "certain": sum(e["certain"] for e in events),
                       "uncertain": sum(not e["certain"] for e in events)}}

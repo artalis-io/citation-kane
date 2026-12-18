@@ -538,6 +538,100 @@ static void test_scopes(void) {
     reset();
 }
 
+/* The last change a unit records: its type and lifecycle after. */
+static const ap_chg *last_chg(const ap_node *u) {
+    return u->nchg ? &u->chg[u->nchg - 1] : NULL;
+}
+
+/* Destructive scope (A3 Phase 2.1): text-level types never end a unit; a unit-level type with
+ * words, or a text type without them, is refused (`scope`), never executed at another level. */
+static void test_types(void) {
+    /* the table is total and one to one */
+    for (uint8_t k = 0; k < AP_OP_KINDS; k++) {
+        EXPECT(strcmp(cik_ap_op_name(k), "?") != 0 && strcmp(cik_ap_op_type(k), "?") != 0,
+               "type %u named", k);
+        for (uint8_t q = 0; q < k; q++)
+            EXPECT(strcmp(cik_ap_op_name(k), cik_ap_op_name(q)) != 0 &&
+                       strcmp(cik_ap_op_type(k), cik_ap_op_type(q)) != 0,
+                   "types %u and %u distinct", k, q);
+    }
+    EXPECT(cik_ap_op_class(AP_OP_ANNUL_TEXT) == AP_CL_TEXT &&
+               cik_ap_op_class(AP_OP_REPEAL_TEXT) == AP_CL_TEXT &&
+               cik_ap_op_class(AP_OP_ANNUL) == AP_CL_END &&
+               cik_ap_op_class(AP_OP_REPEAL) == AP_CL_END &&
+               cik_ap_op_class(AP_OP_UNKNOWN) == AP_CL_NONE && cik_ap_op_class(200) == AP_CL_NONE,
+           "classes");
+    EXPECT(!strcmp(cik_ap_refusal_name(AP_R_SCOPE), "scope"), "refusal name");
+    /* AnnulText: the words go, exactly once; the unit stays in force; the change names it */
+    ev(AP_OP_ANNUL_TEXT, "§ 1 (1)", " Ez a második mondat.", NULL, 21000101, 1);
+    ap_state st;
+    run(&st, 21001231);
+    const ap_node *u = U(&st, "§ 1 (1)");
+    EXPECT(u->det && u->life == AP_IN_FORCE && text_is(&st, u, "(1) Az első szabály szövege.\n") &&
+               last_chg(u) && last_chg(u)->op == AP_OP_ANNUL_TEXT && last_chg(u)->text &&
+               last_chg(u)->life_from == AP_IN_FORCE && last_chg(u)->life_to == AP_IN_FORCE,
+           "annul text: words removed, unit in force, type recorded");
+    cik_ap_state_free(&st);
+    reset();
+    /* the same textual effect as DeleteText, a distinct type in the provenance */
+    ev(AP_OP_REPEAL_TEXT, "§ 1 (1)", " Ez a második mondat.", NULL, 21000101, 1);
+    run(&st, 21001231);
+    u = U(&st, "§ 1 (1)");
+    EXPECT(u->life == AP_IN_FORCE && text_is(&st, u, "(1) Az első szabály szövege.\n") &&
+               last_chg(u) && last_chg(u)->op == AP_OP_REPEAL_TEXT,
+           "delete text: same text, its own type");
+    cik_ap_state_free(&st);
+    reset();
+    /* AnnulText in a sentence scope; no occurrence is refused */
+    ap_event *e = ev(AP_OP_ANNUL_TEXT, "§ 1 (1)", " második", NULL, 21000101, 1);
+    e->scope = AP_SCOPE_SENTENCE;
+    e->sentence = 2;
+    run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (1)")->life == AP_IN_FORCE &&
+               text_is(&st, U(&st, "§ 1 (1)"), "(1) Az első szabály szövege. Ez a mondat.\n"),
+           "annul text in sentence 2");
+    cik_ap_state_free(&st);
+    reset();
+    ev(AP_OP_ANNUL_TEXT, "§ 1 (1)", "nincs ilyen", NULL, 21000101, 1);
+    refusal("§ 1 (1)", AP_R_OCCURRENCE, "annul text: no occurrence");
+    /* AnnulUnit ends the subtree, each unit's change names it */
+    ev(AP_OP_ANNUL, "§ 1 (2)", NULL, NULL, 21000101, 1);
+    run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (2)")->life == AP_REPEALED && U(&st, "§ 1 (2) b)")->life == AP_REPEALED &&
+               last_chg(U(&st, "§ 1 (2) b)"))->op == AP_OP_ANNUL &&
+               U(&st, "§ 1 (1)")->life == AP_IN_FORCE && U(&st, "§ 1")->life == AP_IN_FORCE,
+           "annul unit: the subtree only");
+    cik_ap_state_free(&st);
+    reset();
+    /* ambiguous combinations: refused `scope`, the unit stays in force (uncertain) */
+    ev(AP_OP_ANNUL, "§ 1 (1)", "második", NULL, 21000101, 1);
+    refusal("§ 1 (1)", AP_R_SCOPE, "annul unit with words");
+    ev(AP_OP_REPEAL, "§ 1 (1)", "második", NULL, 21000101, 1);
+    refusal("§ 1 (1)", AP_R_SCOPE, "repeal unit with words");
+    ev(AP_OP_REPEAL, "§ 1 (1)", NULL, NULL, 21000101, 1)->scope = AP_SCOPE_SENTENCE;
+    refusal("§ 1 (1)", AP_R_SCOPE, "repeal unit with a sentence scope");
+    ev(AP_OP_ANNUL_TEXT, "§ 1 (1)", NULL, NULL, 21000101, 1);
+    refusal("§ 1 (1)", AP_R_SCOPE, "annul text without words");
+    ev(AP_OP_REPEAL_TEXT, "§ 1 (1)", NULL, NULL, 21000101, 1);
+    refusal("§ 1 (1)", AP_R_SCOPE, "delete text without words");
+    ev(AP_OP_UNKNOWN, "§ 1 (1)", NULL, NULL, 21000101, 1);
+    refusal("§ 1 (1)", AP_R_SCOPE, "a certain unknown");
+    ev(AP_OP_ANNUL, "§ 1 (1)", "második", NULL, 21000101, 1);
+    run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (1)")->life == AP_IN_FORCE && U(&st, "§ 1 (1)")->nchg == 1 &&
+               U(&st, "§ 1 (1)")->chg[0].op == AP_OP_COMMENCE,
+           "a refused annulment changes nothing");
+    cik_ap_state_free(&st);
+    reset();
+    ev(AP_OP_UNKNOWN, "§ 2", NULL, NULL, 21000101, 1)->certain = false;
+    run(&st, 21001231);
+    EXPECT(!U(&st, "§ 2")->det && has_blk(U(&st, "§ 2"), AP_B_HELD, -1) &&
+               U(&st, "§ 2")->life == AP_IN_FORCE,
+           "a held unknown: uncertain, nothing applied");
+    cik_ap_state_free(&st);
+    reset();
+}
+
 static void test_conflict(void) {
     ev(AP_OP_REPLACE_TEXT, "§ 2", "második", "kettedik", 21000101, 1);
     ev(AP_OP_REPLACE_TEXT, "§ 2", "második", "másik", 21000101, 2);
@@ -637,6 +731,7 @@ int main(void) {
     test_precommencement();
     test_ranges();
     test_scopes();
+    test_types();
     test_conflict();
     test_alloc_failure();
     if (failures) {

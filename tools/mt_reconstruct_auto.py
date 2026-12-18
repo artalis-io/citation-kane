@@ -41,7 +41,19 @@ act's own clause. The clause is read mechanically: "E törvény <date> lép hat�
 exception. If the clause has any exception, the driver stops: the base commencement is then
 not established.
 
-  tools/mt_reconstruct_auto.py --records R --index INDEX --mt-view VIEW --out EVENTS.jsonl --manifest M.json [--label L]
+**Operation types (`--types`).** `registered` (the default) reproduces Phase 2's events byte for
+byte. It loses destructive scope: the frozen library has one ANNUL for a whole-unit annulment and
+for an annulment of words ("szövegrésze … megsemmisíti"), told apart only by the record's
+`old_text` (the annulled words) and `sentences`; the registered driver writes both as the
+engine's whole-unit ANNUL. It also drops the record's `scope` (opening words, closing words,
+title), so a closing-words change searches the whole subtree. `typed` (A3 Phase 2.1) converts by
+one explicit, total table, `CONVERSION`: (record operation, scope, old text present, sentences
+present) -> (engine type, scope). An annulment with old text is ANNUL_TEXT; a record whose scope
+cannot be determined from its own fields (a sentence repeal without words, a scope and sentences
+together, a REPEAL with words) is refused: an UNKNOWN event, always uncertain, with the blocker
+`conversion_refused`. The frozen library is not changed.
+
+  tools/mt_reconstruct_auto.py --records R --index INDEX --mt-view VIEW --out EVENTS.jsonl --manifest M.json [--label L] [--types typed]
 """
 import argparse
 import hashlib
@@ -62,6 +74,53 @@ REASONS = {0: "no_witness", 1: "witness_record", 2: "witness_text", 3: "witness_
            28: "pre_inv_unresolved", 29: "pre_payload_repair"}
 MONTHS = {"január": 1, "február": 2, "március": 3, "április": 4, "május": 5, "június": 6,
           "július": 7, "augusztus": 8, "szeptember": 9, "október": 10, "november": 11, "december": 12}
+
+
+# The conversion table (typed mode): (record operation, scope, old text present, sentences
+# present) -> engine type. The scope is the record's own `scope` (None, "opening", "closing",
+# "title"); sentences become a sentence scope. Total by refusal: a key not here is refused.
+CONVERSION = {}
+for _sc in (None, "opening", "closing", "title"):
+    for _se in (False, True):
+        if _sc is not None and _se:
+            continue  # a region and sentences together: the scope is not determined
+        CONVERSION[("REPLACE_TEXT", _sc, True, _se)] = "REPLACE_TEXT"
+        CONVERSION[("REPEAL_TEXT", _sc, True, _se)] = "REPEAL_TEXT"
+        CONVERSION[("ANNUL", _sc, True, _se)] = "ANNUL_TEXT"
+        CONVERSION[("PRE_COMMENCEMENT_CHANGE", _sc, True, _se)] = "REPLACE_TEXT"
+CONVERSION.update({
+    ("REPEAL", None, False, False): "REPEAL",
+    ("ANNUL", None, False, False): "ANNUL",
+    ("REENACT", None, False, False): "REENACT",
+    ("INSERT", None, False, False): "INSERT",
+    ("REPLACE_TITLE", None, False, False): "REPLACE_TITLE",
+    ("PRE_COMMENCEMENT_CHANGE", None, False, False): "REENACT",
+})
+TEXT_TYPES = {"REPLACE_TEXT", "REPEAL_TEXT", "ANNUL_TEXT", "REPLACE_TITLE"}
+TEXT_SOURCES = {"REPLACE_TEXT", "REPEAL_TEXT", "REPLACE_TITLE"}
+
+
+def check_table():
+    """The table never crosses levels: a text-level source (a text operation, or an operation
+    with old words) gives a text-level type, a unit-level source a unit-level one."""
+    for (op, sc, old, se), t in CONVERSION.items():
+        text_src = op in TEXT_SOURCES or old
+        if text_src != (t in TEXT_TYPES) or (t in TEXT_TYPES and t != "REPLACE_TITLE") != old:
+            raise SystemExit(f"conversion table crosses levels: {(op, sc, old, se)} -> {t}")
+
+
+def convert(r):
+    """(engine type, scope list, conversion record) or (None, None, refusal evidence)."""
+    key = (r["operation"], r.get("scope"), bool(r.get("old_text")), bool(r.get("sentences")))
+    rec = {"source": key[0], "scope": key[1], "old_text": key[2], "sentences": r.get("sentences")}
+    t = CONVERSION.get(key)
+    if t is None:
+        return None, None, rec
+    if key[3]:
+        scopes = [{"kind": "sentence", "n": n} for n in r["sentences"]]
+    else:
+        scopes = [{"kind": key[1] or "whole", "n": None}]
+    return t, scopes, dict(rec, type=t)
 
 
 def reasons(bits):
@@ -113,7 +172,10 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--manifest", required=True)
     ap.add_argument("--label", default="auto")
+    ap.add_argument("--types", choices=("registered", "typed"), default="registered",
+                    help="operation types: as registered, or the typed conversion table (A3 Phase 2.1)")
     a = ap.parse_args()
+    check_table()
     for p in (a.records, a.index, a.mt_view, a.out, a.manifest):
         guard(p)
     prom = {}
@@ -143,7 +205,10 @@ def main():
         q = r["qualification"]
         op = r["operation"]
         pre = op == "PRE_COMMENCEMENT_CHANGE"
-        if pre:
+        conv, scopes = None, None
+        if a.types == "typed":
+            op, scopes, conv = convert(r)
+        elif pre:
             op = "REPLACE_TEXT" if r.get("old_text") else "REENACT"
         c = r.get("commences") or {}
         eff = c.get("date")
@@ -155,14 +220,21 @@ def main():
             "refusal": r.get("refusal"), "verify": r.get("verify")}}]
         if eff is None and certain:
             blockers.append({"code": "time_unresolved", "evidence": {"record": r["ids"]["record"], "commences": c}})
-        sents = r.get("sentences") or [None]
-        for k, n in enumerate(sents):
+        if a.types == "typed" and op is None:
+            certain = False
+            blockers.append({"code": "conversion_refused", "evidence": dict(conv, record=r["ids"]["record"])})
+            op, scopes = "UNKNOWN", [{"kind": "whole", "n": None}]
+        if scopes is None:
+            scopes = [{"kind": "sentence", "n": n} if n else {"kind": "whole", "n": None}
+                      for n in (r.get("sentences") or [None])]
+        for k, sc in enumerate(scopes):
+            n = sc["n"]
             events.append({
                 "id": r["ids"]["record"] + (f":s{n}" if n else ""),
                 "instruction": f'{r["file"]}#{r["instruction"]}',
                 "op": op, "pre_commencement": pre,
                 "targets": ts,
-                "scope": {"kind": "sentence", "n": n} if n else {"kind": "whole", "n": None},
+                "scope": sc,
                 "all_occurrences": False,
                 "old": r.get("old_text"), "new": r.get("new_text"),
                 "context": {"opening": r.get("opening"), "closing": r.get("closing")}
@@ -173,7 +245,8 @@ def main():
                 "certain": certain and eff is not None, "blockers": blockers,
                 "provenance": {"record": r["ids"]["record"], "carrier": r.get("carrier"), "file": r["file"],
                                "issue_span": r.get("issue_span"), "level": q["level"],
-                               "commences": c, "acceptance": r.get("acceptance")}})
+                               "commences": c, "acceptance": r.get("acceptance"),
+                               **({"conversion": conv} if conv is not None else {})}})
     region = {}
     for r, ts in recs:
         cs = r.get("issue_span") or [0, 0]
@@ -208,6 +281,8 @@ def main():
         for e in events:
             f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
     man = {"version": "cik-a3-mt-auto/1", "label": a.label, "base_commencement": base_date,
+           **({"types": "typed", "conversion": {"|".join(map(str, k)): v for k, v in CONVERSION.items()}}
+              if a.types == "typed" else {}),
            "inputs": {k: {"path": os.path.realpath(p), "sha256": sha(p)}
                       for k, p in (("records", a.records), ("index", a.index), ("mt_view", a.mt_view))},
            "open_items": open_items,

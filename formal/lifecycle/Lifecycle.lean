@@ -6,9 +6,10 @@ reference semantics of the experimental reconstruction engine
 * Model (LifecycleDefs.lean). Addresses are paths of (level, label); a
   unit's value is its lifecycle (absent, awaiting commencement, in force,
   repealed, never commenced), its text (tokens) and its title. Events carry
-  an operation (re-enactment, insertion, text replacement and repeal with an
-  exactly-once or every-occurrence flag, title replacement, repeal,
-  annulment, commencement), a target, the pre-commencement flag, the order
+  an operation (re-enactment, insertion, text replacement, repeal and
+  annulment of words with an exactly-once or every-occurrence flag, title
+  replacement, repeal and annulment of a unit, commencement, and the untyped
+  boundary event "unit-level end with words", always refused), a target, the pre-commencement flag, the order
   key (date, phase, promulgation, instrument, position; the phase puts
   pre-commencement changes before commencements on one date), an
   instruction and a certainty flag; an unresolved time is no date.
@@ -39,10 +40,17 @@ reference semantics of the experimental reconstruction engine
     universe agree everywhere;
   - `lifecycle_wf`: on a coherent state an applied operation moves units only
     along design § 2's transitions (with the two of the model notes);
+  - destructive scope (A3 Phase 2.1): `text_existence_frame` (a text-level
+    operation changes no lifecycle), `annulText_as_deleteText` (same text,
+    distinct type), `illScoped_refused`, `destructive_local` (a unit-level
+    end changes only its target's subtree), `scope_attributed` (one step) and
+    `run_scope_attributed` (a whole run: every lifecycle change comes from a
+    unit-level operation on the unit or an ancestor), `run_text_life`;
   - witnesses by `decide`: resolution, the existence counterexample of the
     model notes, every refusal code, atomicity, pre-commencement, a
-    same-date conflict, an unresolved time, locality.
-* Correspondence: 1,180 rows exported by driver.c from the real C
+    same-date conflict, an unresolved time, locality, one per operation type
+    (`witness_scope`).
+* Correspondence: 1,375 rows exported by driver.c from the real C
   (`oneTable0`-`twoTable4`, `coverage`; `decide`, no axioms) and 100,000
   random event lists run against `run` (LifecycleRun.lean, `lean --run`).
 * Not modelled (the C's, tested by test/test_apply.c): text scopes other
@@ -57,10 +65,10 @@ set_option Elab.async false
 namespace CikLifecycle
 
 /-! ## Tables: the C engine (src/apply/apply.c) equals `run` on every row
-LifecycleData.lean exports (`decide`, no axioms). Rows: 20 operation
+LifecycleData.lean exports (`decide`, no axioms). Rows: 25 operation
 templates in 5 variants on two bases (`oneRows0`, `oneRows1`: certain, held,
 unresolved, pre-commencement before and after the act commences); every pair
-of 14 of the templates on one date from two instruments in reverse instrument order
+of 15 of the templates on one date from two instruments in reverse instrument order
 (`twoRows0`), on consecutive dates (`twoRows1`), as one instruction
 (`twoRows2`), the first held (`twoRows3`) or of unresolved time (`twoRows4`). -/
 
@@ -76,10 +84,15 @@ namespace C1
 theorem oneTable0 : ((oneRows0.drop 50).take 50).all checkRow = true := by decide
 end C1
 
+namespace C2
+theorem oneTable0 : ((oneRows0.drop 100).take 50).all checkRow = true := by decide
+end C2
+
 theorem oneTable0 :
     ((oneRows0.drop 0).take 50).all checkRow = true ∧
-    ((oneRows0.drop 50).take 50).all checkRow = true :=
-  ⟨C0.oneTable0, C1.oneTable0⟩
+    ((oneRows0.drop 50).take 50).all checkRow = true ∧
+    ((oneRows0.drop 100).take 50).all checkRow = true :=
+  ⟨C0.oneTable0, C1.oneTable0, C2.oneTable0⟩
 
 namespace C0
 theorem oneTable1 : ((oneRows1.drop 0).take 50).all checkRow = true := by decide
@@ -89,10 +102,15 @@ namespace C1
 theorem oneTable1 : ((oneRows1.drop 50).take 50).all checkRow = true := by decide
 end C1
 
+namespace C2
+theorem oneTable1 : ((oneRows1.drop 100).take 50).all checkRow = true := by decide
+end C2
+
 theorem oneTable1 :
     ((oneRows1.drop 0).take 50).all checkRow = true ∧
-    ((oneRows1.drop 50).take 50).all checkRow = true :=
-  ⟨C0.oneTable1, C1.oneTable1⟩
+    ((oneRows1.drop 50).take 50).all checkRow = true ∧
+    ((oneRows1.drop 100).take 50).all checkRow = true :=
+  ⟨C0.oneTable1, C1.oneTable1, C2.oneTable1⟩
 
 namespace C0
 theorem twoTable0 : ((twoRows0.drop 0).take 50).all checkRow = true := by decide
@@ -110,12 +128,17 @@ namespace C3
 theorem twoTable0 : ((twoRows0.drop 150).take 50).all checkRow = true := by decide
 end C3
 
+namespace C4
+theorem twoTable0 : ((twoRows0.drop 200).take 50).all checkRow = true := by decide
+end C4
+
 theorem twoTable0 :
     ((twoRows0.drop 0).take 50).all checkRow = true ∧
     ((twoRows0.drop 50).take 50).all checkRow = true ∧
     ((twoRows0.drop 100).take 50).all checkRow = true ∧
-    ((twoRows0.drop 150).take 50).all checkRow = true :=
-  ⟨C0.twoTable0, C1.twoTable0, C2.twoTable0, C3.twoTable0⟩
+    ((twoRows0.drop 150).take 50).all checkRow = true ∧
+    ((twoRows0.drop 200).take 50).all checkRow = true :=
+  ⟨C0.twoTable0, C1.twoTable0, C2.twoTable0, C3.twoTable0, C4.twoTable0⟩
 
 namespace C0
 theorem twoTable1 : ((twoRows1.drop 0).take 50).all checkRow = true := by decide
@@ -133,12 +156,17 @@ namespace C3
 theorem twoTable1 : ((twoRows1.drop 150).take 50).all checkRow = true := by decide
 end C3
 
+namespace C4
+theorem twoTable1 : ((twoRows1.drop 200).take 50).all checkRow = true := by decide
+end C4
+
 theorem twoTable1 :
     ((twoRows1.drop 0).take 50).all checkRow = true ∧
     ((twoRows1.drop 50).take 50).all checkRow = true ∧
     ((twoRows1.drop 100).take 50).all checkRow = true ∧
-    ((twoRows1.drop 150).take 50).all checkRow = true :=
-  ⟨C0.twoTable1, C1.twoTable1, C2.twoTable1, C3.twoTable1⟩
+    ((twoRows1.drop 150).take 50).all checkRow = true ∧
+    ((twoRows1.drop 200).take 50).all checkRow = true :=
+  ⟨C0.twoTable1, C1.twoTable1, C2.twoTable1, C3.twoTable1, C4.twoTable1⟩
 
 namespace C0
 theorem twoTable2 : ((twoRows2.drop 0).take 50).all checkRow = true := by decide
@@ -156,12 +184,17 @@ namespace C3
 theorem twoTable2 : ((twoRows2.drop 150).take 50).all checkRow = true := by decide
 end C3
 
+namespace C4
+theorem twoTable2 : ((twoRows2.drop 200).take 50).all checkRow = true := by decide
+end C4
+
 theorem twoTable2 :
     ((twoRows2.drop 0).take 50).all checkRow = true ∧
     ((twoRows2.drop 50).take 50).all checkRow = true ∧
     ((twoRows2.drop 100).take 50).all checkRow = true ∧
-    ((twoRows2.drop 150).take 50).all checkRow = true :=
-  ⟨C0.twoTable2, C1.twoTable2, C2.twoTable2, C3.twoTable2⟩
+    ((twoRows2.drop 150).take 50).all checkRow = true ∧
+    ((twoRows2.drop 200).take 50).all checkRow = true :=
+  ⟨C0.twoTable2, C1.twoTable2, C2.twoTable2, C3.twoTable2, C4.twoTable2⟩
 
 namespace C0
 theorem twoTable3 : ((twoRows3.drop 0).take 50).all checkRow = true := by decide
@@ -179,12 +212,17 @@ namespace C3
 theorem twoTable3 : ((twoRows3.drop 150).take 50).all checkRow = true := by decide
 end C3
 
+namespace C4
+theorem twoTable3 : ((twoRows3.drop 200).take 50).all checkRow = true := by decide
+end C4
+
 theorem twoTable3 :
     ((twoRows3.drop 0).take 50).all checkRow = true ∧
     ((twoRows3.drop 50).take 50).all checkRow = true ∧
     ((twoRows3.drop 100).take 50).all checkRow = true ∧
-    ((twoRows3.drop 150).take 50).all checkRow = true :=
-  ⟨C0.twoTable3, C1.twoTable3, C2.twoTable3, C3.twoTable3⟩
+    ((twoRows3.drop 150).take 50).all checkRow = true ∧
+    ((twoRows3.drop 200).take 50).all checkRow = true :=
+  ⟨C0.twoTable3, C1.twoTable3, C2.twoTable3, C3.twoTable3, C4.twoTable3⟩
 
 namespace C0
 theorem twoTable4 : ((twoRows4.drop 0).take 50).all checkRow = true := by decide
@@ -202,16 +240,21 @@ namespace C3
 theorem twoTable4 : ((twoRows4.drop 150).take 50).all checkRow = true := by decide
 end C3
 
+namespace C4
+theorem twoTable4 : ((twoRows4.drop 200).take 50).all checkRow = true := by decide
+end C4
+
 theorem twoTable4 :
     ((twoRows4.drop 0).take 50).all checkRow = true ∧
     ((twoRows4.drop 50).take 50).all checkRow = true ∧
     ((twoRows4.drop 100).take 50).all checkRow = true ∧
-    ((twoRows4.drop 150).take 50).all checkRow = true :=
-  ⟨C0.twoTable4, C1.twoTable4, C2.twoTable4, C3.twoTable4⟩
+    ((twoRows4.drop 150).take 50).all checkRow = true ∧
+    ((twoRows4.drop 200).take 50).all checkRow = true :=
+  ⟨C0.twoTable4, C1.twoTable4, C2.twoTable4, C3.twoTable4, C4.twoTable4⟩
 
-theorem coverage : oneRows0.length = 100 ∧ oneRows1.length = 100 ∧ twoRows0.length = 196 ∧
-    twoRows1.length = 196 ∧ twoRows2.length = 196 ∧ twoRows3.length = 196 ∧
-    twoRows4.length = 196 := by decide
+theorem coverage : oneRows0.length = 125 ∧ oneRows1.length = 125 ∧ twoRows0.length = 225 ∧
+    twoRows1.length = 225 ∧ twoRows2.length = 225 ∧ twoRows3.length = 225 ∧
+    twoRows4.length = 225 := by decide
 
 theorem isPre_refl (a : Addr) : isPre a a = true := by
   induction a with
@@ -288,17 +331,20 @@ theorem pre_local (U : List Addr) (s1 s2 : St) (e : Event)
   | insert l p an =>
     have hp : s1 (parent e.target) = s2 (parent e.target) := hr _ (by simp [reads, hop])
     cases an with
-    | none => simp [ht, hp]
+    | none => simp [illScoped, ht, hp]
     | some x =>
       have hx : s1 x = s2 x := hr _ (by simp [reads, hop])
-      simp [ht, hp, hx]
+      simp [illScoped, ht, hp, hx]
   | replaceText o n al =>
     have hs : ∀ a ∈ subtree U e.target, s1 a = s2 a := fun a ha => hr a (by simp [reads, hop, ha])
-    simp [ht, occOk, total_local U s1 s2 e.target o hs]
+    simp [illScoped, ht, occOk, total_local U s1 s2 e.target o hs]
   | repealText o al =>
     have hs : ∀ a ∈ subtree U e.target, s1 a = s2 a := fun a ha => hr a (by simp [reads, hop, ha])
-    simp [ht, occOk, total_local U s1 s2 e.target o hs]
-  | _ => simp [ht]
+    simp [illScoped, ht, occOk, total_local U s1 s2 e.target o hs]
+  | annulText o al =>
+    have hs : ∀ a ∈ subtree U e.target, s1 a = s2 a := fun a ha => hr a (by simp [reads, hop, ha])
+    simp [illScoped, ht, occOk, total_local U s1 s2 e.target o hs]
+  | _ => simp [illScoped, ht]
 
 
 /-! ## Soundness of the engine's certainty -/
@@ -628,7 +674,7 @@ theorem replacement_resolves (U : List Addr) d (E : Eng) (e : Event) (lbl : Nat)
   have hpo : preOp U (vals E) e = none := by
     have hl : (E.u e.target).v.life ≠ .absent := by
       intro h; rw [h] at hlive; cases hlive
-    simp [preOp, hop, vals, hlive, hpre, hlab, hl]
+    simp [preOp, illScoped, hop, vals, hlive, hpre, hlab, hl]
   have hun : gUnc [e] = false := by
     cases he : e.eff with
     | none => rw [he] at heff; cases heff
@@ -1363,6 +1409,8 @@ theorem eff_absent (U : List Addr) (s : St) (e : Event) (a : Addr) (ha : a ∉ U
   | annul => simp only; split <;> simp [hs, absentV, endV, endL]
   | replaceText o n al => simp [hs, absentV, live]
   | repealText o al => simp [hs, absentV, live]
+  | annulText o al => simp [hs, absentV, live]
+  | unitWithOld f o => simp [hs]
 
 theorem cstepG_absent (U : List Addr) (g : List Event) (hg : InU U g) (a : Addr) (ha : a ∉ U) :
     ∀ s : St, s a = absentV → cstepG U s g a = absentV := by
@@ -1444,7 +1492,7 @@ theorem lifecycle_wf (U : List Addr) (s : St) (e : Event) (a : Addr) (hpre : pre
   | reenact l p =>
     have hlive : live (s e.target).life = true := by
       unfold preOp at hpre; rw [hop] at hpre
-      simp only at hpre
+      simp only [illScoped, Bool.false_eq_true, ite_false] at hpre
       split at hpre
       · cases hpre
       · split at hpre
@@ -1460,7 +1508,7 @@ theorem lifecycle_wf (U : List Addr) (s : St) (e : Event) (a : Addr) (hpre : pre
   | insert l p an =>
     have hpl : (s e.target).life = .absent ∧ live (s (parent e.target)).life = true := by
       unfold preOp at hpre; rw [hop] at hpre
-      simp only at hpre
+      simp only [illScoped, Bool.false_eq_true, ite_false] at hpre
       split at hpre
       · cases hpre
       · split at hpre
@@ -1476,6 +1524,8 @@ theorem lifecycle_wf (U : List Addr) (s : St) (e : Event) (a : Addr) (hpre : pre
     · exact Trans.refl _
   | replaceText o n al => simp only; split <;> exact Trans.refl _
   | repealText o al => simp only; split <;> exact Trans.refl _
+  | annulText o al => simp only; split <;> exact Trans.refl _
+  | unitWithOld f o => exact Trans.refl _
   | replaceTitle n => simp only; split <;> exact Trans.refl _
   | repeal => simp only; split
               · exact trans_endL _
@@ -1578,6 +1628,228 @@ sections determined. -/
 theorem witness_locality :
     (at_ [ev 1 (.replaceText [2] [7] false) P1 2 false] 2 T).det = true ∧
     (at_ [ev 1 (.insert 2 [⟨[], [6], none⟩] none) P2 2, ev 3 (.replaceText [2] [7] false) P1 2 false] 2 P2).det = true := by
+  decide
+
+/-! ## Destructive scope (A3 Phase 2.1)
+
+A text-level operation never becomes a unit-level one: the types are distinct
+constructors with no conversion, a text-level type never changes a unit's
+existence or lifecycle, every lifecycle change of a run is attributed to a
+unit-level operation on the unit or an ancestor, a unit-level end changes
+only its target's subtree, and an untyped boundary event is refused. -/
+
+/-- **Existence frame**: a text-level operation (ReplaceText, DeleteText,
+AnnulText, ReplaceTitle) changes no unit's lifecycle, so no unit's existence. -/
+theorem text_existence_frame (s : St) (e : Event) (h : textOp e.op = true) (a : Addr) :
+    (effOp s e a).life = (s a).life := by
+  unfold effOp
+  cases hop : e.op with
+  | replaceText o n al => simp only; split <;> rfl
+  | repealText o al => simp only; split <;> rfl
+  | annulText o al => simp only; split <;> rfl
+  | replaceTitle n => simp only; split <;> rfl
+  | _ => simp [hop, textOp] at h
+
+/-- AnnulText has DeleteText's textual effect, and stays a distinct type. -/
+theorem annulText_as_deleteText (s : St) (e : Event) (o : List Nat) (al : Bool) :
+    effOp s { e with op := .annulText o al } = effOp s { e with op := .repealText o al } ∧
+    Op.annulText o al ≠ Op.repealText o al ∧ Op.annulText o al ≠ Op.annul := by
+  refine ⟨?_, ?_, ?_⟩
+  · funext a; simp [effOp]
+  · intro h; cases h
+  · intro h; cases h
+
+/-- An untyped boundary event (a unit-level end with words, a text type with
+none) is refused `scope`, whatever the state. -/
+theorem illScoped_refused (U : List Addr) (s : St) (e : Event) (h : illScoped e.op = true) :
+    preOp U s e = some .scope := by
+  simp [preOp, h]
+
+/-- **Unit-level ends are local**: a repeal or an annulment leaves every unit
+outside its target's subtree as it was, and ends exactly the units inside. -/
+theorem destructive_local (E : Eng) (e : Event) d (h : e.op = .repeal ∨ e.op = .annul) (a : Addr) :
+    (isPre e.target a = false → (aApply E e d).u a = E.u a) ∧
+    (isPre e.target a = true → ((aApply E e d).u a).v = endV (E.u a).v) := by
+  refine ⟨aApply_out E e d a, fun ha => ?_⟩
+  rw [aApply_v E e d a ha]
+  rcases h with h | h <;> simp [effOp, h, ha, vals]
+
+/-- A lifecycle changes only under a unit-level operation, in its target's
+subtree. -/
+theorem life_change_eff (s : St) (e : Event) (a : Addr) (h : (effOp s e a).life ≠ (s a).life) :
+    unitOp e.op = true ∧ isPre e.target a = true := by
+  refine ⟨?_, ?_⟩
+  · cases hop : e.op with
+    | reenact l p => rfl
+    | insert l p an => rfl
+    | repeal => rfl
+    | annul => rfl
+    | commence => rfl
+    | unitWithOld f o => exact absurd (by simp [effOp, hop]) h
+    | replaceText o n al => exact absurd (text_existence_frame s e (by rw [hop]; rfl) a) h
+    | repealText o al => exact absurd (text_existence_frame s e (by rw [hop]; rfl) a) h
+    | annulText o al => exact absurd (text_existence_frame s e (by rw [hop]; rfl) a) h
+    | replaceTitle n => exact absurd (text_existence_frame s e (by rw [hop]; rfl) a) h
+  · cases hp : isPre e.target a with
+    | true => rfl
+    | false => exact absurd (by rw [frame s e a hp]) h
+
+theorem aApply_life_change (E : Eng) (e : Event) d (a : Addr)
+    (h : ((aApply E e d).u a).v.life ≠ (E.u a).v.life) :
+    unitOp e.op = true ∧ isPre e.target a = true := by
+  cases hp : isPre e.target a with
+  | false => rw [aApply_out E e d a hp] at h; exact absurd rfl h
+  | true => rw [aApply_v E e d a hp] at h; exact ⟨(life_change_eff (vals E) e a h).1, rfl⟩
+
+theorem tryG_life_change (U : List Addr) d : ∀ (g : List Event) (E E' : Eng), tryG U d E g = .ok E' →
+    ∀ a, (E'.u a).v.life ≠ (E.u a).v.life → ∃ e ∈ g, unitOp e.op = true ∧ isPre e.target a = true
+  | [], E, E', h, a, hne => by simp [tryG] at h; subst h; exact absurd rfl hne
+  | e :: es, E, E', h, a, hne => by
+    simp only [tryG] at h
+    split at h
+    · cases h
+    · split at h
+      · cases h
+      · by_cases h1 : ((aApply E e d).u a).v.life = (E.u a).v.life
+        · obtain ⟨x, hx, hx'⟩ := tryG_life_change U d es _ _ h a (by rw [h1]; exact hne)
+          exact ⟨x, List.mem_cons_of_mem _ hx, hx'⟩
+        · exact ⟨e, List.mem_cons_self, aApply_life_change E e d a h1⟩
+
+/-- **Attribution, one instruction**: a step changes a unit's lifecycle only
+through a unit-level operation of the instruction on the unit or an ancestor
+(held, refused and uncertain instructions change no value). -/
+theorem scope_attributed (U : List Addr) d (E : Eng) (g : List Event) (a : Addr)
+    (h : ((estepG U d E g).u a).v.life ≠ (E.u a).v.life) :
+    ∃ e ∈ g, unitOp e.op = true ∧ isPre e.target a = true := by
+  unfold estepG at h
+  split at h
+  · exfalso; apply h
+    split <;> simp [markU_v]
+  · split at h
+    · rename_i E' hok; exact tryG_life_change U d g E E' hok a h
+    · exfalso; apply h; simp [markU_v]
+    · exfalso; apply h; simp [markU_v]
+
+theorem markPairs_v (d : Nat) : ∀ (ps : List (List Event × List Event)) (E : Eng) (a : Addr),
+    ((markPairs d E ps).u a).v = (E.u a).v
+  | [], _, _ => rfl
+  | p :: ps, E, a => by
+    show ((markPairs d (markU E (targets p.1 ++ targets p.2) [.conflict (gId p.1), .conflict (gId p.2)] d)
+      ps).u a).v = (E.u a).v
+    rw [markPairs_v d ps _ a, markU_v]
+
+theorem fold_life (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng) (a : Addr),
+    ((gs.foldl (stepN U d) E).u a).v.life ≠ (E.u a).v.life →
+    ∃ g ∈ gs, ∃ e ∈ g, unitOp e.op = true ∧ isPre e.target a = true
+  | [], E, a, h => absurd rfl h
+  | g :: gs, E, a, h => by
+    simp only [List.foldl] at h
+    by_cases h1 : ((stepN U d E g).u a).v.life = (E.u a).v.life
+    · obtain ⟨g', hg', hx⟩ := fold_life U d gs _ a (by rw [h1]; exact h)
+      exact ⟨g', List.mem_cons_of_mem _ hg', hx⟩
+    · rw [stepN, norm_u] at h1
+      exact ⟨g, List.mem_cons_self, scope_attributed U d E g a h1⟩
+
+theorem groupGo_mem : ∀ (es : List Event) (acc : List (List Event)) (g : List Event),
+    g ∈ groupGo es acc → ∀ e ∈ g, e ∈ es ∨ ∃ g' ∈ acc, e ∈ g'
+  | [], acc, g, hg, e, he => by
+    simp only [groupGo, List.mem_reverse] at hg; exact Or.inr ⟨g, hg, he⟩
+  | x :: xs, [], g, hg, e, he => by
+    simp only [groupGo] at hg
+    rcases groupGo_mem xs _ g hg e he with h | ⟨g', hg', he'⟩
+    · exact Or.inl (List.mem_cons_of_mem _ h)
+    · simp at hg'; subst hg'; simp at he'; exact Or.inl (by rw [he']; exact List.mem_cons_self)
+  | x :: xs, c :: acc, g, hg, e, he => by
+    simp only [groupGo] at hg
+    split at hg
+    · split at hg
+      · rcases groupGo_mem xs _ g hg e he with h | ⟨g', hg', he'⟩
+        · exact Or.inl (List.mem_cons_of_mem _ h)
+        · simp only [List.mem_cons] at hg'
+          rcases hg' with rfl | hg'
+          · simp only [List.mem_append, List.mem_singleton] at he'
+            rcases he' with he' | rfl
+            · exact Or.inr ⟨_, List.mem_cons_self, he'⟩
+            · exact Or.inl (List.mem_cons_self)
+          · exact Or.inr ⟨g', List.mem_cons_of_mem _ hg', he'⟩
+      · rcases groupGo_mem xs _ g hg e he with h | ⟨g', hg', he'⟩
+        · exact Or.inl (List.mem_cons_of_mem _ h)
+        · simp only [List.mem_cons] at hg'
+          rcases hg' with rfl | rfl | hg'
+          · simp at he'; exact Or.inl (by rw [he']; exact List.mem_cons_self)
+          · exact Or.inr ⟨_, List.mem_cons_self, he'⟩
+          · exact Or.inr ⟨g', List.mem_cons_of_mem _ hg', he'⟩
+    · rcases groupGo_mem xs _ g hg e he with h | ⟨g', hg', he'⟩
+      · exact Or.inl (List.mem_cons_of_mem _ h)
+      · simp only [List.mem_cons] at hg'
+        rcases hg' with rfl | hg'
+        · simp at he'; exact Or.inl (by rw [he']; exact List.mem_cons_self)
+        · exact Or.inr ⟨g', List.mem_cons_of_mem _ hg', he'⟩
+
+theorem schedule_mem (es : List Event) (t : Nat) (g : List Event) (hg : g ∈ schedule es t) (e : Event)
+    (he : e ∈ g) : e ∈ es := by
+  have hg' : g ∈ groupGo (sortE (es.filter (fun e => decide (date e ≤ t)))) [] := hg
+  rcases groupGo_mem _ [] g hg' e he with h | ⟨_, h, _⟩
+  · exact (List.mem_filter.1 ((sortE_perm _).mem_iff.1 h)).1
+  · cases h
+
+/-- **Attribution, end to end**: every lifecycle change a run makes, from the
+base to any date, comes from a unit-level operation of the input on the unit
+or an ancestor. No text-level operation, at any step, changes a lifecycle. -/
+theorem run_scope_attributed (U : List Addr) (s : St) (es : List Event) (t : Nat) (a : Addr)
+    (h : ((run U s es t).u a).v.life ≠ (s a).life) :
+    ∃ e ∈ es, unitOp e.op = true ∧ isPre e.target a = true := by
+  suffices hb : ∀ (bs : List (List (List Event))) (E : Eng), (∀ b ∈ bs, ∀ g ∈ b, g ∈ schedule es t) →
+      ((bs.foldl (stepBlock U) E).u a).v.life ≠ (E.u a).v.life →
+      ∃ e ∈ es, unitOp e.op = true ∧ isPre e.target a = true by
+    exact hb (blocks (schedule es t)) (initE s) (fun b hb g hg => blocks_mem _ b hb g hg)
+      (by simpa [run, runFrom, initE] using h)
+  intro bs
+  induction bs with
+  | nil => intro E _ h; exact absurd rfl h
+  | cons b bs ih =>
+    intro E hb h
+    simp only [List.foldl] at h
+    by_cases h1 : ((stepBlock U E b).u a).v.life = (E.u a).v.life
+    · exact ih _ (fun b' hb' => hb b' (List.mem_cons_of_mem _ hb')) (by rw [h1]; exact h)
+    · simp only [stepBlock, norm_u, markPairs_v] at h1
+      obtain ⟨g, hg, e, he, hx⟩ := fold_life U (bDate b) b E a h1
+      exact ⟨e, schedule_mem es t g (hb b List.mem_cons_self g hg) e he, hx⟩
+
+/-- A run of text-level (or refused untyped) operations only keeps every
+unit's lifecycle, so every unit's existence. -/
+theorem run_text_life (U : List Addr) (s : St) (es : List Event) (t : Nat)
+    (h : ∀ e ∈ es, unitOp e.op = false) (a : Addr) : ((run U s es t).u a).v.life = (s a).life := by
+  by_cases hc : ((run U s es t).u a).v.life = (s a).life
+  · exact hc
+  · obtain ⟨e, he, hu, _⟩ := run_scope_attributed U s es t a hc
+    rw [h e he] at hu; cases hu
+
+theorem text_not_unit (o : Op) (h : textOp o = true ∨ illScoped o = true) : unitOp o = false := by
+  cases o <;> simp_all [textOp, illScoped, unitOp]
+
+open W in
+/-- Non-vacuity, one witness per type on § 1 (1) (text [2, 3]): AnnulText
+removes the words and the unit stays in force, determined; DeleteText gives
+the same text; ReplaceText; ReEnactUnit; AnnulUnit and RepealUnit end the
+unit and its subtree (§ 1 annulled ends § 1 (1)) and nothing above it; an
+untyped end with words, and AnnulText without words, are refused `scope` and
+change nothing; AnnulText of absent words is refused `occurrence`. -/
+theorem witness_scope :
+    at_ [ev 1 (.annulText [3] false) P1 2] 2 P1 = ⟨⟨.inForce, [2], none⟩, true, [], 0, []⟩ ∧
+    (at_ [ev 1 (.repealText [3] false) P1 2] 2 P1).v = (at_ [ev 1 (.annulText [3] false) P1 2] 2 P1).v ∧
+    (at_ [ev 1 (.replaceText [3] [7] false) P1 2] 2 P1).v = ⟨.inForce, [2, 7], none⟩ ∧
+    (at_ [ev 1 (.reenact 1 [⟨[], [8], none⟩]) P1 2] 2 P1).v = ⟨.inForce, [8], none⟩ ∧
+    (at_ [ev 1 .annul P1 2] 2 P1).v.life = .repealed ∧
+    (at_ [ev 1 .annul P1 2] 2 S).v.life = .inForce ∧
+    (at_ [ev 1 .annul S 2] 2 P1).v.life = .repealed ∧
+    (at_ [ev 1 .repeal P1 2] 2 P1).v.life = .repealed ∧
+    (at_ [ev 1 .repeal P1 2] 2 T).v.life = .inForce ∧
+    at_ [ev 1 (.unitWithOld true [3]) P1 2] 2 P1 = ⟨⟨.inForce, [2, 3], none⟩, false, [.refused 1 .scope], 2, []⟩ ∧
+    (at_ [ev 1 (.unitWithOld false [3]) P1 2] 2 P1).blk = [.refused 1 .scope] ∧
+    (at_ [ev 1 (.annulText [] false) P1 2] 2 P1).blk = [.refused 1 .scope] ∧
+    (at_ [ev 1 (.repealText [] false) P1 2] 2 P1).blk = [.refused 1 .scope] ∧
+    (at_ [ev 1 (.annulText [9] false) P1 2] 2 P1).blk = [.refused 1 .occurrence] := by
   decide
 
 end CikLifecycle
