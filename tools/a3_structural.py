@@ -620,7 +620,81 @@ def cmd_census(a):
     print(json.dumps(out["counts"]))
 
 
+class _TextView(View):
+    def __init__(self, text):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
+            f.write(text)
+        super().__init__(f.name)
+        os.unlink(f.name)
+
+
+def self_test():
+    """Synthetic controls of the extraction and the census (no corpus)."""
+    def reps(text):
+        v = _TextView(text)
+        return [(d["kind"], d["unit"], d["how"], tuple(d["acts"])) for d in struct_repeals(v, abbreviations(v))]
+
+    def mts(text, decision=False):
+        v = _TextView(text)
+        v.decision = decision
+        return [(i["provision"], i["item"]) for i in mt_instructions(v, "TV/2012/1", abbreviations(v))]
+
+    MT_ = "a munka törvénykönyvéről szóló 2012. évi I. törvény"
+    cases = [
+        # the defect: a chapter in a list item, the act in the lead-in
+        (reps(f"10. §\t\t\nHatályát veszti {MT_}\na) 2. § (2) bekezdés b) pontja,\nb) XVII. Fejezete.\n"),
+         [("chapter", "XVII", "chapter", ("TV/2012/1",))]),
+        # inflected and lower case, a range, an /A chapter, a part by word and by numeral
+        (reps(f"3. § Hatályát veszti {MT_} IV–VI. fejezete.\n"), [("chapter", "IV-VI", "chapter_range", ("TV/2012/1",))]),
+        (reps(f"3. § Hatályát veszti {MT_} XI/A. Fejezete.\n"), [("chapter", "XI/A", "chapter", ("TV/2012/1",))]),
+        (reps(f"3. § Hatályát veszti {MT_} Harmadik Része.\n"), [("part", "3", "part_word", ("TV/2012/1",))]),
+        (reps(f"3. § Hatályát veszti {MT_} III. Része.\n"), [("part", "3", "part_number", ("TV/2012/1",))]),
+        # subtitles: by number, by the section they precede, by their words (held: not formed)
+        (reps(f"3. § Hatályát veszti {MT_}\na) 101. alcíme,\nb) 227. §-át megelőző alcím,\nc) „Vegyes” alcíme.\n"),
+         [("subtitle", "101", "subtitle_number", ("TV/2012/1",)), ("subtitle", "227", "subtitle_before_section", ("TV/2012/1",)),
+          ("subtitle", "Vegyes", "subtitle_title", ("TV/2012/1",))]),
+        # a chapter inside a part (chapters restart per part in some acts)
+        (reps("62. § (1) Hatályát veszti a Munka Törvénykönyvéről szóló 1992. évi XXII. törvény Harmadik Rész XII. Fejezete.\n"),
+         [("chapter", "XII", "chapter_in_part:Harmadik", ("TV/1992/22",))]),
+        # not structural repeals: the chapter's title, words in it, an annex's chapter
+        (reps(f"3. § Hatályát veszti {MT_} XVII. Fejezetének címe.\n"), []),
+        (reps(f"3. § Hatályát veszti {MT_} XVII. Fejezetében a „munkáltató” szövegrész.\n"), []),
+        (reps(f"3. § Hatályát veszti {MT_} 1. melléklet II. fejezete.\n"), []),
+        # an abbreviation defined for the act; one defined for a decree that names the act is not
+        (reps(f"1. § {MT_} (a továbbiakban: Mt.) szerint.\n2. § Hatályát veszti az Mt. XVII. Fejezete.\n"),
+         [("chapter", "XVII", "chapter", ("TV/2012/1",))]),
+        (reps(f"1. § A {MT_} végrehajtásáról szóló 1/2013. (I. 1.) Korm. rendelet (a továbbiakban: R.) szerint.\n"
+              "2. § Hatályát veszti az R. II. fejezete.\n"), [("chapter", "II", "chapter", ())]),
+        # census: the act inside another act's title is not cited
+        (mts(f"327. §\t\t\nHatályát veszti {MT_} hatálybalépésével összefüggő átmeneti rendelkezésekről és\n"
+             "törvénymódosításokról szóló 2012. évi LXXXVI. törvény 19/A. §-a.\n"), []),
+        # census: payload and context words never cite
+        (mts("7. §\t\t\nA Kjt. 25. § (3) bekezdés b) pontja helyébe a következő rendelkezés lép:\n"
+             f"[A munkáltató köteles az Mt. 29. § szerint]\n„b) {MT_} szerint”\n"), []),
+        # census: a wrapped reference is no list item; a digraph list continues
+        (mts(f"5. § A{MT_[1:]}\na) 1. §-a helyébe a következő rendelkezés lép,\nb) 2. §-a hatályát veszti,\nc) 3. §-a hatályát veszti,\n"
+             "cs) 4. §-a hatályát veszti,\nd) 5. § (1) bekezdés\ng) pontja hatályát veszti.\n"),
+         [("s:5", "a"), ("s:5", "b"), ("s:5", "c"), ("s:5", "cs"), ("s:5", "d")]),
+        # census: a Constitutional Court decision, operative part only, point by point
+        (mts("Az Alkotmánybíróság 1/2099. (I. 1.) AB határozata\nh a t á r o z a t o t:\n"
+             "1. Az Alkotmánybíróság megállapítja, hogy a Kúria ítélete alaptörvény-ellenes, ezért azt megsemmisíti.\n"
+             f"2. Az Alkotmánybíróság {MT_} 205. § (1) bekezdése elleni panaszt visszautasítja.\n"
+             f"3. Az Alkotmánybíróság {MT_} 65. § (5) bekezdését megsemmisíti.\nI n d o k o l á s\n"
+             f"[1] Az Mt. 66. §-át megsemmisíti az indítvány szerint.\n", True),
+         [("decision:3", None)]),
+    ]
+    bad = [(i, got, want) for i, (got, want) in enumerate(cases) if got != want]
+    for i, got, want in bad:
+        print(f"a3_structural self-test: case {i}: got {got}, want {want}")
+    if bad:
+        sys.exit(1)
+    print(f"a3_structural self-test: {len(cases)} cases passed")
+
+
 def main():
+    if sys.argv[1:] == ["--self-test"]:
+        return self_test()
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("records")
