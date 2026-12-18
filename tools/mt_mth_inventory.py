@@ -100,7 +100,7 @@ CHANGE = re.compile(r"(?:a következő|az alábbi) szöveggel lép hatályba|hel
 
 
 def guard(path):
-    p = os.path.realpath(path)
+    p = os.path.realpath(path).replace("\\", "/")  # Windows separators
     for f in FORBIDDEN:
         if f in p:
             sys.exit(f"refused: {path} is outside this tool's inputs ({f})")
