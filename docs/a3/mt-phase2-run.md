@@ -56,7 +56,44 @@ decision, and no such decision is in the ledger. They count in no stratum.
 
 ## 2. Mode runs
 
-(Pending.)
+### 2.1 Engine and inputs
+
+**Engine.** `build/amend-apply` at a7e2b10. CI run 50233456816 passed all 14 jobs, including
+`formal (A3)` (the lifecycle model and its correspondence) and both Windows jobs.
+
+**Dates (47).** The 12 main dates, the 8 pair dates and the 40 ledger commencement dates plus
+2022-06-01, merged.
+
+**Events:**
+
+| Mode | Events | Certain | Uncertain | Events SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| A | 343 | 249 | 94 | `4f39f8e7…` |
+| B | 343 | 249 | 94 | `54bdcabf…` |
+| C | 382 | 377 | 5 | `72540d86…` |
+
+**Sealed.** Every input and output digest is in `modes/<M>/run-manifest.json`, and the
+outputs are read-only.
+
+| Manifest | SHA-256 |
+| --- | --- |
+| A | `323127b0…` |
+| B | `f46aaf3f…` |
+| C | `da9127be…` |
+
+### 2.2 Deterministic replay: 100%
+
+The driver and engine steps were repeated in Docker `ubuntu:24.04` with gcc 13.3, from
+`git archive` of b5ada4a. All 3 event files and all 141 state files (47 per mode) are
+byte-identical to the macOS arm64 (Apple clang) run.
+
+### 2.3 Variants (not registered modes; reported separately)
+
+| Variant | What it changes | Status |
+| --- | --- | --- |
+| `B-phase0b` | Phase 0b records (fix/a3-phase0b 8470539, CI run 50174007806 green) | pre-registered as a separate variant |
+| `C-carrier` | mode C with an instruction's atomic group set to its carrier unit (for example 175. § (34)) instead of its carrier section | post hoc, after the registered C run showed that 2013/252 § 175's 43 operations are held together by one refused payload |
+| `opt-A`, `opt-B`, `opt-C` | each mode with its held events applied as proposed (counterfactual) | the "withheld text" for P only (C5) |
 
 ## 3. Clarifications and deviations
 
@@ -88,3 +125,34 @@ decision, and no such decision is in the ledger. They count in no stratum.
   a section re-enacted after an uncertain change to one of its paragraphs.
 - This is the engine registered in §1 of the pre-registration. It is reported as it is, and its
   effect on determination is reported in §2.
+
+**C5. The withheld text in P (§7).**
+- The registration measures "the share of uncertain unit-dates whose withheld text would have
+  been correct", but does not say what that text is.
+- It is the text of the counterfactual run `opt-<mode>`: the mode's held events with a date
+  and a payload, applied as proposed.
+- Events without a date or a payload, and refusals, stay unapplied, so some P items have no
+  candidate text. They are reported separately.
+- In A and B, 91 events were applied this way. In C, only 1: its other held events have no
+  payload.
+
+**C6. P allocation (§5).**
+- The 60 are split equally over the non-empty blocker families, and any remainder goes to the
+  families with room.
+- P is drawn from each mode's states, and the readers never see them.
+- A and B have identical states, but their P samples have different seeds.
+
+**D1. Mode C driver: chapter targets (deviation).**
+- The registered driver passed the ledger's "XVII. Fejezet" (2016/49 repeal of chapter XVII)
+  to the engine unchanged.
+- The engine refused the whole event file with `bad address`, and produced no output.
+- b5ada4a maps it to `fejezet:XVII`, the only change. It was made before any mode C output
+  existed. Modes A and B were not affected.
+
+**D2. Provenance output (deviation).**
+- The registered engine's states have no per-unit provenance, so "Provenance: 100%" cannot be
+  computed from them.
+- c0f506d makes the harness also write `DATE.applied.json`, the applied event ids in
+  application order. The engine (`src/apply`, under `formal/lifecycle`) is unchanged.
+- Rerun at c0f506d, all 141 sealed state files are byte-identical. The applied lists are kept
+  in `phase2/provenance/<M>/`.
