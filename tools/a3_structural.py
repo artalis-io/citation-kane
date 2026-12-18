@@ -624,7 +624,8 @@ def cmd_census(a):
 class _TextView(View):
     def __init__(self, text):
         import tempfile
-        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
+        # newline="": the views have LF line ends on every host (Windows text mode would write CRLF)
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8", newline="") as f:
             f.write(text)
         super().__init__(f.name)
         os.unlink(f.name)
