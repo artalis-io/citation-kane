@@ -1013,7 +1013,8 @@ static void load_conditional(const char *path) {
 
 /* The entry-into-force dimension of a lifecycle (A3 Phase 2.2): not enacted, not yet in force,
  * in force, no longer in force (repealed), never in force (repealed before commencement). */
-static const char *const force_names[] = {"not_enacted", "not_yet", "in_force", "no_longer", "never"};
+static const char *const force_names[] = {"not_enacted", "not_yet", "in_force", "no_longer",
+                                          "never"};
 
 static void write_units(const ap_state *st, FILE *f, const ev_meta *mt, uint32_t date) {
     for (size_t i = 0; i < st->n; i++) {

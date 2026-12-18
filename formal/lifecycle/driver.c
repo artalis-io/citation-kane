@@ -53,9 +53,9 @@ typedef struct {
     int pre, has_eff;
     unsigned eff, prom, inst, pos;
     int certain;
-    int co;          /* held with a content-only doubt (correction 7); a commencement's doubt
-                        on its date only (A3 Phase 2.2) */
-    unsigned nex;    /* op 7: the exceptions */
+    int co;       /* held with a content-only doubt (correction 7); a commencement's doubt
+                     on its date only (A3 Phase 2.2) */
+    unsigned nex; /* op 7: the exceptions */
     L_addr ex[3];
 } L_ev;
 
@@ -1348,70 +1348,70 @@ static void com_tables(void) {
     printf("\ndef comRows0 : List String := [");
     first = 1;
     for (unsigned gu = 0; gu < 2; gu++)
-    for (unsigned x = 0; x < 4; x++)
-        for (unsigned c = 0; c < 4; c++)
-            for (unsigned p = 0; p < (gu ? 1u : 5u); p++)
-                for (unsigned t = 1; t <= 5; t++) {
-                    L_ev ev[3];
-                    size_t ne = 0;
-                    ev[ne] = commence0();
-                    ev[ne].eff = 2;
-                    ev[ne].prom = gu ? 2 : 1;
-                    if (gu) {
-                        ev[ne].has_eff = 0;
-                        ev[ne].certain = 0;
-                        ev[ne].co = 1;
-                    }
-                    if (x == 1 || x == 3)
-                        ev[ne].ex[ev[ne].nex++] = A1(2);
-                    if (x == 2)
-                        ev[ne].ex[ev[ne].nex++] = A2(1, 1);
-                    if (x == 3)
-                        ev[ne].ex[ev[ne].nex++] = A1(1);
-                    ne++;
-                    if (c) {
-                        L_ev *e = &ev[ne++];
-                        memset(e, 0, sizeof *e);
-                        e->op = 7;
-                        e->target = A1(2);
-                        e->prom = c == 2 ? 4 : 1;
-                        e->has_eff = c != 2;
-                        e->eff = 4;
-                        e->certain = c == 1;
-                        e->co = c == 2 || c == 3;
-                        e->inst = 2;
-                        e->instr = 2;
-                        e->pos = 1;
-                    }
-                    if (p) {
-                        L_ev *e = &ev[ne++];
-                        memset(e, 0, sizeof *e);
-                        if (p == 1) {
-                            e->op = 2;
-                            e->target = A1(2);
-                            set_list(e->old, &e->nold, t4, 1);
-                            set_list(e->nw, &e->nnew, t6, 1);
-                            e->pre = 1;
-                        } else if (p == 2) {
-                            e->op = 5;
-                            e->target = A1(2);
-                        } else if (p == 3) {
-                            tmpl(18, e);
-                            e->pre = 1;
-                        } else {
-                            tmpl(6, e);
-                            e->pre = 1;
+        for (unsigned x = 0; x < 4; x++)
+            for (unsigned c = 0; c < 4; c++)
+                for (unsigned p = 0; p < (gu ? 1u : 5u); p++)
+                    for (unsigned t = 1; t <= 5; t++) {
+                        L_ev ev[3];
+                        size_t ne = 0;
+                        ev[ne] = commence0();
+                        ev[ne].eff = 2;
+                        ev[ne].prom = gu ? 2 : 1;
+                        if (gu) {
+                            ev[ne].has_eff = 0;
+                            ev[ne].certain = 0;
+                            ev[ne].co = 1;
                         }
-                        e->has_eff = 1;
-                        e->eff = 3;
-                        e->prom = 1;
-                        e->certain = 1;
-                        e->inst = 3;
-                        e->instr = 3;
-                        e->pos = 1;
+                        if (x == 1 || x == 3)
+                            ev[ne].ex[ev[ne].nex++] = A1(2);
+                        if (x == 2)
+                            ev[ne].ex[ev[ne].nex++] = A2(1, 1);
+                        if (x == 3)
+                            ev[ne].ex[ev[ne].nex++] = A1(1);
+                        ne++;
+                        if (c) {
+                            L_ev *e = &ev[ne++];
+                            memset(e, 0, sizeof *e);
+                            e->op = 7;
+                            e->target = A1(2);
+                            e->prom = c == 2 ? 4 : 1;
+                            e->has_eff = c != 2;
+                            e->eff = 4;
+                            e->certain = c == 1;
+                            e->co = c == 2 || c == 3;
+                            e->inst = 2;
+                            e->instr = 2;
+                            e->pos = 1;
+                        }
+                        if (p) {
+                            L_ev *e = &ev[ne++];
+                            memset(e, 0, sizeof *e);
+                            if (p == 1) {
+                                e->op = 2;
+                                e->target = A1(2);
+                                set_list(e->old, &e->nold, t4, 1);
+                                set_list(e->nw, &e->nnew, t6, 1);
+                                e->pre = 1;
+                            } else if (p == 2) {
+                                e->op = 5;
+                                e->target = A1(2);
+                            } else if (p == 3) {
+                                tmpl(18, e);
+                                e->pre = 1;
+                            } else {
+                                tmpl(6, e);
+                                e->pre = 1;
+                            }
+                            e->has_eff = 1;
+                            e->eff = 3;
+                            e->prom = 1;
+                            e->certain = 1;
+                            e->inst = 3;
+                            e->instr = 3;
+                            e->pos = 1;
+                        }
+                        row(base, nb, ev, ne, t);
                     }
-                    row(base, nb, ev, ne, t);
-                }
     printf("]\n");
 }
 

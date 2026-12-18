@@ -802,8 +802,10 @@ static void test_commencement(void) {
      * the day before, of and after each date (the date itself inclusive) */
     ev(AP_OP_COMMENCE, "§ 2", NULL, NULL, ACT2, 1);
     static const uint32_t days[] = {20990630, ACT, 20990702, 20991231, ACT2, 21000102};
-    static const uint8_t s2[] = {AP_AWAITING, AP_AWAITING, AP_AWAITING, AP_AWAITING, AP_IN_FORCE, AP_IN_FORCE};
-    static const uint8_t s1[] = {AP_AWAITING, AP_IN_FORCE, AP_IN_FORCE, AP_IN_FORCE, AP_IN_FORCE, AP_IN_FORCE};
+    static const uint8_t s2[] = {AP_AWAITING, AP_AWAITING, AP_AWAITING,
+                                 AP_AWAITING, AP_IN_FORCE, AP_IN_FORCE};
+    static const uint8_t s1[] = {AP_AWAITING, AP_IN_FORCE, AP_IN_FORCE,
+                                 AP_IN_FORCE, AP_IN_FORCE, AP_IN_FORCE};
     for (int k = 0; k < 6; k++) {
         EXPECT(life_on(days[k], "§ 2", "§ 2") == s2[k], "§ 2 on day %d", k);
         EXPECT(life_on(days[k], "§ 2", "§ 1 (2) a)") == s1[k], "§ 1 (2) a) on day %d", k);
@@ -814,8 +816,9 @@ static void test_commencement(void) {
     ap_state st;
     crun(&st, ACT, "§ 1 (2)", NULL);
     EXPECT(U(&st, "§ 1")->life == AP_IN_FORCE && U(&st, "§ 1 (1)")->life == AP_IN_FORCE &&
-               U(&st, "§ 1 (2)")->life == AP_AWAITING && U(&st, "§ 1 (2) b)")->life == AP_AWAITING &&
-               U(&st, "§ 1 (2)")->det && U(&st, "§ 1 (2)")->wd,
+               U(&st, "§ 1 (2)")->life == AP_AWAITING &&
+               U(&st, "§ 1 (2) b)")->life == AP_AWAITING && U(&st, "§ 1 (2)")->det &&
+               U(&st, "§ 1 (2)")->wd,
            "a paragraph's exception");
     cik_ap_state_free(&st);
     reset();
@@ -838,7 +841,8 @@ static void test_commencement(void) {
     nev--;
     cik_ap_event_free(&A, &events[nev]);
     crun(&st, ACT2, NULL, NULL);
-    EXPECT(has_blk(U(&st, "§ 2"), AP_B_REFUSED, AP_R_STATE), "pre-commencement change of a unit in force");
+    EXPECT(has_blk(U(&st, "§ 2"), AP_B_REFUSED, AP_R_STATE),
+           "pre-commencement change of a unit in force");
     cik_ap_state_free(&st);
     reset();
     /* a repeal before commencement: never commenced; its own commencement is no refusal */
@@ -887,8 +891,8 @@ static void test_commencement(void) {
         ap_status ts;
         cik_ap_status(&st, u, NULL, 0, ACT2, &ts);
         EXPECT(!u->det && !u->ex && u->wd == (fo == 1) && !ts.t && u->life == AP_AWAITING,
-               "an unresolved commencement (force only %d): det %d ex %d wd %d t %d", fo, u->det, u->ex,
-               u->wd, ts.t);
+               "an unresolved commencement (force only %d): det %d ex %d wd %d t %d", fo, u->det,
+               u->ex, u->wd, ts.t);
         EXPECT(cik_ap_force_open(&st, u) == (fo == 1), "force open (%d)", fo);
         EXPECT(U(&st, "§ 1")->det && U(&st, "§ 3")->det && U(&st, "§ 1")->life == AP_IN_FORCE &&
                    !cik_ap_time_open(&st, U(&st, "§ 3")),
@@ -907,8 +911,8 @@ static void test_commencement(void) {
         exit(1);
     EXPECT(U(&st, "§ 2")->det && U(&st, "§ 2")->ex && !cik_ap_time_open(&st, U(&st, "§ 2")),
            "the excepted unit is untouched");
-    EXPECT(!U(&st, "§ 1 (1)")->ex && U(&st, "§ 1 (1)")->wd && cik_ap_time_open(&st, U(&st, "§ 1 (1)")) &&
-               !U(&st, "")->ex && U(&st, "")->wd,
+    EXPECT(!U(&st, "§ 1 (1)")->ex && U(&st, "§ 1 (1)")->wd &&
+               cik_ap_time_open(&st, U(&st, "§ 1 (1)")) && !U(&st, "")->ex && U(&st, "")->wd,
            "the reach's wording known, its entry into force not");
     cik_ap_state_free(&st);
     reset();
