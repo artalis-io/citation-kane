@@ -437,7 +437,7 @@ def group_independent(cands, cont):
     return sorted(comps.values()), fails, held
 
 
-def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None):
+def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None, annul_words="whole"):
     """Ledger to engine events. Returns (events, annotations, extra manifest fields)."""
     views = {}
     det = {}
@@ -474,6 +474,14 @@ def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None):
             else:
                 blockers.append({"code": "time_unresolved", "evidence": {"ledger": lid, "commences": com}})
         op = o["operation"]
+        words_annul = None
+        if annul_words == "text" and op == "ANNUL" and (o.get("scope") or "").lower().startswith("words") \
+                and (o.get("old_text") or "").strip():
+            # A Constitutional Court decision that annuls words ("… szövegrésze … megsemmisíti")
+            # removes those words; the unit stays in force. Passed as a whole-unit ANNUL it would
+            # end the unit. Mapped to REPEAL_TEXT of the annulled words, recorded in provenance.
+            op = "REPEAL_TEXT"
+            words_annul = {"ledger_operation": "ANNUL", "scope": o.get("scope"), "words": o.get("old_text")}
         pre = inst == "TV/2012/86" and "lép hatályba" in (o.get("evidence") or "")
         new, spans, lab, vrel = None, [], None, None
         if op in ("REENACT", "INSERT", "REPLACE_TITLE") or (op == "REPLACE_TEXT" and o.get("new_text_head")):
@@ -516,6 +524,8 @@ def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None):
                     "commences": com, "determination": prov_time}
             if lab:
                 prov["label_recovered"] = lab
+            if words_annul:
+                prov["annulment_of_words"] = words_annul
             events.append({
                 "id": lid + (f":s{sc['n']}" if sc["kind"] == "sentence" else ""),
                 "instruction": f"{inst}#{o['carrier'] if instruction == 'carrier' else group}",
@@ -680,6 +690,17 @@ def self_test():
         ev, _, extra = build(L, idx, d, {}, "section", "off", None)
         assert ev[1]["new"] == "Első szöveg." and "label_recovered" not in ev[1]["provenance"]
         assert {e["instruction"] for e in ev[1:]} == {"TV/2020/1#1"} and extra == {}
+    # -- annulment of words: REPEAL_TEXT only with --annul-words text, and only for "words"
+    L = {"first_order": [
+        {"instrument": "TV/2020/1", "carrier": "rendelkező rész", "section": None, "operation": "ANNUL",
+         "mt_unit": "§ 65 (5)", "scope": "words", "old_text": "a felmondás előtt", "commences": "2020-02-01"},
+        {"instrument": "TV/2020/1", "carrier": "rendelkező rész", "section": None, "operation": "ANNUL",
+         "mt_unit": "§ 65 (6)", "scope": None, "old_text": None, "commences": "2020-02-01"}]}
+    ev, _, _ = build(L, idx, "/nonexistent", {}, "section", "off", None, "text")
+    assert [e["op"] for e in ev[1:]] == ["REPEAL_TEXT", "ANNUL"], ev
+    assert ev[1]["old"] == "a felmondás előtt" and ev[1]["provenance"]["annulment_of_words"]["words"] == "a felmondás előtt"
+    ev, _, _ = build(L, idx, "/nonexistent", {}, "section", "off", None)
+    assert [e["op"] for e in ev[1:]] == ["ANNUL", "ANNUL"], ev
     print("mt_ledger_records: self-test passed")
 
 
@@ -696,6 +717,9 @@ def main():
                          "variant) or the carrier units whose independence is established (correction 6)")
     ap.add_argument("--labels", choices=("off", "view"), default="off",
                     help="recover a unit label the ledger's head starts after from the view (correction 5)")
+    ap.add_argument("--annul-words", choices=("whole", "text"), default="whole",
+                    help="a Constitutional Court annulment of words: a whole-unit ANNUL (registered) or "
+                         "REPEAL_TEXT of the annulled words (Phase 2.1)")
     ap.add_argument("--base", help="the base tree (cik-apply-base/1), for --instruction independent")
     a = ap.parse_args()
     if a.self_test:
@@ -712,7 +736,8 @@ def main():
         x = json.loads(line)
         idx[x["key"]] = x
     cont = containers(json.load(open(a.base))["units"]) if a.base else None
-    events, annotations, extra = build(L, idx, os.path.dirname(a.index), lex, a.instruction, a.labels, cont)
+    events, annotations, extra = build(L, idx, os.path.dirname(a.index), lex, a.instruction, a.labels, cont,
+                                       a.annul_words)
     with open(a.out, "w", encoding="utf-8") as f:
         for e in events:
             f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
