@@ -179,7 +179,7 @@ def run_mutants(area, spec, a, lean):
     muts = spec.get("c_mutants", [])
     if a.mutant_shard:  # shard K of N: the mutants whose index is K-1 modulo N
         k, n = a.mutant_shard
-        muts = [m for i, m in enumerate(muts) if i % n == k - 1]
+        muts = [muts[i] for i in shard_indices(len(muts), k, n)]
         print(f"formal {area}: mutant shard {k}/{n}: {len(muts)} of {len(spec.get('c_mutants', []))}", flush=True)
     for m in muts:
         with tempfile.TemporaryDirectory() as tmp:
@@ -320,6 +320,12 @@ def fetch(dest):
     if not (dest / spec["dir"]).exists():
         subprocess.run(["tar", "--zstd", "-xf", str(archive), "-C", str(dest)], check=True)
     print(f"CIK_LEAN={dest / spec['dir'] / 'bin' / 'lean'}")
+
+
+def shard_indices(count, k, n):
+    """The mutant indices shard K of N runs (tools/test_formal_shards.py checks that the
+    shards CI runs cover every registered mutant exactly once)."""
+    return [i for i in range(count) if i % n == k - 1]
 
 
 def shard(v):

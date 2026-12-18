@@ -221,6 +221,7 @@ check: all gold-check abbrev-check
 	$(BUILD)/test_apply
 	$(PYTHON) -I tools/apply_mutants.py
 	$(PYTHON) -I tools/test_ledger_integrity.py
+	$(PYTHON) -I tools/test_formal_shards.py
 	$(PYTHON) -I tools/mt_scope_census.py --self-test
 	$(PYTHON) -I tools/find_amendments.py --self-test --scanner $(BUILD)/cik-scan$(EXE) --quote-dump $(BUILD)/quote-dump$(EXE)
 	$(PYTHON) -I tools/amend_score.py --self-test
