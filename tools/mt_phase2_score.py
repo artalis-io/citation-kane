@@ -51,10 +51,13 @@ def load_state(d, mode, date):
 
 
 def containers(base_units):
-    """section address -> [subtitle, chapter, part] containing it, by document order."""
+    """section address -> [subtitle, chapter, part] containing it, by document order.
+
+    Document order is byte order (`spans.text[0]`): the base tree's unit list is nested, not in
+    document order (erratum 2026-12-18; alcím:2 at byte 400 is listed before § 1 at byte 152)."""
     cur = {"part": None, "chapter": None, "subtitle": None}
     out = {}
-    for u in base_units:
+    for u in sorted(base_units, key=lambda u: (u.get("spans") or {}).get("text", [0])[0]):
         k = u["kind"]
         if k == "part":
             cur = {"part": u["address"], "chapter": None, "subtitle": None}
