@@ -159,6 +159,9 @@ def target_of(u):
     m = re.match(r"(\d+(?:/[A-Z])?)\.\s*alcím", u)
     if m:
         return "alcim:" + m.group(1)
+    m = re.match(r"([IVXLC]+)\.\s*fejezet$", u, re.I)
+    if m:
+        return "fejezet:" + m.group(1)
     m = re.match(r"(§\s*\d+(?:/[A-Z])?(?:\s*\(\d+[a-z]?\))?(?:\s*[a-z]{1,2}\))?(?:\s*[a-z]{2}\))?)", u)
     return norm(m.group(1)) if m else u
 
