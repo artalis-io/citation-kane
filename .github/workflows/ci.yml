@@ -8,11 +8,19 @@ on:
 permissions:
   contents: read
 
+# Scheduling only (the org's 20-job limit is shared across its repositories): a newer push to
+# the same branch cancels the older run, except on main; every job still runs on the exact
+# pushed commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 # The library has no dependencies and no models; every job builds from the
 # checkout. Action pins follow Xlm Rose's workflow.
 jobs:
   host:
     name: Host (${{ matrix.os }}, ${{ matrix.cc }})
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -29,6 +37,7 @@ jobs:
 
   sanitizers:
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: AddressSanitizer + UndefinedBehaviorSanitizer (tests, scores)
@@ -43,12 +52,14 @@ jobs:
   thread-sanitizer:
     # ubuntu-22.04: TSan's shadow mapping and 24.04's mmap randomisation conflict.
     runs-on: ubuntu-22.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: make -j4 thread-sanitize CC=clang
 
   lint:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: pipx install clang-format==22.1.8
@@ -65,6 +76,8 @@ jobs:
     timeout-minutes: 150
     strategy:
       fail-fast: false
+      # at most four formal jobs at once (the A3 proofs and the 12 mutant shards among them)
+      max-parallel: 4
       matrix:
         areas:
           - {name: "A2c", args: "--skip ingest --skip qualify --skip payload --skip completeness --skip lifecycle"}
@@ -105,6 +118,7 @@ jobs:
     # the ABI and export checks. MSVC is not supported yet.
     name: Windows native (${{ matrix.cc }})
     runs-on: windows-2022
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
