@@ -145,10 +145,10 @@ Each follows the model and narrows behaviour; none widens what the engine determ
 
 | | db16743 | +commencement | +mth | +ownership | +chapter | integration | total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| theorems (checks.json) | 79 | +23 | +12 | +9 | +10 | +11 | **144** |
+| theorems (checks.json) | 79 | +23 | +12 | +9 | +10 | +11 | **144** (147 with § 10) |
 | axiom-free | 32 | +6 | +3 | 0 | +2 | +3 | **46** |
-| C mutants (formal) | 28 | +9 | +8 | 0 | +7 | +2 | **54** |
-| apply_mutants | 65 | | | | | | **87** (all rejected) |
+| C mutants (formal) | 28 | +9 | +8 | 0 | +7 | +2 | **54** (55 with § 10) |
+| apply_mutants | 65 | | | | | | **87** (88 with § 10; all rejected) |
 
 Integration theorems (11): `invComTable`, `gate_hold_not_force`, `gate_apply_keeps`,
 `gate_keeps_exceptions`, `force_needs_evidence`, `dims_sound_inv`, `witness_inventory_commence`,
@@ -171,6 +171,7 @@ invComTable, invHistTable. `tools/test_formal_shards.py`: 54 mutants over 8 shar
 | d2e263d (merge 3) | `--no-mutants` | pass: Lifecycle.lean 1,507 s, axioms, differential 0 disagreements |
 | 617563e (merge 4 + tool option) | `--no-mutants` | pass: Lifecycle.lean 1,244 s (peak 2.2 GB), axioms (46 axiom-free), differential 0 disagreements |
 | 617563e | mutant 54/54 `inert-insertion-creates-member` (new) | rejected in invHistTable (1,187 s) |
+| 4518786 (§ 10 controls) | `--no-mutants` (Lifecycle.lean 1,197 s, axioms, differential); mutant 55/55 `held-commencement-content-only-keeps-lifecycle` | pass; rejected in comTable0 (1,079 s) |
 | 3df6181, 292234d (merge 5, conservation tool) | no C, Lean or source-map change (tools and tests only); `make check` incl. the conservation self-test with the new inert case, the guard cases and the regression fixture | pass |
 | 617563e | `make check` (apply_mutants 86/86, test_formal_shards, consensus self-test 4/4, structural self-test 18, test_mth_inventory), `make lint`, `make abi-check`, `make abbrev-check`, `make CC=gcc-14 BUILD=build/gcc14` | all pass |
 
@@ -504,3 +505,136 @@ same decision (§ 8).
 | 347bf59 (twelve shards, merge 5, conservation interaction, receipt) | 50480564142 | cancelled: every job passed except A3 mutant shard 2/12, cancelled at the 90-minute limit after rejecting the 4 mutants it reached (5 per shard at 15-20 minutes each on the hosted runner); all other 11 shards passed |
 | 99ea875 (§ 15 (1) regression, properties) | 50486804398 | cancelled by the integrator: superseded by the timeout fix |
 | 12b662c (formal job limit 150 minutes) | 50491072691 | see the final report |
+
+## 10. Final authorised items (after acceptance of the development results)
+
+### 10.1 Pre-commencement wording is the main configuration
+
+From here on `p22int-{m}` reads Mth. 85. § (3), (9), (10) with `--postponed pre`; the earlier main
+configuration is kept as `p22int-nopre-{m}`. The new runs are under `eval/a3/p22/runs-final/`;
+every directory under `eval/a3/p22/runs/` is unchanged (it was scored).
+
+**Qualification (1a).** View `2012-080/01.txt` (TV/2012/86). Offsets are the inventory's
+character offsets, with UTF-8 byte offsets in brackets.
+
+| Provision | Instruction (formula) | Payload | Target |
+| --- | --- | --- | --- |
+| 85. § (3) | "(3) Az Mt. 53. § (2) bekezdése a következő szöveggel lép hatályba:" 215047–215113 [243445–243518] | 215115–215538 [243522–243989] | Mt. 53. § (2) |
+| 85. § (9) | "(9) Az Mt. 122. § (2) bekezdése a következő szöveggel lép hatályba:" 219255–219322 [248120–248194] | 219324–219660 [248198–248572] | Mt. 122. § (2) |
+| 85. § (10) | "(10) Az Mt. 126. § (2) bekezdése a következő szöveggel lép hatályba:" 219662–219730 [248576–248651] | 219732–219982 [248655–248930] | Mt. 126. § (2) |
+
+The governing provisions:
+- **The postponement.** 85. § (47) "Az Mt. 298. §-a a következő szöveggel lép hatályba:" sits at
+  244913–244969 [276826–276888]. Its new 298. § (2) "E törvény a) 53. §-a, b) 115–131. §-a, c)
+  133. §-a, d) 148–152. §-a 2013. január 1. napján lép hatályba." sits at 245068–245175
+  [277002–277123]. It postpones the target sections to 2013-01-01.
+- **The Mth.'s own commencement.** 87. § (1) "E törvény – a (2)–(4) bekezdésben foglalt
+  kivétellel – 2012. július 1. napján lép hatályba." sits at 247354–247456 [279589–279706]. 85. §
+  is not among the sections (2)–(4) except (26, 35, 43, 57, 68, 74, 79, 80, 83, 90).
+
+**Temporal applicability.**
+- The wording is established on **2012-07-01**: the Mth.'s date, an inclusive snapshot.
+- The units await until then and enter into force on **2013-01-01** with that wording.
+- 85. § (3) and (9) are applied: certain, all four components.
+- **85. § (10) stays held** because of its payload repair (a repair space in its quotation). Its
+  time is now established, so it counts from 2012-07-01, not from the promulgation.
+
+**Distinctions in the state lines (1b).** No new field was needed; the existing dimensions keep
+the four apart:
+
+| Situation | State line |
+| --- | --- |
+| wording established before commencement | `state` awaiting, `in_force` `not_yet`, `wording_determined` true, the new text (e.g. 53. § (2) on 2012-07-01) |
+| wording actually in force | `in_force` `in_force` from the unit's commencement (53. § (2) from 2013-01-01) |
+| a later amendment or repeal | the change log (`DATE.changes.jsonl`: event, date, from, to) and `in_force` `no_longer` after a repeal; a pre-commencement change never moves a unit out of `repealed` (§ 10.2) |
+| unresolved commencement | `in_force_determined` false with a `time` blocker of the COMMENCE (`fsticky`); wording may stay determined |
+
+### 10.2 Permanent controls (1c)
+
+The pre-commencement reading needs no semantics change. The properties hold in the model and are
+now stated and tested.
+
+| Control | Lean | Synthetic (`make check`) | Real data (`tools/mt_p22_precommence_check.py`) |
+| --- | --- | --- | --- |
+| no pre-commencement change makes a unit in force before its commencement | `precommence_awaiting` (existing) | test_apply `test_precommence_controls` 1: § 2 awaiting on ACT, ACT+1, ACT2−92, ACT2−1, in force from ACT2 | p22int-mthpre-A/B: 215 pre-commencement changes; C: 278; every change awaiting → awaiting, awaiting → never_commenced (a unit the replacing text drops) or absent → awaiting (a unit it adds); no live unit reported `in_force` before the engine commences it: 0 violations |
+| a later repeal cannot be undone by a pre-commencement change | `precommence_no_resurrection` (new) | test 2: § 2 repealed before commencement, a pre-commencement re-enactment refused `state`, § 2 never commenced | every change out of `repealed` or `never_commenced` (4 in A/B, 3 in C) is a certain, non-pre INSERT or REENACT: 0 violations |
+| a pre-commencement change under an unresolved commencement leaves in-force undetermined | `fcov_keeps_force_open` (new) | test 3: § 2's commencement of unresolved date (date-only doubt), a pre-commencement change: wording set, `ex` false, force open | none on the corpus: the regime is resolved, so no unit has an open commencement (counted: 0) |
+
+### 10.3 Operation-level doubt of a held commencement (2)
+
+- **Theorem `held_commence_force_open` (new)**: a held group that is not date-only and contains a
+  COMMENCE leaves `ex`, the entry-into-force dimension, false on every unit the commencement
+  reaches, at the step it could take effect.
+- From then on `dims_sound` (force component), `typed_sound` and `uncertainty_sound` show that a
+  later step re-determines entry into force only where every completion agrees: a later certain
+  operation that settles it (`replacement_resolves`). An unresolved time stays covered
+  (`sticky`), so a held commencement of unresolved date keeps the reach undetermined from its
+  promulgation on.
+- **C mutant `held-commencement-content-only-keeps-lifecycle`**: `co_ev` accepts a COMMENCE, so a
+  held commencement claiming a content-only doubt keeps its lifecycle. It is listed in
+  checks.json against `comTable0`. The pre-check found 36 rows changed, and it was **rejected in
+  comTable0** locally (1,079 s). It is also in apply_mutants against test_apply test 4 (88/88
+  rejected).
+- **Adversarial control**: test_apply test 4, a dated held COMMENCE with `content_only` set. The
+  random differential already draws held commencements (`lean --run`, 100,000 cases).
+- **Real data (`tools/mt_p22_held_force_check.py`)**: every held event whose type can make or
+  unmake entry into force (COMMENCE, UNKNOWN, REPEAL, ANNUL, REENACT or INSERT of a unit; inert
+  events excluded), over its reach from its earliest date:
+
+| Run | Held events | Unit-dates | in_force undetermined | Settled by a later certain lifecycle event | Violations |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| p22int-A, -B | 49 (32 REENACT, 17 INSERT) | 7,458 | 7,416 | 42 | **0** |
+| p22int-C | 4 | 123 | 123 | 0 | **0** |
+| p22int-guardonly-A (the guard's UNKNOWN on the act) | 50 | 76,216 | 76,216 | 0 | **0** |
+
+  No held COMMENCE or UNKNOWN occurs in the main runs: the commencement regime is read with
+  certainty. The guard-only run is the case where an UNKNOWN that could be a commencement reaches
+  every unit.
+
+### 10.4 The inventory depends on structural repeals or the guard (3)
+
+- The inventory-only configuration (Mth. branch `inv-A`) is **not admissible for production**. It
+  determined § 227 (1) b) in force on 2026-12-31, although TV/2016/49 § 10 b) repealed chapter XVII
+  from 2016-09-01.
+- With structural repeals or the guard, the unit is repealed and determined: p22int-A, -B and -C
+  on 2026-12-31.
+- Regression fixture `test/fixtures/a3-p22-inventory-chapter.json`: labels and states only (unit,
+  date, expected lifecycle, the gazette carrier and its byte span).
+- `mt_mth_inventory.py` now refuses to annotate mode A or B events unless the driver manifest shows
+  `--supplement` or `--guard`. `--allow-without-structural` exists for measurement only.
+- test_mth_inventory checks the fixture and fails if the inventory is admitted without either.
+
+### 10.5 Confirmations (4)
+
+- **Guard fail-closed**: guard-only gives determination 0 from 2016-09-01 and 0 at the cutoff;
+  before that date nothing differs (§ 5.4).
+- **The 126 postponed unit-dates**: §§ 53, 115–131, 133, 148–152 go in force → awaiting on
+  2012-07-01 in every mode (§ 5.3). With `--postponed pre` the Mth. wording of 53. § (2) and
+  122. § (2) is established on 2012-07-01 and in force from 2013-01-01.
+- **Mth. 15. § (1)**: inert in A and B through the inventory gate, refused by Phase 0b too, never
+  applied; C has no such event (§ 5.5, § 5.6).
+
+### 10.6 Silent-omission recheck (`tools/mt_p22_silent_recheck.py`) (5)
+
+- **What it does.** It is the coordinator's recheck made reproducible: for each
+  `silent_omissions_v2` item of the deterministic score file it reads the run's state at the date.
+  - The fate is `effect_present` when the operation's effect is in the determined state.
+  - It is `superseded` when the unit was ended, as the run's own change log shows, by a certain
+    applied REPEAL or ANNUL dated on or after the operation and by the date. That covers its own
+    repeal, an ancestor's or its container's.
+  - Otherwise it is `effect_absent`.
+- **What it reads.** It refuses reader and development-answer paths. Its synthetic self-test is
+  in `make check`.
+- **Self-check run** (`eval/a3/p22/runs/regress/silent-recheck.json`):
+
+| Run (score file name) | effect_present | superseded | effect_absent |
+| --- | ---: | ---: | ---: |
+| p22int-A, -B | 437 | 8 | 0 |
+| p22int-mthpre-A, -B | 465 | 8 | 0 |
+| inv-A, -B (inventory only) | 437 | 0 | **8** |
+| C runs | no items | | |
+
+- **The 8 superseded items** are ledger:030, a re-enactment of § 227 (3), at the 8 grid dates
+  from 2019-01-01. The chapter XVII repeal of 2016-09-01 ends the unit.
+- **The 8 absent items in inv-A/B** are ledger:151, the chapter XVII repeal itself, which the
+  inventory-only run does not have (§ 10.4).
