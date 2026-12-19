@@ -228,6 +228,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/a3_conservation.py --guard-tests --engine $(BUILD)/amend-apply$(EXE)
 	$(PYTHON) -I tools/a3_structural_regression.py --check-fixture test/fixtures/a3-structural-regression.json
 	$(PYTHON) -I tools/a3_partial_regression.py --check-fixture test/fixtures/a3-partial-regression.json
+	$(PYTHON) -I tools/a3_noact_audit.py --self-test
 	$(PYTHON) -I tools/find_amendments.py --self-test --scanner $(BUILD)/cik-scan$(EXE) --quote-dump $(BUILD)/quote-dump$(EXE)
 	$(PYTHON) -I tools/amend_score.py --self-test
 	$(PYTHON) -I tools/a2b_measure.py --self-test

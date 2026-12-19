@@ -289,3 +289,117 @@ level, held reason, time; no gazette text.
 | --- | --- | --- |
 | 7bbdbcf (first push; with b782666) | 50461417985 | success, all jobs (host, Windows native, thread sanitizer, formal incl. the eight A3 mutant shards) |
 | this receipt update | see the final report | |
+
+## 9. Follow-up (2026-12-19, second pass)
+
+Authorised after the first pass was accepted. No change to production semantics; the registered
+events stay byte-identical (A `4f39f8e7…`, B `54bdcabf…`), and so do the guard, prime and
+guard-partial events of A and B (checked against the first pass's runs).
+
+### 9.1 Partial extraction: regression material
+
+`--guard-partial` stays opt-in and separately measured (§ 2.3). The 23 instructions it makes
+partial (identical in A and B) are frozen, labels only, in `test/fixtures/a3-partial-regression.json`
+(`units_sha256` **`7d5aab6d585dc231ead065a794839085a4799a70fcb57a22e2745622023a18ea`**; 23
+instructions, 32 records: instrument, provision, item, byte span, covering record ids, carriers,
+operations, Mt. targets, inventory counts, group flag, the guard's time). `make check` checks the
+fixture; `make partial-regression` (local) reruns the driver with `--guard --guard-partial` and
+requires the same labels.
+
+### 9.2 Constitutional Court decisions: recognition separate from semantics
+
+`a3_structural.mt_instructions` now **recognises** every operative point of a decision that cites
+the Mt. and has any operative wording of the Court, and **classifies** it (`decision_class`), with
+byte-span evidence and a separate `interpretive` field (a constitutional requirement, a legislative
+omission, non-application, a declaration of unconstitutionality) for a future legal-reasoning
+layer. Only `textually_effective` and `unresolved` points feed the guard (`DECISION_FEEDS`);
+the others are irrelevance proofs in the conservation check, with their evidence.
+
+| Class | Rule (from the point's own operative words) |
+| --- | --- |
+| textually_effective | an annulment ("megsemmisíti"), a repeal, a non-commencement, a text that remains in force |
+| non_amending | (i) "alaptörvény-ellenes volt" of a provision the point states was in force only until a date ("…-ig hatályban volt") earlier than the decision, no annulment verb; or (ii) non-application in pending cases ("folyamatban lévő … nem alkalmazható"), no declaration in the present tense |
+| rejection | a petition rejected or dismissed ("elutasítja", "visszautasítja"), no declaration |
+| interpretive | a constitutional requirement or a legislative omission, nothing textual |
+| unresolved | any other operative wording (fed to the guard) |
+
+Recognised points in the corpus (`eval/a3/p22/conservation/cc/census-A-all.json`), 13:
+
+| Decision, point | Class | Interpretive field |
+| --- | --- | --- |
+| H/2014/AB/17 (single paragraph) | textually_effective | unconstitutionality declared |
+| H/2021/AB/18 point 1 | interpretive (omission) | omission |
+| H/2021/AB/18 point 2 | rejection | – |
+| H/2021/AB/18 point 3 | interpretive (constitutional requirement) | requirement |
+| H/2022/AB/17 point 2 | rejection | – |
+| **H/2023/AB/8 point 1** | **non_amending** | non-application, unconstitutionality declared |
+| H/2023/AB/8 point 2 | rejection | – |
+| H/2023/AB/22 point 1 | textually_effective | unconstitutionality declared |
+| H/2023/AB/22 point 2 | non_amending (non-application in a pending case) | non-application |
+| H/2025/AB/1 point 1 | textually_effective | unconstitutionality declared |
+| H/2025/AB/1 point 2 | interpretive (constitutional requirement) | requirement |
+| H/2025/AB/1 point 3 | rejection | – |
+| H/2025/AB/13 point 1 | rejection | – |
+
+No point is unresolved, so the guard's set is unchanged (3 textually effective points, all
+covered).
+
+**H/2023/AB/8** (view `2023-088/06.txt`, promulgated 2023-06-20), point 1 — non-amending,
+established from its own operative words:
+- bytes 544–580 "2022. december 31-ig hatályban volt": the provision (Mt. § 294 (1) g) gg)) was in
+  force only until 2022-12-31, before the decision;
+- bytes 624–650 "alaptörvény-ellenes volt": unconstitutionality in the past tense;
+- bytes 868–885 "nem alkalmazható": non-application in the closed and pending cases;
+- no annulment verb in the point.
+Corroboration, not the basis: the repeal from 2023-01-01 is TV/2022/74 § 151 e), recognised and
+covered. The ledger records this point as an ANNUL of the same unit; the operative text annuls
+nothing (a reading difference, reported). Had it been unresolved, its guard UNKNOWN from
+2023-06-20 would cost: **ab8unres-A** below.
+
+AB8_COST_PLACEHOLDER
+
+### 9.3 The count chain 390 → 385 → 384 → 382 → 380/381
+
+`eval/a3/p22/conservation/counts/count-chain.json` (script beside it), computed from the ledgers
+and the differentials, key (instrument, carrier section, Mt. unit):
+
+| Count | What | Identities |
+| ---: | --- | --- |
+| 390 | ledger v1 first-order entries (`mt-ledger.json`) | |
+| **385** | v1 differential (Phase 1 report § 7, `mt-reconciliation.md` § 1): 390 − 7 copies + 2 second-order | copies merged: H/2014/AB/17 § 65 (5); H/2023/AB/8 § 294 (1) g) gg); H/2025/AB/1 § 146 (2); TV/2015/223 § 86 → § 130 and → § 294 (1) k) ka); TV/2021/130 § 74 → 87. alcím; TV/2022/5 § 63 → § 214 (1) f). Second-order added: H/2022/ME/30 a) and b) |
+| **384** | ledger v2 operations evaluated: − 3 further copies + 2 substitutions split | copies: TV/2015/17 § 1 → § 101 (1) i); TV/2015/17 § 2 → § 140; TV/2022/5 § 64 → § 298 (5). Splits: TV/2013/252 § 175 (34) on § 9 (2); TV/2020/135 § 40 c) ca)/cb) on § 297 (4) |
+| **382** | first-order operations of v2, v3 and v3.1 (384 − the 2 second-order) | v2 and v3.1 first-order keys identical (v3/v3.1 corrected fields only) |
+| **380** | operations mapped to a guard-feeding census instruction (325) | unmapped: op 2 H/2023/AB/8 point 1 (recognised now, non_amending, not a feeding instruction); op 363 TV/2024/29 § 3 (3) (a commencement rule of the amending act, own-instrument clause, outside the census by design; the insertion it times, § 71 → Mt. § 204/A, is recognised and covered) |
+| 381 | operations mapped when every recognised Court point is counted (335 instructions) | op 2 → H/2023/AB/8 point 1; unmapped: op 363 only |
+
+Unmatched recognised instruction: TV/2012/86 § 15 (1) (a transitional rule read as Mt. § 276
+(2)–(3) repeals by the census and the pipeline; § 4.1). The 9 non-feeding Court points have no
+ledger operation either, which agrees with their classes.
+
+### 9.4 Range granularity: mechanical expansion
+
+`tools/a3_range_expand.py` (report; `reconcile/range-expansion.json`). Record side from the
+reconstruction run (prime-A): a re-enactment's range is the units of the state between its
+endpoints at the last grid date before its time; an insertion's is the units it creates (label
+sequence); never the ledger. Ledger side: each operation's unit. **All 15 cases are exactly
+equivalent** (no superset, subset or mismatch):
+
+| Instruction | Units (both sides) | Record side from |
+| --- | --- | --- |
+| TV/2012/86 § 85 (17) | § 158 (1)–(2) | label sequence (pre-commencement change: time is the Mt.'s commencement, no grid state before it) |
+| TV/2012/86 § 85 (23) | § 205, § 206 | label sequence (same) |
+| TV/2013/252 § 175 (13) | § 43 (3)–(4) | insertion |
+| TV/2017/159 § 202 (6) | § 153 (2)–(4) | state membership |
+| TV/2018/116 § 4 | § 97 (2)–(5) | state membership |
+| TV/2018/116 § 11 | § 135 (1)–(3) | state membership |
+| TV/2019/126 § 84 | § 228 (3)–(6) | state membership + unit |
+| TV/2019/126 § 86 (2) | § 295 (1) h)–i) | insertion |
+| TV/2019/126 § 86 (3) | § 295 (3)–(5) | state membership |
+| TV/2019/126 § 86 (4) | § 295 (6)–(9) | insertion |
+| TV/2022/74 § 116 (5) | § 55 (4)–(5) | insertion |
+| TV/2022/74 § 118 (2) | § 61 (4)–(6) | insertion |
+| TV/2022/74 § 119 | § 64 (3)–(4) | insertion |
+| TV/2022/74 § 145 (4) | § 294 (1) m)–n) | insertion |
+| TV/2024/57 § 17 | § 99 (3), (3a)–(3c) | insertion + unit |
+
+NOACT_PLACEHOLDER
