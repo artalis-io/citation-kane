@@ -235,13 +235,22 @@ applied, they are determined not to exist (the engine does not report determined
 
 ## 6. Checks
 
+On the tree of 05905f6 and again of ffc4ff5 (macOS arm64):
+
 | Check | Result |
 | --- | --- |
-| `make check` (incl. apply_mutants 73/73, subject_mutants 23/23, verify_mutants 110/110, test_mth_inventory) | see the report of the push |
-| `make lint`, `abi-check`, `abbrev-check`, `CC=gcc-14` | see the report of the push |
-| `tools/formal.py --area lifecycle --no-mutants` (Lean 4.19.0, shared lock) | see the report of the push |
-| the eight new C mutants (`--mutant-shard 29/36` … `36/36`) | see the report of the push |
-| destructive area (Phase 0b) | run by CI |
+| `make check` (incl. apply_mutants 73/73, subject_mutants 23/23, verify_mutants 110/110, accept 52/52, qualify 34/34, amend 41/41 + 4/4, test_mth_inventory, test_formal_shards 8 shards) | pass |
+| `make lint`, `make abi-check`, `make abbrev-check`, `make CC=gcc-14 BUILD=build/gcc14` | pass |
+| `tools/formal.py --area lifecycle --no-mutants` (Lean 4.19.0, shared lock; 97fc9dc) | pass: Defs, Data, Lifecycle.lean (1,005 s, peak 2.0 GB), axioms (every `axiom_free` theorem), `lean --run` 100,000 random cases, 0 disagreements |
+| the eight new C mutants (`--mutant-shard 29/36` … `36/36`) | 8/8 rejected in the named theorem (gateTable ×5, invTable ×3), ~12 min each |
+| the other 28 lifecycle mutants, the destructive area (Phase 0b) | CI run 50414364537: success |
+| B + Phase 0b corpus differential | 2,148 changed, 0 unexplained |
+
+The first push (05905f6, CI run 50409359319) failed on Windows: the inventory's isolation guard
+compared paths with "/" and Windows separates with backslashes (`test_mth_inventory: FAIL: the ledger is
+refused`). Fixed in ffc4ff5; that run was then cancelled as superseded. CI run 50414364537 on
+ffc4ff5: success (every job, including formal (A3) and the eight A3 mutant shards: all 36 lifecycle
+mutants).
 
 ## 7. Limits
 
