@@ -545,4 +545,69 @@ carriers); P128's marked span shows as " and" because it collides with the ⟦ �
 uses. A future draw should deduplicate carriers, mark a formula word's provision, and use markers
 the question text does not use.
 
-CI_PLACEHOLDER_3
+### 10.4 Clustering, unique records, unique spans (final)
+
+`relevance_unresolved` stays a distinct fate; no unsampled member is promoted on the strength of
+the zero-error result. The registered result above (162 packets) is unchanged; the corrected
+figures stand beside it (one-sided 95% upper bound for 0 relevant out of n, 1 − 0.05^(1/n), under
+independence):
+
+| Unit | all | rule-proved irrelevant | unresolved |
+| --- | --- | --- | --- |
+| packets = unique records (registered) | 162 → 1.83% | 113 → 2.62% | 49 → 5.93% |
+| unique source spans | 154 → 1.93% | 106 → 2.79% | 48 → 6.05% |
+| instruments (clusters) | 59 → **4.95%** | 44 → 6.58% | 16 → 17.07% |
+
+**P009/P011 reconciled:** two distinct records (`4d643125…` targets TV/2012/86 § 57 (2),
+`cba9d16c…` § 26 (22)), sibling operations of one carrier; so 162 unique records, but the sample
+holds 154 unique spans (9 sibling pairs or triples, the preflight below). Treating each instrument
+as independent, 0/59 bounds the share of affected instruments at about 4.95%; whether even that
+applies depends on the sampling design: the draw was stratified by record strata with a preference
+for unseen instruments, not a random sample of instruments, so the instrument-level bound is
+indicative only.
+
+### 10.5 Preflight before sealing (`a3_noact_audit.py preflight`, in `make check`)
+
+`packets` now runs a preflight on the packets in memory and writes or seals nothing if it fails:
+duplicate records (error); records sharing a span (siblings labelled when their operation, target,
+old or new text differ; an identical operation is a duplicate, error); span bounds and character
+boundaries (error); spans shorter than 8 bytes (error); markers that occur anywhere but once
+around the carrier, or in the view (error; new packets use ⁅ ⁆ and a header that names no marker);
+exact recoverability of the marked words against the view's bytes (error). Eight synthetic cases
+pin each check in `make check`.
+
+On the registered packets (report only; not regenerated or resealed; markers ⟦ ⟧;
+`noact-audit/preflight-registered.json`): 162 packets, 162 unique records, 154 unique spans.
+
+| Check | Packets |
+| --- | --- |
+| marker collision (the header names ⟦ ⟧) | 162 (all) |
+| short span (one byte: formula words) | 9: P012, P038, P040, P041, P055, P100, P134, P135, P146 |
+| sibling operations sharing a span (labelled, allowed) | 9 labels: P009/P011, P048/P049, P072/P073, P071/P075/P077, P078/P080, P154/P155, P157/P158 |
+| duplicate record or duplicate operation | 0 |
+| span bounds | 0 |
+| not recoverable (marked words ≠ view bytes, reading the instruction section) | 0 |
+
+P128's " and" is the header collision: the first ⟦…⟧ pair in the file is the question's own;
+its instruction section recovers exactly.
+
+### 10.6 Regression fixture: target identity against structural context
+
+`test/fixtures/a3-target-context-regression.json` (`units_sha256`
+`51f60458d893c1f8758cd7b5ee6d7d87907aa22e80d877881871e3e13cac1173`), labels only: the four § 90
+(3) records, the operative expression (verb "Hatályát veszti", designations 26. § (18), (20),
+(22), 57. § (2), no act named), the governing subtitle (68, bytes 280224–280309, names no Mt.), the
+candidate headings (65, the Mt. amendment subtitle, names the Mt.; 67 Záró rendelkezések), the
+independently established targets (TV/2012/86 § 26 (18), (20), (22) → Kjt. §§ 44/A, 59, 80;
+§ 57 (2) → Pftv. § 15; not the Mt.) and the expected fate (relevance_unresolved, no Mt. evidence).
+`make check` verifies the labels and reproduces the context synthetically (governing heading 68,
+class unresolved; the first pass's reading, the Mt. subtitle as governing, is positive evidence and
+never irrelevance); with the views index the same check runs on the real view (passes).
+
+**Principle.** Structural context provides candidate evidence of target identity; the operative
+expression establishes the actual target. A subtitle naming the Mt. cannot by itself establish
+either relevance or irrelevance.
+
+### 10.7 CI
+
+CI_FINAL
