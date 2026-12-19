@@ -273,7 +273,6 @@ def cmd_packets(a):
                 "",
                 f"Instrument: {row['key']} — {row.get('heading', '')} {row.get('title', '')}".rstrip(),
                 f"Promulgated: {row['date']}; view {r['file']}; marked span bytes {r['span'][0]}–{r['span'][1]}",
-                f"Pipeline's operation reading (not a classification): {r.get('operation') or 'an amending formula word with no record'}",
                 "",
                 "## Opening of the instrument (title, preamble)",
                 "", v.text[:900].rstrip(), "",

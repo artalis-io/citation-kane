@@ -356,7 +356,9 @@ covered. The ledger records this point as an ANNUL of the same unit; the operati
 nothing (a reading difference, reported). Had it been unresolved, its guard UNKNOWN from
 2023-06-20 would cost: **ab8unres-A** below.
 
-AB8_COST_PLACEHOLDER
+| Run vs A′ | det → undet | from | determination at the cutoff |
+| --- | --- | --- | --- |
+| ab8unres-A (an UNKNOWN on the act, promulgated 2023-06-20, time from promulgation) | 1,606 units, 20,807 unit-dates | 2023-06-20 | 0 / 2,214 (A′ 1,599) |
 
 ### 9.3 The count chain 390 → 385 → 384 → 382 → 380/381
 
@@ -402,4 +404,42 @@ equivalent** (no superset, subset or mismatch):
 | TV/2022/74 § 145 (4) | § 294 (1) m)–n) | insertion |
 | TV/2024/57 § 17 | § 99 (3), (3a)–(3c) | insertion + unit |
 
-NOACT_PLACEHOLDER
+### 9.5 The `no_act` class as a residual-risk population
+
+`tools/a3_noact_audit.py` (`eval/a3/p22/conservation/noact-audit/`). The 1,339 members of A′'s
+`no_act` class (1,246 records, 93 formula words; 96 instruments) are a separate population: the
+conservation check's `no_act` reason is **not** a proof for them. Each is classified by stated
+rules into demonstrably irrelevant (with the rule) or relevance unresolved, never merged:
+
+| Rule | Members |
+| --- | ---: |
+| governing subtitle heading "… módosítása" names another act, no Mt. designation between it and the carrier, not in an annex | 822 |
+| the carrier designates no unit and the instrument has no Mt. instruction | 105 |
+| own-instrument clause ("E törvény …") in an instrument with no Mt. instruction | 8 |
+| a declared abbreviation of another act in the carrier | 3 |
+| **demonstrably irrelevant** | **938** |
+| **relevance unresolved** | **401** |
+
+By stratum (instrument type | class | rule | governing heading | abbreviation token | shared
+opening | annex | unit without act | own clause), `census.json` `by_stratum`: the unresolved are 4
+under a heading that names the Mt. (TV/2012/86 § 90 (3), "Hatályát veszti a 26. § (18), (20) és
+(22) bekezdése, az 57. § (2) bekezdése" under subtitle 65 "A munka törvénykönyvéről … módosítása":
+the conservation check's section-and-heading-line test missed the subtitle), 369 + 11 + 14 with no
+numbered heading (unit references with no act, undeclared tokens, none), 3 decision members.
+Unresolved members by instrument: TV/2012/223 99, TV/2018/125 83, TV/2020/68 76, TV/2013/237 25,
+TV/2019/109 15, others ≤ 13.
+
+**Sample.** Seed 20261219, n ≥ 150, method recorded in `draw-plan.json` (SHA-256 `fba60ea2…`)
+before the draw: strata from the census, quota max(2, proportional) or the whole stratum, seeded
+shuffle inside a stratum with instruments not yet drawn first. **162 members, 59 of the 96
+instruments** (113 automatically irrelevant, 49 unresolved): `draw.json` SHA-256
+`32e6c78c9a9844a95181f29cfaf830ca5cdb43f8adaed5f574b30d6eb6639b0e`.
+
+**Blind packets.** `packets/P001.md`–`P162.md` and `INDEX.json`: the instrument's heading and
+opening, its abbreviation definitions, the nearest earlier subtitle heading and act citation, and
+the instruction with the carrier marked ⟦…⟧; no automated class, rule, stratum or pipeline
+operation. The automated classifications of the sample are sealed separately:
+`sealed/automated-classifications.json`, SHA-256
+**`6d52898312c1b1813a560f68ad633abc22da339735de50ba4d5bd33a4c921dae`**. The adjudicator must read
+`packets/` only (`census.json` and `draw.json` carry the classes). The comparison is the
+coordinator's.
