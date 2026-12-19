@@ -77,9 +77,14 @@ together, a REPEAL with words) is refused: an UNKNOWN event, always uncertain, w
   reads the time even when it refuses the target), else unresolved. Its scope is the act: with
   no extracted target nothing narrower is established. The census is written to the manifest.
   The guard needs no extraction: it works on the records alone (modes A and B as frozen).
+  A record overlapping several instructions covers only those citing its target's label, and an
+  instruction that a record covers but that a record with no Mt. target also overlaps is
+  partial (`completeness_partial`, the same UNKNOWN on the act); see `completeness_guard`.
+- `--guard-partial` (with `--guard`): a covering record whose inventory reports an obligation
+  no record meets, or whose group is incomplete, makes its instruction partial too.
 
   tools/mt_reconstruct_auto.py --records R --index INDEX --mt-view VIEW --out EVENTS.jsonl --manifest M.json [--label L] [--types typed]
-                               [--supplement S.jsonl] [--guard]
+                               [--supplement S.jsonl] [--guard [--guard-partial]]
 """
 import argparse
 import hashlib
@@ -200,16 +205,53 @@ def structural_module():
     return m, p
 
 
+def unit_label(t):
+    """The label an instruction must cite for an Mt. target: the section ("§ 146 (2)" -> 146)
+    or the container's own label ("alcim:24/A" -> 24/A, "fejezet:XVII" -> XVII)."""
+    s = t["from"] if isinstance(t, dict) else t
+    m = re.match(r"§ (\d+(?:/[A-Z])?)", s)
+    if m:
+        return m.group(1)
+    m = re.match(r"[^\s:]+:(\S+)", s)
+    return m.group(1) if m else None
+
+
+def cites_label(text, labels):
+    return any(lab and re.search(r"(?<![\w/])" + re.escape(lab) + r"\.", text) for lab in labels)
+
+
 def completeness_guard(a, prom, recs, by_file, events):
     """The completeness guard (A3 Phase 2.2): every Mt. instruction of the corpus covered by a
     record with an Mt. target, or an UNKNOWN on the whole act. Appends the events; returns the
-    census for the manifest."""
+    census for the manifest.
+
+    Coverage (A3 Phase 2.2, conservation):
+    - a record whose carrier overlaps several instructions covers only those whose text cites
+      its target's label (section, or container label); when none does, it covers none of them;
+    - an instruction covered by a record but also overlapped by a record of the run with no Mt.
+      target (refused, unresolved, or bound to another act) is partial: an operation of the
+      instruction is unresolved. Unless a supplementary record re-extracts that record's item
+      (`p22.time_from_record`), the instruction gets the UNKNOWN on the act, blocker
+      `completeness_partial`;
+    - with `--guard-partial`, a covering record whose own inventory reports an obligation no
+      record meets (`inventory.missing`) or whose group is incomplete makes the instruction
+      partial too (an operation was read but not extracted, and its unit is not known)."""
     st, path = structural_module()
     vdir = os.path.dirname(os.path.realpath(a.index))
     pat = re.compile(r"2012\.\s*évi\s+I\.\s*törvény")
-    spans = {}
+    mt_by_file = {}
+    resolved = set()  # records of the run whose item a supplementary record re-extracts
     for r, ts in recs:
-        spans.setdefault(r["file"], []).append((r.get("carrier_span") or r["ids"]["span"], r["ids"]["record"]))
+        mt_by_file.setdefault(r["file"], []).append((r, ts))
+        if r.get("acceptance") == "p22_structural" and (r.get("p22") or {}).get("time_from_record"):
+            resolved.add(r["p22"]["time_from_record"])
+
+    def span(r):
+        return r.get("carrier_span") or r["ids"]["span"]
+
+    def ov(x, y):
+        return x[0] < y[1] and y[0] < x[1]
+
     rows = []
     for x in st.load_index(a.index):
         # only an act or a Constitutional Court decision changes an act; a decree cannot
@@ -222,31 +264,60 @@ def completeness_guard(a, prom, recs, by_file, events):
             continue
         v = st.View(p)
         v.decision = x.get("kind") == "decision" or "/AB/" in x["key"]
-        for ins in st.mt_instructions(v, MT, st.abbreviations(v)):
+        inss = st.mt_instructions(v, MT, st.abbreviations(v))
+        cover = [[] for _ in inss]
+        for r, ts in mt_by_file.get(x["file"], []):
+            hit = [k for k, ins in enumerate(inss) if ov(span(r), ins["span"])]
+            if len(hit) > 1:
+                labs = [unit_label(t) for t in ts]
+                hit = [k for k in hit if cites_label(v.text[inss[k]["chars"][0]:inss[k]["chars"][1]], labs)]
+            for k in hit:
+                cover[k].append(r["ids"]["record"])
+        loose = [r for r in by_file.get(x["file"], []) if not mt_targets(r)]
+        flagged = {r["ids"]["record"]: r for r, ts in mt_by_file.get(x["file"], [])
+                   if (r.get("inventory") or {}).get("missing") or r.get("group_incomplete")}
+        for k, ins in enumerate(inss):
             b = ins["span"]
-            cov = [rid for cs, rid in spans.get(x["file"], []) if cs[0] < b[1] and b[0] < cs[1]]
+            cov = cover[k]
             row = {"instrument": x["key"], "file": x["file"], "provision": ins["provision"],
                    "item": ins["item"], "span": b, "text": ins["text"], "covered": cov}
-            if not cov:
+            partial = []
+            if cov:
+                for r in loose:
+                    if ov(span(r), b) and r["ids"]["record"] not in resolved:
+                        partial.append({"record": r["ids"]["record"], "why": "other_act" if r.get("targets") else "no_target",
+                                        "level": r["qualification"]["level"], "refusal": r.get("refusal")})
+                if a.guard_partial:
+                    for rid in cov:
+                        if rid in flagged:
+                            partial.append({"record": rid, "why": "inventory_missing" if (flagged[rid].get("inventory") or {}).get("missing") else "group_incomplete",
+                                            "inventory": flagged[rid].get("inventory")})
+            if partial:
+                row["partial"] = partial
+            if not cov or partial:
                 com, near = st.find_time(by_file.get(x["file"], []), b)
                 eff = com.get("date") if com and com.get("kind") == "absolute" else None
                 eid = f"guard:{x['key']}:{b[0]}"
+                code = "completeness_partial" if cov else "completeness_unextracted"
+                ev = {"instrument": x["key"], "file": x["file"], "span": b,
+                      "provision": ins["provision"], "item": ins["item"],
+                      "time_from_record": near["ids"]["record"] if near else None}
+                if partial:
+                    ev["partial"] = partial
                 events.append({"id": eid, "instruction": eid, "op": "UNKNOWN", "pre_commencement": False,
                                "targets": [""], "scope": {"kind": "whole", "n": None}, "all_occurrences": False,
                                "old": None, "new": None, "effective": eff, "promulgated": prom.get(x["key"]),
                                "instrument": x["key"],
                                "position": [st.issue_pos(by_file.get(x["file"], []), b[0])[0], 0],
                                "certain": False,
-                               "blockers": [{"code": "completeness_unextracted",
-                                             "evidence": {"instrument": x["key"], "file": x["file"], "span": b,
-                                                          "provision": ins["provision"], "item": ins["item"],
-                                                          "time_from_record": near["ids"]["record"] if near else None}}],
+                               "blockers": [{"code": code, "evidence": ev}],
                                "provenance": {"file": x["file"], "guard": "K", "text": ins["text"]}})
                 row["event"] = eid
                 row["effective"] = eff
             rows.append(row)
     return {"module": {"path": path, "sha256": sha(path)}, "instructions": len(rows),
-            "uncovered": sum(1 for r in rows if not r["covered"]), "census": rows}
+            "uncovered": sum(1 for r in rows if not r["covered"]),
+            "partial": sum(1 for r in rows if r.get("partial")), "census": rows}
 
 
 def main():
@@ -265,7 +336,12 @@ def main():
     ap.add_argument("--supplement", help="further records: structural repeals read from gazette text (A3 Phase 2.2)")
     ap.add_argument("--guard", action="store_true",
                     help="the completeness guard: an uncovered Mt. instruction becomes an UNKNOWN on the act (A3 Phase 2.2)")
+    ap.add_argument("--guard-partial", action="store_true",
+                    help="with --guard: a covering record whose inventory reports a missing obligation, or whose "
+                         "group is incomplete, makes its instruction partial (an UNKNOWN on the act)")
     a = ap.parse_args()
+    if a.guard_partial and not a.guard:
+        ap.error("--guard-partial needs --guard")
     check_table()
     for p in (a.records, a.index, a.mt_view, a.out, a.manifest) + ((a.supplement,) if a.supplement else ()):
         guard(p)

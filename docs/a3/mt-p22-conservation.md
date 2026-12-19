@@ -1,0 +1,291 @@
+# A3 Phase 2.2: conservation, guard limits, reconciliation, regression population (receipt)
+
+Status: **experimental, development.** Dated 2026-12-19. Branch `fix/a3-p22-conservation` from
+`fix/a3-p22-chapter` at 7d04ab1. No scored evaluation: no reader answers, scores or evaluation
+truth were opened. The ledger (v3.1) was read only for the reconciliation report (§ 4); it is
+never an input of modes A or B, the guard or the conservation check, and those tools refuse any
+path under `eval/a3/mt-ledger/`. The frozen records files were opened read-only, with their
+SHA-256 taken before and after every check (A `147327e9…`, B `77215a85…`, unchanged).
+
+The principle: **no unresolved legislative operation may disappear silently between extraction
+and reconstruction.**
+
+## 1. What changed
+
+| File | Change |
+| --- | --- |
+| `tools/a3_conservation.py` (new) | `check`: the conservation check (§ 2); `scan`: the independent recognition scan (§ 3.2); `--self-test` (synthetic end-to-end: records → driver → engine → check) and `--guard-tests` (the limitation cases (a)–(f)), both in `make check` |
+| `tools/mt_reconstruct_auto.py` | `--guard`: coverage by attribution and the partial rule (§ 3.1); new opt-in `--guard-partial` |
+| `tools/a3_structural.py` | Constitutional Court operative points split in sequence (`decision_points`); a point that only rejects a petition is no instruction; one self-test case |
+| `tools/a3_ledger_reconcile.py` (new) | the instruction-to-operation reconciliation (§ 4), a report |
+| `tools/a3_structural_regression.py`, `test/fixtures/a3-structural-regression.json` (new) | the frozen regression population (§ 5); fixture check in `make check`, corpus comparison `make structural-regression` (local) |
+| `Makefile` | the four new checks; the local target |
+
+No C, no formal model, no lifecycle semantics changed (no `formal/*/source-map.json` file was
+touched). The registered events are unchanged: `--guard` and `--guard --supplement` reproduce the
+chapter runs' events byte for byte in A and B (guard-A `9ed5aedc…`, prime-A `6f91f4dc…`, guard-B
+`86cb8593…`, prime-B `d0481e4b…`); only the guard's census in the driver manifest changes (325
+instructions, § 3.1).
+
+## 2. The conservation check
+
+### 2.1 Design (`tools/a3_conservation.py check`)
+
+Stages: extraction (the records) → refusal and target filtering (the driver's events) →
+reconstruction (the engine's applied lists and states). The check recomputes the guard's census
+itself (it does not trust the driver's), streams every record and every uncovered formula of the
+run, and gives each one that could affect the Mt. exactly one fate:
+
+| Class (could affect the Mt.) | Fates it can reach |
+| --- | --- |
+| `mt_target`: a record with an Mt. target | `applied` (every event in an applied list at a grid date on or after its time; `scheduled` if certain and after the last grid date) or `held` (every target unit, or the nearest unit the state has, undetermined at the first grid date on or after its time; types E/C/S/T/K from the state) |
+| `supplement`: a structural record | as above |
+| `in_instruction`: no Mt. target (refused, unresolved, bound to another act), carrier in an Mt. instruction | `superseded` (a supplementary record re-extracts its item; that record's fate), or `refused_guarded` (its instruction carries the guard's UNKNOWN, held in the engine) |
+| `formula_in_instruction`: an uncovered formula inside an Mt. instruction | `held` (the driver's `uncovered:` UNKNOWN) or `refused_guarded` |
+| `own`: a record of the Mt. itself | `irrelevant`: the Mt.'s own substantive text (the base) |
+| `outside`: any other record or formula of an instrument that designates the Mt. under any form | `irrelevant` with a reason: `other_act` (its own words or lead-in cite another act and designate the Mt. nowhere; an act's subject words without a number are not a designation when another act is cited), `decree` (a decree cannot amend an act), `decision_reasoning`, `heading` (a subtitle heading block before a section), `no_unit` (the carrier designates no unit of any act), `no_act` (no act and no Mt. in its provision, its section or the heading line before the section) |
+| Mt. instruction (the census) | `covered` (an attributable Mt.-target or structural record overlaps it) or `guarded` |
+
+Anything else is `unaccounted` and the check exits 1: a record dropped by the driver, a held event
+whose unit the state reports determined (a silent hold), a target absent from the state, a refused
+record in an instruction with neither guard nor supplement, an outside carrier that designates
+the Mt. (an unrecognised instruction), an uncovered instruction. Records of instruments that never
+designate the Mt., were promulgated before it, or have no view are outside the population and are
+counted by reason. `--strict-partial` also makes a record flagged partial by its own inventory
+(`inventory.missing`, incomplete group) unaccounted unless its instruction is guarded.
+
+The self-test (`make check`) runs records → driver → engine → check on a synthetic corpus: without
+the guard the refused item, the partial instruction's refused record and the instruction with no
+record are unaccounted (exit 1); with the guard all are accounted; a supplementary record
+supersedes the refused item; a held event on a determined unit is unaccounted; `--strict-partial`
+fails without `--guard-partial` and passes with it.
+
+### 2.2 Results: modes A and B, whole Mt. history (corpus to 2026-12-12)
+
+Runs `eval/a3/p22/conservation/runs/<config>` (branch engine, corrected base, typed operations,
+the Phase 2.1 dates; runner `p22_cons_runs.py`), checks `check-<config>[-strict].json`. The check
+tool used by every run is the committed `tools/a3_conservation.py` (SHA-256 `035acd4aec096ccc…`;
+driver `3f808a8e9f4901cd…`, `a3_structural.py` `5345ca76401b58d7…`).
+
+| Class \ fate | plain-A | guard-A | **A′ (prime-A)** | gp-A | plain-B | guard-B | **B′ (prime-B)** | gp-B |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| mt_target applied | 167 | 61 | 167 | 0 | 167 | 61 | 167 | 0 |
+| mt_target held | 174 | 280 | 174 | 341 | 174 | 280 | 174 | 341 |
+| supplement applied / held | – | – | 1 / 0 | 0 / 1 | – | – | 1 / 0 | 0 / 1 |
+| in_instruction superseded | – | – | 1 | 1 | – | – | 1 | 1 |
+| in_instruction refused_guarded | – | 1 | – | – | – | 1 | – | – |
+| in_instruction **unaccounted** | **1** | 0 | 0 | 0 | **1** | 0 | 0 | 0 |
+| formula_in_instruction | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| own irrelevant | 4 | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
+| outside irrelevant | 67,501 | 67,501 | 67,501 | 67,501 | 67,782 | 67,782 | 67,782 | 67,782 |
+| instructions covered | 324 | 324 | 325 | 302 | 324 | 324 | 325 | 302 |
+| instructions guarded | – | 1 | – | 23 | – | 1 | – | 23 |
+| instructions **unaccounted** | **1** | 0 | 0 | 0 | **1** | 0 | 0 | 0 |
+| **unaccounted (exit)** | **2 (1)** | 0 (0) | 0 (0) | 0 (0) | **2 (1)** | 0 (0) | 0 (0) | 0 (0) |
+| with `--strict-partial` | | | 55 (1) | 0 (0) | | | 55 (1) | 0 (0) |
+
+plain = int-all inputs on this engine, no guard, no supplement (the pipeline as it was): the check
+fails on exactly the Phase 2.1 defect, TV/2016/49 § 10 b) (the refused record 82946ce0 and its
+instruction), and nothing else. guard: accounted by the guard's UNKNOWN (from 2016-09-01). A′/B′:
+the refused record is superseded by the structural record, which is applied (TV/2016/49
+`fejezet:XVII` from 2016-09-01). Held mt_target records in A′ by type: EC 153, ECS 16, ECT 4, C 1.
+Every irrelevant record is listed with its reason in `check-<config>.json` (`irrelevant`).
+
+Irrelevant, by reason (A′; B′ in brackets): other_act 50,517 (50,660), decree 15,506 (15,636),
+no_act 1,339 (1,347), no_unit 91 (91), heading 25 (25), decision_reasoning 23 (23); own 4 (4): the
+Mt.'s own § 249 (2) ANNUL, § 252 h) ANNUL, § 281 (1) REPEAL (formula words in its substantive text:
+"a bíróság megsemmisíti a választás eredményét", "a kollektív szerződés hatályát veszti") and one
+uncovered formula word in it. Outside the population (A′): instruments that never designate the Mt.
+326,283 lines, before the Mt. 17,652, no view 2 (B′: 327,716, 17,684, 2).
+
+**Partial records.** 32 Mt.-target records (23 instructions) carry the pipeline's own partial flag
+(`inventory.missing` > 0: 23 records; incomplete group: 10; both: 1). Default: held on their own
+targets (accounted). `--strict-partial`: in A′/B′ they and their 23 instructions are unaccounted
+(55); with `--guard-partial` (gp) all are guarded.
+
+### 2.3 What closing the partial gap costs (gp vs A′), and an unresolved time (case f)
+
+`diff/*.json` (`compare_states.py` of the chapter workstream):
+
+| Run vs reference | det → undet | from | determination at the cutoff |
+| --- | --- | --- | --- |
+| gp-A vs A′ | 1,716 units, 70,568 unit-dates | 2013-07-31 (TV/2013/103, inventory-flagged, time unresolved → from promulgation) | 0 / 2,214 (A′: 1,599 / 2,214, 72.2%) |
+| gp-B vs B′ | identical to A | | |
+| nulltime-A vs A′ (one guard UNKNOWN, time unresolved, promulgated 2020-01-01) | 1,635 units, 37,874 unit-dates | 2020-01-01: identical before, every unit undetermined from the promulgation date | 0 / 2,214 |
+| A′ vs plain-A | 47 units changed state while determined (the chapter repair), 6 undetermined | 2016-09-01 | unchanged |
+
+## 3. The completeness guard: limitation cases (a)–(f)
+
+### 3.1 Guard changes (driver only)
+
+- **Coverage by attribution.** A record whose carrier overlaps several census instructions covers
+  only those whose own text cites its target's label (section, or container label); when none
+  does, it covers none of them (they fall to the guard). Real instance: H/2025/AB/1, whose one
+  record (point 1, Mt. § 146 (2)) has a carrier over points 1–5 and so "covered" a census
+  instruction at point 3 that names Mt. § 55 (1) a). Point 3 only rejects a petition; see next.
+- **Decision points in sequence** (`a3_structural.decision_points`). Points after a point 1 of
+  the Court are split in sequence, so "4. A megsemmisített rendelkezés … hatályát veszti" is no
+  longer glued to point 3. The census loses its one false positive (H/2025/AB/1 point 3):
+  **326 → 325 instructions**, nothing else changes in A or B (checked instruction by instruction).
+- **Partial rule** (in `--guard`): an instruction that a record covers but that a record of the
+  run with no Mt. target also overlaps (refused, unresolved, or bound to another act) is partial:
+  the UNKNOWN on the act, blocker `completeness_partial`, unless a supplementary record re-extracts
+  that record's item (`p22.time_from_record`). Real instances in A and B: none (every covered
+  instruction has only Mt.-target records over it), so no event changes.
+- **`--guard-partial`** (opt-in, off by default): a covering record whose own inventory reports an
+  obligation no record meets (`inventory.missing`), or whose group is incomplete, makes its
+  instruction partial too. 23 instructions in A and in B (§ 3.3 gives the cost).
+
+### 3.2 Results
+
+Synthetic: `a3_conservation.py --guard-tests` (in `make check`) builds a corpus, runs the driver
+with `--guard` and the engine, and pins each result; a case the guard does not catch is asserted
+as not caught, so a change is noticed. Real: from the census, the conservation runs and the scan.
+
+| Case | Guard | Uncertainty that results | Real-corpus instances |
+| --- | --- | --- | --- |
+| (a) instruction with no extracted record | **caught** (`completeness_unextracted`) | UNKNOWN on the act, held; time unresolved (no record) → counts from promulgation; engine types E, C, T | none in A or B |
+| (b) refused or unresolved target | **caught** (same) | UNKNOWN on the act from the pipeline's time for the item (2014-02-01 in the test); E, C, T | TV/2016/49 § 10 b): guard-A/B UNKNOWN from 2016-09-01; in A'/B' superseded by the structural record |
+| (b′) refused record beside a covering record in one instruction | **caught** since this branch (`completeness_partial`) | as (a) | none |
+| (c) only some operations extracted, not flagged | **not caught: known silent risk** | none beyond the extracted record's own targets | after-the-fact bound § 4.3: 16 instructions where ledger operations outnumber record target units; 15 are range granularity (one ranged record, several ledger operations), the 16th is (b) |
+| (c′) same, flagged by the pipeline's inventory (`missing`) or group | caught only with `--guard-partial` | UNKNOWN on the act | 23 instructions (A, B); default guard: the records are held on their own targets only |
+| (d) record bound to another act | **caught** (the instruction has no Mt. record) | as (a) | none |
+| (d′) record bound to the wrong Mt. unit | **not caught: known silent risk** (the instruction is covered) | the hold or application lands on the wrong unit | not measured here (needs truth; the scored evaluation measures it). The reconciliation shows one census instruction with no ledger operation that the pipeline binds to Mt. units (TV/2012/86 § 15 (1), § 4.2) |
+| (e1) the Mt. by its title words without number | **not caught: known silent risk** | none | 0 amending instructions in the corpus (scan § 3.4) |
+| (e2) an "Mt." the instrument never defines | **not caught: known silent risk** | none | 0 (scan) |
+| (e3) the Mt. named only inside another act's payload | not an Mt. instruction (correct) | none | n/a |
+| (e4) a decision form the census does not read ("alaptörvény-ellenes volt", non-application) | **not caught** | none | H/2023/AB/8 point 1 (Mt. § 294 (1) g) gg), already repealed from 2023-01-01 by TV/2022/74 § 151 e); no change to the text); H/2023/AB/22 point 2 (non-application in one case) |
+| (f) unresolved effective date | record: **held** (`certain: false`, `effective: null`; engine T); guard event without a record time: `effective: null`, counts from its promulgation | E, C, T from the promulgation | 3 events with unresolved time in A'; nulltime-A (§ 3.3) |
+
+Lifecycle semantics did not change, so no Lean theorem or C mutant was needed; the cases the guard
+does not catch are documented above as known silent risks rather than fixed.
+
+### 3.4 What the recognition step can miss: an independent scan
+
+The 326/326 (now 325/325) coverage holds only inside the recognised population. To estimate what
+recognition misses, `a3_conservation.py scan` reads every instrument promulgated on or after the
+Mt. whose view designates it under **any** form (its number, its title words, "Mt."; 593
+instruments, including decrees and resolutions) and, in each provision with an amending formula
+(a decision: each operative point, with a broader set of operative words: "alaptörvény-ellenes",
+"nem alkalmazható", "marad hatályban"), lists every designation of the Mt. outside quoted payloads
+that lies in no recognised instruction (`eval/a3/p22/conservation/recognition-scan.json`):
+
+| Class | Hits |
+| --- | ---: |
+| acts: inside a recognised instruction | 398 |
+| acts: lead-in of a recognised list instruction | 12 |
+| acts: inside another act's title (the Mth.) or naming another act | 34 |
+| acts: the 1992 Mt. (`1992. évi XXII.`) | 12 |
+| acts: an "Mt." defined for another act (the 1992 Mt.) | 6 |
+| acts: subject words with no number, no instruction (TV/2013/240 § 3) | 1 |
+| decisions: inside a recognised instruction | 14 |
+| decisions: title and preamble | 10 |
+| decisions: a point that rejects a petition | 6 |
+| decisions: legislative omission (no text change) | 2 |
+| decisions: unconstitutional "volt" / non-application without annulment | 4 (H/2023/AB/8 point 1; H/2023/AB/22 point 2) |
+| decrees and other instruments (cannot amend an act) | 2 |
+
+No amending instruction of an act was found outside the census. One decision form is not
+recognised (e4 above): H/2023/AB/8, which the ledger lists as an ANNUL of Mt. § 294 (1) g) gg)
+(§ 4.2). Index rows without a view: 57 (not scanned; the four missing gazette issues stay explicit
+corpus limitations). The scan is a text heuristic too: a designation it does not know (an
+abbreviation other than "Mt." used without definition) escapes both it and the guard.
+
+## 4. Reconciliation with ledger v3.1 (report only)
+
+`tools/a3_ledger_reconcile.py`, outputs `eval/a3/p22/conservation/reconcile/reconcile-{326,325}.json`.
+The ledger has **382 first-order operations** (REENACT 243, INSERT 68, REPLACE_TEXT 45, REPEAL 15,
+ANNUL 4, REPEAL_TEXT 4, REPLACE_TITLE 2, OTHER 1) and 2 second-order items reaching the Mt.
+(30/2022. ME határozat, commencement days); Phase 2's 384 is 382 + 2. The mapping is explicit
+(`instruction_to_ops`, `op_to_instructions`): by designation (350), by designation plus the
+operation's Mt. unit cited in the item (29), by the ledger's evidence located in the view (1).
+
+| | 326 census (chapter) | 325 census (this branch) |
+| --- | ---: | ---: |
+| ledger operations mapped to an instruction | 380 | 380 |
+| ledger operations with no instruction | 2 | 2 |
+| instructions with ≥ 1 operation | 324 | 324 |
+| instructions with no operation | 2 | 1 |
+| one instruction → several operations | 43 (34 × 2, 5 × 3, 4 × 4) | 43 |
+| one operation → several instructions | 0 | 0 |
+
+### 4.1 Instructions with no ledger operation
+
+| Instruction | Reason (reading of the text) |
+| --- | --- |
+| H/2025/AB/1 point 3 | a rejection of a petition ("… indítványt elutasítja"), no instruction: a census false positive, removed on this branch (§ 3.1) |
+| TV/2012/86 § 15 (1) | a transitional rule: collective agreements concluded by a union not entitled under Mt. § 276 (2)–(3) lapse on 2013-01-01; it changes no Mt. unit. The census reads it as an Mt. instruction ("Mt." + "hatályát veszti"), and the pipeline has two records on it (REPEAL Mt. § 276 (2) and § 276 (3), 299940bb, c15c4f91) — a misbinding in the automatic path (case d′); in A they are certain but not applied, the units being held by another event |
+
+### 4.2 Ledger operations with no recognised instruction
+
+| Operation | Reason |
+| --- | --- |
+| op 2, H/2023/AB/8 point 1, ANNUL Mt. § 294 (1) g) gg) | the decision declares the provision, in force until 2022-12-31, unconstitutional ("volt") and orders non-application in pending cases; it does not annul text in force. Not recognised by the census (no "megsemmisíti"); the pipeline has no formula there. The unit was already repealed from 2023-01-01 (TV/2022/74 § 151 e), recognised and covered), so the Mt.'s text is unaffected; a recognition gap (e4) |
+| op 363, TV/2024/29 § 3 (3), OTHER (commencement of Mt. § 204/A) | a commencement rule of the amending act itself, not an amending instruction; the census excludes own-instrument clauses by design. The insertion it times (TV/2024/29 § 71, Mt. § 204/A) is recognised and covered |
+| the 2 second-order items (H/2022/ME/30 a), b)) | determinations of commencement days by a resolution, not instructions of an act or decision; outside the census by design. The Mt. changes they time (TV/2021/130 § 74, TV/2022/5 §§ 63–64) are recognised; their records are held (group incomplete, time unresolved) |
+
+### 4.3 After the fact: a bound on unflagged partial extraction
+
+`reconcile/partial-bound.json` (script beside it): instructions where the ledger has more
+operations than the covering mode-A records have Mt. target units. **16 of 326**: 15 involve a
+range target (one record re-enacting "(3)–(5)" against several ledger operations: granularity, not
+a missing operation), the 16th is TV/2016/49 § 10 b) (case b, guarded). 3 of the 16 are also
+flagged by the pipeline's inventory. So no unflagged partial extraction is visible at this
+resolution; it is a count bound, not a unit-level check (that needs truth).
+
+## 5. Regression population (other acts; never applied)
+
+`test/fixtures/a3-structural-regression.json`, `units_sha256`
+**`7bcf53aeef45b95e29259c8fa3fcb91361796c9b163b7e434097e3623936f600`** (file SHA-256
+`ae9deca72a91f76c…`): the structural repeals the p22 extraction reads and the mode-A pipeline has
+no record for — **50 certain** (49 in other acts, plus TV/2016/49 `fejezet:XVII` of the Mt.,
+flagged `mt`, which is the chapter workstream's supplement and the only one applied, by A'/B',
+not by this population) and **175 held** (151 numbered subtitles, 11 chapters, 9 chapter ranges,
+3 chapters inside a part, 1 part). Labels only: instrument, carrier, byte span, act, unit, rule,
+level, held reason, time; no gazette text.
+
+- `make check`: `--check-fixture` (its digest, schema, counts, no text field longer than a label).
+- `make structural-regression` (local, needs the archive): reruns `a3_structural.py records
+  --all-acts` on the mode-A records and compares: **225 expected, 225 extracted, 0 missing, 0
+  extra, 0 changed**.
+- The drivers read structural records only through `--supplement` and only for Mt. targets, so
+  the population cannot reach a reconstruction.
+
+## 6. Validation
+
+- `make check` (includes the conservation self-test, the guard cases, the fixture check), `make
+  lint`, `make abi-check`, `make abbrev-check`, `make CC=gcc-14 BUILD=build/gcc14`: pass.
+- `a3_structural.py --self-test`: 19 cases (one new). `make structural-regression`: 225/225.
+- Frozen records unchanged (SHA-256 checked before and after every check and run).
+- Registered events: guard-A/B and prime-A/B events byte-identical to the chapter runs.
+- Runs were made on the branch tree before its last commit (manifests say `b782666…+dirty`); the
+  tool files they used are byte-identical to the committed ones (digests above).
+
+## 7. Limits and decisions
+
+- **(c) partial extraction** is a known silent risk unless the pipeline's inventory flags it; then
+  `--guard-partial` closes it at the price of all determination from mid-2013 (§ 2.3). Whether to
+  make it part of `--guard` is a decision for the user. A narrower scope would need the inventory's
+  own obligation paths, which the records do not carry.
+- **(d′) a record bound to the wrong Mt. unit** is not detectable by the guard; the scored
+  evaluation measures it. The reconciliation exposes one misbinding (TV/2012/86 § 15 (1) read as
+  repeals of Mt. § 276 (2)–(3)); fixing it belongs to the extraction, not to this workstream.
+- **(e) recognition** reads the Mt.'s number and defined abbreviations. The independent scan finds
+  no unrecognised amending instruction of an act, and one unrecognised decision form (H/2023/AB/8,
+  no text effect). Adding "alaptörvény-ellenes … volt" / non-application to the census would make
+  that decision an uncovered instruction and the guard would hold every unit from 2023-06-20:
+  a decision for the user.
+- The irrelevance proofs are text heuristics over the masked text with stated reasons, not proofs
+  in the formal sense; the `no_act` class (1,339) is the weakest (a provision citing no act whose
+  section and heading line designate no Mt.).
+- The conservation check is about records and recognised instructions; an instruction neither
+  the pipeline nor the census sees is outside it (§ 3.4 estimates that population).
+- The engine types the guard's UNKNOWN on the act as E, C, T on the units (the K is in the blocker
+  code, not in the unit status).
+
+## 8. CI
+
+| Commit | Run | Result |
+| --- | --- | --- |
+| 7bbdbcf (first push; with b782666) | 50461417985 | success, all jobs (host, Windows native, thread sanitizer, formal incl. the eight A3 mutant shards) |
+| this receipt update | see the final report | |
