@@ -560,7 +560,7 @@ independence):
 
 **P009/P011 reconciled:** two distinct records (`4d643125…` targets TV/2012/86 § 57 (2),
 `cba9d16c…` § 26 (22)), sibling operations of one carrier; so 162 unique records, but the sample
-holds 154 unique spans (9 sibling pairs or triples, the preflight below). Treating each instrument
+holds 154 unique spans (7 groups of sibling operations, 9 preflight labels, § 10.5). Treating each instrument
 as independent, 0/59 bounds the share of affected instruments at about 4.95%; whether even that
 applies depends on the sampling design: the draw was stratified by record strata with a preference
 for unseen instruments, not a random sample of instruments, so the instrument-level bound is
