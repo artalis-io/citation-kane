@@ -148,6 +148,7 @@ class Corpus:
         self.census = {}      # file -> [instruction]
         self.mentions = set()  # files designating the Mt.
         self.excluded = {}    # file -> reason (outside the population)
+        self.dec_points = {}  # file -> every recognised Court point, classified
         pat = re.compile(r"2012\.\s*évi\s+I\.\s*törvény")
         for x in self.rows.values():
             f = x.get("file")
@@ -169,6 +170,11 @@ class Corpus:
                 continue
             v = self.view(f)
             v.decision = x.get("kind") == "decision" or "/AB/" in x["key"]
+            v.date = x["date"]
+            if v.decision:
+                # every recognised Court point with its class (only the feeding ones are census
+                # instructions; the others are proofs of irrelevance, with their evidence)
+                self.dec_points[f] = st.mt_instructions(v, MT, st.abbreviations(v), all_decisions=True)
             ins = st.mt_instructions(v, MT, st.abbreviations(v))
             for i in ins:
                 i["instrument"] = x["key"]
@@ -235,6 +241,10 @@ class Corpus:
                 return "decision_reasoning", {"why": "in the decision's reasoning, after its operative part"}
             pt = [p for p in pts if p[0] <= cbeg < p[1]]
             s, e, lab = pt[-1] if pt else (0, stop, "decision")
+            rec = [i for i in self.dec_points.get(f, []) if i["provision"] == lab]
+            if rec and rec[0]["decision_class"] not in st.DECISION_FEEDS:
+                return "decision_" + rec[0]["decision_class"], {"provision": lab, "evidence": rec[0]["decision_evidence"],
+                                                                "interpretive": rec[0]["interpretive"]}
             acts = [k for k, _, _ in st.acts_in(v, s, e, v.abbrev)]
             des = [d for d in self.mt_designations(v, s, e) if not d[2]]
             where = {"provision": lab, "item": None}

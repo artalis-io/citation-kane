@@ -1,0 +1,898 @@
+{
+ "version": "cik-a3-p22-partial-regression/1",
+ "note": "Mt. instructions made partial by --guard-partial in modes A and B (identical); labels only; regression material for a future bounded-effect semantics, never an input",
+ "counts": {
+  "instructions": 23,
+  "records": 32
+ },
+ "units_sha256": "7d5aab6d585dc231ead065a794839085a4799a70fcb57a22e2745622023a18ea",
+ "units": [
+  {
+   "instrument": "TV/2013/103",
+   "file": "2013-103/01.txt",
+   "provision": "p:13",
+   "item": null,
+   "span": [
+    27405,
+    28031
+   ],
+   "effective": null,
+   "records": [
+    {
+     "record": "a0a8ab57563262d6d0b34481bd55dcb8f2eb7eeff94bc343ed0770fde2907b63",
+     "why": "inventory_missing",
+     "carrier": "TV/2013/103 § 8 (13)",
+     "operation": "REENACT",
+     "mt_targets": [
+      "TV/2012/1 § 139 (2)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    },
+    {
+     "record": "aefc82b2b08c0d1e8dc3c86e0049810920bc5e5d37b3fb4b5635ca9a6fdd6aa6",
+     "why": "inventory_missing",
+     "carrier": "TV/2013/103 § 8 (13)",
+     "operation": "INSERT",
+     "mt_targets": [
+      "TV/2012/1 § 139 (3)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2013/103",
+   "file": "2013-103/01.txt",
+   "provision": "p:17",
+   "item": null,
+   "span": [
+    30721,
+    31247
+   ],
+   "effective": null,
+   "records": [
+    {
+     "record": "69a067e64b7354f35106240ea6e0dace10dfb29bb11f44f69dfc51f57089b83d",
+     "why": "inventory_missing",
+     "carrier": "TV/2013/103 § 8 (17)",
+     "operation": "REENACT",
+     "mt_targets": [
+      "TV/2012/1 § 146 (4)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    },
+    {
+     "record": "bcfa8c93ee5adaedc22df98a4fec7d1f89f7b0bdeaaca8afb2e3101ef71aec5a",
+     "why": "inventory_missing",
+     "carrier": "TV/2013/103 § 8 (17)",
+     "operation": "INSERT",
+     "mt_targets": [
+      "TV/2012/1 § 146 (5)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2013/103",
+   "file": "2013-103/01.txt",
+   "provision": "p:29",
+   "item": null,
+   "span": [
+    38208,
+    38696
+   ],
+   "effective": null,
+   "records": [
+    {
+     "record": "ef4853961dfe863d3d2298127fc7e7e27a68ebc14799619535d6b6e1ceefc642",
+     "why": "inventory_missing",
+     "carrier": "TV/2013/103 § 8 (29)",
+     "operation": "REENACT",
+     "mt_targets": [
+      "TV/2012/1 § 298 (7)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    },
+    {
+     "record": "abcf01c2a17aacbe4ffc914887c5aaab652ad509cf799937153975e7ded7ff13",
+     "why": "inventory_missing",
+     "carrier": "TV/2013/103 § 8 (29)",
+     "operation": "INSERT",
+     "mt_targets": [
+      "TV/2012/1 § 298 (8)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2013/245",
+   "file": "2013-218/08.txt",
+   "provision": "s:71",
+   "item": null,
+   "span": [
+    95949,
+    102067
+   ],
+   "effective": "2014-07-01",
+   "records": [
+    {
+     "record": "dc44dd6a5df88974128892d19951f27d99097813b86c5ce1f8ed60367c0e2a6a",
+     "why": "inventory_missing",
+     "carrier": "TV/2013/245 § 71 (1)",
+     "operation": "INSERT",
+     "mt_targets": [
+      "TV/2012/1 alcim:24/A",
+      "TV/2012/1 § 44/A"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": true,
+     "level": "refused"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2013/245",
+   "file": "2013-218/08.txt",
+   "provision": "p:2",
+   "item": null,
+   "span": [
+    102067,
+    102421
+   ],
+   "effective": "2014-07-01",
+   "records": [
+    {
+     "record": "e91d7801f9bd936f937c45c374d28237acc16f5d570ffb0603bd0ba6b5ec0810",
+     "why": "group_incomplete",
+     "carrier": "TV/2013/245 § 71 (2)",
+     "operation": "REENACT",
+     "mt_targets": [
+      "TV/2012/1 § 50 (1)",
+      "TV/2012/1 § 50 (2)"
+     ],
+     "inventory": {
+      "result": 0,
+      "missing": 0,
+      "surplus": 0,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": true,
+     "level": "refused"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2013/252",
+   "file": "2013-222/01.txt",
+   "provision": "p:7",
+   "item": null,
+   "span": [
+    717546,
+    718648
+   ],
+   "effective": "2014-03-15",
+   "records": [
+    {
+     "record": "48d2d7a3274fd6959b9e03a1c84a3b2215c71acccfa9d71eb1f293e64208419e",
+     "why": "inventory_missing",
+     "carrier": "TV/2013/252 § 175 (7)",
+     "operation": "REENACT",
+     "mt_targets": [
+      "TV/2012/1 § 22 (6)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    },
+    {
+     "record": "f3cdd1bf413f5c6c5f9ae7c4debf11c32d69b9db8164be190d8b7d7697b3d3f5",
+     "why": "inventory_missing",
+     "carrier": "TV/2013/252 § 175 (7)",
+     "operation": "INSERT",
+     "mt_targets": [
+      "TV/2012/1 § 22 (7)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2013/252",
+   "file": "2013-222/01.txt",
+   "provision": "p:17",
+   "item": null,
+   "span": [
+    724298,
+    724673
+   ],
+   "effective": "2014-03-15",
+   "records": [
+    {
+     "record": "17abfa5ec6db8cc80c3e763e8f480f855d706391617ed54e5c59aacfcfced048",
+     "why": "inventory_missing",
+     "carrier": "TV/2013/252 § 175 (17)",
+     "operation": "REENACT",
+     "mt_targets": [
+      "TV/2012/1 § 163 (2)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    },
+    {
+     "record": "b5c14c08c760472e87d8c255b56ac1b468c4c13d322455f09a190e0634d5bb5a",
+     "why": "inventory_missing",
+     "carrier": "TV/2013/252 § 175 (17)",
+     "operation": "INSERT",
+     "mt_targets": [
+      "TV/2012/1 § 163 (3)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2013/252",
+   "file": "2013-222/01.txt",
+   "provision": "p:34",
+   "item": "b",
+   "span": [
+    730059,
+    730209
+   ],
+   "effective": "2014-03-15",
+   "records": [
+    {
+     "record": "4c617796660d7c1213d2ad2fbeb6612778adbbc91bcec2eb7a19fe487d6a81de",
+     "why": "group_incomplete",
+     "carrier": "TV/2013/252 § 175 (34) b)",
+     "operation": "REPLACE_TEXT",
+     "mt_targets": [
+      "TV/2012/1 § 9 (3)"
+     ],
+     "inventory": {
+      "result": 0,
+      "missing": 0,
+      "surplus": 0,
+      "why": 0,
+      "obligations": 1
+     },
+     "group_incomplete": true,
+     "level": "refused"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2014/99",
+   "file": "2014-184/01.txt",
+   "provision": "s:392",
+   "item": null,
+   "span": [
+    459181,
+    459716
+   ],
+   "effective": "2015-01-01",
+   "records": [
+    {
+     "record": "253a7361801f9fdd6966749892b1969df0921f73b135cab6e50f1b3825d283d0",
+     "why": "inventory_missing",
+     "carrier": "TV/2014/99 § 392",
+     "operation": "INSERT",
+     "mt_targets": [
+      "TV/2012/1 § 294 (1) k)"
+     ],
+     "inventory": {
+      "result": 1,
+      "missing": 2,
+      "surplus": 0,
+      "why": 0,
+      "obligations": 3
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2017/159",
+   "file": "2017-193/08.txt",
+   "provision": "p:8",
+   "item": null,
+   "span": [
+    243955,
+    244725
+   ],
+   "effective": "2018-01-01",
+   "records": [
+    {
+     "record": "0b699241977116a670ff10b79568e0c942e972224391da8fee3e0c632d0d44e0",
+     "why": "inventory_missing",
+     "carrier": "TV/2017/159 § 202 (8)",
+     "operation": "INSERT",
+     "mt_targets": [
+      "TV/2012/1 § 294 (1) l)"
+     ],
+     "inventory": {
+      "result": 1,
+      "missing": 4,
+      "surplus": 0,
+      "why": 0,
+      "obligations": 5
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2019/34",
+   "file": "2019-063/05.txt",
+   "provision": "p:2",
+   "item": null,
+   "span": [
+    154434,
+    154538
+   ],
+   "effective": null,
+   "records": [
+    {
+     "record": "ac7a36773e7aa35e8767f1280b08fccb31621f8304fe98a8f8e6d9a0c0a88310",
+     "why": "inventory_missing",
+     "carrier": "TV/2019/34 § 100 (2)",
+     "operation": "INSERT",
+     "mt_targets": [
+      "TV/2012/1 alcim:5/A"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 1
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2019/110",
+   "file": "2019-206/04.txt",
+   "provision": "s:79",
+   "item": null,
+   "span": [
+    132282,
+    132716
+   ],
+   "effective": "2020-01-01",
+   "records": [
+    {
+     "record": "47213a72635ae81fb0eb387ec9353a05c02f0a443e1ea2c500a80d773031956a",
+     "why": "group_incomplete",
+     "carrier": "TV/2019/110 § 79",
+     "operation": "REENACT",
+     "mt_targets": [
+      "TV/2012/1 § 34 (3)"
+     ],
+     "inventory": {
+      "result": 0,
+      "missing": 0,
+      "surplus": 0,
+      "why": 0,
+      "obligations": 1
+     },
+     "group_incomplete": true,
+     "level": "refused"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2019/126",
+   "file": "2019-210/02.txt",
+   "provision": "s:84",
+   "item": null,
+   "span": [
+    86378,
+    86948
+   ],
+   "effective": "2020-01-01",
+   "records": [
+    {
+     "record": "5f0e72516cd08b9d9c9529f724098bd6f19ea280cdddb4884930f4441b1c2df3",
+     "why": "inventory_missing",
+     "carrier": "TV/2019/126 § 84",
+     "operation": "REENACT",
+     "mt_targets": [
+      {
+       "from": "TV/2012/1 § 228 (3)",
+       "to": "TV/2012/1 § 228 (5)"
+      }
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 3,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 4
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    },
+    {
+     "record": "f90630fa59165eac270ab90b26207a9394fcfe185a556028d2e6e02a80d68c9f",
+     "why": "inventory_missing",
+     "carrier": "TV/2019/126 § 84",
+     "operation": "INSERT",
+     "mt_targets": [
+      "TV/2012/1 § 228 (6)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 3,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 4
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2020/65",
+   "file": "2020-150/05.txt",
+   "provision": "s:16",
+   "item": null,
+   "span": [
+    7871,
+    8603
+   ],
+   "effective": "2020-09-01",
+   "records": [
+    {
+     "record": "aa588a3fe757a90d4cf2b9e92ba4e7fb21623d1282dd75a37bb231c418d07db1",
+     "why": "inventory_missing",
+     "carrier": "TV/2020/65 § 16 (1)",
+     "operation": "REENACT",
+     "mt_targets": [
+      "TV/2012/1 § 55 (1) j)",
+      "TV/2012/1 § 55 (1) k)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 2,
+      "surplus": 2,
+      "why": 0,
+      "obligations": 3
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    },
+    {
+     "record": "6146e1138c4889da08e58adfc18053042b71feea93cafd3fd9c353312f4f58f5",
+     "why": "inventory_missing",
+     "carrier": "TV/2020/65 § 16 (1)",
+     "operation": "INSERT",
+     "mt_targets": [
+      "TV/2012/1 § 55 (1) l)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 2,
+      "surplus": 2,
+      "why": 0,
+      "obligations": 3
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2021/101",
+   "file": "2021-121/03.txt",
+   "provision": "s:140",
+   "item": null,
+   "span": [
+    160710,
+    161052
+   ],
+   "effective": null,
+   "records": [
+    {
+     "record": "34e83c85ea649e22eba496d9605ed345b3a9a36785c6a4276f5a560d9fea0ded",
+     "why": "group_incomplete",
+     "carrier": "TV/2021/101 § 140",
+     "operation": "REENACT",
+     "mt_targets": [
+      "TV/2012/1 § 94 (4)"
+     ],
+     "inventory": {
+      "result": 0,
+      "missing": 0,
+      "surplus": 0,
+      "why": 0,
+      "obligations": 1
+     },
+     "group_incomplete": true,
+     "level": "refused"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2021/130",
+   "file": "2021-231/01.txt",
+   "provision": "s:74",
+   "item": null,
+   "span": [
+    129766,
+    131163
+   ],
+   "effective": null,
+   "records": [
+    {
+     "record": "8918b851f978c7460a9e98c426f07e17376619f3e8792e6d831d479e149013b3",
+     "why": "group_incomplete",
+     "carrier": "TV/2021/130 § 74",
+     "operation": "REENACT",
+     "mt_targets": [
+      "TV/2012/1 alcim:87"
+     ],
+     "inventory": {
+      "result": 0,
+      "missing": 0,
+      "surplus": 0,
+      "why": 0,
+      "obligations": 1
+     },
+     "group_incomplete": true,
+     "level": "refused"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2022/5",
+   "file": "2022-088/01.txt",
+   "provision": "s:63",
+   "item": null,
+   "span": [
+    108814,
+    109201
+   ],
+   "effective": null,
+   "records": [
+    {
+     "record": "3500590d83388cb2efb1675b273135d4363d8dcd52467ecf102e8455cbdb0434",
+     "why": "group_incomplete",
+     "carrier": "TV/2022/5 § 63",
+     "operation": "INSERT",
+     "mt_targets": [
+      "TV/2012/1 § 214 (1) f)"
+     ],
+     "inventory": {
+      "result": 0,
+      "missing": 0,
+      "surplus": 0,
+      "why": 0,
+      "obligations": 1
+     },
+     "group_incomplete": true,
+     "level": "refused"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2022/5",
+   "file": "2022-088/01.txt",
+   "provision": "s:64",
+   "item": null,
+   "span": [
+    109201,
+    109968
+   ],
+   "effective": null,
+   "records": [
+    {
+     "record": "058c43f8d438f11ad943a6c6f8f3e0fe9ce1f0a96c90a1b2634a38723ab2d378",
+     "why": "group_incomplete",
+     "carrier": "TV/2022/5 § 64",
+     "operation": "REENACT",
+     "mt_targets": [
+      "TV/2012/1 § 298 (5)"
+     ],
+     "inventory": {
+      "result": 0,
+      "missing": 0,
+      "surplus": 0,
+      "why": 0,
+      "obligations": 1
+     },
+     "group_incomplete": true,
+     "level": "refused"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2022/74",
+   "file": "2022-211/03.txt",
+   "provision": "p:4",
+   "item": null,
+   "span": [
+    161662,
+    162275
+   ],
+   "effective": "2023-01-01",
+   "records": [
+    {
+     "record": "bbc55316751ac081e4e519cfeaf40d0031cbf1133532e1b205f39066a617b379",
+     "why": "inventory_missing",
+     "carrier": "TV/2022/74 § 145 (4)",
+     "operation": "INSERT",
+     "mt_targets": [
+      {
+       "from": "TV/2012/1 § 294 (1) m)",
+       "to": "TV/2012/1 § 294 (1) n)"
+      }
+     ],
+     "inventory": {
+      "result": 1,
+      "missing": 2,
+      "surplus": 0,
+      "why": 0,
+      "obligations": 6
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2024/57",
+   "file": "2024-119/03.txt",
+   "provision": "s:16",
+   "item": null,
+   "span": [
+    11959,
+    12837
+   ],
+   "effective": "2025-01-01",
+   "records": [
+    {
+     "record": "471e19b644e8274c0a4d2a6eb8e6ae04a3f4095c91b7b827af965f3fe456b0c2",
+     "why": "inventory_missing",
+     "carrier": "TV/2024/57 § 16",
+     "operation": "REENACT",
+     "mt_targets": [
+      "TV/2012/1 § 55 (1) m)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    },
+    {
+     "record": "fd75ff3f8829853d9e642a894053b204812a6df613e1b22c6a9e10937572802b",
+     "why": "inventory_missing",
+     "carrier": "TV/2024/57 § 16",
+     "operation": "INSERT",
+     "mt_targets": [
+      "TV/2012/1 § 55 (1) n)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 2
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2024/57",
+   "file": "2024-119/03.txt",
+   "provision": "s:17",
+   "item": null,
+   "span": [
+    12837,
+    13924
+   ],
+   "effective": "2025-01-01",
+   "records": [
+    {
+     "record": "f29e85e1670457b36611fbb6f0c45a0d3a81ee11f65cbb2e41085f23f2ce7ee1",
+     "why": "inventory_missing",
+     "carrier": "TV/2024/57 § 17",
+     "operation": "REENACT",
+     "mt_targets": [
+      "TV/2012/1 § 99 (3)"
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 4
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    },
+    {
+     "record": "0ae6924bbe897cde6006c1c4e66bcc83233579b474b12a1189fbf5f189c8115d",
+     "why": "inventory_missing",
+     "carrier": "TV/2024/57 § 17",
+     "operation": "INSERT",
+     "mt_targets": [
+      {
+       "from": "TV/2012/1 § 99 (3a)",
+       "to": "TV/2012/1 § 99 (3c)"
+      }
+     ],
+     "inventory": {
+      "result": 3,
+      "missing": 1,
+      "surplus": 1,
+      "why": 0,
+      "obligations": 4
+     },
+     "group_incomplete": false,
+     "level": "identity_verified"
+    }
+   ]
+  },
+  {
+   "instrument": "H/2025/AB/1",
+   "file": "2025-019/09.txt",
+   "provision": "decision:1",
+   "item": null,
+   "span": [
+    634,
+    1404
+   ],
+   "effective": null,
+   "records": [
+    {
+     "record": "64435b0a20a34dcd2d5b1b1768a07d87b274fed6cacdf4727d0c39c537c5ae79",
+     "why": "group_incomplete",
+     "carrier": "H/2025/AB/1 1.",
+     "operation": "ANNUL",
+     "mt_targets": [
+      "TV/2012/1 § 146 (2)"
+     ],
+     "inventory": {
+      "result": 4,
+      "missing": 0,
+      "surplus": 0,
+      "why": 8,
+      "obligations": 4
+     },
+     "group_incomplete": true,
+     "level": "refused"
+    }
+   ]
+  },
+  {
+   "instrument": "TV/2026/34",
+   "file": "2026-100/01.txt",
+   "provision": "s:209",
+   "item": null,
+   "span": [
+    194088,
+    194333
+   ],
+   "effective": null,
+   "records": [
+    {
+     "record": "d4765d79f3080c701d770fa67b5fb5b7372db681615f189f84516d3d3927a982",
+     "why": "group_incomplete",
+     "carrier": "TV/2026/34 § 209",
+     "operation": "REPLACE_TEXT",
+     "mt_targets": [
+      "TV/2012/1 § 188"
+     ],
+     "inventory": {
+      "result": 0,
+      "missing": 0,
+      "surplus": 0,
+      "why": 0,
+      "obligations": 1
+     },
+     "group_incomplete": true,
+     "level": "refused"
+    }
+   ]
+  }
+ ]
+}

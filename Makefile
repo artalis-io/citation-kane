@@ -71,7 +71,7 @@ TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads
         $(BUILD)/test_ingest$(EXE) $(BUILD)/test_isolation$(EXE) $(BUILD)/ingest-dump$(EXE) \
         $(BUILD)/amend-apply$(EXE) $(BUILD)/test_apply$(EXE)
 
-.PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check structural-regression install \
+.PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check structural-regression partial-regression install \
         uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check \
         seg-gold-check amend-gold-check amend-regression a2c-regress finder-gate clean
 
@@ -227,6 +227,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/a3_conservation.py --self-test --engine $(BUILD)/amend-apply$(EXE)
 	$(PYTHON) -I tools/a3_conservation.py --guard-tests --engine $(BUILD)/amend-apply$(EXE)
 	$(PYTHON) -I tools/a3_structural_regression.py --check-fixture test/fixtures/a3-structural-regression.json
+	$(PYTHON) -I tools/a3_partial_regression.py --check-fixture test/fixtures/a3-partial-regression.json
 	$(PYTHON) -I tools/find_amendments.py --self-test --scanner $(BUILD)/cik-scan$(EXE) --quote-dump $(BUILD)/quote-dump$(EXE)
 	$(PYTHON) -I tools/amend_score.py --self-test
 	$(PYTHON) -I tools/a2b_measure.py --self-test
@@ -265,6 +266,13 @@ amend-regression: $(BUILD)/amend-dump$(EXE)
 structural-regression:
 	$(PYTHON) -I tools/a3_structural_regression.py --corpus --fixture test/fixtures/a3-structural-regression.json \
 	    --index $(CIK_DATA)/eval/a2c6/devq/views/mk/instruments/index.jsonl \
+	    --records $(CIK_DATA)/eval/a2c6/final/run/records.jsonl
+
+# A3 Phase 2.2: the 23 partial-extraction instructions (--guard-partial) against a fresh driver run.
+partial-regression:
+	$(PYTHON) -I tools/a3_partial_regression.py --corpus --fixture test/fixtures/a3-partial-regression.json \
+	    --index $(CIK_DATA)/eval/a2c6/devq/views/mk/instruments/index.jsonl \
+	    --mt-view $(CIK_DATA)/eval/a2c6/devq/views/mk/instruments/2012-002/01.txt \
 	    --records $(CIK_DATA)/eval/a2c6/final/run/records.jsonl
 
 # A2c: the previously observed critical errors (test/regress/), against a run of
