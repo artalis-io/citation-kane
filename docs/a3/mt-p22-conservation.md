@@ -610,4 +610,10 @@ either relevance or irrelevance.
 
 ### 10.7 CI
 
-CI_FINAL
+| Commit | Run | Result |
+| --- | --- | --- |
+| 2ce3d20 (first pass, receipt) | 50470479146 | success |
+| 76293e8 (second pass: Court classes, partial fixture, range expansion, no_act audit tools) | 50488486792 | success, all jobs |
+| 36b9289 (third pass: three fates, decision members, receipt) | 50493505205 | in progress at hand-back |
+| 10b07b7 (preflight, target-context fixture, clustering; head of the code) | 50495071538 | queued at hand-back |
+| this table | reported to the coordinator | |
