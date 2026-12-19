@@ -16,7 +16,7 @@
  *       Applies the events effective by each date to the base and writes DIR/DATE.jsonl, one
  *       line per unit that exists or whose existence is uncertain:
  *       {"address","kind","state","determined","own_determined","existence_determined","partly",
- *        "text","own_text",
+ *        "wording_determined","in_force","in_force_determined","text","own_text",
  *        "title","blockers":[…],"history":[…],"resolved_by","context_unchecked":[…],
  *        "uncertain_descendants":[…]}
  *       "text" is the unit's full text (own words, live descendants, closing words) when it is
@@ -24,6 +24,13 @@
  *       disputed words whose chain lies inside the unit, design § 11), else null; "partly"
  *       when the unit is determined and its full text is not (design § 6 rule 3). A base
  *       unit's "own" marks it a possible owner of disputed words (blocker "ownership").
+ *       The three dimensions of a unit (A3 Phase 2.2) are reported separately: "state" its
+ *       lifecycle (existence and entry into force, as before), "wording_determined" its text and
+ *       title known, "in_force" the entry-into-force dimension of the lifecycle (not_enacted,
+ *       not_yet, in_force, no_longer, never) and "in_force_determined" whether it is known (an
+ *       unresolved commencement leaves the wording known and the entry into force not). The
+ *       registered fields ("determined", "own_determined", "existence_determined", "text") keep
+ *       their meaning.
  *       Each line also carries the unit's typed status (correction 7,
  *       docs/design/mt-p21-typed-uncertainty.md § 7):
  *       "status":{"existence","content","structure","time","completeness"}, each "known" or
@@ -59,7 +66,9 @@
  * "target": "§ 9 (2)" | {"from","to"}, or "targets": [...], "scope": {"kind":
  * whole|opening|closing|sentence|title, "n"}, "all_occurrences", "old", "new", "effective":
  * date|null, "promulgated", "instrument", "position": [carrier, operation], "certain", "blockers":
- * [...], "provenance", "context": {"opening", "closing"}, "anchor": address} An unknown op or scope
+ * [...], "provenance", "context": {"opening", "closing"}, "anchor": address, "except": [address]
+ * (a COMMENCE's exceptions), "force_only": bool (a COMMENCE of unresolved date whose doubt is its
+ * date only, A3 Phase 2.2)} An unknown op or scope
  * kind stops the run. A type that disagrees with its scope or texts (a REPEAL or ANNUL with "old",
  * a text type without it, a certain UNKNOWN) is refused by the engine with the code "scope" and
  * never applied. The act itself is the target "" (or "*"). Instruments are ordered by their
@@ -735,6 +744,20 @@ static ap_event *load_events(const cik_alloc *a, const char *path, size_t *count
             }
             e->content_only = co;
         }
+        /* a commencement's doubt on its date only, and its exceptions (A3 Phase 2.2) */
+        e->force_only = jbool(o, "force_only", false);
+        const jv *exc = jget(o, "except");
+        if (exc && exc->t != J_NULL) {
+            if (exc->t != J_ARR || e->op != AP_OP_COMMENCE)
+                die("event %s: \"except\" is a list, on a COMMENCE only", mt[i].id);
+            e->nexcept = (uint32_t)exc->n;
+            e->except = exc->n ? cik_calloc(a, exc->n, sizeof *e->except) : NULL;
+            for (size_t k = 0; k < exc->n; k++) {
+                if (exc->items[k].t != J_STR)
+                    die("event %s: an exception is an address", mt[i].id);
+                parse_addr(exc->items[k].s, &e->except[k]);
+            }
+        }
         const jv *tg = jget(o, "targets");
         const jv *t1 = jget(o, "target");
         if (tg && tg->t == J_ARR && tg->n) {
@@ -988,6 +1011,11 @@ static void load_conditional(const char *path) {
     free(t);
 }
 
+/* The entry-into-force dimension of a lifecycle (A3 Phase 2.2): not enacted, not yet in force,
+ * in force, no longer in force (repealed), never in force (repealed before commencement). */
+static const char *const force_names[] = {"not_enacted", "not_yet", "in_force", "no_longer",
+                                          "never"};
+
 static void write_units(const ap_state *st, FILE *f, const ev_meta *mt, uint32_t date) {
     for (size_t i = 0; i < st->n; i++) {
         const ap_node *u = &st->node[i];
@@ -1000,10 +1028,13 @@ static void write_units(const ap_state *st, FILE *f, const ev_meta *mt, uint32_t
         out_str(f, as, strlen(as));
         fprintf(f,
                 ",\"kind\":\"%s\",\"state\":\"%s\",\"determined\":%s,\"own_determined\":%s,"
-                "\"existence_determined\":%s,\"partly\":%s,\"text\":",
+                "\"existence_determined\":%s,\"partly\":%s,\"wording_determined\":%s,"
+                "\"in_force\":\"%s\",\"in_force_determined\":%s,\"text\":",
                 kind_names[u->addr.n ? u->addr.s[u->addr.n - 1].kind : 0],
                 cik_ap_life_name(u->life), sub ? "true" : "false", u->det ? "true" : "false",
-                u->ex ? "true" : "false", u->det && !sub ? "true" : "false");
+                u->ex ? "true" : "false", u->det && !sub ? "true" : "false",
+                u->wd ? "true" : "false", force_names[u->life <= AP_NEVER ? u->life : 0],
+                u->ex ? "true" : "false");
         if (sub && u->life != AP_ABSENT) {
             size_t n = cik_ap_render(st, u, NULL, 0);
             char *b = xmalloc(n + 1);

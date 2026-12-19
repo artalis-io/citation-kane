@@ -18,6 +18,9 @@ def isPre : Addr → Addr → Bool
 
 def parent (a : Addr) : Addr := a.dropLast
 
+/-- `a` lies in the subtree of one of `ts`. -/
+def covers (ts : List Addr) (a : Addr) : Bool := ts.any (fun t => isPre t a)
+
 inductive Life where
   | absent | awaiting | inForce | repealed | never
 deriving DecidableEq, Repr
@@ -151,7 +154,7 @@ inductive Op where
   | replaceTitle (new : List Nat)
   | repeal
   | annul
-  | commence
+  | commence (ex : List Addr)
   | annulText (old : List Nat) (all : Bool)
   | unitWithOld (annul : Bool) (old : List Nat)
   | unplacedEnd (annul : Bool)
@@ -183,7 +186,7 @@ def unitOp : Op → Bool
   | .insert .. => true
   | .repeal => true
   | .annul => true
-  | .commence => true
+  | .commence _ => true
   | _ => false
 
 /-- A type that disagrees with its texts: a text type without old words, or
@@ -214,7 +217,7 @@ deriving DecidableEq, Repr
 def date (e : Event) : Nat := e.eff.getD e.prom
 
 def isCommence : Op → Bool
-  | .commence => true
+  | .commence _ => true
   | _ => false
 
 /-- Phase 0: pre-commencement changes; 1: commencement; 2: everything else. -/
@@ -288,9 +291,9 @@ def preOp (U : List Addr) (s : St) (e : Event) : Option Refusal :=
     else match anc with
       | some x => if (s x).life == .absent then some .anchor else none
       | none => none
-  | .commence =>
+  | .commence _ =>
     if (s e.target).life == .absent then some .absent
-    else if (s e.target).life != .awaiting then some .state
+    else if (s e.target).life != .awaiting && (s e.target).life != .never then some .state
     else none
   | op =>
     let l := (s e.target).life
@@ -343,8 +346,8 @@ def effOp (s : St) (e : Event) : St := fun a =>
   | .replaceTitle new => if a == e.target then { s a with title := some new } else s a
   | .repeal => if isPre e.target a then endV (s a) else s a
   | .annul => if isPre e.target a then endV (s a) else s a
-  | .commence =>
-    if isPre e.target a && (s a).life == .awaiting then { s a with life := .inForce } else s a
+  | .commence ex =>
+    if isPre e.target a && !covers ex a && (s a).life == .awaiting then { s a with life := .inForce } else s a
 
 /-- The effect overwrites `a`: its new value does not depend on `a`'s old one
 (a re-enacted or inserted unit of the payload). -/
@@ -405,6 +408,7 @@ structure AU where
   v : UV
   det : Bool
   ex : Bool
+  wd : Bool
   blk : List Blk
   since : Nat
   hist : List Iv
@@ -414,6 +418,11 @@ structure Eng where
   u : Addr → AU
   sticky : List Addr
   applied : List Nat
+  fsticky : List (Addr × List Addr)
+
+/-- An unresolved commencement whose doubt is the date only covers the unit:
+its target's subtree, outside its exceptions (A3 Phase 2.2). -/
+def fcov (E : Eng) (a : Addr) : Bool := E.fsticky.any (fun p => isPre p.1 a && !covers p.2 a)
 
 /-- The same engine state, its universe's units tabulated (so evaluation
 does not recompute earlier steps; `norm_u`: nothing changes). -/
@@ -425,15 +434,13 @@ def norm (U : List Addr) (E : Eng) : Eng :=
 
 def vals (E : Eng) : St := fun a => (E.u a).v
 
-def covers (ts : List Addr) (a : Addr) : Bool := ts.any (fun t => isPre t a)
-
 def addB (bs : List Blk) (b : Blk) : List Blk := if bs.contains b then bs else bs ++ [b]
 
 /-- Every unit in a target's subtree becomes uncertain, with the blockers. -/
 def markU (E : Eng) (ts : List Addr) (bs : List Blk) (d : Nat) : Eng :=
   { E with u := fun a =>
       let x := E.u a
-      if covers ts a then { x with det := false, ex := false, blk := bs.foldl addB x.blk, since := if x.det then d else x.since }
+      if covers ts a then { x with det := false, ex := false, wd := false, blk := bs.foldl addB x.blk, since := if x.det then d else x.since }
       else x }
 
 /-- Every unit in a target's subtree loses its determined value; its
@@ -443,7 +450,7 @@ operation-level case (`kp` false everywhere). -/
 def markK (E : Eng) (ts : List Addr) (kp : Addr → Bool) (bs : List Blk) (d : Nat) : Eng :=
   { E with u := fun a =>
       let x := E.u a
-      if covers ts a then { x with det := false, ex := x.ex && kp a && !covers E.sticky a, blk := bs.foldl addB x.blk, since := if x.det then d else x.since }
+      if covers ts a then { x with det := false, ex := x.ex && kp a && !covers E.sticky a, wd := false, blk := bs.foldl addB x.blk, since := if x.det then d else x.since }
       else x }
 
 /-- One applied event: values by the effect; a unit stays determined, or
@@ -451,19 +458,24 @@ becomes determined when the effect overwrites it with a payload unit whose own
 text the payload establishes (resolution, kept in its history), unless an
 unresolved time covers it. A unit the effect overwrites with a disputed
 payload unit has its lifecycle and title determined, not its text, and the
-blocker `owner`; an overwritten unit drops its earlier owner blockers. -/
+blocker `owner`; an overwritten unit drops its earlier owner blockers. Its
+wording (`wd`: text, title and whether it is live) follows the same rule,
+except that an unresolved commencement (`fcov`) does not reach it: it may
+change only whether the unit is in force (A3 Phase 2.2). -/
 def aApply (E : Eng) (e : Event) (d : Nat) : Eng :=
   let v' := effOp (vals E) e
   { E with u := fun a =>
       let x := E.u a
       if isPre e.target a then
         let sk := covers E.sticky a
+        let fk := fcov E a
         let w := ow e a
         let ot := if w then owTop e a else none
-        let nd := (if w then ot.isNone else x.det) && !sk
-        let ne := (w || x.ex) && !sk
+        let nd := (if w then ot.isNone else x.det) && !sk && !fk
+        let ne := (w || x.ex) && !sk && !fk
+        let nw := (if w then ot.isNone else x.wd) && !sk
         let kept := if w then x.blk.filter (fun k => !isOwnerB k) else x.blk
-        { v := v' a, det := nd, ex := ne,
+        { v := v' a, det := nd, ex := ne, wd := nw,
           blk := if nd then [] else match ot with | some t => addB kept (.owner t.1 t.2) | none => kept,
           since := if x.det && !nd then d else x.since,
           hist := if nd && !x.det then x.hist ++ [⟨x.since, d, e.id, x.blk⟩] else x.hist }
@@ -478,7 +490,7 @@ def lifeOp : Op → Bool
   | .reenact .. => true
   | .repeal => true
   | .annul => true
-  | .commence => true
+  | .commence _ => true
   | .replaceTitle _ => true
   | .unitWithOld .. => true
   | .unplacedEnd _ => true
@@ -563,8 +575,41 @@ every event of the group over `a` is a text operation. -/
 def refKeep (g : List Event) (r : Refusal) (a : Addr) : Bool :=
   r == .occurrence && g.all (fun e => !isPre e.target a || wordOp e.op)
 
+/-! ### Commencement whose date is unresolved (A3 Phase 2.2)
+
+A commencement read from a commencement clause whose operation and scope
+are established and only the date is not (`co` on a COMMENCE of unresolved
+time: the driver's evidence; conflicting clauses are such a commencement,
+from the earliest date any of them gives). It may make its scope (the
+target's subtree outside its exceptions) enter into force at any later step,
+or never; it changes no wording. The engine marks exactly that scope:
+lifecycle undetermined (in force or not), wording kept, and the scope stays
+covered (`fsticky`) so no later step determines the lifecycle again. -/
+
+/-- The exceptions of a commencement (none for any other operation). -/
+def exOf : Op → List Addr
+  | .commence ex => ex
+  | _ => []
+
+/-- An unresolved commencement whose doubt is its date only. -/
+def foEv (e : Event) : Bool := e.co && isCommence e.op && e.eff.isNone
+
+/-- A group of such commencements only. -/
+def foG (g : List Event) : Bool := !g.isEmpty && g.all foEv
+
+/-- The scope of a group of commencements: the targets' subtrees outside
+their exceptions. -/
+def fScope (g : List Event) (a : Addr) : Bool := g.any (fun e => isPre e.target a && !covers (exOf e.op) a)
+
+def markF (E : Eng) (g : List Event) (d : Nat) : Eng :=
+  { E with u := fun a =>
+      let x := E.u a
+      if fScope g a then { x with det := false, ex := false, blk := (heldBlk g).foldl addB x.blk, since := if x.det then d else x.since }
+      else x, fsticky := E.fsticky ++ g.map (fun e => (e.target, exOf e.op)) }
+
 def estepG (U : List Addr) (d : Nat) (E : Eng) (g : List Event) : Eng :=
   if gUnc g then
+    if foG g then markF E g d else
     let E1 := markK E (targets g) (keepG g) (heldBlk g) d
     if g.any (fun e => e.eff.isNone) then { E1 with sticky := E1.sticky ++ targets g } else E1
   else match tryG U d E g with
@@ -641,7 +686,7 @@ def ownB (amb : List (Addr × (Addr × Nat))) (a : Addr) : List Blk :=
 /-- The engine's initial state: every unit determined, except the possible
 owners of disputed words, whose existence is determined and text is not. -/
 def initO (s : St) (amb : List (Addr × (Addr × Nat))) : Eng :=
-  ⟨fun a => ⟨s a, (ownB amb a).isEmpty, true, ownB amb a, 0, []⟩, [], []⟩
+  ⟨fun a => ⟨s a, (ownB amb a).isEmpty, true, (ownB amb a).isEmpty, ownB amb a, 0, []⟩, [], [], []⟩
 
 def initE (s : St) : Eng := initO s []
 
@@ -699,7 +744,36 @@ deriving DecidableEq, Repr
 
 def tstatus (E : Eng) (a : Addr) : TS :=
   let x := E.u a
-  ⟨x.ex, x.det || (x.ex && !x.blk.isEmpty && x.blk.all isSB), x.blk.all (fun k => !isSB k), !covers E.sticky a⟩
+  ⟨x.ex, x.det || (x.ex && !x.blk.isEmpty && x.blk.all isSB), x.blk.all (fun k => !isSB k),
+    !covers E.sticky a && !fcov E a⟩
+
+/-! ## The three dimensions of a unit (A3 Phase 2.2)
+
+Existence (enacted or inserted and not removed: `live`), wording (its text
+and title) and entry into force (not yet, in force, no longer, never) are
+tracked separately: a unit can have its wording determined while awaiting
+commencement, or while the date of its commencement is unresolved. -/
+
+inductive Force where
+  | notEnacted | notYet | inForce | noLonger | never
+deriving DecidableEq, Repr
+
+def forceOf : Life → Force
+  | .absent => .notEnacted
+  | .awaiting => .notYet
+  | .inForce => .inForce
+  | .repealed => .noLonger
+  | .never => .never
+
+/-- What the engine knows of a unit: its existence, its wording, its entry
+into force. -/
+structure Dims where
+  existence : Bool
+  wording : Bool
+  force : Bool
+deriving DecidableEq, Repr
+
+def dims (E : Eng) (a : Addr) : Dims := ⟨(E.u a).ex || (E.u a).wd, (E.u a).wd, (E.u a).ex⟩
 
 /-- The completeness label: the missing issues and open items (id, date of
 earliest possible publication) that could reach a unit at `t`. -/
@@ -930,7 +1004,11 @@ def op (xs : List Nat) : Option (Op × List Nat) := do
     let (tp, r) ← take r
     let (pw, r) ← take r
     pure (.reenact l (shPay tp pw), r)
-  | _ => pure (.commence, r)
+  | 7 => do
+    let (n, r) ← take r
+    let (ex, r) ← many addr n r
+    pure (.commence ex, r)
+  | _ => pure (.commence [], r)
 
 def event (xs : List Nat) : Option (Event × List Nat) := do
   let (v, r) ← takeN 2 xs
@@ -974,7 +1052,7 @@ def encOpt : Option (List Nat) → List Nat
 determined, existence determined, blockers, resolved intervals. -/
 def encAU (x : AU) : List Nat :=
   [lifeN x.v.life, x.v.text.length] ++ x.v.text ++ encOpt x.v.title ++ [if x.det then 1 else 0] ++
-    [if x.ex then 1 else 0] ++
+    [if x.ex then 1 else 0] ++ [if x.wd then 1 else 0] ++
     [x.blk.length] ++ x.blk.flatMap blkN ++
     [x.hist.length] ++ x.hist.flatMap (fun i => [i.fr, i.to, i.by_, i.blk.length] ++ i.blk.flatMap blkN)
 

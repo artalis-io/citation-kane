@@ -41,6 +41,16 @@ act's own clause. The clause is read mechanically: "E törvény <date> lép hat�
 exception. If the clause has any exception, the driver stops: the base commencement is then
 not established.
 
+**Per-section commencement (`--commencement sections`, A3 Phase 2.2).** `whole` (the default)
+reproduces the registered single COMMENCE of the act. `sections` reads the Mt.'s commencement
+regime from the gazette views with tools/mt_commencement.py: the Mt.'s 298. § and its
+pre-commencement replacement by the Mth. 85. § (47), whose instrument and target the run's records
+name (the replacement's text is read from the gazette view, not from the record). The act's
+COMMENCE then carries the excepted sections ("except"), and each exception date has its own
+COMMENCE of the excepted sections. A regime that cannot be read, or an amendment of the clause that
+no reading explains, gives one COMMENCE of the act of unresolved date with "force_only": its
+entry into force is unknown (typed T), never guessed.
+
 **Operation types (`--types`).** `registered` (the default) reproduces Phase 2's events byte for
 byte. It loses destructive scope: the frozen library has one ANNUL for a whole-unit annulment and
 for an annulment of words ("szövegrésze … megsemmisíti"), told apart only by the record's
@@ -174,6 +184,9 @@ def main():
     ap.add_argument("--label", default="auto")
     ap.add_argument("--types", choices=("registered", "typed"), default="registered",
                     help="operation types: as registered, or the typed conversion table (A3 Phase 2.1)")
+    ap.add_argument("--commencement", choices=("whole", "sections"), default="whole",
+                    help="the act's commencement: one COMMENCE of the whole act (registered), or per section "
+                         "as the gazette's commencement clauses say (A3 Phase 2.2, tools/mt_commencement.py)")
     a = ap.parse_args()
     check_table()
     for p in (a.records, a.index, a.mt_view, a.out, a.manifest):
@@ -201,6 +214,18 @@ def main():
         if ts:
             recs.append((r, ts))
             touched.setdefault(inst, []).extend(ts)
+    regime = None
+    if a.commencement == "sections":
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import mt_commencement
+        cands = [{"id": r["ids"]["record"], "instrument": r["instrument"],
+                  "pre": r["operation"] == "PRE_COMMENCEMENT_CHANGE",
+                  "targets": [t if isinstance(t, str) else t["from"] for t in ts],
+                  "new": r.get("new_text"), "promulgated": prom.get(r["instrument"])}
+                 for r, ts in recs
+                 if any(re.match(r"^§ 298(\s|$)", t if isinstance(t, str) else t["from"]) for t in ts)]
+        regime = mt_commencement.read(a.index, cands)
+        events = mt_commencement.events(regime, prom[MT])
     for r, ts in recs:
         q = r["qualification"]
         op = r["operation"]
@@ -286,6 +311,9 @@ def main():
            "inputs": {k: {"path": os.path.realpath(p), "sha256": sha(p)}
                       for k, p in (("records", a.records), ("index", a.index), ("mt_view", a.mt_view))},
            "open_items": open_items,
+           **({"commencement": {"mode": "sections", "status": regime["status"],
+                                "regime": regime.get("regime"), "reason": regime.get("reason"),
+                                "evidence": regime["evidence"]}} if regime else {}),
            "output": {"path": os.path.realpath(a.out), "sha256": sha(a.out), "events": len(events),
                       "certain": sum(e["certain"] for e in events),
                       "uncertain": sum(not e["certain"] for e in events)}}

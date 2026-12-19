@@ -93,7 +93,30 @@
       "witness_typed_refusal",
       "witness_history",
       "witness_idempotent",
-      "witness_completeness"
+      "witness_completeness",
+      "comTable0",
+      "commence_w",
+      "eff_w_self",
+      "commence_exception",
+      "commence_exception_keeps",
+      "commence_reaches",
+      "commence_only_awaiting",
+      "repeal_before_commence",
+      "commence_pre",
+      "precommence_awaiting",
+      "groupGo_flatten",
+      "schedule_inclusive",
+      "force_doubt_exact",
+      "force_completion_allowed",
+      "force_deferred_allowed",
+      "dims_sound",
+      "markF_mono",
+      "markK_le_markF",
+      "witness_commence_exception",
+      "witness_commence_amend",
+      "witness_commence_repeal",
+      "witness_commence_unresolved",
+      "witness_commence_unresolved_exception"
     ],
     "axiom_free": [
       "oneTable0",
@@ -127,7 +150,13 @@
       "witness_typed_refusal",
       "witness_history",
       "witness_idempotent",
-      "witness_completeness"
+      "witness_completeness",
+      "comTable0",
+      "witness_commence_exception",
+      "witness_commence_amend",
+      "witness_commence_repeal",
+      "witness_commence_unresolved",
+      "witness_commence_unresolved_exception"
     ],
     "c_mutants": [
       {
@@ -154,8 +183,8 @@
       {
         "name": "resolution-over-unresolved-time",
         "file": "src/apply/apply.c",
-        "from": "        bool nd = (ow ? own == NULL : u->det) && !sk;",
-        "to": "        bool nd = (ow ? own == NULL : u->det);",
+        "from": "        bool nd = (ow ? own == NULL : u->det) && !sk && !fk;",
+        "to": "        bool nd = (ow ? own == NULL : u->det) && !fk;",
         "theorem": "twoTable4"
       },
       {
@@ -217,8 +246,8 @@
       {
         "name": "disputed-payload-determined",
         "file": "src/apply/apply.c",
-        "from": "        bool nd = (ow ? own == NULL : u->det) && !sk;",
-        "to": "        bool nd = (ow || u->det) && !sk;",
+        "from": "        bool nd = (ow ? own == NULL : u->det) && !sk && !fk;",
+        "to": "        bool nd = (ow || u->det) && !sk && !fk;",
         "theorem": "ownTable0"
       },
       {
@@ -324,6 +353,69 @@
         "file": "src/apply/apply.c",
         "from": "        if (nd && !u->det)\n            ok = push_hist(a, u, d, e->id);",
         "to": "        if (nd)\n            ok = push_hist(a, u, d, e->id);",
+        "theorem": "oneTable0"
+      },
+      {
+        "name": "commence-exception-ignored",
+        "file": "src/apply/apply.c",
+        "from": "            if (u->life == AP_AWAITING && !in_list(e->except, e->nexcept, &u->addr))",
+        "to": "            if (u->life == AP_AWAITING)",
+        "theorem": "comTable0"
+      },
+      {
+        "name": "commence-exception-holds-whole-act",
+        "file": "src/apply/apply.c",
+        "from": "            if (u->life == AP_AWAITING && !in_list(e->except, e->nexcept, &u->addr))",
+        "to": "            if (u->life == AP_AWAITING && !e->nexcept)",
+        "theorem": "comTable0"
+      },
+      {
+        "name": "commencement-boundary-exclusive",
+        "file": "src/apply/apply.c",
+        "from": "        if (ev_date(&ev[i]) <= date) {",
+        "to": "        if (ev_date(&ev[i]) < date) {",
+        "theorem": "comTable0"
+      },
+      {
+        "name": "repeal-before-commencement-still-commences",
+        "file": "src/apply/apply.c",
+        "from": "            if (u->life == AP_AWAITING && !in_list(e->except, e->nexcept, &u->addr))",
+        "to": "            if ((u->life == AP_AWAITING || u->life == AP_NEVER) && !in_list(e->except, e->nexcept, &u->addr))",
+        "theorem": "comTable0"
+      },
+      {
+        "name": "never-commenced-commencement-refused",
+        "file": "src/apply/apply.c",
+        "from": "        if (life != AP_AWAITING && life != AP_NEVER)\n            return AP_R_STATE;",
+        "to": "        if (life != AP_AWAITING)\n            return AP_R_STATE;",
+        "theorem": "comTable0"
+      },
+      {
+        "name": "unresolved-commencement-drops-wording",
+        "file": "src/apply/apply.c",
+        "from": "        u->ex = false;\n        for (size_t k = 0; k < nb; k++)\n            if (!add_blk(st->a, u, bs[k]))\n                return false;\n    }\n    for (size_t j = 0; j < ng; j++)",
+        "to": "        u->ex = false;\n        u->wd = false;\n        for (size_t k = 0; k < nb; k++)\n            if (!add_blk(st->a, u, bs[k]))\n                return false;\n    }\n    for (size_t j = 0; j < ng; j++)",
+        "theorem": "comTable0"
+      },
+      {
+        "name": "unresolved-commencement-ignores-exceptions",
+        "file": "src/apply/apply.c",
+        "from": "            cov = cik_ap_commence_reaches(g[j], &u->addr);",
+        "to": "            cov = g[j]->nt && cik_ap_prefix(&g[j]->t[0].from, &u->addr);",
+        "theorem": "comTable0"
+      },
+      {
+        "name": "unresolved-commencement-not-kept",
+        "file": "src/apply/apply.c",
+        "from": "            st->nfsticky++;",
+        "to": "            (void)f;",
+        "theorem": "comTable0"
+      },
+      {
+        "name": "operation-level-doubt-keeps-wording",
+        "file": "src/apply/apply.c",
+        "from": "    u->ex = u->ex && keep;\n    u->wd = false;",
+        "to": "    u->ex = u->ex && keep;",
         "theorem": "oneTable0"
       }
     ]

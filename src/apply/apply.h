@@ -331,6 +331,8 @@ typedef struct {
     uint8_t life; /* ap_life */
     bool det;
     bool ex; /* its lifecycle and title determined (det, or only its text disputed) */
+    bool wd; /* its wording determined: text, title and whether it is live (A3 Phase 2.2: an
+                unresolved commencement leaves it, and only it, determined) */
     bool has_title;
     ap_buf text, close, title;
     ap_blk *blk;
@@ -378,6 +380,14 @@ typedef struct {
      * evidence by cik_ap_content_only; honoured only for a dated text operation (not of a title)
      * or a re-enactment of one target that keeps its title (the model's coEv) */
     bool content_only;
+    /* COMMENCE (A3 Phase 2.2): the doubt is its date only (read from a commencement clause, its
+     * operation and scope established); honoured only for a COMMENCE of unresolved time (the
+     * model's foEv): it then leaves the wording of its scope determined and its lifecycle not */
+    bool force_only;
+    /* COMMENCE: the exceptions, units of the targets' subtrees whose subtrees it does not reach
+     * (a general commencement "with the exception of ..."); owned by the event */
+    ap_addr *except;
+    uint32_t nexcept;
     ap_target *t;
     uint32_t nt;
     uint8_t scope;
@@ -406,12 +416,21 @@ typedef struct {
     ap_buf ctx_open, ctx_close;
 } ap_event;
 
+/* An unresolved commencement's scope: the target's subtree outside the exceptions. */
+typedef struct {
+    ap_addr t;
+    ap_addr *ex;
+    uint32_t nex;
+} ap_fstk;
+
 typedef struct {
     const cik_alloc *a;
     ap_node *node;
     size_t n, cap;
     ap_addr *sticky;
     size_t nsticky, capsticky;
+    ap_fstk *fsticky; /* unresolved commencements (the model's fsticky) */
+    size_t nfsticky, capfsticky;
     uint32_t *applied;
     size_t napplied, capapplied;
     size_t nbase; /* the base's units: node[0..nbase), in document order (cik_ap_prepare) */
@@ -524,8 +543,14 @@ typedef struct {
 
 void cik_ap_status(const ap_state *st, const ap_node *u, const ap_kitem *k, size_t nk,
                    uint32_t date, ap_status *out);
-/* An unresolved time covers the unit. */
+/* An unresolved time, or an unresolved commencement, covers the unit. */
 bool cik_ap_time_open(const ap_state *st, const ap_node *u);
+/* An unresolved commencement covers the unit (the model's fcov): its entry into force is not
+ * determined, its wording may be. */
+bool cik_ap_force_open(const ap_state *st, const ap_node *u);
+/* Does a commencement event reach the unit: under one of its targets and none of its
+ * exceptions? */
+bool cik_ap_commence_reaches(const ap_event *e, const ap_addr *a);
 /* The blocker raises structure (an owner of disputed words, a refused label). */
 bool cik_ap_blk_structural(const ap_blk *b);
 

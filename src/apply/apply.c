@@ -71,6 +71,7 @@ static bool node_copy(const cik_alloc *a, ap_node *dst, const ap_node *src) {
     dst->life = src->life;
     dst->det = src->det;
     dst->ex = src->ex;
+    dst->wd = src->wd;
     dst->has_title = src->has_title;
     dst->since = src->since;
     if (!buf_set(a, &dst->text, src->text.p, src->text.n) ||
@@ -128,6 +129,9 @@ void cik_ap_state_free(ap_state *st) {
         node_free(st->a, &st->node[i]);
     cik_free(st->a, st->node);
     cik_free(st->a, st->sticky);
+    for (size_t k = 0; k < st->nfsticky; k++)
+        cik_free(st->a, st->fsticky[k].ex);
+    cik_free(st->a, st->fsticky);
     cik_free(st->a, st->applied);
     const cik_alloc *a = st->a;
     memset(st, 0, sizeof *st);
@@ -181,6 +185,7 @@ cik_status cik_ap_state_add(ap_state *st, const ap_addr *addr, uint8_t life, con
     u->life = life;
     u->det = true;
     u->ex = true;
+    u->wd = true;
     u->has_title = has_title;
     if (!buf_set(st->a, &u->text, text, tn) || !buf_set(st->a, &u->close, close, cn) ||
         !buf_set(st->a, &u->title, title, ttn)) {
@@ -208,6 +213,7 @@ cik_status cik_ap_state_own(ap_state *st, const ap_addr *addr, const ap_addr *to
                         "apply: ownership names a unit not in the base");
     u->det = false;
     u->ex = true;
+    u->wd = false;
     if (!add_blk(st->a, u, (ap_blk){AP_B_OWNER, 0, (uint32_t)(t - st->node), n}))
         return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
     return CIK_OK;
@@ -248,6 +254,23 @@ cik_status cik_ap_state_clone(const ap_state *st, ap_state *out) {
             goto bad;
         memcpy(out->sticky, st->sticky, st->nsticky * sizeof *st->sticky);
         out->nsticky = out->capsticky = st->nsticky;
+    }
+    if (st->nfsticky) {
+        out->fsticky = cik_calloc(st->a, st->nfsticky, sizeof *out->fsticky);
+        if (!out->fsticky)
+            goto bad;
+        out->capfsticky = st->nfsticky;
+        for (size_t k = 0; k < st->nfsticky; k++) {
+            out->fsticky[k].t = st->fsticky[k].t;
+            if (st->fsticky[k].nex) {
+                out->fsticky[k].ex = cik_calloc(st->a, st->fsticky[k].nex, sizeof(ap_addr));
+                if (!out->fsticky[k].ex)
+                    goto bad;
+                memcpy(out->fsticky[k].ex, st->fsticky[k].ex, st->fsticky[k].nex * sizeof(ap_addr));
+                out->fsticky[k].nex = st->fsticky[k].nex;
+            }
+            out->nfsticky = k + 1;
+        }
     }
     if (st->napplied) {
         out->applied = cik_calloc(st->a, st->napplied, sizeof *out->applied);
@@ -842,6 +865,27 @@ static bool sticky_covers(const ap_state *st, const ap_addr *a) {
     return false;
 }
 
+static bool in_list(const ap_addr *l, uint32_t n, const ap_addr *a) {
+    for (uint32_t k = 0; k < n; k++)
+        if (cik_ap_prefix(&l[k], a))
+            return true;
+    return false;
+}
+
+/* The model's fcov: an unresolved commencement covers the unit (its target's subtree outside
+ * its exceptions). */
+static bool force_covers(const ap_state *st, const ap_addr *a) {
+    for (size_t k = 0; k < st->nfsticky; k++)
+        if (cik_ap_prefix(&st->fsticky[k].t, a) &&
+            !in_list(st->fsticky[k].ex, st->fsticky[k].nex, a))
+            return true;
+    return false;
+}
+
+bool cik_ap_commence_reaches(const ap_event *e, const ap_addr *a) {
+    return e && ev_covers(e, a) && !in_list(e->except, e->nexcept, a);
+}
+
 /* ---- certainty: markU -------------------------------------------------------------------- */
 
 static bool add_blk(const cik_alloc *a, ap_node *u, ap_blk b) {
@@ -868,6 +912,7 @@ static bool mark_node(const cik_alloc *a, ap_node *u, const ap_blk *bs, size_t n
         u->since = d;
     u->det = false;
     u->ex = u->ex && keep;
+    u->wd = false;
     for (size_t k = 0; k < nb; k++)
         if (!add_blk(a, u, bs[k]))
             return false;
@@ -1098,7 +1143,9 @@ static int pre_uop(const ap_state *st, const ap_uop *o) {
     if (e->op == AP_OP_COMMENCE) {
         if (life == AP_ABSENT)
             return AP_R_ABSENT;
-        if (life != AP_AWAITING)
+        /* a unit repealed before it commenced (never commenced) is no refusal: its
+         * commencement changes nothing (A3 Phase 2.2) */
+        if (life != AP_AWAITING && life != AP_NEVER)
             return AP_R_STATE;
         return PRE_OK;
     }
@@ -1387,7 +1434,7 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
             u->life = end_life(u->life);
             break;
         case AP_CL_COMMENCE:
-            if (u->life == AP_AWAITING)
+            if (u->life == AP_AWAITING && !in_list(e->except, e->nexcept, &u->addr))
                 u->life = AP_IN_FORCE;
             break;
         default:
@@ -1400,8 +1447,10 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
         /* aApply: an overwrite determines the unit when the payload establishes its own
          * text; a disputed one leaves its existence determined and its text not */
         bool sk = sticky_covers(st, &u->addr);
-        bool nd = (ow ? own == NULL : u->det) && !sk;
-        bool ne = (ow || u->ex) && !sk;
+        bool fk = force_covers(st, &u->addr);
+        bool nd = (ow ? own == NULL : u->det) && !sk && !fk;
+        bool ne = (ow || u->ex) && !sk && !fk;
+        bool nw = (ow ? own == NULL : u->wd) && !sk;
         if (nd && !u->det)
             ok = push_hist(a, u, d, e->id);
         else if (nd) {
@@ -1429,6 +1478,7 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
         }
         u->det = nd;
         u->ex = ne;
+        u->wd = nw;
     }
     buf_free(a, &ttitle);
     return ok;
@@ -1576,6 +1626,50 @@ static bool uncertain_event(const ap_event *e) {
     return !e->certain || e->eff == 0;
 }
 
+/* The model's foEv: an unresolved commencement whose doubt is its date only. */
+static bool fo_ev(const ap_event *e) {
+    return e->force_only && e->op == AP_OP_COMMENCE && e->eff == 0;
+}
+
+/* The model's markF: every unit an unresolved commencement of the group reaches has its value
+ * and lifecycle undetermined, its wording kept; the scopes stay covered (fsticky). */
+static bool mark_force(ap_state *st, const ap_event *const *g, size_t ng, const ap_blk *bs,
+                       size_t nb, uint32_t d) {
+    for (size_t i = 0; i < st->n; i++) {
+        ap_node *u = &st->node[i];
+        bool cov = false;
+        for (size_t j = 0; j < ng && !cov; j++)
+            cov = cik_ap_commence_reaches(g[j], &u->addr);
+        if (!cov)
+            continue;
+        if (u->det)
+            u->since = d;
+        u->det = false;
+        u->ex = false;
+        for (size_t k = 0; k < nb; k++)
+            if (!add_blk(st->a, u, bs[k]))
+                return false;
+    }
+    for (size_t j = 0; j < ng; j++)
+        for (uint32_t t = 0; t < g[j]->nt; t++) {
+            if (!grow(st->a, (void **)&st->fsticky, &st->capfsticky, st->nfsticky + 1,
+                      sizeof *st->fsticky, AP_NODES_MAX))
+                return false;
+            ap_fstk *f = &st->fsticky[st->nfsticky];
+            memset(f, 0, sizeof *f);
+            f->t = g[j]->t[t].range ? parent_of(&g[j]->t[t].from) : g[j]->t[t].from;
+            if (g[j]->nexcept) {
+                f->ex = cik_calloc(st->a, g[j]->nexcept, sizeof(ap_addr));
+                if (!f->ex)
+                    return false;
+                memcpy(f->ex, g[j]->except, g[j]->nexcept * sizeof(ap_addr));
+                f->nex = g[j]->nexcept;
+            }
+            st->nfsticky++;
+        }
+    return true;
+}
+
 /* The model's estepG for one group. Returns false on memory. */
 static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32_t d) {
     bool unc = false, unresolved = false;
@@ -1592,6 +1686,11 @@ static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32
             if (g[k]->eff == 0)
                 bs[nb++] = (ap_blk){AP_B_TIME, 0, g[k]->id, 0};
         }
+        bool fo = ng > 0;
+        for (size_t k = 0; k < ng; k++)
+            fo &= fo_ev(g[k]);
+        if (fo)
+            return mark_force(st, g, ng, bs, nb, d);
         if (!mark_group(st, g, ng, bs, nb, d, KEEP_HELD))
             return false;
         if (unresolved)
@@ -1911,6 +2010,7 @@ void cik_ap_event_free(const cik_alloc *a, ap_event *e) {
     if (!e)
         return;
     cik_free(a, e->t);
+    cik_free(a, e->except);
     buf_free(a, &e->old);
     buf_free(a, &e->new_);
     buf_free(a, &e->ctx_open);
@@ -2260,7 +2360,11 @@ bool cik_ap_blk_structural(const ap_blk *b) {
 }
 
 bool cik_ap_time_open(const ap_state *st, const ap_node *u) {
-    return sticky_covers(st, &u->addr);
+    return sticky_covers(st, &u->addr) || force_covers(st, &u->addr);
+}
+
+bool cik_ap_force_open(const ap_state *st, const ap_node *u) {
+    return force_covers(st, &u->addr);
 }
 
 void cik_ap_status(const ap_state *st, const ap_node *u, const ap_kitem *k, size_t nk,
@@ -2274,7 +2378,7 @@ void cik_ap_status(const ap_state *st, const ap_node *u, const ap_kitem *k, size
     out->e = u->ex;
     out->c = u->det || (u->ex && u->nblk > 0 && all_s);
     out->s = !any_s;
-    out->t = !sticky_covers(st, &u->addr);
+    out->t = !sticky_covers(st, &u->addr) && !force_covers(st, &u->addr);
     out->k = 0;
     for (size_t q = 0; q < nk; q++)
         if (k[q].from <= date)

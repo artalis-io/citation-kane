@@ -907,6 +907,10 @@ def main():
                     help="correct each payload view's lost word spaces first (mt_base_fidelity.py); "
                          "off by default, the registered driver")
     ap.add_argument("--fidelity-log", help="the corrections and their evidence (with --fidelity)")
+    ap.add_argument("--commencement", choices=("whole", "sections"), default="whole",
+                    help="the act's commencement: one COMMENCE of the whole act (registered), or per section "
+                         "as the gazette's commencement clauses say (A3 Phase 2.2, tools/mt_commencement.py; "
+                         "the candidates are this run's events on 298. §, the regime is read from the views)")
     ap.add_argument("--pdf-dir", default=os.path.expanduser("~/artalis.io/data/citation-kane/mk/pdf"))
     a = ap.parse_args()
     if a.self_test:
@@ -938,6 +942,19 @@ def main():
     cont = containers(json.load(open(a.base))["units"]) if a.base else None
     events, annotations, extra = build(L, idx, os.path.dirname(a.index), lex, a.instruction, a.labels, cont,
                                        a.annul_words, fid, a.types)
+    regime = None
+    if a.commencement == "sections":
+        import sys
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import mt_commencement
+        cands = []
+        for e in events[1:]:
+            ts = [t if isinstance(t, str) else t["from"] for t in (e.get("targets") or [e.get("target")]) if t]
+            if any(re.match(r"^§ 298(\s|$)", t) for t in ts):
+                cands.append({"id": e["id"], "instrument": e["instrument"], "pre": e["pre_commencement"],
+                              "targets": ts, "new": e.get("new"), "promulgated": e.get("promulgated")})
+        regime = mt_commencement.read(a.index, cands)
+        events = mt_commencement.events(regime, idx["TV/2012/1"]["date"]) + events[1:]
     with open(a.out, "w", encoding="utf-8") as f:
         for e in events:
             f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
@@ -953,6 +970,9 @@ def main():
                       "uncertain": sum(not e["certain"] for e in events)}}
     if a.labels != "off":
         man["labels"] = a.labels
+    if regime is not None:
+        man["commencement"] = {"mode": "sections", "status": regime["status"], "regime": regime.get("regime"),
+                               "reason": regime.get("reason"), "evidence": regime["evidence"]}
     man.update(extra)
     if fid is not None:
         log = {"version": "cik-a3-base-fidelity/1/mode-c",
