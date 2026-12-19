@@ -1,0 +1,9 @@
+{
+ "version": "cik-a3-p22-inventory-chapter/1",
+ "note": "Counterexample (labels and states only): the Mth. inventory without structural repeal extraction or the completeness guard recovers ownership of Mt. § 227 units and determines them in force after chapter XVII was repealed. Expected lifecycle from the gazette: TV/2016/49 § 10 b) repeals the Mt.'s XVII. Fejezete from 2016-09-01.",
+ "source": {"instrument": "TV/2016/49", "carrier": "§ 10 b)", "view": "2016-071/13.txt", "bytes": [10547, 10566], "container": "fejezet:XVII", "effective": "2016-09-01"},
+ "cases": [
+  {"unit": "§ 227 (1) b)", "date": "2026-12-31", "expected_state": "repealed", "unsafe_observed": {"config": "inventory only (eval/a3/p22/mth/runs/inv-A)", "state": "in_force", "determined": true}}
+ ],
+ "rule": "mt_mth_inventory.py refuses to annotate mode A or B events unless the driver manifest shows --supplement or --guard (--allow-without-structural: measurement only, not admissible for production)"
+}

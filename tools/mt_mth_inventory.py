@@ -650,6 +650,20 @@ def annotate(events, inv, mode):
     return out, log, unmatched
 
 
+def structural_refusal(manifest):
+    """The inventory recovers changes the frozen path held; without structural repeal extraction
+    or the completeness guard such a recovery can determine a unit in force after its container
+    was repealed (test/fixtures/a3-p22-inventory-chapter.json: Mt. § 227 (1) b) on 2026-12-31,
+    chapter XVII repealed from 2016-09-01 by TV/2016/49 § 10 b)). None when admissible, else why."""
+    if not manifest:
+        return "modes A and B need --driver-manifest (the inventory is admissible only with --supplement or --guard)"
+    m = json.load(open(guard(manifest)))
+    if not (m.get("supplement") or m.get("guard") is not None):
+        return ("the driver ran without --supplement and without --guard: the inventory alone is not admissible "
+                "(test/fixtures/a3-p22-inventory-chapter.json)")
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mth-view", required=True)
@@ -660,6 +674,11 @@ def main():
     ap.add_argument("--mode", choices=("A", "B", "C"))
     ap.add_argument("--events-out")
     ap.add_argument("--manifest")
+    ap.add_argument("--driver-manifest", help="the driver's manifest of the events (modes A and B): it must show "
+                    "--supplement or --guard (test/fixtures/a3-p22-inventory-chapter.json)")
+    ap.add_argument("--allow-without-structural", action="store_true",
+                    help="annotate A/B events without structural repeals or the guard: measurement only, "
+                         "not admissible for production (the § 227 (1) b) counterexample)")
     ap.add_argument("--postponed", choices=("withhold", "pre"), default="withhold",
                     help="changes of sections a commencement instruction postpones: withhold their "
                          "timing (default) or read them as pre-commencement wording changes (only "
@@ -691,6 +710,10 @@ def main():
                   open(a.commencement, "w"), ensure_ascii=False, indent=1)
     print(json.dumps(counts, ensure_ascii=False))
     if a.events:
+        if a.mode in ("A", "B") and not a.allow_without_structural:
+            refusal = structural_refusal(a.driver_manifest)
+            if refusal:
+                sys.exit("mt_mth_inventory: " + refusal)
         events = [json.loads(x) for x in open(a.events, encoding="utf-8") if x.strip()]
         out, log, unmatched = annotate(events, inv, a.mode)
         with open(a.events_out, "w", encoding="utf-8") as f:

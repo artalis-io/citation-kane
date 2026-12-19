@@ -805,6 +805,62 @@ static uint8_t life_on(uint32_t date, const char *exc, const char *unit) {
     return l;
 }
 
+/* Permanent controls of the pre-commencement reading (A3 Phase 2.2 integration; Lean
+ * precommence_awaiting, precommence_no_resurrection, fcov_keeps_force_open,
+ * held_commence_force_open). § 2 is excepted from the act's commencement on ACT and commences
+ * on its own on ACT2. */
+static void test_precommence_controls(void) {
+    static const uint32_t before[] = {20990701u, 20990702u, 20991001u, 20991231u};
+    ap_state st;
+    /* 1. a pre-commencement wording change never brings the unit into force before its own
+     * commencement: awaiting on every day before ACT2, in force from ACT2 */
+    for (int k = 0; k < 5; k++) {
+        ev(AP_OP_COMMENCE, "§ 2", NULL, NULL, ACT2, 1);
+        ev(AP_OP_REPLACE_TEXT, "§ 2", "második", "kettedik", 20990701u, 2)->pre = true;
+        crun(&st, k < 4 ? before[k] : ACT2, "§ 2", NULL);
+        const ap_node *u = U(&st, "§ 2");
+        EXPECT(u->det && u->wd && text_is(&st, u, "2. § A kettedik szakasz.\n") &&
+                   u->life == (k < 4 ? AP_AWAITING : AP_IN_FORCE),
+               "a pre-commencement change: wording established, in force only from ACT2 (%d)", k);
+        cik_ap_state_free(&st);
+        reset();
+    }
+    /* 2. no resurrection: § 2 repealed before it commenced (never commenced); a later
+     * pre-commencement change is refused and § 2 never enters into force */
+    ev(AP_OP_COMMENCE, "§ 2", NULL, NULL, ACT2, 1);
+    ev(AP_OP_REPEAL, "§ 2", NULL, NULL, 20990801u, 2);
+    ap_event *c = ev(AP_OP_REENACT, "§ 2", NULL, "2. § Új szöveg.", 20991001u, 3);
+    c->pre = true;
+    crun(&st, 21001231u, "§ 2", NULL);
+    EXPECT(U(&st, "§ 2")->life == AP_NEVER && has_blk(U(&st, "§ 2"), AP_B_REFUSED, AP_R_STATE),
+           "a pre-commencement change cannot undo a repeal (never commenced, refused)");
+    cik_ap_state_free(&st);
+    reset();
+    /* 3. under an unresolved commencement (date-only doubt) a pre-commencement change sets the
+     * wording, and the entry into force stays undetermined */
+    ap_event *f = ev(AP_OP_COMMENCE, "§ 2", NULL, NULL, 0, 1);
+    f->prom = 20990801u;
+    f->certain = false;
+    f->force_only = true;
+    ev(AP_OP_REPLACE_TEXT, "§ 2", "második", "kettedik", 20991001u, 2)->pre = true;
+    crun(&st, 21001231u, "§ 2", NULL);
+    EXPECT(!U(&st, "§ 2")->ex && !U(&st, "§ 2")->det && cik_ap_force_open(&st, U(&st, "§ 2")) &&
+               U(&st, "§ 2")->life != AP_IN_FORCE,
+           "a pre-commencement change under an unresolved commencement: entry into force open");
+    cik_ap_state_free(&st);
+    reset();
+    /* 4. operation-level doubt (adversarial): a held commencement, dated, with a content-only
+     * claim, never determines the lifecycle of what it reaches */
+    ap_event *h = ev(AP_OP_COMMENCE, "§ 2", NULL, NULL, ACT2, 1);
+    h->certain = false;
+    h->content_only = true;
+    crun(&st, 21001231u, "§ 2", NULL);
+    EXPECT(!U(&st, "§ 2")->ex && !U(&st, "§ 2")->det && has_blk(U(&st, "§ 2"), AP_B_HELD, -1),
+           "a held commencement leaves the lifecycle undetermined");
+    cik_ap_state_free(&st);
+    reset();
+}
+
 static void test_commencement(void) {
     /* a general commencement with an exception, and the excepted unit's own later commencement:
      * the day before, of and after each date (the date itself inclusive) */
@@ -1988,6 +2044,7 @@ int main(void) {
     test_payload_ownership();
     test_precommencement();
     test_commencement();
+    test_precommence_controls();
     test_ranges();
     test_scopes();
     test_types();

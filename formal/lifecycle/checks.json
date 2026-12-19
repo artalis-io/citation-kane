@@ -158,7 +158,10 @@
       "witness_hist",
       "invHistTable",
       "inert_creates_nothing",
-      "inert_trEv_unchanged"
+      "inert_trEv_unchanged",
+      "precommence_no_resurrection",
+      "fcov_keeps_force_open",
+      "held_commence_force_open"
     ],
     "axiom_free": [
       "oneTable0",
@@ -586,6 +589,13 @@
         "from": "        for (uint32_t k = 0; k < e->nt && !e->inert; k++) {",
         "to": "        for (uint32_t k = 0; k < e->nt; k++) {",
         "theorem": "invHistTable"
+      },
+      {
+        "name": "held-commencement-content-only-keeps-lifecycle",
+        "file": "src/apply/apply.c",
+        "from": "    if (text_op(e))\n        return true;\n    if (e->op != AP_OP_REENACT",
+        "to": "    if (text_op(e) || e->op == AP_OP_COMMENCE)\n        return true;\n    if (e->op != AP_OP_REENACT",
+        "theorem": "comTable0"
       }
     ]
   }

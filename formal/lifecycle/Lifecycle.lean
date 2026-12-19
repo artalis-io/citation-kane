@@ -5672,4 +5672,46 @@ theorem inert_trEv_unchanged (lay : Lay) (U : List Addr) (xs ys : List (Event ×
     simp [invPrep, List.filterMap_append, prepI, h]
   simp only [this]
 
+
+/-! ## Commencement controls (A3 Phase 2.2 integration, coordinator item 1c and 2)
+
+Three properties the pre-commencement reading relies on, and the operation-level
+doubt of a held commencement:
+- `precommence_awaiting` (above): an applied pre-commencement change finds its
+  target awaiting and leaves it awaiting, so no such change makes a unit in
+  force before its commencement;
+- `precommence_no_resurrection`: a pre-commencement change of a repealed,
+  never-commenced or absent unit is refused, so it cannot undo a repeal;
+- `fcov_keeps_force_open`: a change applied under an unresolved commencement
+  leaves the entry into force of every unit it reaches undetermined, and the
+  unresolved commencement stays (`fsticky`);
+- `held_commence_force_open`: a held commencement (operation-level doubt, not
+  date-only) leaves the lifecycle of every unit it reaches undetermined. -/
+
+theorem precommence_no_resurrection (U : List Addr) (s : St) (e : Event) (hp : e.pre = true)
+    (hop : textOp e.op = true ∨ ∃ l p, e.op = .reenact l p) (hl : (s e.target).life ≠ .awaiting) :
+    preOp U s e ≠ none := fun h => hl (precommence_awaiting U s e h hp hop).1
+
+theorem fcov_keeps_force_open (E : Eng) (e : Event) (d : Nat) (a : Addr) (hp : isPre e.target a = true)
+    (hf : fcov E a = true) : ((aApply E e d).u a).ex = false ∧ (aApply E e d).fsticky = E.fsticky := by
+  refine ⟨?_, rfl⟩
+  simp [aApply, hp, hf]
+
+theorem held_commence_force_open (U : List Addr) (d : Nat) (E : Eng) (g : List Event) (e : Event) (a : Addr)
+    (hu : gUnc g = true) (hfo : foG g = false) (he : e ∈ g) (hc : isCommence e.op = true)
+    (hp : isPre e.target a = true) : ((estepG U d E g).u a).ex = false := by
+  have hk : keepG g a = false := by
+    have : coOp e.op = false := by
+      cases h : e.op <;> simp_all [isCommence, coOp]
+    simp only [keepG, Bool.and_eq_false_iff]
+    right
+    simp only [List.all_eq_false]
+    exact ⟨e, he, by simp [hp, coEv, this]⟩
+  have hcov : covers (targets g) a = true := by
+    simp only [covers, targets, List.any_map, List.any_eq_true]
+    exact ⟨e, he, hp⟩
+  unfold estepG
+  simp only [hu, hfo, ite_true, Bool.false_eq_true, ite_false]
+  split <;> simp [markK, hcov, hk]
+
 end CikLifecycle

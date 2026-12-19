@@ -168,6 +168,23 @@ def main():
         check(False, "the ledger is refused")
     except SystemExit:
         pass
+    # the inventory is admissible in modes A and B only with structural repeals or the guard
+    # (the § 227 (1) b) counterexample, test/fixtures/a3-p22-inventory-chapter.json)
+    fx = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                     "test", "fixtures", "a3-p22-inventory-chapter.json")))
+    case = fx["cases"][0]
+    check(fx["source"]["instrument"] == "TV/2016/49" and fx["source"]["container"] == "fejezet:XVII" and
+          case["unit"] == "§ 227 (1) b)" and case["expected_state"] == "repealed" and
+          case["unsafe_observed"]["state"] == "in_force", "the inventory-chapter counterexample fixture")
+    with tempfile.TemporaryDirectory() as d:
+        def man(obj):
+            p = os.path.join(d, "driver.json")
+            json.dump(obj, open(p, "w"))
+            return p
+        check(inv.structural_refusal(None) is not None, "no driver manifest: refused")
+        check(inv.structural_refusal(man({"version": "x"})) is not None, "neither supplement nor guard: refused")
+        check(inv.structural_refusal(man({"guard": {"instructions": 0}})) is None, "the guard: admissible")
+        check(inv.structural_refusal(man({"supplement": {"path": "s"}})) is None, "the supplement: admissible")
     if fails:
         sys.exit(1)
     print("test_mth_inventory: passed")
