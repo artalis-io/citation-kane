@@ -63,7 +63,7 @@ def check(cond, what):
         print(f"test_mth_inventory: FAIL: {what}")
 
 
-def build():
+def build(postponed="withhold"):
     t = MTH
     provs, dep, anom = inv.provisions(t)
     with tempfile.TemporaryDirectory() as d:
@@ -71,7 +71,7 @@ def build():
         open(mt, "w", encoding="utf-8").write(MT)
         timing = inv.mth_timing(t, provs, dep)
         mtc = inv.mt_commencement(mt)
-    recs = inv.postponed_timing([inv.classify(t, dep, p, timing, mtc) for p in provs])
+    recs = inv.postponed_timing([inv.classify(t, dep, p, timing, mtc) for p in provs], postponed)
     return {r["key"]: r for r in recs}, anom, timing
 
 
@@ -115,6 +115,13 @@ def main():
     check(timing["sections_excepted"] == [2, 3], "the exceptions' sections")
     check(R["4 (5)"]["missing"] == ["time"] and R["4 (5)"]["evidence"]["time_withheld"]["instruction"] == "4 (3)",
           "a change of a postponed section: its timing is not established")
+    # --postponed pre: the same change as a pre-commencement wording change, its timing kept
+    Rp = build("pre")[0]
+    check(Rp["4 (5)"]["missing"] == [] and Rp["4 (5)"]["evidence"]["time"]["date"] == "2012-07-01" and
+          Rp["4 (5)"]["evidence"]["time_postponed_target"]["target_commences"] == "2013-01-01" and
+          "time_withheld" not in Rp["4 (5)"]["evidence"],
+          "--postponed pre: a change of a postponed section before it commences keeps its timing")
+    check(all(Rp[k] == R[k] for k in R if k != "4 (5)"), "--postponed pre changes nothing else")
     # annotation, modes A and B
     inventory = {"provisions": list(R.values())}
     events = [

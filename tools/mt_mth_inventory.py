@@ -438,12 +438,19 @@ def commencement_of(payload):
             "note": "exported for the commencement workstream; not applied here"}
 
 
-def postponed_timing(recs):
+def postponed_timing(recs, mode="withhold"):
     """A change whose target lies in a section whose commencement a commencement instruction of
     the act changes: the target's commencement is not the act's own, and the instruction is not
     applied here, so the change's timing against its target is not established (T). Applied as
     read, the target would come into force with the act on a date it awaited (the postponed
-    commencement, docs/a3/mt-p21-report.md § 4.2)."""
+    commencement, docs/a3/mt-p21-report.md § 4.2).
+
+    mode "pre" (A3 Phase 2.2 integration, `--postponed pre`; only with the drivers'
+    `--commencement sections`, which applies the postponement): a pre-commencement change of the
+    whole wording ("... a következő szöveggel lép hatályba") of a postponed section, read to take
+    effect on the act's date, which is before the postponed date, keeps its timing: it changes
+    the wording of a unit that still awaits its own commencement. The engine applies it only if
+    the target is awaiting on that date (else refused, uncertain)."""
     post = {}
     for r in recs:
         if r["class"] == "commencement" and (r["commencement"] or {}).get("postponed"):
@@ -455,6 +462,15 @@ def postponed_timing(recs):
         ts = (r["evidence"].get("target") or {}).get("addresses") or []
         hit = [(x, post[re.match(r"§ \d+(?:/[A-Z])?", x).group(0)]) for x in ts
                if re.match(r"§ \d+(?:/[A-Z])?", x) and re.match(r"§ \d+(?:/[A-Z])?", x).group(0) in post]
+        if hit and r["evidence"].get("time") and mode == "pre" and \
+                (r["evidence"].get("op") or {}).get("pre_commencement") and \
+                all(r["evidence"]["time"]["date"] < h[1][1] for h in hit):
+            r["evidence"]["time_postponed_target"] = {
+                "why": "a pre-commencement change of a section a commencement instruction postpones: "
+                       "it changes the wording while the target awaits its own commencement",
+                "instruction": hit[0][1][0], "target_commences": hit[0][1][1],
+                "change_effective": r["evidence"]["time"]["date"], "rule": "--postponed pre"}
+            continue
         if hit and r["evidence"].get("time"):
             r["evidence"]["time_withheld"] = {
                 "why": "the target's section is postponed by a commencement instruction not applied here",
@@ -644,6 +660,10 @@ def main():
     ap.add_argument("--mode", choices=("A", "B", "C"))
     ap.add_argument("--events-out")
     ap.add_argument("--manifest")
+    ap.add_argument("--postponed", choices=("withhold", "pre"), default="withhold",
+                    help="changes of sections a commencement instruction postpones: withhold their "
+                         "timing (default) or read them as pre-commencement wording changes (only "
+                         "with the drivers' --commencement sections)")
     a = ap.parse_args()
     for p in (a.mth_view, a.mt_view, a.out, a.commencement, a.events, a.events_out, a.manifest):
         if p:
@@ -652,7 +672,7 @@ def main():
     provs, dep, anomalies = provisions(t)
     timing = mth_timing(t, provs, dep)
     mtc = mt_commencement(a.mt_view)
-    recs = postponed_timing([classify(t, dep, p, timing, mtc) for p in provs])
+    recs = postponed_timing([classify(t, dep, p, timing, mtc) for p in provs], a.postponed)
     counts = {}
     for r in recs:
         counts[r["class"]] = counts.get(r["class"], 0) + 1
