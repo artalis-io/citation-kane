@@ -90,9 +90,11 @@ MUTANTS = [  # (name, file, text, replacement)
      "    return st->node[i].doc;", "    (void)st;\n    return i;"),
     ("compound sections not covered", "src/apply/apply.c",
      "    return compound_covers(e, a);\n}", "    return false;\n}"),
+    # since A3 Phase 2.2 a held event on a subtitle also covers its established members through
+    # the container marking, so the heads and that marking are removed together
     ("heads not covered", "src/apply/apply.c",
-     "    return sub_range(st, &e->t[0].from, &lo, &hi) && label_in(a->s[0].label, lo, hi);",
-     "    return false;"),
+     "    return ev_covers(e, a) || heads_cover(st, e, a) || cont_covers(st, e, a);",
+     "    return ev_covers(e, a) || (container_end(st, e) != SIZE_MAX && cont_covers(st, e, a));"),
     ("context ignored", "src/apply/apply.c",
      "            if (cx == 0) {", "            if (0) {"),
     ("context checked when uncertain", "src/apply/apply.c",
@@ -150,19 +152,19 @@ MUTANTS = [  # (name, file, text, replacement)
      "        if (!v->det)\n            return AP_R_UNCERTAIN_INPUT;\n        if (live(v->life))"),
     # container membership (design § 13)
     ("container end not propagated", "src/apply/apply.c",
-     "            (cend == SIZE_MAX || member_at(st, cend, &u->addr) != 1))",
+     "            (cend == SIZE_MAX || member_at(st, cend, &u->addr, end_when(e)) != 1))",
      "            (1))"),
     ("membership from list order", "src/apply/apply.c",
      "    return st->node[i].doc;", "    return i;"),
     ("inserted section assigned without evidence", "src/apply/apply.c",
      "    return mp && mq ? 1 : !mp && !mq ? 0 : -1;", "    return mp || mq ? 1 : 0;"),
     ("possible members not covered", "src/apply/apply.c",
-     "    return ci != SIZE_MAX && member_at(st, ci, a) != 0;",
-     "    return ci != SIZE_MAX && member_at(st, ci, a) == 1;"),
+     "    return container_end(st, e) != SIZE_MAX ? m != 0 : m == 1;",
+     "    return container_end(st, e) != SIZE_MAX ? m == 1 : m == 1;"),
     ("added heading ignored", "src/apply/apply.c",
      "        return added_heading_in(st, ci) ? -1 : 1;", "        return 1;"),
     ("membership refusal skipped", "src/apply/apply.c",
-     "            if (member_ix(st, cend, i) < 0) /* a possible member: never guessed */",
+     "            if (member_hist(st, cend, i, end_when(e)) < 0) /* a possible member: never guessed */",
      "            if (0)"),
 
     # typed uncertainty (correction 7); the engine's typed rules also have the C mutants of
@@ -231,6 +233,13 @@ MUTANTS = [  # (name, file, text, replacement)
     # commencement and the inventory (A3 Phase 2.2 integration)
     ("held commencement keeps its date-only doubt", "src/apply/apply.c",
      "        e->content_only = false;\n        e->force_only = false;", "        e->content_only = false;"),
+    ("an inert insertion creates a possible member", "src/apply/apply.c",
+     "        for (uint32_t k = 0; k < e->nt && !e->inert; k++) {", "        for (uint32_t k = 0; k < e->nt; k++) {"),
+    ("membership current, not historical (A3 Phase 2.2)", "src/apply/apply.c",
+     "    return m < 0 && !may_exist_ix(st, xi, d) ? 0 : m;", "    return m;"),
+    ("a held change of a container does not cover its members", "src/apply/apply.c",
+     "    return container_end(st, e) != SIZE_MAX ? m != 0 : m == 1;",
+     "    return container_end(st, e) != SIZE_MAX ? m != 0 : false;"),
 ]
 
 

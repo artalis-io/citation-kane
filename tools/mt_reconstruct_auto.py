@@ -63,7 +63,23 @@ cannot be determined from its own fields (a sentence repeal without words, a sco
 together, a REPEAL with words) is refused: an UNKNOWN event, always uncertain, with the blocker
 `conversion_refused`. The frozen library is not changed.
 
+**Structural repeals and the completeness guard (A3 Phase 2.2, both off by default).**
+- `--supplement S`: records of the structural repeal extraction (`tools/a3_structural.py
+  records`, read from gazette text) are read after the run's records, as further records. The
+  run's records file is never changed.
+- `--guard`: the completeness guard. Every amending instruction of the corpus that acts on the
+  Mt. (`tools/a3_structural.py`, `mt_instructions`: a list item or provision with an amending
+  formula whose own words or lead-in cite the Mt. outside quoted payloads) must be covered by a
+  record with an Mt. target (from the records or the supplement) whose carrier span overlaps it.
+  An uncovered instruction is never left silently in force: it becomes an `UNKNOWN` event on the
+  whole act (target `""`), always uncertain, with the blocker `completeness_unextracted` naming
+  the instruction; its time is the run's own record of that item when it has one (the pipeline
+  reads the time even when it refuses the target), else unresolved. Its scope is the act: with
+  no extracted target nothing narrower is established. The census is written to the manifest.
+  The guard needs no extraction: it works on the records alone (modes A and B as frozen).
+
   tools/mt_reconstruct_auto.py --records R --index INDEX --mt-view VIEW --out EVENTS.jsonl --manifest M.json [--label L] [--types typed]
+                               [--supplement S.jsonl] [--guard]
 """
 import argparse
 import hashlib
@@ -174,6 +190,65 @@ def base_commencement(view):
     return f"{int(y):04d}-{MONTHS[mon]:02d}-{int(d):02d}", m[0]
 
 
+def structural_module():
+    """tools/a3_structural.py, loaded by path (the driver runs with python -I)."""
+    import importlib.util
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "a3_structural.py")
+    spec = importlib.util.spec_from_file_location("a3_structural", p)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m, p
+
+
+def completeness_guard(a, prom, recs, by_file, events):
+    """The completeness guard (A3 Phase 2.2): every Mt. instruction of the corpus covered by a
+    record with an Mt. target, or an UNKNOWN on the whole act. Appends the events; returns the
+    census for the manifest."""
+    st, path = structural_module()
+    vdir = os.path.dirname(os.path.realpath(a.index))
+    pat = re.compile(r"2012\.\s*évi\s+I\.\s*törvény")
+    spans = {}
+    for r, ts in recs:
+        spans.setdefault(r["file"], []).append((r.get("carrier_span") or r["ids"]["span"], r["ids"]["record"]))
+    rows = []
+    for x in st.load_index(a.index):
+        # only an act or a Constitutional Court decision changes an act; a decree cannot
+        if x["key"] == MT or not x.get("file") or not (x["key"].startswith("TV/") or "/AB/" in x["key"]):
+            continue
+        p = os.path.join(vdir, x["file"])
+        if not os.path.exists(p):
+            continue
+        if not pat.search(open(p, encoding="utf-8").read()):
+            continue
+        v = st.View(p)
+        v.decision = x.get("kind") == "decision" or "/AB/" in x["key"]
+        for ins in st.mt_instructions(v, MT, st.abbreviations(v)):
+            b = ins["span"]
+            cov = [rid for cs, rid in spans.get(x["file"], []) if cs[0] < b[1] and b[0] < cs[1]]
+            row = {"instrument": x["key"], "file": x["file"], "provision": ins["provision"],
+                   "item": ins["item"], "span": b, "text": ins["text"], "covered": cov}
+            if not cov:
+                com, near = st.find_time(by_file.get(x["file"], []), b)
+                eff = com.get("date") if com and com.get("kind") == "absolute" else None
+                eid = f"guard:{x['key']}:{b[0]}"
+                events.append({"id": eid, "instruction": eid, "op": "UNKNOWN", "pre_commencement": False,
+                               "targets": [""], "scope": {"kind": "whole", "n": None}, "all_occurrences": False,
+                               "old": None, "new": None, "effective": eff, "promulgated": prom.get(x["key"]),
+                               "instrument": x["key"],
+                               "position": [st.issue_pos(by_file.get(x["file"], []), b[0])[0], 0],
+                               "certain": False,
+                               "blockers": [{"code": "completeness_unextracted",
+                                             "evidence": {"instrument": x["key"], "file": x["file"], "span": b,
+                                                          "provision": ins["provision"], "item": ins["item"],
+                                                          "time_from_record": near["ids"]["record"] if near else None}}],
+                               "provenance": {"file": x["file"], "guard": "K", "text": ins["text"]}})
+                row["event"] = eid
+                row["effective"] = eff
+            rows.append(row)
+    return {"module": {"path": path, "sha256": sha(path)}, "instructions": len(rows),
+            "uncovered": sum(1 for r in rows if not r["covered"]), "census": rows}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--records", required=True)
@@ -187,9 +262,12 @@ def main():
     ap.add_argument("--commencement", choices=("whole", "sections"), default="whole",
                     help="the act's commencement: one COMMENCE of the whole act (registered), or per section "
                          "as the gazette's commencement clauses say (A3 Phase 2.2, tools/mt_commencement.py)")
+    ap.add_argument("--supplement", help="further records: structural repeals read from gazette text (A3 Phase 2.2)")
+    ap.add_argument("--guard", action="store_true",
+                    help="the completeness guard: an uncovered Mt. instruction becomes an UNKNOWN on the act (A3 Phase 2.2)")
     a = ap.parse_args()
     check_table()
-    for p in (a.records, a.index, a.mt_view, a.out, a.manifest):
+    for p in (a.records, a.index, a.mt_view, a.out, a.manifest) + ((a.supplement,) if a.supplement else ()):
         guard(p)
     prom = {}
     for line in open(a.index, encoding="utf-8"):
@@ -202,8 +280,13 @@ def main():
                "instrument": MT, "position": [0, 0], "certain": True, "blockers": [],
                "provenance": {"clause": "298. § (1)", "read": " ".join(clause)}}]
     recs, unc, touched = [], {}, {}
-    for line in open(a.records, encoding="utf-8"):
+    by_file = {}  # every record of a file (any target), for the guard's times
+    sources = [a.records] + ([a.supplement] if a.supplement else [])
+    lines = (line for src in sources for line in open(src, encoding="utf-8"))
+    for line in lines:
         r = json.loads(line)
+        if a.guard and "ids" in r and r.get("file"):
+            by_file.setdefault(r["file"], []).append(r)
         inst = r.get("instrument")
         if "uncovered_formula" in r:
             unc.setdefault(inst, []).append(r)
@@ -302,6 +385,9 @@ def main():
                                          "evidence": {"instrument": inst, "file": u["file"],
                                                       "issue_pos": u["uncovered_formula"]["issue_pos"]}}],
                            "provenance": {"file": u["file"]}})
+    census = None
+    if a.guard:
+        census = completeness_guard(a, prom, recs, by_file, events)
     with open(a.out, "w", encoding="utf-8") as f:
         for e in events:
             f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
@@ -314,6 +400,9 @@ def main():
            **({"commencement": {"mode": "sections", "status": regime["status"],
                                 "regime": regime.get("regime"), "reason": regime.get("reason"),
                                 "evidence": regime["evidence"]}} if regime else {}),
+           **({"supplement": {"path": os.path.realpath(a.supplement), "sha256": sha(a.supplement)}}
+              if a.supplement else {}),
+           **({"guard": census} if census is not None else {}),
            "output": {"path": os.path.realpath(a.out), "sha256": sha(a.out), "events": len(events),
                       "certain": sum(e["certain"] for e in events),
                       "uncertain": sum(not e["certain"] for e in events)}}

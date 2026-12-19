@@ -74,6 +74,7 @@ static bool node_copy(const cik_alloc *a, ap_node *dst, const ap_node *src) {
     dst->wd = src->wd;
     dst->has_title = src->has_title;
     dst->since = src->since;
+    dst->made = src->made;
     if (!buf_set(a, &dst->text, src->text.p, src->text.n) ||
         !buf_set(a, &dst->close, src->close.p, src->close.n) ||
         !buf_set(a, &dst->title, src->title.p, src->title.n) ||
@@ -187,6 +188,7 @@ cik_status cik_ap_state_add(ap_state *st, const ap_addr *addr, uint8_t life, con
     u->ex = true;
     u->wd = true;
     u->has_title = has_title;
+    u->made = UINT32_MAX;
     if (!buf_set(st->a, &u->text, text, tn) || !buf_set(st->a, &u->close, close, cn) ||
         !buf_set(st->a, &u->title, title, ttn)) {
         node_free(st->a, u);
@@ -699,20 +701,61 @@ static size_t container_end(const ap_state *st, const ap_event *e) {
     return node_index(st, &e->t[0].from);
 }
 
-/* The membership of the unit at a (its top-level unit) in container ci: 1, 0 or -1. */
-static int member_at(const ap_state *st, size_t ci, const ap_addr *a) {
+/* The model's `date`: the effective date, or the promulgation when the time is unresolved. */
+static uint32_t ev_date(const ap_event *e) {
+    return e->eff ? e->eff : e->prom;
+}
+
+/* May the unit at node index xi exist at date d (cik_ap_may_exist)? */
+static bool may_exist_ix(const ap_state *st, size_t xi, uint32_t d) {
+    return xi < base_count(st) || st->node[xi].made <= d;
+}
+
+bool cik_ap_may_exist(const ap_state *st, const ap_addr *x, uint32_t d) {
+    size_t xi = node_index(st, x);
+    return xi != SIZE_MAX && may_exist_ix(st, xi, d);
+}
+
+/* The date an end's membership is read at: its effective date; an unresolved time may take
+ * effect at any later step, so every date (UINT32_MAX). */
+static uint32_t end_when(const ap_event *e) {
+    return e->eff ? e->eff : UINT32_MAX;
+}
+
+/* Membership of node xi in container ci for an end read at date d: 1, 0, or -1 for a possible
+ * member that may exist at d. A unit of unestablished membership that cannot exist by d is no
+ * member of the container at d (historical membership, design § 15). */
+static int member_hist(const ap_state *st, size_t ci, size_t xi, uint32_t d) {
+    int m = member_ix(st, ci, xi);
+    return m < 0 && !may_exist_ix(st, xi, d) ? 0 : m;
+}
+
+/* The membership of the unit at a (its top-level unit) in container ci at date d: 1, 0, -1. */
+static int member_at(const ap_state *st, size_t ci, const ap_addr *a, uint32_t d) {
     ap_addr x;
     if (!top_unit(a, &x))
         return 0;
     size_t xi = node_index(st, &x);
-    return xi == SIZE_MAX ? 0 : member_ix(st, ci, xi);
+    return xi == SIZE_MAX ? 0 : member_hist(st, ci, xi, d);
 }
 
-/* Does a container end cover a: the container's subtree, or an established or possible
- * member's (marking: a held or refused end leaves both uncertain)? */
+/* An event of any type on one container: its node index, else SIZE_MAX. */
+static size_t container_target(const ap_state *st, const ap_event *e) {
+    if (e->nt != 1 || e->t[0].range || e->t[0].from.n != 1 || !is_container(e->t[0].from.s[0].kind))
+        return SIZE_MAX;
+    return node_index(st, &e->t[0].from);
+}
+
+/* Does an event on a container cover a (marking: a held, refused or unresolved event leaves
+ * them uncertain)? Any event covers the container's subtree and its established members'
+ * (the model nests them under it: a completion of a held change of a container may end
+ * them, A3 Phase 2.2); an end also every possible member's at its date. */
 static bool cont_covers(const ap_state *st, const ap_event *e, const ap_addr *a) {
-    size_t ci = container_end(st, e);
-    return ci != SIZE_MAX && member_at(st, ci, a) != 0;
+    size_t ci = container_target(st, e);
+    if (ci == SIZE_MAX)
+        return false;
+    int m = member_at(st, ci, a, end_when(e));
+    return container_end(st, e) != SIZE_MAX ? m != 0 : m == 1;
 }
 
 /* The first top-level base unit after document position d of the kind (AP_K_SECTION), or of
@@ -1361,7 +1404,7 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
     for (size_t i = 0; i < st->n && ok; i++) {
         ap_node *u = &st->node[i];
         if (!cik_ap_prefix(&o->target, &u->addr) &&
-            (cend == SIZE_MAX || member_at(st, cend, &u->addr) != 1))
+            (cend == SIZE_MAX || member_at(st, cend, &u->addr, end_when(e)) != 1))
             continue;
         bool is_target = cik_ap_addr_eq(&u->addr, &o->target);
         bool ow = false, text_chg = false, title_chg = false;
@@ -1506,7 +1549,7 @@ static int expand(const ap_state *st, const ap_event *e, ap_uops *out) {
     size_t cend = cik_ap_scope_typed(e) ? container_end(st, e) : SIZE_MAX;
     if (cend != SIZE_MAX)
         for (size_t i = 0; i < st->n; i++)
-            if (member_ix(st, cend, i) < 0) /* a possible member: never guessed */
+            if (member_hist(st, cend, i, end_when(e)) < 0) /* a possible member: never guessed */
                 return st->node[cend].ex ? AP_R_MEMBERSHIP : AP_R_UNCERTAIN_INPUT;
     for (uint32_t k = 0; k < e->nt; k++) {
         const ap_target *t = &e->t[k];
@@ -1703,10 +1746,12 @@ static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32
                     st->sticky[st->nsticky++] =
                         g[k]->t[t].range ? parent_of(&g[k]->t[t].from) : g[k]->t[t].from;
                 }
-        /* a container end's unresolved time covers its established and possible members */
+        /* an unresolved time on a container covers its established members, an end's also its
+         * possible members */
         for (size_t k = 0; k < ng && unresolved; k++)
-            for (size_t i = 0; i < st->n && container_end(st, g[k]) != SIZE_MAX; i++) {
-                if (member_ix(st, container_end(st, g[k]), i) == 0)
+            for (size_t i = 0; i < st->n && container_target(st, g[k]) != SIZE_MAX; i++) {
+                int m = member_hist(st, container_target(st, g[k]), i, end_when(g[k]));
+                if (container_end(st, g[k]) != SIZE_MAX ? m == 0 : m != 1)
                     continue;
                 if (!grow(st->a, (void **)&st->sticky, &st->capsticky, st->nsticky + 1,
                           sizeof *st->sticky, AP_NODES_MAX))
@@ -1805,10 +1850,6 @@ static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32
 }
 
 /* ---- blocks, conflicts, the run ---------------------------------------------------------- */
-
-static uint32_t ev_date(const ap_event *e) {
-    return e->eff ? e->eff : e->prom;
-}
 
 static uint32_t ev_phase(const ap_event *e) {
     return e->pre ? 0 : e->op == AP_OP_COMMENCE ? 1 : 2;
@@ -2233,6 +2274,16 @@ void cik_ap_inv_apply(ap_event *e) {
     }
 }
 
+/* An INSERT or REENACT at date d reaches the address a: the top-level unit it lies in (every
+ * top-level unit when a is the act) can exist from d (the model's `creates`). */
+static void made_at(ap_state *st, const ap_addr *a, uint32_t d) {
+    for (size_t i = 0; i < st->n; i++) {
+        ap_node *u = &st->node[i];
+        if (u->addr.n == 1 && (a->n == 0 || cik_ap_prefix(&u->addr, a)) && d < u->made)
+            u->made = d;
+    }
+}
+
 cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
     if (!st || !st->a || (!ev && n))
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: prepare: bad arguments");
@@ -2250,6 +2301,13 @@ cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
         if (e->id != i || e->nt == 0)
             return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: event %zu: bad id or no target", i);
         cik_ap_inv_apply(e);
+        /* a commencement's exceptions are units of sections or below: an exception of a
+         * container would read its members (the model nests them), which the flat exception
+         * list does not, so it is refused rather than guessed (A3 Phase 2.2 integration) */
+        for (uint32_t k = 0; k < e->nexcept; k++)
+            if (e->except[k].n == 1 && is_container(e->except[k].s[0].kind))
+                return cik_fail(CIK_ERROR_INVALID_ARGUMENT,
+                                "apply: event %zu: a commencement exception names a container", i);
         for (uint32_t k = 0; k < e->nt && s == CIK_OK; k++) {
             s = ensure(st, &e->t[k].from);
             if (s == CIK_OK && e->t[k].range)
@@ -2259,6 +2317,13 @@ cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
             s = ensure(st, &e->anchor);
         if (s != CIK_OK || (e->op != AP_OP_REENACT && e->op != AP_OP_INSERT))
             continue;
+        /* an inert event (the inventory's gate, above) is never scheduled, so it creates
+         * nothing: no unit may exist by it (the model's mayExist reads the gated events) */
+        for (uint32_t k = 0; k < e->nt && !e->inert; k++) {
+            made_at(st, &e->t[k].from, ev_date(e));
+            if (e->t[k].range)
+                made_at(st, &e->t[k].to, ev_date(e));
+        }
         const ap_addr *t0 = &e->t[0].from;
         uint8_t kind = t0->n ? t0->s[t0->n - 1].kind : AP_K_ROOT;
         if (!e->top) /* a caller may give the payload's units itself */
@@ -2285,6 +2350,8 @@ cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
                 for (uint8_t d = 0; d < r->n; d++)
                     x.s[x.n++] = r->s[d];
                 s = ensure(st, &x);
+                if (!e->inert)
+                    made_at(st, &x, ev_date(e));
             }
         }
     }

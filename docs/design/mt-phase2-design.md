@@ -626,3 +626,58 @@ first.
    - The Phase 2 pre-registration labelled 2026/120 and 2026/142 only at 2026-12-31. By the
      issues' neighbours, they could reach 2026-09-27, 2026-10-01 and 2026-11-14 too. The new
      label is wider. The registered one is unchanged.
+
+## 15. Structural repeals over historical membership (A3 Phase 2.2, 2026-12-18)
+
+The defect (Phase 2.1 report § 4.1, silent): the automatic path has no event for TV/2016/49 § 10
+b), "Hatályát veszti a munka törvénykönyvéről szóló 2012. évi I. törvény … b) XVII. Fejezete".
+The pipeline's record for that item is refused with no target (`no_target`), and the driver drops
+records without an Mt. target, so modes A and B keep chapter XVII (§§ 223–227) in force. Made in
+the model first (`formal/lifecycle`, the `hist` rows), then in the C and the drivers.
+
+1. **Historical membership** (`cik_ap_may_exist`, the model's `mayExist`, `possD`). A part,
+   chapter or subtitle end at date d ends its heading and its members **at d**, with all their
+   subordinate structure. A unit the base does not have can exist at d only once an INSERT or
+   REENACT that can create it (its target lies in the unit's subtree or is its ancestor; the
+   model's `creates`) has taken effect: `ap_node.made` is the earliest such date (an unresolved
+   time counts from promulgation, its earliest possible step). A unit of unestablished membership
+   (§ 13) is a possible member of the end only when it may exist at d; a unit created after d was
+   never a member and neither refuses nor is covered by the end. An end of unresolved time may
+   take effect at any later step and reads every unit. Established members stay as in § 13; a
+   unit created after d that § 13 places in the container is absent at d, and the end leaves it
+   absent.
+2. **Unknown membership ⇒ uncertainty on the full candidate set** (`struct_end_unknown`): with a
+   possible member at d, the end is refused `membership` and covers the container, every
+   established member and every possible member.
+3. **Any held change of a container covers its established members.** A held, refused or
+   unresolved event of any type on one container (a title change, an UNKNOWN) now marks the
+   container's established members too, as the model's nesting always did: a completion of the
+   held event may be the container's end. Before, only ends did (C only, a soundness gap; found by
+   the `hist` row of a held heading change). Possible members are covered by ends only (the model's
+   copies).
+4. **No resurrection** (`end_idempotent`): an end of a repealed, never-commenced or absent unit
+   changes nothing, and no end makes a unit live. A second end of an ended container is refused
+   `state` (§ 4) and its members stay ended, uncertain.
+5. **Renumbering.** The engine has no renumbering operation. A renumbering of a container is not
+   a typed operation in the automatic path: it can only reach the engine as a held or UNKNOWN
+   event on the container, which (3) makes cover its members, and an end of the container after it
+   is refused (`uncertainInput`). Membership is never transferred to a new label by guess.
+6. **Model.** `trEv` reads the run's event list for `possD`; the `hist` rows (`memTable1`, 24
+   rows) run the real C on the § 13 base with insertions before, on and after the end's date, held
+   and unresolved insertions and ends, an already repealed member, a repeal twice, adjacent
+   chapters, the part and a subtitle, a held heading change, an annulment, and a run before the
+   end's date. Theorems: `hist_later_irrelevant`, `hist_later_trEv`, `hist_earlier_member`,
+   `hist_after_excluded`, `struct_end_exact`, `struct_end_local`, `struct_end_unknown`,
+   `end_idempotent`, `witness_hist`. Not modelled: an insertion into the label range of a container
+   after the container's end (the model nests it under the ended container and refuses it; the C,
+   with flat addresses, inserts it): no `hist` row has one.
+7. **Extraction** (`tools/a3_structural.py records`, gazette text only). Structural repeals of
+   parts, chapters (also ranges and a chapter inside a part) and subtitles are read from repeal
+   clauses and become supplementary records (`tools/mt_reconstruct_auto.py --supplement`); the
+   frozen records files are never changed. A chapter or part designation with one act and an
+   absolute time from the pipeline's own record of the item is certain; anything else is held.
+8. **Completeness guard** (`tools/mt_reconstruct_auto.py --guard`). Every amending instruction of
+   an act or Constitutional Court decision whose words cite the Mt. outside quoted payloads and
+   context words must overlap a record with an Mt. target; an uncovered one becomes an UNKNOWN on
+   the whole act, always uncertain (blocker `completeness_unextracted`), from the time the
+   pipeline read for it, else unresolved. It needs no extraction.

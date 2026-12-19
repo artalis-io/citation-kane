@@ -347,6 +347,11 @@ typedef struct {
                          document order; UINT32_MAX none), set by cik_ap_prepare */
     ap_chg *chg;      /* the changes applied operations made to it, in order */
     uint32_t nchg;
+    /* A3 Phase 2.2 (historical membership): the earliest date (eff, or promulgation when the
+     * time is unresolved) of an INSERT or REENACT whose target or payload lies in this top-level
+     * unit's subtree, or is an ancestor of it; UINT32_MAX when none. A unit added after the
+     * base can exist at a date only from then on (cik_ap_prepare) */
+    uint32_t made;
 } ap_node;
 
 /* A payload unit, relative to its target (rel.n == 0 is the target itself). */
@@ -476,6 +481,13 @@ const ap_node *cik_ap_find(const ap_state *st, const ap_addr *a);
  * higher, added after the base and not absent, follows c's heading (it may have taken the
  * member). After cik_ap_prepare. */
 int cik_ap_member(const ap_state *st, const ap_addr *c, const ap_addr *x);
+/* Historical membership (A3 Phase 2.2, design § 15): may the top-level unit x exist at the
+ * date d (yyyymmdd)? A base unit always; a unit added after the base only when an INSERT or
+ * REENACT that can create it takes effect by d (an unresolved time counts from its
+ * promulgation). A container end at d refuses (AP_R_MEMBERSHIP) and covers only the units of
+ * unestablished membership that may exist at d: a unit created after d was never a member.
+ * After cik_ap_prepare. */
+bool cik_ap_may_exist(const ap_state *st, const ap_addr *x, uint32_t d);
 /* A base top-level unit's container of the kind (by document order) into *out; false when none
  * or x is not a base top-level unit. After cik_ap_prepare. */
 bool cik_ap_base_container(const ap_state *st, const ap_addr *x, uint8_t kind, ap_addr *out);

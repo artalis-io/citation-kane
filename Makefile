@@ -225,6 +225,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/test_formal_shards.py
 	$(PYTHON) -I tools/mt_scope_census.py --self-test
 	$(PYTHON) -I tools/mt_p22_consensus.py --self-test
+	$(PYTHON) -I tools/a3_structural.py --self-test
 	$(PYTHON) -I tools/find_amendments.py --self-test --scanner $(BUILD)/cik-scan$(EXE) --quote-dump $(BUILD)/quote-dump$(EXE)
 	$(PYTHON) -I tools/amend_score.py --self-test
 	$(PYTHON) -I tools/a2b_measure.py --self-test

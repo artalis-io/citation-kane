@@ -1219,12 +1219,45 @@ def nest (lay : Lay) (U : List Addr) : Addr → Addr
   | [] => []
   | s :: rest => chainOf lay U [s] ++ s :: rest
 
-/-- An event under the layout: a container end with units of unestablished
-membership becomes `unplacedEnd` (when typed), with a copy for each such unit;
-every address is nested. -/
-def trEv (lay : Lay) (U : List Addr) (e : Event) : List Event :=
+/-! ### Historical membership (A3 Phase 2.2, design § 15)
+
+A structural repeal (of a part, chapter or subtitle) ends the units that are its
+members **at its effective date**. A unit the base does not have can exist at a
+date only once an insertion or re-enactment that can create it has taken
+effect (`creates`; an unresolved time counts from its promulgation, its
+earliest possible step). Such a unit of unestablished membership is a possible
+member of an end only when it may exist at the end's date (`mayExist`): a unit
+created after the date was never a member, one created by it is. An end of
+unresolved time may take effect at any later step: every unit is read. -/
+
+/-- An insertion or re-enactment can create the top-level unit `x`: its target
+lies in `x`'s subtree or is an ancestor of `x`. -/
+def creates (f : Event) (x : Addr) : Bool :=
+  (match f.op with
+   | .insert .. => true
+   | .reenact .. => true
+   | _ => false) && (isPre x f.target || isPre f.target x)
+
+/-- May the top-level unit `x` exist when the end `e` takes effect? -/
+def mayExist (lay : Lay) (es : List Event) (e : Event) (x : Addr) : Bool :=
+  (posIn lay x).isSome ||
+    match e.eff with
+    | none => true
+    | some d => es.any (fun f => creates f x && decide (date f ≤ d))
+
+/-- The possible members of an end: units of unestablished membership in its
+target that may exist at its date (historical membership). -/
+def possD (lay : Lay) (U : List Addr) (es : List Event) (e : Event) : List Addr :=
+  U.filter (fun x => x.length == 1 && memI lay e.target x == none && mayExist lay es e x)
+
+/-- An event under the layout: a container end with possible members (`possD`)
+becomes `unplacedEnd` (when typed), with a copy for each of them; every address
+is nested, a commencement's exceptions too (A3 Phase 2.2 integration: the C
+reads them in its flat addresses; an exception of a container is refused by
+the C, so the nesting of an exception adds only the section's containers). `es` is the run's event list, read for historical membership. -/
+def trEv (lay : Lay) (U : List Addr) (es : List Event) (e : Event) : List Event :=
   let t := nest lay U e.target
-  let D := U.filter (fun x => x.length == 1 && memI lay e.target x == none)
+  let D := possD lay U es e
   let endOp : Option Op := match e.op with
     | .repeal => some (.unplacedEnd false)
     | .annul => some (.unplacedEnd true)
@@ -1238,6 +1271,7 @@ def trEv (lay : Lay) (U : List Addr) (e : Event) : List Event :=
   | none =>
     match e.op with
     | .insert l p anc => [{ e with op := .insert l p (anc.map (nest lay U)), target := t }]
+    | .commence ex => [{ e with op := .commence (ex.map (nest lay U)), target := t }]
     | _ => [{ e with target := t }]
 
 def memEntry (xs : List Nat) : Option ((Addr × UV × Nat) × List Nat) := do
@@ -1278,7 +1312,7 @@ def checkMem (xs : List Nat) : Bool :=
   | some (U, bs, es, t, ks, out) =>
     let lay : Lay := (bs.filter (fun b => b.1.length == 1)).map (fun b => (b.1, b.2.2))
     let nU := U.map (nest lay U)
-    encRunMem U nU (run nU (baseSt (bs.map (fun b => (nest lay U b.1, b.2.1)))) (es.flatMap (trEv lay U)) t) ks t == out
+    encRunMem U nU (run nU (baseSt (bs.map (fun b => (nest lay U b.1, b.2.1)))) (es.flatMap (trEv lay U es)) t) ks t == out
   | none => false
 
 def checkMemRow (s : String) : Bool := checkMem (nums s)
@@ -1410,5 +1444,33 @@ def checkInv (xs : List Nat) : Bool :=
   | none => false
 
 def checkInvRow (s : String) : Bool := checkInv (nums s)
+
+/-- A membership case whose events carry the inventory (A3 Phase 2.2
+integration): the gate first (`invPrep`), then the layout's translation, which
+reads the gated events for historical membership (an inert insertion creates
+nothing). -/
+def parseMemI (xs : List Nat) :
+    Option (List Addr × List (Addr × UV × Nat) × List (Event × InvR) × Nat × List (Nat × Nat) × List Nat) := do
+  let (nu, r) ← take xs
+  let (U, r) ← many addr nu r
+  let (nb, r) ← take r
+  let (bs, r) ← many memEntry nb r
+  let (ne, r) ← take r
+  let (es, r) ← many eventI ne r
+  let (t, r) ← take r
+  let (nk, r) ← take r
+  let (ks, r) ← many kItem nk r
+  pure (U, bs, es, t, ks, r)
+
+def checkMemI (xs : List Nat) : Bool :=
+  match parseMemI xs with
+  | some (U, bs, esI, t, ks, out) =>
+    let es := invPrep esI
+    let lay : Lay := (bs.filter (fun b => b.1.length == 1)).map (fun b => (b.1, b.2.2))
+    let nU := U.map (nest lay U)
+    encRunMem U nU (run nU (baseSt (bs.map (fun b => (nest lay U b.1, b.2.1)))) (es.flatMap (trEv lay U es)) t) ks t == out
+  | none => false
+
+def checkMemIRow (s : String) : Bool := checkMemI (nums s)
 
 end CikLifecycle
