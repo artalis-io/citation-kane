@@ -68,11 +68,14 @@
  * date|null, "promulgated", "instrument", "position": [carrier, operation], "certain", "blockers":
  * [...], "provenance", "context": {"opening", "closing"}, "anchor": address, "except": [address]
  * (a COMMENCE's exceptions), "force_only": bool (a COMMENCE of unresolved date whose doubt is its
- * date only, A3 Phase 2.2)} An unknown op or scope
- * kind stops the run. A type that disagrees with its scope or texts (a REPEAL or ANNUL with "old",
- * a text type without it, a certain UNKNOWN) is refused by the engine with the code "scope" and
- * never applied. The act itself is the target "" (or "*"). Instruments are ordered by their
- * identifiers' bytes; an instruction's operations with one effective date form one atomic group.
+ * date only, A3 Phase 2.2), "inventory": {"class": amendment|transitional|reference|commencement|
+ * repeal|unclassified, "evidence": {"op", "target", "payload", "time"}} (A3 Phase 2.2:
+ * cik_ap_inv_gate; a component is established when present and not null)} An unknown op, scope
+ * kind or inventory class stops the run. A type that disagrees with its scope or texts (a REPEAL
+ * or ANNUL with "old", a text type without it, a certain UNKNOWN) is refused by the engine with
+ * the code "scope" and never applied. The act itself is the target "" (or "*"). Instruments are
+ * ordered by their identifiers' bytes; an instruction's operations with one effective date form
+ * one atomic group.
  *
  * Uses the library's internal headers; not installed.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
@@ -735,6 +738,29 @@ static ap_event *load_events(const cik_alloc *a, const char *path, size_t *count
             for (size_t k = 0; k < pos->n && k < 2; k++)
                 e->pos[k] = (uint32_t)pos->items[k].num;
         e->certain = jbool(o, "certain", true);
+        /* the instruction inventory's class and evidence (A3 Phase 2.2): a component is
+         * established when its evidence is present and not null; an unknown class stops */
+        const jv *iv = jget(o, "inventory");
+        if (iv && iv->t != J_NULL) {
+            static const char *const cls[] = {"none",        "amendment",    "transitional",
+                                              "reference",   "commencement", "repeal",
+                                              "unclassified"};
+            static const char *const comp[] = {"op", "target", "payload", "time"};
+            const char *c = iv->t == J_OBJ ? jstr(iv, "class") : NULL;
+            int ck = -1;
+            for (int k = 0; k < AP_INV_KINDS && c; k++)
+                if (!strcmp(c, cls[k]))
+                    ck = k;
+            if (ck < 0)
+                die("event %s: unknown inventory class", mt[i].id);
+            e->inv = (uint8_t)ck;
+            const jv *evd = jget(iv, "evidence");
+            for (unsigned k = 0; k < 4 && evd && evd->t == J_OBJ; k++) {
+                const jv *x = jget(evd, comp[k]);
+                if (x && x->t != J_NULL)
+                    e->inv_ev |= (uint8_t)(1u << k);
+            }
+        }
         if (typed_mode && !e->certain && bl && bl->t == J_ARR && bl->n > 0) {
             bool co = true;
             for (size_t k = 0; k < bl->n && co; k++) {
@@ -1331,8 +1357,12 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
                 total++;
                 det += st.node[i].det;
             }
-        fprintf(stderr, "amend-apply: %s: %zu units, %zu determined, %zu events applied\n", ds,
-                total, det, st.napplied);
+        size_t inert = 0;
+        for (size_t i = 0; i < n; i++)
+            inert += ev[i].inert;
+        fprintf(stderr,
+                "amend-apply: %s: %zu units, %zu determined, %zu events applied, %zu inert\n", ds,
+                total, det, st.napplied, inert);
         cik_ap_state_free(&st);
     }
     for (size_t i = 0; i < n; i++) {

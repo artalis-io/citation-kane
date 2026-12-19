@@ -210,6 +210,7 @@ check: all gold-check abbrev-check
 	$(BUILD)/test_addr
 	$(BUILD)/test_verify
 	$(PYTHON) -I tools/verify_mutants.py
+	$(PYTHON) -I tools/subject_mutants.py
 	$(PYTHON) -I tools/accept_mutants.py
 	$(BUILD)/test_amend
 	$(BUILD)/test_qualify
@@ -228,6 +229,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/a2b_measure.py --self-test
 	$(PYTHON) -I tools/qualification_audit_score.py --self-test
 	$(PYTHON) -I tools/mt_ledger_records.py --self-test
+	$(PYTHON) -I tools/test_mth_inventory.py
 
 SCORE_SETS = $(BUILD)/gold/synthetic.jsonl $(BUILD)/gold/edge_cases.jsonl test/gold/mk_sample.jsonl
 SCORE_LEVEL ?= full

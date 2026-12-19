@@ -2322,6 +2322,7 @@ static void accept_all(am_text x, const char *key, const char *promulgated, cons
         cik_vf_edit(vc, cl, key, e, &vr);
         for (unsigned k = 0; k < VF_CHECKS && k < sizeof e->verify; k++)
             e->verify[k] = vr.status[k];
+        e->subject = vr.subject;
         memcpy(e->verify_instrument, vr.inst[0], sizeof e->verify_instrument);
         in.confirmed = cik_vf_confirmed(&vr);
         ac_verdict v = cik_accept(&in);

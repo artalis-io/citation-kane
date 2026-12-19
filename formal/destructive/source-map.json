@@ -1,6 +1,6 @@
 {
   "scope": "cik_vf_op_decide (src/verify/opdecide.c): the operation's decision and destructive-scope conservation (A2c step 4), against DestructiveDefs.lean.",
   "files": {
-    "src/verify/opdecide.c": "280f7d24fc16f202e418b5476d3e2cc4f9e8ccf85dff69b9774d50a6fa6a2ca5"
+    "src/verify/opdecide.c": "520ce1465abdc951214cd38c58b1e6e94184b861e8c46f9d06183d7bae413644"
   }
 }

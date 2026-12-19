@@ -237,6 +237,20 @@ void cik_amend_complete_groups(const unsigned char *t, size_t n, const vf_contex
 /* What the verifier reads about an edit's instruction, for the operation check. */
 typedef enum { VP_NONE = 0, VP_OWN, VP_OTHER_OLD, VP_OTHER_NEW } vf_pairing;
 
+/* What the cited unit is to a destructive predicate ("hatályát veszti", "nem lép hatályba",
+ * "megsemmisíti"), read from the words around the target's designation (A3 phase 0b):
+ *   VD_UNIT       its subject (or a court's object): the designation's head is unmarked or
+ *                 carries the case of the unit's own part, and what follows it is list
+ *                 material, the predicate, a time, or the words of the part it names
+ *   VD_CRITERION  a criterion or locator: a postposition or participle follows it ("alapján",
+ *                 "szerinti", "megelőző", "kivételével" …) or its head is in an oblique case
+ *                 ("bekezdésére", "§-ával"): the predicate's subject is something else
+ *   VD_UNREAD     neither established (an unknown word follows it, or its evidence is not in
+ *                 the carrier's own words): never a destructive target on its own
+ * No destructive operation is confirmed from a reference to a provision plus language
+ * governing its applicability. */
+typedef enum { VD_UNIT = 0, VD_CRITERION, VD_UNREAD } vf_subject;
+
 typedef struct {
     uint8_t op;           /* am_operation */
     bool court;           /* the instrument is a court decision */
@@ -246,9 +260,11 @@ typedef struct {
     uint8_t pairing;      /* vf_pairing: text operations only */
     bool verb_insert;     /* "egészül ki" / "kiegészül" outside quotations */
     bool verb_replace;    /* "helyébe" / "helyett" outside quotations */
+    uint8_t subject;      /* vf_subject: destructive operations only, the worst target's */
 } vf_op_facts;
 
-/* VF_CONFIRMED, VF_UNREAD (a stray mark) or VF_CONTRADICTED. Pure. */
+/* VF_CONFIRMED, VF_UNREAD (a stray mark, or a destructive operation whose target is not
+ * established as the predicate's subject) or VF_CONTRADICTED. Pure. */
 uint8_t cik_vf_op_decide(const vf_op_facts *f);
 
 /* Collects the short names (called by cik_vf_prepare). */
@@ -277,6 +293,7 @@ typedef struct {
     vf_resolved time;          /* VF_TIME: the verifier's resolution of the carrier's time */
     /* VF_INSTRUMENT: per target, the governing instrument the verifier read ("" unread) */
     char inst[8][VF_KEY_MAX];
+    uint8_t subject; /* VF_OPERATION: vf_subject of a destructive operation (VD_UNIT otherwise) */
 } vf_result;
 
 /* Verifies the proposal e (its target addresses, evidence spans and

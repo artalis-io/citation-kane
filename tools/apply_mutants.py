@@ -191,7 +191,7 @@ MUTANTS = [  # (name, file, text, replacement)
      "            if (u->life == AP_AWAITING && !in_list(e->except, e->nexcept, &u->addr))",
      "            if (u->life == AP_AWAITING && !e->nexcept)"),
     ("commencement date exclusive", "src/apply/apply.c",
-     "        if (ev_date(&ev[i]) <= date) {", "        if (ev_date(&ev[i]) < date) {"),
+     "        if (!ev[i].inert && ev_date(&ev[i]) <= date) {", "        if (!ev[i].inert && ev_date(&ev[i]) < date) {"),
     ("repealed before commencement still commences", "src/apply/apply.c",
      "            if (u->life == AP_AWAITING && !in_list(e->except, e->nexcept, &u->addr))",
      "            if ((u->life == AP_AWAITING || u->life == AP_NEVER) && !in_list(e->except, e->nexcept, &u->addr))"),
@@ -208,6 +208,29 @@ MUTANTS = [  # (name, file, text, replacement)
      "            st->nfsticky++;", "            (void)f;"),
     ("unresolved commencement as operation-level", "src/apply/apply.c",
      "        if (fo)\n            return mark_force(st, g, ng, bs, nb, d);", ""),
+    # the instruction inventory's gate (A3 Phase 2.2)
+    ("reference treated as repeal", "src/apply/apply.c",
+     "    case AP_INV_TRANSIT:\n    case AP_INV_REF:\n        return AP_GATE_INERT;",
+     "    case AP_INV_TRANSIT:\n        return AP_GATE_INERT;\n    case AP_INV_REF:\n        return AP_GATE_APPLY;"),
+    ("transitional treated as repeal", "src/apply/apply.c",
+     "    case AP_INV_TRANSIT:\n    case AP_INV_REF:\n        return AP_GATE_INERT;",
+     "    case AP_INV_TRANSIT:\n        return AP_GATE_APPLY;\n    case AP_INV_REF:\n        return AP_GATE_INERT;"),
+    ("missing timing treated as immediate", "src/apply/apply.c",
+     "        if (!(e->inv_ev & AP_EV_TIME))\n            e->eff = 0;", ""),
+    ("destructive with three components", "src/apply/apply.c",
+     "    bool all = (ev & AP_EV_ALL) == AP_EV_ALL;", "    bool all = (ev & AP_EV_ALL) != 0;"),
+    ("amendment class admits a repeal", "src/apply/apply.c",
+     "        return all && !cik_ap_op_destructive(op) ? AP_GATE_APPLY : AP_GATE_HOLD;",
+     "        return all ? AP_GATE_APPLY : AP_GATE_HOLD;"),
+    ("unclassified applied", "src/apply/apply.c",
+     "    default:\n        return AP_GATE_HOLD;\n    }\n}", "    default:\n        return AP_GATE_APPLY;\n    }\n}"),
+    ("inventory hold kept certain", "src/apply/apply.c",
+     "        e->certain = false;\n        e->content_only = false;", "        e->content_only = false;"),
+    ("inert event scheduled", "src/apply/apply.c",
+     "        if (!ev[i].inert && ev_date(&ev[i]) <= date) {", "        if (ev_date(&ev[i]) <= date) {"),
+    # commencement and the inventory (A3 Phase 2.2 integration)
+    ("held commencement keeps its date-only doubt", "src/apply/apply.c",
+     "        e->content_only = false;\n        e->force_only = false;", "        e->content_only = false;"),
 ]
 
 

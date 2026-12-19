@@ -1283,4 +1283,132 @@ def checkMem (xs : List Nat) : Bool :=
 
 def checkMemRow (s : String) : Bool := checkMem (nums s)
 
+/-! ## The instruction inventory (A3 Phase 2.2, docs/a3/mt-p22-mth.md)
+
+An inventory of an amending act reads every provision that mentions the act
+reconstructed and gives it exactly one class: an amendment of its wording, a
+transitional applicability provision (which law applies to which
+relationships or time: the text is not changed), a reference to an existing
+provision, a commencement instruction, a repeal, or unclassified. For a
+transformation it establishes, each from the provision's own text, four
+components: the operation type, the target, the payload and the timing. An
+event read from a provision carries the class and the components established
+(`InvR`; `noInv`, class `none`: no inventory, the event as given).
+
+The gate (`gate`): a transitional or reference provision changes no text, so
+its events are inert, whatever their type: a reference is never evidence of a
+destructive operation. An amendment or commencement instruction applies only a
+non-destructive type and only with all four components; a repeal only a
+destructive type with all four; an unclassified provision is held. A held
+event is uncertain (operation-level, `co` false), and without its timing
+component its time is unresolved, never "immediate" (`prepI`). "Apply" leaves
+the event's own certainty to decide: the gate never makes an event certain.
+`runI` runs the events the gate leaves. -/
+
+inductive Cls where
+  | none | amend | transit | ref | commence | repeal | unclassified
+deriving DecidableEq, Repr
+
+structure InvR where
+  cls : Cls
+  op : Bool
+  tgt : Bool
+  pay : Bool
+  time : Bool
+deriving DecidableEq, Repr
+
+def noInv : InvR := ⟨.none, false, false, false, false⟩
+
+inductive Gate where
+  | apply | inert | hold
+deriving DecidableEq, Repr
+
+/-- The destructive types: they end a unit or remove words. -/
+def destructive : Op → Bool
+  | .repeal => true
+  | .annul => true
+  | .repealText .. => true
+  | .annulText .. => true
+  | .unitWithOld .. => true
+  | .unplacedEnd _ => true
+  | _ => false
+
+def all4 (i : InvR) : Bool := i.op && i.tgt && i.pay && i.time
+
+def gate (i : InvR) (o : Op) : Gate :=
+  match i.cls with
+  | .none => .apply
+  | .transit => .inert
+  | .ref => .inert
+  | .amend => if all4 i && !destructive o then .apply else .hold
+  | .commence => if all4 i && !destructive o then .apply else .hold
+  | .repeal => if all4 i && destructive o then .apply else .hold
+  | .unclassified => .hold
+
+/-- One event through the gate: dropped (inert), as given, or held. -/
+def prepI (i : InvR) (e : Event) : Option Event :=
+  match gate i e.op with
+  | .inert => none
+  | .apply => some e
+  | .hold => some { e with certain := false, co := false, eff := if i.time then e.eff else none }
+
+def invPrep (es : List (Event × InvR)) : List Event := es.filterMap (fun p => prepI p.2 p.1)
+
+def runI (U : List Addr) (s : St) (es : List (Event × InvR)) (t : Nat) : Eng := run U s (invPrep es) t
+
+/-- The class and evidence numbers (src/apply/apply.h: ap_inv_class, AP_EV_*;
+a class number the C does not know is unclassified). -/
+def clsOf (n : Nat) : Cls :=
+  match n with
+  | 0 => .none | 1 => .amend | 2 => .transit | 3 => .ref | 4 => .commence | 5 => .repeal
+  | _ => .unclassified
+
+def invOf (c b : Nat) : InvR := ⟨clsOf c, b % 2 == 1, b / 2 % 2 == 1, b / 4 % 2 == 1, b / 8 % 2 == 1⟩
+
+def gateN : Gate → Nat
+  | .apply => 0 | .inert => 1 | .hold => 2
+
+/-- A representative of each of the C's type numbers 0-8 (ap_op). -/
+def opOfCode (k : Nat) : Op :=
+  match k with
+  | 0 => .reenact 0 [] | 1 => .insert 0 [] none | 2 => .replaceText [1] [2] false
+  | 3 => .repealText [1] false | 4 => .replaceTitle [1] | 5 => .repeal | 6 => .annul
+  | 7 => .commence [] | _ => .annulText [1] false
+
+/-- The model's gate on every class number 0-7, evidence pattern 0-15 and type
+0-8, in that order (`gateRows` is the C's). -/
+def gateSpec : List Nat :=
+  (List.range 8).flatMap (fun c => (List.range 16).flatMap (fun b =>
+    (List.range 9).map (fun k => gateN (gate (invOf c b) (opOfCode k)))))
+
+/-- An event with its inventory: the event, then its class and evidence bits. -/
+def eventI (xs : List Nat) : Option ((Event × InvR) × List Nat) := do
+  let (e, r) ← event xs
+  let (c, r) ← take r
+  let (b, r) ← take r
+  pure ((e, invOf c b), r)
+
+/-- An inventory case: universe, base units, events with their inventory,
+date, K items; the C's report follows. -/
+def parseInv (xs : List Nat) :
+    Option (List Addr × List (Addr × UV) × List (Event × InvR) × Nat × List (Nat × Nat) × List Nat) := do
+  let (nu, r) ← take xs
+  let (U, r) ← many addr nu r
+  let (nb, r) ← take r
+  let (bs, r) ← many unitEntry nb r
+  let (ne, r) ← take r
+  let (es, r) ← many eventI ne r
+  let (t, r) ← take r
+  let (nk, r) ← take r
+  let (ks, r) ← many kItem nk r
+  pure (U, bs, es, t, ks, r)
+
+/-- An inventory row: the model's report through the gate equals the C's. -/
+def checkInv (xs : List Nat) : Bool :=
+  match parseInv xs with
+  | some (U, bs, es, t, ks, out) => encRun U (runI U (baseSt bs) es t) ks t == out
+  | none => false
+
+def checkInvRow (s : String) : Bool := checkInv (nums s)
+
 end CikLifecycle

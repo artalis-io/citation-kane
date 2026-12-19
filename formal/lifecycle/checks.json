@@ -116,7 +116,26 @@
       "witness_commence_amend",
       "witness_commence_repeal",
       "witness_commence_unresolved",
-      "witness_commence_unresolved_exception"
+      "witness_commence_unresolved_exception",
+      "gateTable",
+      "invTable",
+      "run_inv_none",
+      "nondestructive_class_inert",
+      "inert_unchanged",
+      "transitional_reference_unchanged",
+      "destructive_needs_evidence",
+      "missing_time_unresolved",
+      "unclassified_held",
+      "gate_never_certifies",
+      "gate_keeps_event",
+      "witness_inventory",
+      "invComTable",
+      "gate_hold_not_force",
+      "gate_apply_keeps",
+      "gate_keeps_exceptions",
+      "force_needs_evidence",
+      "dims_sound_inv",
+      "witness_inventory_commence"
     ],
     "axiom_free": [
       "oneTable0",
@@ -156,7 +175,12 @@
       "witness_commence_amend",
       "witness_commence_repeal",
       "witness_commence_unresolved",
-      "witness_commence_unresolved_exception"
+      "witness_commence_unresolved_exception",
+      "gateTable",
+      "invTable",
+      "witness_inventory",
+      "invComTable",
+      "witness_inventory_commence"
     ],
     "c_mutants": [
       {
@@ -372,8 +396,8 @@
       {
         "name": "commencement-boundary-exclusive",
         "file": "src/apply/apply.c",
-        "from": "        if (ev_date(&ev[i]) <= date) {",
-        "to": "        if (ev_date(&ev[i]) < date) {",
+        "from": "        if (!ev[i].inert && ev_date(&ev[i]) <= date) {",
+        "to": "        if (!ev[i].inert && ev_date(&ev[i]) < date) {",
         "theorem": "comTable0"
       },
       {
@@ -417,6 +441,69 @@
         "from": "    u->ex = u->ex && keep;\n    u->wd = false;",
         "to": "    u->ex = u->ex && keep;",
         "theorem": "oneTable0"
+      },
+      {
+        "name": "reference-treated-as-repeal",
+        "file": "src/apply/apply.c",
+        "from": "    case AP_INV_TRANSIT:\n    case AP_INV_REF:\n        return AP_GATE_INERT;",
+        "to": "    case AP_INV_TRANSIT:\n        return AP_GATE_INERT;\n    case AP_INV_REF:\n        return AP_GATE_APPLY;",
+        "theorem": "gateTable"
+      },
+      {
+        "name": "transitional-treated-as-repeal",
+        "file": "src/apply/apply.c",
+        "from": "    case AP_INV_TRANSIT:\n    case AP_INV_REF:\n        return AP_GATE_INERT;",
+        "to": "    case AP_INV_TRANSIT:\n        return AP_GATE_APPLY;\n    case AP_INV_REF:\n        return AP_GATE_INERT;",
+        "theorem": "gateTable"
+      },
+      {
+        "name": "missing-timing-treated-as-immediate",
+        "file": "src/apply/apply.c",
+        "from": "        if (!(e->inv_ev & AP_EV_TIME))\n            e->eff = 0;",
+        "to": "",
+        "theorem": "invTable"
+      },
+      {
+        "name": "destructive-without-payload-evidence",
+        "file": "src/apply/apply.c",
+        "from": "    case AP_INV_REPEAL:\n        return all && cik_ap_op_destructive(op) ? AP_GATE_APPLY : AP_GATE_HOLD;",
+        "to": "    case AP_INV_REPEAL:\n        return (ev & (AP_EV_OP | AP_EV_TARGET | AP_EV_TIME)) == (AP_EV_OP | AP_EV_TARGET | AP_EV_TIME) && cik_ap_op_destructive(op) ? AP_GATE_APPLY : AP_GATE_HOLD;",
+        "theorem": "gateTable"
+      },
+      {
+        "name": "amendment-class-admits-repeal",
+        "file": "src/apply/apply.c",
+        "from": "    case AP_INV_AMEND:\n    case AP_INV_COMMENCE:\n        return all && !cik_ap_op_destructive(op) ? AP_GATE_APPLY : AP_GATE_HOLD;",
+        "to": "    case AP_INV_AMEND:\n    case AP_INV_COMMENCE:\n        return all ? AP_GATE_APPLY : AP_GATE_HOLD;",
+        "theorem": "gateTable"
+      },
+      {
+        "name": "unclassified-applied",
+        "file": "src/apply/apply.c",
+        "from": "    default:\n        return AP_GATE_HOLD;\n    }\n}",
+        "to": "    default:\n        return AP_GATE_APPLY;\n    }\n}",
+        "theorem": "gateTable"
+      },
+      {
+        "name": "held-event-kept-certain",
+        "file": "src/apply/apply.c",
+        "from": "        e->certain = false;\n        e->content_only = false;",
+        "to": "        e->content_only = false;",
+        "theorem": "invTable"
+      },
+      {
+        "name": "inert-event-scheduled",
+        "file": "src/apply/apply.c",
+        "from": "        if (!ev[i].inert && ev_date(&ev[i]) <= date) {",
+        "to": "        if (ev_date(&ev[i]) <= date) {",
+        "theorem": "invTable"
+      },
+      {
+        "name": "held-commencement-keeps-force-only",
+        "file": "src/apply/apply.c",
+        "from": "        e->content_only = false;\n        e->force_only = false;",
+        "to": "        e->content_only = false;",
+        "theorem": "invComTable"
       }
     ]
   }

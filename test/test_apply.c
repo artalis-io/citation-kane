@@ -1763,6 +1763,98 @@ static void test_typed_ownership(void) {
     cik_ap_split_free(&A, &s);
 }
 
+/* The instruction inventory's gate (A3 Phase 2.2): a reference or a transitional provision
+ * changes no unit whatever its type; a destructive type needs the repeal class and all four
+ * components; a missing timing component is an unresolved time, never "immediate". */
+static void test_inventory(void) {
+    for (uint8_t op = 0; op < AP_OP_KINDS; op++)
+        for (uint8_t b = 0; b <= AP_EV_ALL; b++) {
+            bool all = b == AP_EV_ALL, d = cik_ap_op_destructive(op);
+            EXPECT(cik_ap_inv_gate(AP_INV_NONE, b, op) == AP_GATE_APPLY, "none applies");
+            EXPECT(cik_ap_inv_gate(AP_INV_TRANSIT, b, op) == AP_GATE_INERT &&
+                       cik_ap_inv_gate(AP_INV_REF, b, op) == AP_GATE_INERT,
+                   "transitional and reference inert (op %u)", op);
+            EXPECT(cik_ap_inv_gate(AP_INV_UNCLASSIFIED, b, op) == AP_GATE_HOLD &&
+                       cik_ap_inv_gate(AP_INV_KINDS, b, op) == AP_GATE_HOLD,
+                   "unclassified held");
+            EXPECT(cik_ap_inv_gate(AP_INV_REPEAL, b, op) ==
+                       (all && d ? AP_GATE_APPLY : AP_GATE_HOLD),
+                   "repeal class: all four and a destructive type (op %u, ev %u)", op, b);
+            EXPECT(cik_ap_inv_gate(AP_INV_AMEND, b, op) ==
+                           (all && !d ? AP_GATE_APPLY : AP_GATE_HOLD) &&
+                       cik_ap_inv_gate(AP_INV_COMMENCE, b, op) ==
+                           (all && !d ? AP_GATE_APPLY : AP_GATE_HOLD),
+                   "amendment and commencement: all four, not destructive (op %u, ev %u)", op, b);
+        }
+    /* a certain repeal read from a transitional provision: inert, the unit stays in force */
+    ap_event *e = ev(AP_OP_REPEAL, "§ 1 (2)", NULL, NULL, 21000101, 1);
+    e->inv = AP_INV_TRANSIT;
+    e->inv_ev = AP_EV_ALL;
+    ap_state st;
+    run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (2)")->det && U(&st, "§ 1 (2)")->life == AP_IN_FORCE && st.napplied == 1,
+           "transitional repeal inert");
+    cik_ap_state_free(&st);
+    reset();
+    /* a reference: inert as well */
+    e = ev(AP_OP_REPEAL, "§ 1 (2)", NULL, NULL, 21000101, 1);
+    e->inv = AP_INV_REF;
+    run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (2)")->det && U(&st, "§ 1 (2)")->life == AP_IN_FORCE, "reference inert");
+    cik_ap_state_free(&st);
+    reset();
+    /* the repeal class with all four: applied */
+    e = ev(AP_OP_REPEAL, "§ 1 (2)", NULL, NULL, 21000101, 1);
+    e->inv = AP_INV_REPEAL;
+    e->inv_ev = AP_EV_ALL;
+    run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (2)")->det && U(&st, "§ 1 (2)")->life == AP_REPEALED, "repeal applied");
+    cik_ap_state_free(&st);
+    reset();
+    /* the repeal class without its timing: held with an unresolved time, not applied */
+    e = ev(AP_OP_REPEAL, "§ 1 (2)", NULL, NULL, 21000101, 1);
+    e->inv = AP_INV_REPEAL;
+    e->inv_ev = AP_EV_OP | AP_EV_TARGET | AP_EV_PAYLOAD;
+    run(&st, 21001231);
+    EXPECT(!U(&st, "§ 1 (2)")->det && has_blk(U(&st, "§ 1 (2)"), AP_B_TIME, 0) && st.napplied == 1,
+           "repeal without timing held, time unresolved");
+    cik_ap_state_free(&st);
+    reset();
+    /* an amendment class carrying a destructive type: held */
+    e = ev(AP_OP_REPEAL, "§ 1 (2)", NULL, NULL, 21000101, 1);
+    e->inv = AP_INV_AMEND;
+    e->inv_ev = AP_EV_ALL;
+    run(&st, 21001231);
+    EXPECT(!U(&st, "§ 1 (2)")->det && has_blk(U(&st, "§ 1 (2)"), AP_B_HELD, 0),
+           "amendment class with a repeal held");
+    cik_ap_state_free(&st);
+    reset();
+    /* A3 Phase 2.2 integration: an unresolved commencement whose doubt is the date only
+     * (force_only), read through the inventory. As a commencement instruction with all four
+     * components it keeps that doubt: § 2's wording stays known, its entry into force not.
+     * Unclassified (held) its doubt is operation-level: the wording is lost too. Transitional
+     * (inert) it commences nothing and leaves § 2 determined. */
+    for (int c = 0; c < 3; c++) {
+        static const uint8_t cls[] = {AP_INV_COMMENCE, AP_INV_UNCLASSIFIED, AP_INV_TRANSIT};
+        e = ev(AP_OP_COMMENCE, "§ 2", NULL, NULL, 0, 1);
+        e->prom = ACT2;
+        e->certain = false;
+        e->force_only = true;
+        e->inv = cls[c];
+        e->inv_ev = AP_EV_ALL;
+        crun(&st, ACT2, "§ 2", NULL);
+        const ap_node *u = U(&st, "§ 2");
+        EXPECT(c == 2 ? u->det && u->wd && !cik_ap_force_open(&st, u)
+                      : !u->det && !u->ex && u->wd == (c == 0) &&
+                            cik_ap_force_open(&st, u) == (c == 0),
+               "an inventoried unresolved commencement (class %u): det %d ex %d wd %d", cls[c],
+               u->det, u->ex, u->wd);
+        EXPECT(u->life == AP_AWAITING && U(&st, "§ 3")->det, "only § 2 (class %u)", cls[c]);
+        cik_ap_state_free(&st);
+        reset();
+    }
+}
+
 static void test_alloc_failure(void) {
     cik_allocator fa = {sizeof fa, NULL, f_alloc, f_realloc, f_free};
     cik_alloc fail;
@@ -1839,6 +1931,7 @@ int main(void) {
     test_typed_evidence();
     test_typed_engine();
     test_typed_ownership();
+    test_inventory();
     test_alloc_failure();
     if (failures) {
         fprintf(stderr, "test_apply: %d failures\n", failures);

@@ -57,6 +57,7 @@ typedef struct {
                      on its date only (A3 Phase 2.2) */
     unsigned nex; /* op 7: the exceptions */
     L_addr ex[3];
+    unsigned inv, iev; /* the inventory's class and evidence bits (A3 Phase 2.2; 0: none) */
 } L_ev;
 
 typedef struct {
@@ -379,6 +380,7 @@ static size_t base_of(unsigned v, L_unit *u) {
 /* ---- output ------------------------------------------------------------------------------ */
 
 static char sep = ' ';
+static int inv_mode = 0; /* the inv rows: each event also prints its class and evidence */
 static int at_start = 1;
 
 static void N(unsigned long v) {
@@ -514,6 +516,10 @@ static void n_ev(const L_ev *e) {
     N(e->pos);
     N(e->certain ? 1 : 0);
     N(e->co ? 1 : 0);
+    if (inv_mode) {
+        N(e->inv);
+        N(e->iev);
+    }
 }
 
 static unsigned ldate(uint32_t d) {
@@ -727,6 +733,8 @@ static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_sha
                 c->except[k] = to_c(&e->ex[k]);
             c->nexcept = e->nex;
         }
+        c->inv = (uint8_t)e->inv;
+        c->inv_ev = (uint8_t)e->iev;
         c->nt = 1;
         c->t = calloc(1, sizeof *c->t);
         c->t[0].from = c->t[0].to = to_c(&e->target);
@@ -1415,6 +1423,107 @@ static void com_tables(void) {
     printf("]\n");
 }
 
+/* ---- the inventory rows (A3 Phase 2.2) ---------------------------------------------------- */
+
+/* gateRows: cik_ap_inv_gate for every class number 0-7 (7: one the C does not know), evidence
+ * pattern 0-15 and type 0-8. invRows: a template on day 2 read through the inventory (every
+ * class, six evidence patterns: all four, each one missing, none), then a certain text change
+ * of (1) on day 3 (applied after an inert event, `input` after a held one), read on day 3. */
+static void inv_tables(void) {
+    printf("\ndef gateRows : List Nat := [");
+    for (unsigned c = 0; c < 8; c++)
+        for (unsigned b = 0; b < 16; b++)
+            for (unsigned k = 0; k < 9; k++)
+                printf("%s%u", c || b || k ? ", " : "",
+                       cik_ap_inv_gate((uint8_t)c, (uint8_t)b, (uint8_t)k));
+    printf("]\n");
+    static const unsigned it[] = {0, 2, 3, 4, 8, 9, 10, 11, 20};
+    static const unsigned bits[] = {15, 14, 13, 11, 7, 0};
+    L_unit base[5];
+    size_t nb = base_of(0, base);
+    inv_mode = 1;
+    printf("\ndef invRows : List String := [");
+    first = 1;
+    for (unsigned i = 0; i < sizeof it / sizeof it[0]; i++)
+        for (unsigned c = 0; c < 7; c++)
+            for (unsigned b = 0; b < 6; b++) {
+                L_ev ev[3];
+                ev[0] = commence0();
+                memset(&ev[1], 0, 2 * sizeof ev[1]);
+                tmpl(it[i], &ev[1]);
+                tmpl(0, &ev[2]);
+                for (unsigned j = 1; j < 3; j++) {
+                    ev[j].certain = 1;
+                    ev[j].has_eff = 1;
+                    ev[j].eff = j + 1;
+                    ev[j].prom = 1;
+                    ev[j].pos = j;
+                    ev[j].inst = 1;
+                    ev[j].instr = j;
+                }
+                ev[1].inv = c;
+                ev[1].iev = bits[b];
+                row(base, nb, ev, 3, 3);
+            }
+    printf("]\n");
+    /* invComRows (A3 Phase 2.2 integration): the inventory's gate on commencements and on
+     * changes made before commencement. The act's general commencement (dated on day 2, or of
+     * unresolved date from day 2 with a doubt on the date only: the C's force_only), with no
+     * exception or with 2. § excepted, read through the inventory (no inventory; transitional;
+     * commencement instruction; unclassified; all four components or the timing missing); then
+     * none, or a pre-commencement text change of 2. § on day 3 of the amendment class with all
+     * four components or without its timing (held, of unresolved time); read on days 1, 2, 3 and
+     * 5. A held commencement's doubt is operation-level (no force_only), an inert one never
+     * commences anything, an applied one keeps its exceptions and its date-only doubt. */
+    static const unsigned t4[] = {4}, t6[] = {6};
+    static const unsigned ccls[] = {0, 2, 4, 6}, cbits[] = {15, 7}, days[] = {1, 2, 3, 5};
+    printf("\ndef invComRows : List String := [");
+    first = 1;
+    for (unsigned gu = 0; gu < 2; gu++)
+        for (unsigned x = 0; x < 2; x++)
+            for (unsigned c = 0; c < 4; c++)
+                for (unsigned b = 0; b < (ccls[c] ? 2u : 1u); b++)
+                    for (unsigned p = 0; p < 3; p++)
+                        for (unsigned t = 0; t < 4; t++) {
+                            L_ev ev[2];
+                            size_t ne = 0;
+                            ev[ne] = commence0();
+                            ev[ne].eff = 2;
+                            ev[ne].prom = gu ? 2 : 1;
+                            if (gu) {
+                                ev[ne].has_eff = 0;
+                                ev[ne].certain = 0;
+                                ev[ne].co = 1;
+                            }
+                            if (x)
+                                ev[ne].ex[ev[ne].nex++] = A1(2);
+                            ev[ne].inv = ccls[c];
+                            ev[ne].iev = cbits[b];
+                            ne++;
+                            if (p) {
+                                L_ev *e = &ev[ne++];
+                                memset(e, 0, sizeof *e);
+                                e->op = 2;
+                                e->target = A1(2);
+                                set_list(e->old, &e->nold, t4, 1);
+                                set_list(e->nw, &e->nnew, t6, 1);
+                                e->pre = 1;
+                                e->has_eff = 1;
+                                e->eff = 3;
+                                e->prom = 1;
+                                e->certain = 1;
+                                e->inst = 3;
+                                e->instr = 3;
+                                e->pos = 1;
+                                e->inv = 1;
+                                e->iev = p == 1 ? 15 : 7;
+                            }
+                            row(base, nb, ev, ne, days[t]);
+                        }
+    printf("]\n");
+    inv_mode = 0;
+}
+
 static void table(void) {
     sep = ' ';
     printf("-- Generated by formal/lifecycle/driver.c from src/apply/apply.c. Do not edit.\n"
@@ -1476,6 +1585,7 @@ static void table(void) {
     com_tables();
     own_tables();
     mem_tables();
+    inv_tables();
     printf("\nend CikLifecycle\n");
 }
 
