@@ -251,7 +251,9 @@ class Corpus:
             where = {"provision": lab, "item": None}
             if MT in acts or des:
                 return None, dict(where, acts=sorted(set(acts)), designations=[d[1] for d in des[:3]])
-            return ("other_act", dict(where, acts=sorted(set(acts)))) if acts else ("no_act", where)
+            if acts:
+                return "other_act", dict(where, acts=sorted(set(acts)))
+            return self.noact(v, cbeg, cend, key, f, where)
         prov = [p for p in v.provs if p[0] <= cbeg < p[1]]
         heads = [m.start() for m in st.HEAD_RE.finditer(v.mask, 0, cbeg + 1) if not st.SEC_RE.match(v.mask, m.start())]
         nsec = st.SEC_RE.search(v.mask, cbeg + 1)
@@ -317,9 +319,12 @@ class Corpus:
             h0 = sec0  # the line before the section is no heading
         if [d for d in self.mt_designations(v, h0, sec1) if not d[2]]:
             return None, dict(where, acts=[], designations=["(section or heading)"])
-        # the residual population (a3_noact_audit): positive Mt. evidence (the governing subtitle
-        # heading names the Mt.) is never irrelevance; one of four stated rules proves
-        # irrelevance; anything else is relevance unresolved, a fate of its own
+        return self.noact(v, cbeg, cend, key, f, where)
+
+    def noact(self, v, cbeg, cend, key, f, where):
+        """The residual population (a3_noact_audit): positive Mt. evidence (the governing subtitle
+        heading names the Mt.) is never irrelevance; one of four stated rules proves irrelevance;
+        anything else is relevance unresolved, a fate of its own."""
         feat = NA.features(v, cbeg, max(cend, cbeg + 1), key, set(self.census), f)
         cls, rule = NA.classify(feat)
         if cls == "mt_evidence":
