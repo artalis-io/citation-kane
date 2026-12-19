@@ -131,6 +131,16 @@ of `invComTable` and `invHistTable` and cases of the two witnesses; "the gate's 
 the new wd/in_force dimensions" is `dims_sound_inv` plus the `wd` field every exported row now
 carries.
 
+### 2.4 The integration's C changes (acknowledged by the coordinator)
+
+Each follows the model and narrows behaviour; none widens what the engine determines.
+
+| C change (`src/apply/apply.c`) | Model | Theorem / table | C mutant (rejected) |
+| --- | --- | --- | --- |
+| `cik_ap_inv_apply`: a held event loses `force_only` with `content_only` | `prepI` clears `co` | `invComTable`, `gate_hold_not_force`, `witness_inventory_commence` | `held-commencement-keeps-force-only` (formal: invComTable; apply_mutants with a test_apply case) |
+| `cik_ap_prepare`: `made_at` skips inert events | `mayExist` reads `invPrep` | `invHistTable`, `inert_creates_nothing`, `inert_trEv_unchanged` | `inert-insertion-creates-member` (formal: invHistTable; apply_mutants with a test_apply case) |
+| `cik_ap_prepare`: a commencement exception naming a container is refused (INVALID_ARGUMENT) | `trEv` nests exceptions; a container exception is not modelled | – (a refusal outside the model's domain; no exported row has one) | `a commencement exception naming a container accepted` (apply_mutants, against the test_apply case) |
+
 ## 3. Theorem and mutant union
 
 | | db16743 | +commencement | +mth | +ownership | +chapter | integration | total |
@@ -138,12 +148,14 @@ carries.
 | theorems (checks.json) | 79 | +23 | +12 | +9 | +10 | +11 | **144** |
 | axiom-free | 32 | +6 | +3 | 0 | +2 | +3 | **46** |
 | C mutants (formal) | 28 | +9 | +8 | 0 | +7 | +2 | **54** |
-| apply_mutants | 65 | | | | | | **86** (all rejected) |
+| apply_mutants | 65 | | | | | | **87** (all rejected) |
 
 Integration theorems (11): `invComTable`, `gate_hold_not_force`, `gate_apply_keeps`,
 `gate_keeps_exceptions`, `force_needs_evidence`, `dims_sound_inv`, `witness_inventory_commence`,
 `consensus_replay_dims_sound`, `invHistTable`, `inert_creates_nothing`, `inert_trEv_unchanged`.
-Integration mutants (2): `held-commencement-keeps-force-only`, `inert-insertion-creates-member`.
+Integration mutants (2 formal, 3 apply_mutants): `held-commencement-keeps-force-only`,
+`inert-insertion-creates-member`; apply_mutants also `a commencement exception naming a container
+accepted`.
 Mutants per table: comTable0 8, oneTable0 7, memTable1 7, ownTable0 6, gateTable 5, typTable0 4,
 memTable0 3, invTable 3, twoTable0 2, typTable1 2, one each for twoTable1–4, oneTable1,
 invComTable, invHistTable. `tools/test_formal_shards.py`: 54 mutants over 8 shards, each once.
@@ -471,13 +483,16 @@ same decision (§ 8).
 4. **Mutant coverage locally**: the three new or re-anchored mutants were run here; all 54 run in
    CI's shards. CI's first run on 617563e had four A3 mutant shards cancelled at the 90-minute job
    limit (seven mutants each); they now run in twelve shards with a 150-minute limit (§ 9).
-5. **`--guard-partial`** stays off in the main configurations (coordinator's instruction); its
-   cost is measured in `p22int-guardpartial` (§ 5.4). Making it part of `--guard` is your decision
-   (conservation receipt § 7).
-6. **Conservation check × inventory**: the check now trusts the inventory's `transitional` and
-   `reference` classes (§ 5.5). A misclassified real change would then be accounted `inert`
-   rather than unaccounted; the guard against it is the inventory's own rule order and
-   exhaustive listing (Mth. receipt § 7).
+5. **Decided by the coordinator:** `--guard-partial` is not part of `--guard`; it stays a separate
+   measured configuration (`p22int-guardpartial`, § 5.4). `--postponed pre` stays out of the main
+   configurations; `p22int-mthpre` goes to the user for review (§ 7). Twelve shards with a 150-minute
+   limit are accepted; `tools/test_formal_shards.py` keeps enforcing that every mutant runs exactly
+   once.
+6. **Residual risk, accepted for now (conservation check × inventory):** the check trusts the
+   inventory's `transitional` and `reference` classes (§ 5.5). A misclassified real change would be
+   accounted `inert`, not unaccounted. The guard against it is the inventory's exhaustive list of
+   every provision with its class and evidence (`inventory.json`, `inventory-table.tsv`) and its
+   rule order (Mth. receipt § 7).
 7. The four missing gazette issues remain explicit corpus limitations; local determination stays
    separate from corpus completeness. Nothing here was scored.
 
@@ -487,5 +502,5 @@ same decision (§ 8).
 | --- | --- | --- |
 | 617563e (the four merges, the inventory option) | 50458740825 | cancelled: every build, test, sanitizer and Windows job, `formal (A3)` (proofs), A2c, A2c.5, A2c.6, qualify and A3 mutant shards 2, 4, 7, 8 passed; shards 1, 3, 5, 6 were cancelled at the 90-minute job limit (every mutant they reached was rejected: 6, 4, 6 and 5 of 7; no mutant survived) |
 | 347bf59 (twelve shards, merge 5, conservation interaction, receipt) | 50480564142 | cancelled: every job passed except A3 mutant shard 2/12, cancelled at the 90-minute limit after rejecting the 4 mutants it reached (5 per shard at 15-20 minutes each on the hosted runner); all other 11 shards passed |
-| 99ea875 (§ 15 (1) regression, properties) | 50486804398 | superseded by the timeout fix (see the report) |
-| (formal job limit 150 minutes) | see the report | |
+| 99ea875 (§ 15 (1) regression, properties) | 50486804398 | cancelled by the integrator: superseded by the timeout fix |
+| 12b662c (formal job limit 150 minutes) | 50491072691 | see the final report |
