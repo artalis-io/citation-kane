@@ -515,36 +515,40 @@ def cmd_records(a):
 
 # ---- the census -------------------------------------------------------------------------------
 
+def decision_points(view):
+    """A Constitutional Court decision's operative part, point by point: ([(start, end,
+    "decision:k")], the start of its reasoning, "Indokolás")."""
+    m = re.search(r"(?m)^\s*I\s?n\s?d\s?o\s?k\s?o\s?l\s?á\s?s\s*$", view.mask)
+    stop = m.start() if m else len(view.mask)
+    # the operative part, point by point ("1. Az Alkotmánybíróság …"). From a point 1 that
+    # starts with the Court, every point in sequence is its own ("4. A megsemmisített
+    # rendelkezés … hatályát veszti" is not part of point 3, which may only reject a
+    # petition); without such a point 1, the points that start with the Court (A3 Phase 2.2)
+    pts = [(int(mm.group(1)), mm.start())
+           for mm in re.finditer(r"(?m)^(\d{1,2})\.\s+(?=[" + UP + "])", view.mask[:stop])]
+    cuts, want = [], None
+    for n, p in pts:
+        if want is None and n == 1 and re.match(r"\d+\.\s+Az\s+Alkotmánybíróság", view.mask[p:p + 40]):
+            cuts, want = [p], 2
+        elif want is not None and n == want:
+            cuts.append(p)
+            want += 1
+    if not cuts:
+        cuts = [mm.start() for mm in re.finditer(r"(?m)^\d+\.\s+(?=Az\s+Alkotmánybíróság)", view.mask[:stop])]
+    cuts = [0] + cuts + [stop]
+    return [(cuts[k], cuts[k + 1], f"decision:{k}") for k in range(len(cuts) - 1) if cuts[k] < cuts[k + 1]], stop
+
+
 def mt_instructions(view, act, abbrev):
     """Instructions of the view that act on `act`: each list item of a provision with an
     amending formula, or the provision. The act must be cited outside quotes in the item, or
     in the provision's lead-in when the item cites no act. Returns dicts with spans."""
     out = []
     decision = getattr(view, "decision", False)
-    stop = len(view.mask)
     if decision:
-        m = re.search(r"(?m)^\s*I\s?n\s?d\s?o\s?k\s?o\s?l\s?á\s?s\s*$", view.mask)
-        stop = m.start() if m else stop
-    if decision:
-        # the operative part, point by point ("1. Az Alkotmánybíróság …"). From a point 1 that
-        # starts with the Court, every point in sequence is its own ("4. A megsemmisített
-        # rendelkezés … hatályát veszti" is not part of point 3, which may only reject a
-        # petition); without such a point 1, the points that start with the Court (A3 Phase 2.2)
-        pts = [(int(mm.group(1)), mm.start())
-               for mm in re.finditer(r"(?m)^(\d{1,2})\.\s+(?=[" + UP + "])", view.mask[:stop])]
-        cuts, want = [], None
-        for n, p in pts:
-            if want is None and n == 1 and re.match(r"\d+\.\s+Az\s+Alkotmánybíróság", view.mask[p:p + 40]):
-                cuts, want = [p], 2
-            elif want is not None and n == want:
-                cuts.append(p)
-                want += 1
-        if not cuts:
-            cuts = [mm.start() for mm in re.finditer(r"(?m)^\d+\.\s+(?=Az\s+Alkotmánybíróság)", view.mask[:stop])]
-        cuts = [0] + cuts + [stop]
-        provs = [(cuts[k], cuts[k + 1], f"decision:{k}") for k in range(len(cuts) - 1) if cuts[k] < cuts[k + 1]]
+        provs, stop = decision_points(view)
     else:
-        provs = provisions(view)
+        provs, stop = provisions(view), len(view.mask)
     for s, e, lab in provs:
         if s >= stop:
             break

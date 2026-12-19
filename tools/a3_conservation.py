@@ -192,29 +192,66 @@ class Corpus:
         return [i for i in self.census.get(f, []) if ov(span, i["span"])]
 
     def mt_designations(self, v, a, b):
-        """Designations of the Mt. in the masked text [a, b): (start, words) not explained as the
-        1992 Mt., the Mt. cited inside another act's title, or an "Mt." the instrument defines for
-        another act."""
-        out = []
-        other_mt = any(k == "Mt." and val != MT for k, val in v.abbrev.items())
+        """Designations of the Mt. in the masked text [a, b): [(start, context, generic)], not
+        counting the 1992 Mt. (or any other act named by the subject words), the Mt. cited inside
+        another act's title, or an "Mt." the instrument defines for another act. `generic`: the
+        subject words alone, with no number ("a munka törvénykönyvében szabályozott")."""
+        out, skip = [], -1
+        other_mt = v.abbrev.get("Mt.") not in (None, MT)
         for m in BROAD.finditer(v.mask, a, b):
-            w = m.group(0)
-            if OLD_MT.match(v.mask, m.end()):
+            if m.start() < skip:
                 continue
-            if w.lower().startswith("2012"):
-                tail = st.TITLE_TAIL_RE.match(v.mask, m.end())
+            w, end, generic = m.group(0), m.end(), False
+            if w.lower().startswith("munka"):
+                nx = st.ACT_RE.search(v.mask, end, min(len(v.mask), end + 60))
+                if nx:
+                    skip = nx.end()
+                    if (nx.group(1), nx.group(2)) != ("2012", "I"):
+                        continue  # the subject words of another act (the 1992 Mt.)
+                    end = nx.end()
+                else:
+                    generic = True
+            if OLD_MT.match(v.mask, m.end()) and not generic:
+                continue
+            if not generic and not w.startswith("Mt"):
+                tail = st.TITLE_TAIL_RE.match(v.mask, end)
                 if tail and not re.search(r"ejezet|észe|alcím|mellékl|\(a\s+továbbiakban", tail.group(0)):
-                    continue
-            if w.startswith("Mt") and (other_mt or v.abbrev.get("Mt.") not in (None, MT)):
+                    continue  # inside the title of the act cited after it
+            if w.startswith("Mt") and other_mt:
                 continue
-            out.append((m.start(), v.text[max(a, m.start() - 40):m.end() + 40]))
+            out.append((m.start(), v.text[max(a, m.start() - 40):end + 40], generic))
         return out
 
-    def proof(self, f, cbeg, cend):
-        """Why a carrier [cbeg, cend) (chars) acts on no Mt. unit: (reason, detail) with reason
-        `other_act`, `no_act` or None (not provable: the carrier designates the Mt.)."""
+    def proof(self, f, cbeg, cend, formula=False):
+        """Why a carrier or formula at [cbeg, cend) (chars) acts on no Mt. unit: (reason, detail),
+        reason None when not provable (it designates the Mt.)."""
         v = self.view(f)
+        key = self.by_file[f]["key"]
+        if key.startswith("R/"):
+            return "decree", {"why": "a decree cannot amend an act (the Mt. is an act)"}
+        if "/AB/" in key:
+            pts, stop = st.decision_points(v)
+            if cbeg >= stop:
+                return "decision_reasoning", {"why": "in the decision's reasoning, after its operative part"}
+            pt = [p for p in pts if p[0] <= cbeg < p[1]]
+            s, e, lab = pt[-1] if pt else (0, stop, "decision")
+            acts = [k for k, _, _ in st.acts_in(v, s, e, v.abbrev)]
+            des = [d for d in self.mt_designations(v, s, e) if not d[2]]
+            where = {"provision": lab, "item": None}
+            if MT in acts or des:
+                return None, dict(where, acts=sorted(set(acts)), designations=[d[1] for d in des[:3]])
+            return ("other_act", dict(where, acts=sorted(set(acts)))) if acts else ("no_act", where)
         prov = [p for p in v.provs if p[0] <= cbeg < p[1]]
+        heads = [m.start() for m in st.HEAD_RE.finditer(v.mask, 0, cbeg + 1) if not st.SEC_RE.match(v.mask, m.start())]
+        nsec = st.SEC_RE.search(v.mask, cbeg + 1)
+        nstart = [p[0] for p in v.provs if p[0] > cbeg][:1]
+        block = v.mask[heads[-1]:nsec.start()].rstrip() if heads and nsec else ""
+        if (heads and nsec and (not prov or heads[-1] > prov[-1][0]) and nstart and nstart[0] == nsec.start()
+                and cend <= nsec.start() and block and "§" not in block and block[-1] not in ".,;:”"
+                and block.count("\n") < 4):
+            # a heading (a subtitle's number and words, perhaps over several lines) after the
+            # last provision start: its words are no instruction ("… hatályát vesztő szabályokról")
+            return "heading", {"why": "in a heading, not in a provision", "heading": v.text[heads[-1]:heads[-1] + 120]}
         if prov:
             s, e, lab = prov[-1]
         else:
@@ -231,23 +268,50 @@ class Corpus:
         else:
             acts = [k for k, _, _ in st.acts_in(v, s, e, v.abbrev)]
             spans = [(s, e)]
-        des = [d for a, b in spans for d in self.mt_designations(v, a, b)]
+        found = [d for x, y in spans for d in self.mt_designations(v, x, y)]
+        des = [d for d in found if not d[2] or not acts]
         where = {"provision": lab, "item": item[0][2] if item else None}
+        if [d for d in found if d[2]] and acts:
+            where["generic_mentions"] = [d[1] for d in found if d[2]][:2]
         if MT in acts or des:
             return None, dict(where, acts=sorted(set(acts)), designations=[d[1] for d in des[:3]])
         if acts:
             return "other_act", dict(where, acts=sorted(set(acts)))
-        # no act in the provision: the enclosing section and the heading before it must not
-        # designate the Mt. either
+        # an act cited by number that the title heuristic of a3_structural.acts_in set aside (an
+        # act's words run into the next subtitle's heading) - only when the Mt. is not among them
+        raw = sorted({f"TV/{m.group(1)}/{st.roman(m.group(2))}" for x, y in spans for m in st.ACT_RE.finditer(v.mask, x, y)})
+        if raw and MT not in raw:
+            return "other_act", dict(where, acts=raw, note="cited by number (title heuristic set it aside)")
+        # no act cited by number: an abbreviation designating the amended act ("A Tpt. 5. §")
+        for x, y in spans:
+            ab = ABBR_RE.search(v.mask, x, y)
+            if ab and ab.group(1).rstrip(".") != "Mt":
+                return "other_act", dict(where, acts=[], abbreviation=ab.group(1))
+        # the carrier designates no unit of any act (no section, chapter, paragraph, point,
+        # subtitle or annex): it cannot amend a unit of the Mt. ("… a kollektív szerződés
+        # hatályát veszti")
+        own = v.mask[cbeg:max(cend, cbeg + 1)]
+        if not formula and not UNIT_RE.search(own) and not [d for d in self.mt_designations(v, cbeg, max(cend, cbeg + 1)) if not d[2]]:
+            return "no_unit", dict(where, why="designates no unit of any act")
+        # nothing designated in the provision: its section and the heading line before the
+        # section must not designate the Mt. either
         secs = [m.start() for m in st.SEC_RE.finditer(v.mask, 0, cbeg + 1)]
         sec0 = secs[-1] if secs else max(0, cbeg - 2000)
         nxt = st.SEC_RE.search(v.mask, cbeg + 1)
-        sec1 = nxt.start() if nxt else len(v.mask)
-        heads = [m.start() for m in st.HEAD_RE.finditer(v.mask, 0, sec0 + 1)]
-        h0 = heads[-1] if heads else sec0
-        if self.mt_designations(v, h0, sec1):
+        nh = [m.start() for m in st.HEAD_RE.finditer(v.mask, cbeg + 1) if not st.SEC_RE.match(v.mask, m.start())][:1]
+        sec1 = min([nxt.start() if nxt else len(v.mask)] + nh)
+        h0 = v.mask.rfind("\n", 0, max(0, sec0 - 1)) + 1
+        line = v.mask[h0:sec0].strip()
+        if not line or re.match(r"(?:\d+(?:/[A-Z])?\.\s*§|\(\d+[a-z]?\)|[a-z]{1,3}\))", line) or line[-1] in ".,;:”":
+            h0 = sec0  # the line before the section is no heading
+        if [d for d in self.mt_designations(v, h0, sec1) if not d[2]]:
             return None, dict(where, acts=[], designations=["(section or heading)"])
         return "no_act", where
+
+
+UNIT_RE = re.compile(r"§|[Ff]ejezet|bekezdés|\bpont|alcím|mellékl|\b[Rr]ész[ée]\b|szakasz")
+ABBR_RE = re.compile(r"(?<![\w.])(?:A|Az|a|az)\s+([A-ZÁÉÍÓÖŐÚÜŰ][\w\-]*\.?)\s+(?:\d+(?:/[A-Z])?\.\s*§|[IVXLC]+\.\s*[Ff]ejezet|"
+                     r"\d+\.\s*(?:számú\s+)?mellékl|\w+\s+[Rr]észe|\d+(?:/[A-Z])?\.\s*alcím)")
 
 
 # ---- the run ----------------------------------------------------------------------------------
@@ -296,7 +360,8 @@ class Run:
                 out += [t["from"], t["to"]]
             else:
                 out.append(t)
-        return out or [""]
+        # the engine's own spelling of container kinds ("alcim:5" -> "alcím:5")
+        return [re.sub(r"^alcim:", "alcím:", re.sub(r"^resz:", "rész:", a)) for a in out] or [""]
 
     @staticmethod
     def parent(a):
@@ -475,7 +540,7 @@ def check(records, supplement, corpus, run, strict_partial=False):
                 row.update(fate="unaccounted", detail={"why": "formula inside an Mt. instruction with no event or guard"})
         else:
             c = corpus.char(f, pos)
-            reason, det = corpus.proof(f, c, c + 1)
+            reason, det = corpus.proof(f, c, c + 1, formula=True)
             row["class"] = "outside"
             if reason:
                 row.update(fate="irrelevant", reason=reason, detail=det)
@@ -594,24 +659,38 @@ def cmd_scan(a):
         kind = "act" if x["key"].startswith("TV/") else "decision" if "/AB/" in x["key"] else "other"
         v = corpus.view(f)
         decision = kind == "decision"
-        provs = v.provs if not decision else [(0, len(v.mask), "decision")]
+        # a decision: its operative part only, with a broader set of operative words than the
+        # census reads ("alaptörvény-ellenes volt", "nem alkalmazható")
+        provs = v.provs if not decision else st.decision_points(v)[0]
         for s, e, lab in provs:
             seg = v.mask[s:e]
-            if not (st.DECISION_RE if decision else st.FORMULA_RE).search(seg):
+            if not (DEC_BROAD if decision else st.FORMULA_RE).search(seg):
                 continue
             # a recognised instruction in this provision: its lead-in designation is recognised
             inprov = any(s <= c0 < e for c0, _ in rec.get(f, []))
+            kept = {d[0]: d for d in corpus.mt_designations(v, s, e)}
             for m in BROAD.finditer(v.mask, s, e):
                 p = m.start()
                 inside = any(c0 <= p < c1 for c0, c1 in rec.get(f, []))
+                seg_words = v.mask[s:e]
                 if inside:
                     k = "recognised"
-                elif OLD_MT.match(v.mask, m.end()):
+                elif decision and lab == "decision:0":
+                    k = "decision_title_and_preamble"
+                elif decision and re.search(r"elutasítja|visszautasítja", seg_words) and not re.search(r"megsemmisíti\b", seg_words):
+                    k = "decision_rejects_petition"
+                elif decision and re.search(r"mulasztás", seg_words):
+                    k = "decision_legislative_omission (no text change)"
+                elif decision and re.search(r"nem\s+alkalmazható", seg_words) and not re.search(r"megsemmisíti\b", seg_words):
+                    k = "decision_unconstitutional_or_non_application_without_annulment"
+                elif p not in kept and OLD_MT.match(v.mask, m.end()):
                     k = "old_mt_1992"
                 elif m.group(0).startswith("Mt") and v.abbrev.get("Mt.") not in (None, MT):
                     k = "abbreviation_of_another_act"
-                elif m.group(0).startswith("2012") and st.TITLE_TAIL_RE.match(v.mask, m.end()):
-                    k = "inside_another_acts_title"
+                elif p not in kept:
+                    k = "inside_another_acts_title_or_other_act"
+                elif kept[p][2]:
+                    k = "generic_subject_words (no number)"
                 elif inprov:
                     k = "lead_in_of_recognised_instruction"
                 elif kind == "other":
@@ -628,6 +707,10 @@ def cmd_scan(a):
            "stats": dict(sorted(stats.items())), "hits": hits}
     json.dump(out, open(a.out, "w"), indent=1, ensure_ascii=False)
     print(json.dumps(out["stats"], ensure_ascii=False))
+
+
+DEC_BROAD = re.compile(r"alaptörvény-ellenes|megsemmisít|hatályát\s+veszti|nem\s+lép\s+hatályba|marad\s+hatályban|"
+                       r"nem\s+alkalmazható", re.I)
 
 
 def _count(xs):

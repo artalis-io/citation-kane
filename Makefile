@@ -71,7 +71,7 @@ TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads
         $(BUILD)/test_ingest$(EXE) $(BUILD)/test_isolation$(EXE) $(BUILD)/ingest-dump$(EXE) \
         $(BUILD)/amend-apply$(EXE) $(BUILD)/test_apply$(EXE)
 
-.PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check install \
+.PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check structural-regression install \
         uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check \
         seg-gold-check amend-gold-check amend-regression a2c-regress finder-gate clean
 
@@ -226,6 +226,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/a3_structural.py --self-test
 	$(PYTHON) -I tools/a3_conservation.py --self-test --engine $(BUILD)/amend-apply$(EXE)
 	$(PYTHON) -I tools/a3_conservation.py --guard-tests --engine $(BUILD)/amend-apply$(EXE)
+	$(PYTHON) -I tools/a3_structural_regression.py --check-fixture test/fixtures/a3-structural-regression.json
 	$(PYTHON) -I tools/find_amendments.py --self-test --scanner $(BUILD)/cik-scan$(EXE) --quote-dump $(BUILD)/quote-dump$(EXE)
 	$(PYTHON) -I tools/amend_score.py --self-test
 	$(PYTHON) -I tools/a2b_measure.py --self-test
@@ -258,6 +259,13 @@ amend-regression: $(BUILD)/amend-dump$(EXE)
 	    --labels $(CIK_DATA)/eval/reserve-a2/labels-final-alt-old-text.jsonl --out $(BUILD)/amend-regression
 	$(PYTHON) -I tools/a2b_measure.py $(BUILD)/amend-regression/predictions.jsonl \
 	    --gold $(CIK_DATA)/eval/reserve-a2/labels-final-alt-old-text.jsonl --require-no-incorrect
+
+# A3 Phase 2.2: the frozen structural-repeal population (other acts; labels only, never
+# applied) against a fresh extraction from the local archive (CIK_DATA), mode A records.
+structural-regression:
+	$(PYTHON) -I tools/a3_structural_regression.py --corpus --fixture test/fixtures/a3-structural-regression.json \
+	    --index $(CIK_DATA)/eval/a2c6/devq/views/mk/instruments/index.jsonl \
+	    --records $(CIK_DATA)/eval/a2c6/final/run/records.jsonl
 
 # A2c: the previously observed critical errors (test/regress/), against a run of
 # this build on the A2b reserve (development data); needs the local archive.

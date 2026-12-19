@@ -1,0 +1,3838 @@
+{
+ "version": "cik-a3-p22-structural-regression/1",
+ "note": "structural repeals the p22 extraction reads and the A2c.6 pipeline (mode A records) has no record for; expected labels only; never applied in a reconstruction",
+ "counts": {
+  "certain": 50,
+  "held": 175,
+  "certain_mt": 1,
+  "certain_other_acts": 49
+ },
+ "units_sha256": "7bcf53aeef45b95e29259c8fa3fcb91361796c9b163b7e434097e3623936f600",
+ "units": [
+  {
+   "instrument": "TV/2011/167",
+   "file": "2011-148/02.txt",
+   "carrier": "TV/2011/167 § 104 (2) b)",
+   "span": [
+    112046,
+    112263
+   ],
+   "act": "TV/2007/126",
+   "unit": "resz:15",
+   "rule": "part_word",
+   "level": "certain",
+   "held": null,
+   "time": "2013-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2011/191",
+   "file": "2011-162/02.txt",
+   "carrier": "TV/2011/191 § 103 i)",
+   "span": [
+    125203,
+    125221
+   ],
+   "act": "TV/1997/81",
+   "unit": "fejezet:III",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2012-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2011/201",
+   "file": "2011-165/01.txt",
+   "carrier": "TV/2011/201 § 392",
+   "span": [
+    595978,
+    596194
+   ],
+   "act": "TV/2010/185",
+   "unit": "fejezet:V",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2012-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2011/201",
+   "file": "2011-165/01.txt",
+   "carrier": "TV/2011/201 § 392",
+   "span": [
+    595978,
+    596194
+   ],
+   "act": "TV/2010/185",
+   "unit": "fejezet:VI",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2012-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/5",
+   "file": "2012-022/01.txt",
+   "carrier": "TV/2012/5 § 62 (1)",
+   "span": [
+    125280,
+    125404
+   ],
+   "act": "TV/1992/22",
+   "unit": "fejezet:XII",
+   "rule": "chapter_in_part:Harmadik",
+   "level": "held",
+   "held": "designation:chapter_in_part:Harmadik",
+   "time": "2012-02-29",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/36",
+   "file": "2012-047/01.txt",
+   "carrier": "TV/2012/36 § 160 (2) b)",
+   "span": [
+    206912,
+    206983
+   ],
+   "act": "TV/2010/130",
+   "unit": "alcim:15/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2013-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/38",
+   "file": "2012-051/01.txt",
+   "carrier": "TV/2012/38 § 52 (2)",
+   "span": [
+    88106,
+    88173
+   ],
+   "act": "TV/2011/175",
+   "unit": "alcim:29",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 9 (1) 1.",
+   "span": [
+    71290,
+    71979
+   ],
+   "act": "TV/2007/121",
+   "unit": "fejezet:II",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2008-07-09",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 9 (1) 1.",
+   "span": [
+    71290,
+    71979
+   ],
+   "act": "TV/2007/121",
+   "unit": "fejezet:III",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2008-07-09",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 9 (1) 1.",
+   "span": [
+    71290,
+    71979
+   ],
+   "act": "TV/2007/121",
+   "unit": "fejezet:IV",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2008-07-09",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 9 (1) 1.",
+   "span": [
+    71290,
+    71979
+   ],
+   "act": "TV/2008/107",
+   "unit": "fejezet:II",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2008-07-09",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 9 (1) 1.",
+   "span": [
+    71290,
+    71979
+   ],
+   "act": "TV/2008/107",
+   "unit": "fejezet:III",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2008-07-09",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 9 (1) 1.",
+   "span": [
+    71290,
+    71979
+   ],
+   "act": "TV/2008/107",
+   "unit": "fejezet:IV",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2008-07-09",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 9 (1) 1.",
+   "span": [
+    71290,
+    71979
+   ],
+   "act": "TV/2008/107",
+   "unit": "fejezet:V",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2008-07-09",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 9 (1) 1.",
+   "span": [
+    71290,
+    71979
+   ],
+   "act": "TV/2010/154",
+   "unit": "alcim:12",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2008-07-09",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 6 (1) 1.",
+   "span": [
+    27493,
+    28172
+   ],
+   "act": "TV/2010/90",
+   "unit": "fejezet:IV",
+   "rule": "chapter_range",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 6 (1) 1.",
+   "span": [
+    27493,
+    28172
+   ],
+   "act": "TV/2010/90",
+   "unit": "fejezet:IX",
+   "rule": "chapter_range",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 6 (1) 1.",
+   "span": [
+    27493,
+    28172
+   ],
+   "act": "TV/2010/90",
+   "unit": "fejezet:V",
+   "rule": "chapter_range",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 6 (1) 1.",
+   "span": [
+    27493,
+    28172
+   ],
+   "act": "TV/2010/90",
+   "unit": "fejezet:VI",
+   "rule": "chapter_range",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 6 (1) 1.",
+   "span": [
+    27493,
+    28172
+   ],
+   "act": "TV/2010/90",
+   "unit": "fejezet:VII",
+   "rule": "chapter_range",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 6 (1) 1.",
+   "span": [
+    27493,
+    28172
+   ],
+   "act": "TV/2010/90",
+   "unit": "fejezet:VIII",
+   "rule": "chapter_range",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 6 (1) 1.",
+   "span": [
+    27493,
+    28172
+   ],
+   "act": "TV/2010/90",
+   "unit": "fejezet:X",
+   "rule": "chapter_range",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 6 (1) 1.",
+   "span": [
+    27493,
+    28172
+   ],
+   "act": "TV/2010/90",
+   "unit": "fejezet:XI",
+   "rule": "chapter_range",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 6 (1) 1.",
+   "span": [
+    27493,
+    28172
+   ],
+   "act": "TV/2010/90",
+   "unit": "fejezet:XII",
+   "rule": "chapter_range",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 85 (1)",
+   "span": [
+    174563,
+    174756
+   ],
+   "act": "TV/2011/201",
+   "unit": "alcim:257",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 85 (1)",
+   "span": [
+    174563,
+    174756
+   ],
+   "act": "TV/2011/201",
+   "unit": "alcim:30",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/76",
+   "file": "2012-077/01.txt",
+   "carrier": "TV/2012/76 § 85 (1)",
+   "span": [
+    174563,
+    174756
+   ],
+   "act": "TV/2011/201",
+   "unit": "alcim:307",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/88",
+   "file": "2012-082/02.txt",
+   "carrier": "TV/2012/88 § 38 b)",
+   "span": [
+    57402,
+    57419
+   ],
+   "act": "TV/1997/155",
+   "unit": "fejezet:II",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2012-09-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2012/208",
+   "file": "2012-178/01.txt",
+   "carrier": "TV/2012/208 § 58",
+   "span": [
+    173072,
+    173305
+   ],
+   "act": "TV/2012/178",
+   "unit": "alcim:32",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2013/37",
+   "file": "2013-066/02.txt",
+   "carrier": "TV/2013/37 § 65 a)",
+   "span": [
+    149858,
+    149874
+   ],
+   "act": "TV/2003/92",
+   "unit": "fejezet:V",
+   "rule": "chapter",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2013/84",
+   "file": "2013-097/02.txt",
+   "carrier": "TV/2013/84 § 55 (21)",
+   "span": [
+    149981,
+    150182
+   ],
+   "act": "TV/2004/140",
+   "unit": "fejezet:X/A",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2013-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2013/84",
+   "file": "2013-097/02.txt",
+   "carrier": "TV/2013/84 § 51 (16) d)",
+   "span": [
+    133341,
+    133360
+   ],
+   "act": "TV/2004/2",
+   "unit": "fejezet:IV/A",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2013-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2013/103",
+   "file": "2013-103/01.txt",
+   "carrier": "TV/2013/103 § 18 (1) c)",
+   "span": [
+    102282,
+    102306
+   ],
+   "act": "TV/2011/195",
+   "unit": "alcim:75",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2013/125",
+   "file": "2013-115/01.txt",
+   "carrier": "TV/2013/125 § 77 b)",
+   "span": [
+    116456,
+    116484
+   ],
+   "act": "TV/2012/185",
+   "unit": "alcim:8",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2013/196",
+   "file": "2013-194/04.txt",
+   "carrier": "TV/2013/196 § 25 d)",
+   "span": [
+    73080,
+    73098
+   ],
+   "act": "TV/1996/112",
+   "unit": "fejezet:XXX",
+   "rule": "chapter",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2013/200",
+   "file": "2013-199/01.txt",
+   "carrier": "TV/2013/200 § 60 1.",
+   "span": [
+    103378,
+    103861
+   ],
+   "act": "TV/2003/110",
+   "unit": "alcim:4",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2014-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2013/252",
+   "file": "2013-222/01.txt",
+   "carrier": "TV/2013/252 § 2 (37) b)",
+   "span": [
+    32208,
+    32225
+   ],
+   "act": "TV/1997/31",
+   "unit": "fejezet:IX",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2014-03-15",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2013/252",
+   "file": "2013-222/01.txt",
+   "carrier": "TV/2013/252 § 181 (4) d)",
+   "span": [
+    755293,
+    755314
+   ],
+   "act": "TV/2006/10",
+   "unit": "fejezet:X",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2014-03-15",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "R/2013/KIM/37",
+   "file": "2013-222/15.txt",
+   "carrier": "R/2013/KIM/37 § 7 (2) b)",
+   "span": [
+    3959,
+    4295
+   ],
+   "act": "TV/1997/100",
+   "unit": "resz:2",
+   "rule": "part_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "unresolved",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2014/10",
+   "file": "2014-020/02.txt",
+   "carrier": "TV/2014/10 § 24 a)",
+   "span": [
+    25708,
+    25735
+   ],
+   "act": "TV/2011/109",
+   "unit": "alcim:4",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2014-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2014/26",
+   "file": "2014-091/03.txt",
+   "carrier": "TV/2014/26 § 13 b)",
+   "span": [
+    9158,
+    9175
+   ],
+   "act": "TV/2013/36",
+   "unit": "alcim:142",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "unresolved",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2014/39",
+   "file": "2014-133/01.txt",
+   "carrier": "TV/2014/39 § 105 (2) l)",
+   "span": [
+    113597,
+    113613
+   ],
+   "act": "TV/2013/135",
+   "unit": "alcim:11",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2014/88",
+   "file": "2014-182/01.txt",
+   "carrier": "TV/2014/88 § 466 (3) a)",
+   "span": [
+    730944,
+    731092
+   ],
+   "act": "TV/2003/60",
+   "unit": "fejezet:VI",
+   "rule": "chapter_in_part:Harmadik",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2014/104",
+   "file": "2014-186/03.txt",
+   "carrier": "TV/2014/104 § 112 c)",
+   "span": [
+    111912,
+    111928
+   ],
+   "act": "TV/2014/16",
+   "unit": "alcim:43",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2015-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2014/111",
+   "file": "2014-186/10.txt",
+   "carrier": "TV/2014/111 § 97 a)",
+   "span": [
+    98102,
+    98121
+   ],
+   "act": "TV/2006/97",
+   "unit": "fejezet:VIII",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2015-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2015/6",
+   "file": "2015-029/01.txt",
+   "carrier": "TV/2015/6 § 29 a)",
+   "span": [
+    38436,
+    38451
+   ],
+   "act": "TV/2010/126",
+   "unit": "alcim:3",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2015-04-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2015/6",
+   "file": "2015-029/01.txt",
+   "carrier": "TV/2015/6 § 29 d)",
+   "span": [
+    38489,
+    38504
+   ],
+   "act": "TV/2010/126",
+   "unit": "alcim:7",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2015-04-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2015/66",
+   "file": "2015-077/08.txt",
+   "carrier": "TV/2015/66 § 72 (1) g)",
+   "span": [
+    105787,
+    105803
+   ],
+   "act": "TV/2011/187",
+   "unit": "alcim:57",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2015/183",
+   "file": "2015-182/09.txt",
+   "carrier": "TV/2015/183 § 54 (2) 1.",
+   "span": [
+    95881,
+    96607
+   ],
+   "act": "TV/1996/55",
+   "unit": "alcim:10",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2015/183",
+   "file": "2015-182/09.txt",
+   "carrier": "TV/2015/183 § 54 (2) 1.",
+   "span": [
+    95881,
+    96607
+   ],
+   "act": "TV/1996/55",
+   "unit": "alcim:11",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2015/191",
+   "file": "2015-194/03.txt",
+   "carrier": "TV/2015/191 § 40 (2) 1.",
+   "span": [
+    61467,
+    61895
+   ],
+   "act": "TV/2003/92",
+   "unit": "alcim:6",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2015/191",
+   "file": "2015-194/03.txt",
+   "carrier": "TV/2015/191 § 23 (1) 1.",
+   "span": [
+    34131,
+    34635
+   ],
+   "act": "TV/2010/122",
+   "unit": "alcim:2",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2015/191",
+   "file": "2015-194/03.txt",
+   "carrier": "TV/2015/191 § 88 (2) 1.",
+   "span": [
+    111656,
+    111900
+   ],
+   "act": "TV/2011/195",
+   "unit": "alcim:38",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "R/2015/KORM/467",
+   "file": "2015-207/10.txt",
+   "carrier": "R/2015/KORM/467 § 33",
+   "span": [
+    31168,
+    31408
+   ],
+   "act": "TV/2013/67",
+   "unit": "alcim:16",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/39",
+   "file": "2016-071/03.txt",
+   "carrier": "TV/2016/39 § 90 c)",
+   "span": [
+    126975,
+    126994
+   ],
+   "act": "TV/2007/80",
+   "unit": "fejezet:VI/A",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2016-06-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/49",
+   "file": "2016-071/13.txt",
+   "carrier": "TV/2016/49 § 10 b)",
+   "span": [
+    10547,
+    10566
+   ],
+   "act": "TV/2012/1",
+   "unit": "fejezet:XVII",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2016-09-01",
+   "time_kind": "absolute",
+   "mt": true
+  },
+  {
+   "instrument": "TV/2016/53",
+   "file": "2016-076/02.txt",
+   "carrier": "TV/2016/53 § 49 c)",
+   "span": [
+    58870,
+    58890
+   ],
+   "act": "TV/2001/120",
+   "unit": "fejezet:XXI/A",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2016-07-03",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 162 (2) 1.",
+   "span": [
+    136241,
+    137029
+   ],
+   "act": "TV/1996/21",
+   "unit": "alcim:15",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 201 1.",
+   "span": [
+    169946,
+    170470
+   ],
+   "act": "TV/2009/144",
+   "unit": "alcim:1",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 201 1.",
+   "span": [
+    169946,
+    170470
+   ],
+   "act": "TV/2009/144",
+   "unit": "alcim:2",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 201 1.",
+   "span": [
+    169946,
+    170470
+   ],
+   "act": "TV/2009/144",
+   "unit": "alcim:3",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 201 1.",
+   "span": [
+    169946,
+    170470
+   ],
+   "act": "TV/2009/144",
+   "unit": "alcim:4",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 201 1.",
+   "span": [
+    169946,
+    170470
+   ],
+   "act": "TV/2009/144",
+   "unit": "alcim:5",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 201 1.",
+   "span": [
+    169946,
+    170470
+   ],
+   "act": "TV/2009/144",
+   "unit": "alcim:6",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 201 1.",
+   "span": [
+    169946,
+    170470
+   ],
+   "act": "TV/2009/144",
+   "unit": "alcim:7",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 201 1.",
+   "span": [
+    169946,
+    170470
+   ],
+   "act": "TV/2009/144",
+   "unit": "alcim:8",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 201 1.",
+   "span": [
+    169946,
+    170470
+   ],
+   "act": "TV/2009/144",
+   "unit": "alcim:9",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2016-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 205 1.",
+   "span": [
+    171727,
+    172014
+   ],
+   "act": "TV/2011/191",
+   "unit": "alcim:41",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2017-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 205 1.",
+   "span": [
+    171727,
+    172014
+   ],
+   "act": "TV/2011/191",
+   "unit": "alcim:50",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2017-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 205 1.",
+   "span": [
+    171727,
+    172014
+   ],
+   "act": "TV/2011/191",
+   "unit": "alcim:51",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2017-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 205 1.",
+   "span": [
+    171727,
+    172014
+   ],
+   "act": "TV/2011/191",
+   "unit": "alcim:53",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2017-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 205 1.",
+   "span": [
+    171727,
+    172014
+   ],
+   "act": "TV/2011/191",
+   "unit": "alcim:55",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2017-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/67",
+   "file": "2016-088/01.txt",
+   "carrier": "TV/2016/67 § 233 1.",
+   "span": [
+    193558,
+    193743
+   ],
+   "act": "TV/2014/88",
+   "unit": "alcim:165",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2017-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/78",
+   "file": "2016-090/08.txt",
+   "carrier": "TV/2016/78 § 11 c)",
+   "span": [
+    9751,
+    9773
+   ],
+   "act": "TV/2003/26",
+   "unit": "fejezet:VI/A",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2017-06-30",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/121",
+   "file": "2016-178/06.txt",
+   "carrier": "TV/2016/121 § 75 (3)",
+   "span": [
+    167304,
+    167355
+   ],
+   "act": "TV/2012/2",
+   "unit": "alcim:77/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2017-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/125",
+   "file": "2016-182/01.txt",
+   "carrier": "TV/2016/125 § 14 (1) 1.",
+   "span": [
+    24142,
+    24271
+   ],
+   "act": "TV/1995/117",
+   "unit": "alcim:1",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2017-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/125",
+   "file": "2016-182/01.txt",
+   "carrier": "TV/2016/125 § 280 g)",
+   "span": [
+    349316,
+    349332
+   ],
+   "act": "TV/2016/13",
+   "unit": "alcim:49",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2017-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/139",
+   "file": "2016-191/09.txt",
+   "carrier": "TV/2016/139 § 8 (2) c)",
+   "span": [
+    7487,
+    7503
+   ],
+   "act": "TV/2011/85",
+   "unit": "alcim:15",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2017-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/171",
+   "file": "2016-209/02.txt",
+   "carrier": "TV/2016/171 § 11",
+   "span": [
+    21724,
+    21798
+   ],
+   "act": "TV/2011/194",
+   "unit": "alcim:8/C",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2016/179",
+   "file": "2016-210/03.txt",
+   "carrier": "TV/2016/179 § 31 e)",
+   "span": [
+    50232,
+    50256
+   ],
+   "act": "TV/2011/181",
+   "unit": "alcim:31",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2017-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2017/42",
+   "file": "2017-069/09.txt",
+   "carrier": "TV/2017/42 § 31 (1)",
+   "span": [
+    34860,
+    34913
+   ],
+   "act": "TV/2013/102",
+   "unit": "alcim:21/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2017/50",
+   "file": "2017-074/08.txt",
+   "carrier": "TV/2017/50 § 437 b)",
+   "span": [
+    798297,
+    798313
+   ],
+   "act": "TV/2012/219",
+   "unit": "alcim:30",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2018-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2017/56",
+   "file": "2017-075/06.txt",
+   "carrier": "TV/2017/56 § 90 1.",
+   "span": [
+    203644,
+    206488
+   ],
+   "act": "TV/2009/37",
+   "unit": "alcim:17",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2018-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2017/56",
+   "file": "2017-075/06.txt",
+   "carrier": "TV/2017/56 § 90 1.",
+   "span": [
+    203644,
+    206488
+   ],
+   "act": "TV/2009/37",
+   "unit": "alcim:19",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2018-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2017/61",
+   "file": "2017-085/02.txt",
+   "carrier": "TV/2017/61 § 45 h)",
+   "span": [
+    45393,
+    45414
+   ],
+   "act": "TV/2014/15",
+   "unit": "alcim:21",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2018-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2017/61",
+   "file": "2017-085/02.txt",
+   "carrier": "TV/2017/61 § 45 l)",
+   "span": [
+    45541,
+    45557
+   ],
+   "act": "TV/2014/15",
+   "unit": "alcim:24",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2018-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2017/63",
+   "file": "2017-085/04.txt",
+   "carrier": "TV/2017/63 § 65 d)",
+   "span": [
+    128821,
+    128837
+   ],
+   "act": "TV/2015/102",
+   "unit": "alcim:10",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2018-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2017/63",
+   "file": "2017-085/04.txt",
+   "carrier": "TV/2017/63 § 65 e)",
+   "span": [
+    128837,
+    128853
+   ],
+   "act": "TV/2015/102",
+   "unit": "alcim:11",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2018-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2017/186",
+   "file": "2017-214/02.txt",
+   "carrier": "TV/2017/186 § 75 1.",
+   "span": [
+    149135,
+    150318
+   ],
+   "act": "TV/2015/143",
+   "unit": "alcim:6",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2018-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2017/189",
+   "file": "2017-214/05.txt",
+   "carrier": "TV/2017/189 § 26 d)",
+   "span": [
+    37386,
+    37410
+   ],
+   "act": "TV/2016/30",
+   "unit": "alcim:87",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2018-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2017/196",
+   "file": "2017-214/12.txt",
+   "carrier": "TV/2017/196 § 19 (1) c)",
+   "span": [
+    18027,
+    18043
+   ],
+   "act": "TV/2012/185",
+   "unit": "alcim:32",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2018-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2017/197",
+   "file": "2017-216/01.txt",
+   "carrier": "TV/2017/197 § 367 c)",
+   "span": [
+    389177,
+    389193
+   ],
+   "act": "TV/2012/180",
+   "unit": "alcim:30",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2018-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2017/197",
+   "file": "2017-216/01.txt",
+   "carrier": "TV/2017/197 § 367 f)",
+   "span": [
+    389244,
+    389262
+   ],
+   "act": "TV/2012/180",
+   "unit": "alcim:36/B",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2018-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2018/110",
+   "file": "2018-205/01.txt",
+   "carrier": "TV/2018/110 § 134 c)",
+   "span": [
+    262455,
+    262471
+   ],
+   "act": "TV/2013/97",
+   "unit": "alcim:26",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2020-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2018/110",
+   "file": "2018-205/01.txt",
+   "carrier": "TV/2018/110 § 134 e)",
+   "span": [
+    262506,
+    262523
+   ],
+   "act": "TV/2013/97",
+   "unit": "fejezet:XI",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2020-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2018/125",
+   "file": "2018-208/01.txt",
+   "carrier": "TV/2018/125 § 293 (6) c)",
+   "span": [
+    500126,
+    500143
+   ],
+   "act": "TV/2011/199",
+   "unit": "fejezet:IV",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2019-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2018/125",
+   "file": "2018-208/01.txt",
+   "carrier": "TV/2018/125 § 293 (6) g)",
+   "span": [
+    500203,
+    500222
+   ],
+   "act": "TV/2011/199",
+   "unit": "fejezet:VII",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2019-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2018/136",
+   "file": "2018-212/01.txt",
+   "carrier": "TV/2018/136 § 21 b)",
+   "span": [
+    25257,
+    25274
+   ],
+   "act": "TV/2013/122",
+   "unit": "fejezet:VI",
+   "rule": "chapter",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2018/136",
+   "file": "2018-212/01.txt",
+   "carrier": "TV/2018/136 § 36 e)",
+   "span": [
+    37360,
+    37384
+   ],
+   "act": "TV/2013/212",
+   "unit": "alcim:19",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2019/34",
+   "file": "2019-063/05.txt",
+   "carrier": "TV/2019/34 § 27 m)",
+   "span": [
+    56466,
+    56483
+   ],
+   "act": "TV/1995/119",
+   "unit": "fejezet:IV",
+   "rule": "chapter",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2019/36",
+   "file": "2019-063/07.txt",
+   "carrier": "TV/2019/36 § 39",
+   "span": [
+    29148,
+    29199
+   ],
+   "act": "TV/2011/151",
+   "unit": "alcim:11/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2019-04-15",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2019/81",
+   "file": "2019-191/04.txt",
+   "carrier": "TV/2019/81 § 13 f)",
+   "span": [
+    9818,
+    9837
+   ],
+   "act": "TV/1994/53",
+   "unit": "fejezet:XIII",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2020-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2019/81",
+   "file": "2019-191/04.txt",
+   "carrier": "TV/2019/81 § 13 n)",
+   "span": [
+    10677,
+    10703
+   ],
+   "act": "TV/1994/53",
+   "unit": "fejezet:XX",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2020-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2019/81",
+   "file": "2019-191/04.txt",
+   "carrier": "TV/2019/81 § 67 b)",
+   "span": [
+    76388,
+    76404
+   ],
+   "act": "TV/2017/153",
+   "unit": "alcim:19",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2020-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2019/82",
+   "file": "2019-191/05.txt",
+   "carrier": "TV/2019/82 § 16 a)",
+   "span": [
+    12466,
+    12483
+   ],
+   "act": "TV/2012/46",
+   "unit": "alcim:1/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "unresolved",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2019/106",
+   "file": "2019-205/02.txt",
+   "carrier": "TV/2019/106 § 19 f)",
+   "span": [
+    19334,
+    19367
+   ],
+   "act": "TV/2010/185",
+   "unit": "fejezet:VIII",
+   "rule": "chapter_in_part:Hatodik",
+   "level": "held",
+   "held": "designation:chapter_in_part:Hatodik",
+   "time": "2019-12-31",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2019/123",
+   "file": "2019-208/08.txt",
+   "carrier": "TV/2019/123 § 17 b)",
+   "span": [
+    30995,
+    31013
+   ],
+   "act": "TV/2014/76",
+   "unit": "fejezet:III",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2020-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "R/2020/KORM/13",
+   "file": "2020-020/03.txt",
+   "carrier": "R/2020/KORM/13 § 94 (2) 1.",
+   "span": [
+    110700,
+    111188
+   ],
+   "act": "TV/2013/232",
+   "unit": "alcim:4",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2020-02-15",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2020/43",
+   "file": "2020-129/01.txt",
+   "carrier": "TV/2020/43 § 73 c)",
+   "span": [
+    77895,
+    77911
+   ],
+   "act": "TV/2012/180",
+   "unit": "alcim:64",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2021-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2020/46",
+   "file": "2020-137/03.txt",
+   "carrier": "TV/2020/46 § 8 1.",
+   "span": [
+    6624,
+    6916
+   ],
+   "act": "TV/2006/59",
+   "unit": "alcim:2",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2021-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2020/80",
+   "file": "2020-168/05.txt",
+   "carrier": "TV/2020/80 § 45 1.",
+   "span": [
+    54522,
+    57068
+   ],
+   "act": "TV/2013/135",
+   "unit": "alcim:4",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2020/85",
+   "file": "2020-168/10.txt",
+   "carrier": "TV/2020/85 § 86 (1) 1.",
+   "span": [
+    266463,
+    266698
+   ],
+   "act": "TV/2003/100",
+   "unit": "alcim:1",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2020-12-21",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2020/110",
+   "file": "2020-243/01.txt",
+   "carrier": "TV/2020/110 § 45 g)",
+   "span": [
+    69892,
+    69911
+   ],
+   "act": "TV/2007/138",
+   "unit": "fejezet:XX/A",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2021-06-26",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2020/118",
+   "file": "2020-261/04.txt",
+   "carrier": "TV/2020/118 § 88 c)",
+   "span": [
+    154180,
+    154196
+   ],
+   "act": "TV/2016/68",
+   "unit": "alcim:29",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2021-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2020/127",
+   "file": "2020-268/04.txt",
+   "carrier": "TV/2020/127 § 7",
+   "span": [
+    5080,
+    5131
+   ],
+   "act": "TV/2003/125",
+   "unit": "fejezet:V/A",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2021-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2020/135",
+   "file": "2020-275/07.txt",
+   "carrier": "TV/2020/135 § 18 d)",
+   "span": [
+    30220,
+    30246
+   ],
+   "act": "TV/1991/4",
+   "unit": "fejezet:IV",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2021-03-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2020/152",
+   "file": "2020-282/12.txt",
+   "carrier": "TV/2020/152 § 34 (5) c)",
+   "span": [
+    25989,
+    26006
+   ],
+   "act": "TV/2010/122",
+   "unit": "fejezet:II",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2021-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2020/160",
+   "file": "2020-283/08.txt",
+   "carrier": "TV/2020/160 § 26 b)",
+   "span": [
+    80344,
+    80359
+   ],
+   "act": "TV/2015/57",
+   "unit": "alcim:3",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2021-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2020/165",
+   "file": "2020-285/04.txt",
+   "carrier": "TV/2020/165 § 71 a)",
+   "span": [
+    63068,
+    63084
+   ],
+   "act": "TV/2011/162",
+   "unit": "alcim:29",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2021-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/31",
+   "file": "2021-081/05.txt",
+   "carrier": "TV/2021/31 § 60 c)",
+   "span": [
+    58208,
+    58225
+   ],
+   "act": "TV/2012/2",
+   "unit": "alcim:174",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/59",
+   "file": "2021-098/02.txt",
+   "carrier": "TV/2021/59 § 68 c)",
+   "span": [
+    77275,
+    77296
+   ],
+   "act": "TV/2013/67",
+   "unit": "alcim:15/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2021-10-19",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/59",
+   "file": "2021-098/02.txt",
+   "carrier": "TV/2021/59 § 68 d)",
+   "span": [
+    77296,
+    77312
+   ],
+   "act": "TV/2013/67",
+   "unit": "alcim:16",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2021-10-19",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/69",
+   "file": "2021-106/01.txt",
+   "carrier": "TV/2021/69 § 65 b)",
+   "span": [
+    103265,
+    103281
+   ],
+   "act": "TV/2016/68",
+   "unit": "alcim:25",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2023-02-13",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/86",
+   "file": "2021-119/07.txt",
+   "carrier": "TV/2021/86 § 9 g)",
+   "span": [
+    8753,
+    8788
+   ],
+   "act": "TV/2018/103",
+   "unit": "alcim:4",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2022-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/86",
+   "file": "2021-119/07.txt",
+   "carrier": "TV/2021/86 § 9 i)",
+   "span": [
+    8833,
+    8857
+   ],
+   "act": "TV/2018/103",
+   "unit": "fejezet:V",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2022-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/93",
+   "file": "2021-120/04.txt",
+   "carrier": "TV/2021/93 § 91 (8) b)",
+   "span": [
+    166229,
+    166245
+   ],
+   "act": "TV/2011/113",
+   "unit": "alcim:10",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/93",
+   "file": "2021-120/04.txt",
+   "carrier": "TV/2021/93 § 91 (8) g)",
+   "span": [
+    166407,
+    166428
+   ],
+   "act": "TV/2011/113",
+   "unit": "alcim:20",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/93",
+   "file": "2021-120/04.txt",
+   "carrier": "TV/2021/93 § 91 (8) h)",
+   "span": [
+    166428,
+    166446
+   ],
+   "act": "TV/2011/113",
+   "unit": "fejezet:III",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/93",
+   "file": "2021-120/04.txt",
+   "carrier": "TV/2021/93 § 91 (8) m)",
+   "span": [
+    166632,
+    166652
+   ],
+   "act": "TV/2011/113",
+   "unit": "fejezet:III/C",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/93",
+   "file": "2021-120/04.txt",
+   "carrier": "TV/2021/93 § 91 (8) p)",
+   "span": [
+    166802,
+    166819
+   ],
+   "act": "TV/2011/113",
+   "unit": "fejezet:IX",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/93",
+   "file": "2021-120/04.txt",
+   "carrier": "TV/2021/93 § 92 (5) c)",
+   "span": [
+    169505,
+    169525
+   ],
+   "act": "TV/2011/128",
+   "unit": "alcim:11",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/93",
+   "file": "2021-120/04.txt",
+   "carrier": "TV/2021/93 § 92 (5) f)",
+   "span": [
+    169573,
+    169596
+   ],
+   "act": "TV/2011/128",
+   "unit": "alcim:24/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/93",
+   "file": "2021-120/04.txt",
+   "carrier": "TV/2021/93 § 92 (5) g)",
+   "span": [
+    169596,
+    169620
+   ],
+   "act": "TV/2011/128",
+   "unit": "alcim:27",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/93",
+   "file": "2021-120/04.txt",
+   "carrier": "TV/2021/93 § 92 (5) h)",
+   "span": [
+    169620,
+    169645
+   ],
+   "act": "TV/2011/128",
+   "unit": "alcim:35",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/99",
+   "file": "2021-121/01.txt",
+   "carrier": "TV/2021/99 § 311 a)",
+   "span": [
+    499170,
+    499186
+   ],
+   "act": "TV/2020/58",
+   "unit": "alcim:18",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "conditional",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/99",
+   "file": "2021-121/01.txt",
+   "carrier": "TV/2021/99 § 311 c)",
+   "span": [
+    499207,
+    499223
+   ],
+   "act": "TV/2020/58",
+   "unit": "alcim:45",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "conditional",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/99",
+   "file": "2021-121/01.txt",
+   "carrier": "TV/2021/99 § 311 e)",
+   "span": [
+    499270,
+    499291
+   ],
+   "act": "TV/2020/58",
+   "unit": "alcim:56",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "conditional",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/99",
+   "file": "2021-121/01.txt",
+   "carrier": "TV/2021/99 § 311 j)",
+   "span": [
+    499450,
+    499467
+   ],
+   "act": "TV/2020/58",
+   "unit": "alcim:83",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "conditional",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/101",
+   "file": "2021-121/03.txt",
+   "carrier": "TV/2021/101 § 85 b)",
+   "span": [
+    109068,
+    109085
+   ],
+   "act": "TV/2000/25",
+   "unit": "fejezet:II",
+   "rule": "chapter",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/101",
+   "file": "2021-121/03.txt",
+   "carrier": "TV/2021/101 § 85 e)",
+   "span": [
+    109131,
+    109147
+   ],
+   "act": "TV/2000/25",
+   "unit": "fejezet:V",
+   "rule": "chapter",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/101",
+   "file": "2021-121/03.txt",
+   "carrier": "TV/2021/101 § 156 a)",
+   "span": [
+    174548,
+    174563
+   ],
+   "act": "TV/2020/26",
+   "unit": "alcim:1",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/122",
+   "file": "2021-208/08.txt",
+   "carrier": "TV/2021/122 § 108 i)",
+   "span": [
+    103385,
+    103401
+   ],
+   "act": "TV/2016/29",
+   "unit": "alcim:40",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2022-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/122",
+   "file": "2021-208/08.txt",
+   "carrier": "TV/2021/122 § 108 o)",
+   "span": [
+    103738,
+    103756
+   ],
+   "act": "TV/2016/29",
+   "unit": "fejezet:XII",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2022-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "R/2021/KORM/647",
+   "file": "2021-217/02.txt",
+   "carrier": "R/2021/KORM/647 § 13 1.",
+   "span": [
+    10281,
+    22089
+   ],
+   "act": "TV/2011/204",
+   "unit": "alcim:2",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2021-12-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "R/2021/KORM/647",
+   "file": "2021-217/02.txt",
+   "carrier": "R/2021/KORM/647 § 13 1.",
+   "span": [
+    10281,
+    22089
+   ],
+   "act": "TV/2012/205",
+   "unit": "alcim:2",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2021-12-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "R/2021/KORM/647",
+   "file": "2021-217/02.txt",
+   "carrier": "R/2021/KORM/647 § 13 1.",
+   "span": [
+    10281,
+    22089
+   ],
+   "act": "TV/2012/205",
+   "unit": "alcim:8",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2021-12-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "R/2021/KORM/647",
+   "file": "2021-217/02.txt",
+   "carrier": "R/2021/KORM/647 § 13 1.",
+   "span": [
+    10281,
+    22089
+   ],
+   "act": "TV/2012/205",
+   "unit": "alcim:9/C",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2021-12-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/141",
+   "file": "2021-235/04.txt",
+   "carrier": "TV/2021/141 § 41 c)",
+   "span": [
+    52197,
+    52214
+   ],
+   "act": "TV/2012/205",
+   "unit": "alcim:134",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2022-08-20",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2021/150",
+   "file": "2021-237/01.txt",
+   "carrier": "TV/2021/150 § 131 d)",
+   "span": [
+    175803,
+    175820
+   ],
+   "act": "TV/2013/212",
+   "unit": "alcim:9/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2022-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "R/2021/KORM/813",
+   "file": "2021-244/01.txt",
+   "carrier": "R/2021/KORM/813 § 1 p)",
+   "span": [
+    3511,
+    3743
+   ],
+   "act": "TV/2021/99",
+   "unit": "alcim:5",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2022-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/5",
+   "file": "2022-088/01.txt",
+   "carrier": "TV/2022/5 § 108 a)",
+   "span": [
+    161975,
+    161991
+   ],
+   "act": "TV/2021/99",
+   "unit": "alcim:26",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "conditional",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/5",
+   "file": "2022-088/01.txt",
+   "carrier": "TV/2022/5 § 108 b)",
+   "span": [
+    161991,
+    162007
+   ],
+   "act": "TV/2021/99",
+   "unit": "alcim:27",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "conditional",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/5",
+   "file": "2022-088/01.txt",
+   "carrier": "TV/2022/5 § 108 c)",
+   "span": [
+    162007,
+    162023
+   ],
+   "act": "TV/2021/99",
+   "unit": "alcim:45",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "conditional",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/13",
+   "file": "2022-118/01.txt",
+   "carrier": "TV/2022/13 § 26 e)",
+   "span": [
+    39931,
+    39948
+   ],
+   "act": "TV/2012/147",
+   "unit": "fejezet:II",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2022-09-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/21",
+   "file": "2022-125/01.txt",
+   "carrier": "TV/2022/21 § 126",
+   "span": [
+    208951,
+    209213
+   ],
+   "act": "TV/2013/97",
+   "unit": "fejezet:II",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2022-11-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/21",
+   "file": "2022-125/01.txt",
+   "carrier": "TV/2022/21 § 126",
+   "span": [
+    208951,
+    209213
+   ],
+   "act": "TV/2013/97",
+   "unit": "fejezet:III",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2022-11-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/21",
+   "file": "2022-125/01.txt",
+   "carrier": "TV/2022/21 § 126",
+   "span": [
+    208951,
+    209213
+   ],
+   "act": "TV/2013/97",
+   "unit": "fejezet:IV",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2022-11-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/21",
+   "file": "2022-125/01.txt",
+   "carrier": "TV/2022/21 § 126",
+   "span": [
+    208951,
+    209213
+   ],
+   "act": "TV/2013/97",
+   "unit": "fejezet:IX",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2022-11-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/21",
+   "file": "2022-125/01.txt",
+   "carrier": "TV/2022/21 § 126",
+   "span": [
+    208951,
+    209213
+   ],
+   "act": "TV/2013/97",
+   "unit": "fejezet:V",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2022-11-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/21",
+   "file": "2022-125/01.txt",
+   "carrier": "TV/2022/21 § 126",
+   "span": [
+    208951,
+    209213
+   ],
+   "act": "TV/2013/97",
+   "unit": "fejezet:VIII",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2022-11-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/21",
+   "file": "2022-125/01.txt",
+   "carrier": "TV/2022/21 § 126",
+   "span": [
+    208951,
+    209213
+   ],
+   "act": "TV/2013/97",
+   "unit": "fejezet:X",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2022-11-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/21",
+   "file": "2022-125/01.txt",
+   "carrier": "TV/2022/21 § 126",
+   "span": [
+    208951,
+    209213
+   ],
+   "act": "TV/2013/97",
+   "unit": "fejezet:XI",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2022-11-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/21",
+   "file": "2022-125/01.txt",
+   "carrier": "TV/2022/21 § 126",
+   "span": [
+    208951,
+    209213
+   ],
+   "act": "TV/2013/97",
+   "unit": "fejezet:XII",
+   "rule": "chapter_range",
+   "level": "certain",
+   "held": null,
+   "time": "2022-11-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/24",
+   "file": "2022-127/01.txt",
+   "carrier": "TV/2022/24 § 120",
+   "span": [
+    93181,
+    93340
+   ],
+   "act": "TV/2012/147",
+   "unit": "alcim:20/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "R/2022/KORM/408",
+   "file": "2022-171/07.txt",
+   "carrier": "R/2022/KORM/408 § 11 b)",
+   "span": [
+    14760,
+    14778
+   ],
+   "act": "TV/2011/128",
+   "unit": "fejezet:III",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2022-11-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/50",
+   "file": "2022-197/05.txt",
+   "carrier": "TV/2022/50 § 143 a)",
+   "span": [
+    195632,
+    195651
+   ],
+   "act": "TV/2012/2",
+   "unit": "alcim:169/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/50",
+   "file": "2022-197/05.txt",
+   "carrier": "TV/2022/50 § 143 b)",
+   "span": [
+    195651,
+    195671
+   ],
+   "act": "TV/2012/2",
+   "unit": "alcim:169/C",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/66",
+   "file": "2022-210/02.txt",
+   "carrier": "TV/2022/66 § 40 c)",
+   "span": [
+    48972,
+    48993
+   ],
+   "act": "TV/1997/11",
+   "unit": "fejezet:XVII/A",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2023-05-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2022/76",
+   "file": "2022-211/05.txt",
+   "carrier": "TV/2022/76 § 15 1.",
+   "span": [
+    14101,
+    15703
+   ],
+   "act": "TV/2011/85",
+   "unit": "alcim:14/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "R/2022/KORM/633",
+   "file": "2022-223/10.txt",
+   "carrier": "R/2022/KORM/633 § 5 1.",
+   "span": [
+    4400,
+    5287
+   ],
+   "act": "TV/2011/85",
+   "unit": "alcim:10",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "R/2022/KORM/633",
+   "file": "2022-223/10.txt",
+   "carrier": "R/2022/KORM/633 § 5 1.",
+   "span": [
+    4400,
+    5287
+   ],
+   "act": "TV/2011/85",
+   "unit": "alcim:11",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "R/2022/KORM/633",
+   "file": "2022-223/10.txt",
+   "carrier": "R/2022/KORM/633 § 5 1.",
+   "span": [
+    4400,
+    5287
+   ],
+   "act": "TV/2011/85",
+   "unit": "alcim:9",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2023/23",
+   "file": "2023-072/01.txt",
+   "carrier": "TV/2023/23 § 36 b)",
+   "span": [
+    71876,
+    71893
+   ],
+   "act": "TV/2012/166",
+   "unit": "alcim:2/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2024-10-18",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2023/23",
+   "file": "2023-072/01.txt",
+   "carrier": "TV/2023/23 § 38 e)",
+   "span": [
+    72839,
+    72859
+   ],
+   "act": "TV/2013/50",
+   "unit": "fejezet:III/A",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2024-10-18",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2023/38",
+   "file": "2023-089/04.txt",
+   "carrier": "TV/2023/38 § 109 a)",
+   "span": [
+    110396,
+    110411
+   ],
+   "act": "TV/2021/101",
+   "unit": "alcim:5",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2023-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2023/40",
+   "file": "2023-089/06.txt",
+   "carrier": "TV/2023/40 § 71 b)",
+   "span": [
+    86477,
+    86494
+   ],
+   "act": "TV/2012/41",
+   "unit": "alcim:4/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2023/52",
+   "file": "2023-100/01.txt",
+   "carrier": "TV/2023/52 § 171 (57) 1.",
+   "span": [
+    378066,
+    378931
+   ],
+   "act": "TV/2011/190",
+   "unit": "alcim:38",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2023-09-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2023/91",
+   "file": "2023-185/04.txt",
+   "carrier": "TV/2023/91 § 71 i)",
+   "span": [
+    76336,
+    76353
+   ],
+   "act": "TV/2013/88",
+   "unit": "alcim:21",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2023/91",
+   "file": "2023-185/04.txt",
+   "carrier": "TV/2023/91 § 71 e)",
+   "span": [
+    76159,
+    76174
+   ],
+   "act": "TV/2013/88",
+   "unit": "alcim:6",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2023/98",
+   "file": "2023-185/11.txt",
+   "carrier": "TV/2023/98 § 1 a)",
+   "span": [
+    444,
+    461
+   ],
+   "act": "TV/2013/22",
+   "unit": "alcim:3/C",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2024-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2023/100",
+   "file": "2023-187/01.txt",
+   "carrier": "TV/2023/100 § 286 (44) 1.",
+   "span": [
+    704779,
+    709235
+   ],
+   "act": "TV/2018/139",
+   "unit": "alcim:12",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/9",
+   "file": "2024-045/07.txt",
+   "carrier": "TV/2024/9 § 47",
+   "span": [
+    28859,
+    28927
+   ],
+   "act": "TV/2021/101",
+   "unit": "alcim:7/B",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/9",
+   "file": "2024-045/07.txt",
+   "carrier": "TV/2024/9 § 41 b)",
+   "span": [
+    25988,
+    26005
+   ],
+   "act": "TV/2021/32",
+   "unit": "fejezet:IV",
+   "rule": "chapter",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/19",
+   "file": "2024-052/07.txt",
+   "carrier": "TV/2024/19 § 102 b)",
+   "span": [
+    115646,
+    115662
+   ],
+   "act": "TV/2020/71",
+   "unit": "alcim:15",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "R/2024/KORM/166",
+   "file": "2024-069/35.txt",
+   "carrier": "R/2024/KORM/166 § 26 d)",
+   "span": [
+    35024,
+    35040
+   ],
+   "act": "TV/2023/90",
+   "unit": "alcim:30",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2024-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "R/2024/KORM/180",
+   "file": "2024-074/02.txt",
+   "carrier": "R/2024/KORM/180 § 4 a)",
+   "span": [
+    1951,
+    1967
+   ],
+   "act": "TV/2023/90",
+   "unit": "fejezet:V",
+   "rule": "chapter",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/51",
+   "file": "2024-114/04.txt",
+   "carrier": "TV/2024/51 § 10 1.",
+   "span": [
+    22452,
+    23476
+   ],
+   "act": "TV/2016/29",
+   "unit": "alcim:27",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2025-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/71",
+   "file": "2024-130/06.txt",
+   "carrier": "TV/2024/71 § 97 1.",
+   "span": [
+    100924,
+    102764
+   ],
+   "act": "TV/2015/42",
+   "unit": "alcim:128",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2025-03-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/73",
+   "file": "2024-130/08.txt",
+   "carrier": "TV/2024/73 § 95 g)",
+   "span": [
+    89907,
+    89923
+   ],
+   "act": "TV/2023/103",
+   "unit": "alcim:53",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2025-01-16",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/81",
+   "file": "2024-131/08.txt",
+   "carrier": "TV/2024/81 § 83 b)",
+   "span": [
+    111515,
+    111533
+   ],
+   "act": "TV/2015/102",
+   "unit": "alcim:12/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/81",
+   "file": "2024-131/08.txt",
+   "carrier": "TV/2024/81 § 83 d)",
+   "span": [
+    111548,
+    111564
+   ],
+   "act": "TV/2015/102",
+   "unit": "alcim:15",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/84",
+   "file": "2024-131/11.txt",
+   "carrier": "TV/2024/84 § 106 (1)",
+   "span": [
+    152040,
+    152277
+   ],
+   "act": "TV/2012/166",
+   "unit": "alcim:6",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2025-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/84",
+   "file": "2024-131/11.txt",
+   "carrier": "TV/2024/84 § 106 (2)",
+   "span": [
+    152277,
+    152471
+   ],
+   "act": "TV/2012/166",
+   "unit": "alcim:6/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2025-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/87",
+   "file": "2024-133/02.txt",
+   "carrier": "TV/2024/87 § 47 1.",
+   "span": [
+    92032,
+    93038
+   ],
+   "act": "TV/2012/217",
+   "unit": "alcim:6/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2026-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/87",
+   "file": "2024-133/02.txt",
+   "carrier": "TV/2024/87 § 47 1.",
+   "span": [
+    92032,
+    93038
+   ],
+   "act": "TV/2012/217",
+   "unit": "alcim:6/B",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2026-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/89",
+   "file": "2024-133/04.txt",
+   "carrier": "TV/2024/89 § 155 1.",
+   "span": [
+    281479,
+    284423
+   ],
+   "act": "TV/2011/85",
+   "unit": "alcim:10/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2025-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/89",
+   "file": "2024-133/04.txt",
+   "carrier": "TV/2024/89 § 155 1.",
+   "span": [
+    281479,
+    284423
+   ],
+   "act": "TV/2011/85",
+   "unit": "alcim:7",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2025-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2024/91",
+   "file": "2024-136/02.txt",
+   "carrier": "TV/2024/91 § 77 1.",
+   "span": [
+    79445,
+    80795
+   ],
+   "act": "TV/2014/76",
+   "unit": "alcim:13/E",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "unresolved",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2025/19",
+   "file": "2025-055/07.txt",
+   "carrier": "TV/2025/19 § 8",
+   "span": [
+    16740,
+    16930
+   ],
+   "act": "TV/2012/2",
+   "unit": "alcim:153/B",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2025-06-15",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2025/35",
+   "file": "2025-064/06.txt",
+   "carrier": "TV/2025/35 § 52 b)",
+   "span": [
+    101823,
+    101843
+   ],
+   "act": "TV/2011/128",
+   "unit": "fejezet:VII/C",
+   "rule": "chapter",
+   "level": "certain",
+   "held": null,
+   "time": "2025-07-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2025/50",
+   "file": "2025-073/02.txt",
+   "carrier": "TV/2025/50 § 249 (1) 1.",
+   "span": [
+    332696,
+    342260
+   ],
+   "act": "TV/2007/80",
+   "unit": "alcim:4",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2025/58",
+   "file": "2025-073/10.txt",
+   "carrier": "TV/2025/58 § 41 1.",
+   "span": [
+    87484,
+    89140
+   ],
+   "act": "TV/2001/64",
+   "unit": "alcim:18",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2025-09-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2025/68",
+   "file": "2025-077/01.txt",
+   "carrier": "TV/2025/68 § 1 b)",
+   "span": [
+    2940,
+    2955
+   ],
+   "act": "TV/2013/87",
+   "unit": "alcim:2",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "R/2025/KORM/175",
+   "file": "2025-079/04.txt",
+   "carrier": "R/2025/KORM/175 § 11",
+   "span": [
+    16153,
+    16386
+   ],
+   "act": "TV/2011/128",
+   "unit": "fejezet:I/A",
+   "rule": "chapter",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2025/92",
+   "file": "2025-153/03.txt",
+   "carrier": "TV/2025/92 § 57 e)",
+   "span": [
+    69498,
+    69519
+   ],
+   "act": "TV/2011/164",
+   "unit": "fejezet:XIII/A",
+   "rule": "chapter",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2025/118",
+   "file": "2025-156/06.txt",
+   "carrier": "TV/2025/118 § 60 1.",
+   "span": [
+    103407,
+    104190
+   ],
+   "act": "TV/2017/90",
+   "unit": "alcim:1",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2025/118",
+   "file": "2025-156/06.txt",
+   "carrier": "TV/2025/118 § 60 1.",
+   "span": [
+    103407,
+    104190
+   ],
+   "act": "TV/2017/90",
+   "unit": "alcim:10",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2025/118",
+   "file": "2025-156/06.txt",
+   "carrier": "TV/2025/118 § 60 1.",
+   "span": [
+    103407,
+    104190
+   ],
+   "act": "TV/2017/90",
+   "unit": "alcim:3",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2025/118",
+   "file": "2025-156/06.txt",
+   "carrier": "TV/2025/118 § 60 1.",
+   "span": [
+    103407,
+    104190
+   ],
+   "act": "TV/2017/90",
+   "unit": "alcim:4",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2025/121",
+   "file": "2025-156/09.txt",
+   "carrier": "TV/2025/121 § 5 a)",
+   "span": [
+    9419,
+    9434
+   ],
+   "act": "TV/2011/110",
+   "unit": "alcim:3",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2026-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2025/121",
+   "file": "2025-156/09.txt",
+   "carrier": "TV/2025/121 § 5 b)",
+   "span": [
+    9434,
+    9449
+   ],
+   "act": "TV/2011/110",
+   "unit": "alcim:6",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2026-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/18",
+   "file": "2026-080/01.txt",
+   "carrier": "TV/2026/18 § 35 b)",
+   "span": [
+    49426,
+    49444
+   ],
+   "act": "TV/2011/151",
+   "unit": "alcim:16/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/18",
+   "file": "2026-080/01.txt",
+   "carrier": "TV/2026/18 § 124 a)",
+   "span": [
+    147535,
+    147550
+   ],
+   "act": "TV/2020/26",
+   "unit": "alcim:2",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/38",
+   "file": "2026-102/04.txt",
+   "carrier": "TV/2026/38 § 5 d)",
+   "span": [
+    3334,
+    3360
+   ],
+   "act": "TV/2024/7",
+   "unit": "alcim:4/B",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/42",
+   "file": "2026-112/03.txt",
+   "carrier": "TV/2026/42 § 1",
+   "span": [
+    621,
+    811
+   ],
+   "act": "TV/2020/58",
+   "unit": "alcim:85/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/46",
+   "file": "2026-112/07.txt",
+   "carrier": "TV/2026/46 § 19 1.",
+   "span": [
+    24249,
+    26627
+   ],
+   "act": "TV/1994/34",
+   "unit": "alcim:13",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2026-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/46",
+   "file": "2026-112/07.txt",
+   "carrier": "TV/2026/46 § 19 1.",
+   "span": [
+    24249,
+    26627
+   ],
+   "act": "TV/1994/34",
+   "unit": "alcim:24",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2026-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/46",
+   "file": "2026-112/07.txt",
+   "carrier": "TV/2026/46 § 80 j)",
+   "span": [
+    72808,
+    72832
+   ],
+   "act": "TV/2012/36",
+   "unit": "alcim:42",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2026-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/46",
+   "file": "2026-112/07.txt",
+   "carrier": "TV/2026/46 § 80 k)",
+   "span": [
+    72832,
+    72853
+   ],
+   "act": "TV/2012/36",
+   "unit": "alcim:48",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2026-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/46",
+   "file": "2026-112/07.txt",
+   "carrier": "TV/2026/46 § 80 l)",
+   "span": [
+    72853,
+    72870
+   ],
+   "act": "TV/2012/36",
+   "unit": "alcim:49",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2026-10-01",
+   "time_kind": "absolute",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/52",
+   "file": "2026-135/03.txt",
+   "carrier": "TV/2026/52 § 16 b)",
+   "span": [
+    12782,
+    12800
+   ],
+   "act": "TV/2011/151",
+   "unit": "alcim:13/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/53",
+   "file": "2026-135/04.txt",
+   "carrier": "TV/2026/53 § 9 a)",
+   "span": [
+    17812,
+    17830
+   ],
+   "act": "TV/2016/130",
+   "unit": "alcim:69/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/53",
+   "file": "2026-135/04.txt",
+   "carrier": "TV/2026/53 § 13 b)",
+   "span": [
+    20668,
+    20689
+   ],
+   "act": "TV/2017/90",
+   "unit": "fejezet:LXXI/A",
+   "rule": "chapter",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/80",
+   "file": "2026-183/06.txt",
+   "carrier": "TV/2026/80 § 55 c)",
+   "span": [
+    79765,
+    79782
+   ],
+   "act": "TV/2014/22",
+   "unit": "alcim:6/A",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "time",
+   "time": null,
+   "time_kind": "relative",
+   "mt": false
+  },
+  {
+   "instrument": "TV/2026/84",
+   "file": "2026-183/10.txt",
+   "carrier": "TV/2026/84 § 26 1.",
+   "span": [
+    43424,
+    45078
+   ],
+   "act": "TV/2012/126",
+   "unit": "alcim:27",
+   "rule": "subtitle_number",
+   "level": "held",
+   "held": "designation:subtitle_number",
+   "time": "2027-01-01",
+   "time_kind": "absolute",
+   "mt": false
+  }
+ ]
+}
