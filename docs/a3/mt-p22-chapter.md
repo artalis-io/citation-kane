@@ -234,3 +234,10 @@ No other ledger entry was read.
   abbreviation) would be missed by the guard too.
 - The extractor does not resolve subtitles by words or by the section they precede (held,
   unformed); not needed for the Mt. history in the corpus.
+
+## 8. CI
+
+| Commit | Run | Result |
+| --- | --- | --- |
+| aec65f5 (first push) | 50408387347 | failure: Windows native (gcc, clang) only, the extraction self-test wrote CRLF temp files; every other job, including the eight A3 mutant shards, passed |
+| b96c5f2 (fix: LF temp files) | 50411227546 | success, all jobs |
