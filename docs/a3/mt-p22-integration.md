@@ -21,6 +21,9 @@ conservation, was added during the integration):
 | – | 02dee5b | integration commit | § 9 | CI: the A3 mutants in twelve shards |
 | 5 | 3df6181 | fix/a3-p22-conservation (2ce3d20; from 7d04ab1, its three commits) | `docs/a3/mt-p22-conservation.md` | none (tools and tests only; no C, no Lean) |
 | – | 292234d | integration commit | § 5.5 | conservation check: inventory-inert events (interaction) |
+| – | 6042ad4, 4518786, 47c1179 | integration commits | § 2.4, § 10 | the coordinator's decisions; commencement controls, held-commencement mutant, inventory admissibility, check tools |
+| 6 | 3d5baf0 | fix/a3-p22-conservation (9b0f27f; follow-up) | `docs/a3/mt-p22-conservation.md` | none (tools, tests, docs) |
+| – | 56e9e69 | integration commit | § 9 | CI scheduling only: concurrency per branch, formal max-parallel 4, time limits on every job |
 
 `src/apply/apply.{c,h}`, `test/test_apply.c` and `LifecycleDefs.lean` merged textually in merges
 2 and 3 but were reviewed for meaning, not taken as merged.
@@ -504,7 +507,9 @@ same decision (§ 8).
 | 617563e (the four merges, the inventory option) | 50458740825 | cancelled: every build, test, sanitizer and Windows job, `formal (A3)` (proofs), A2c, A2c.5, A2c.6, qualify and A3 mutant shards 2, 4, 7, 8 passed; shards 1, 3, 5, 6 were cancelled at the 90-minute job limit (every mutant they reached was rejected: 6, 4, 6 and 5 of 7; no mutant survived) |
 | 347bf59 (twelve shards, merge 5, conservation interaction, receipt) | 50480564142 | cancelled: every job passed except A3 mutant shard 2/12, cancelled at the 90-minute limit after rejecting the 4 mutants it reached (5 per shard at 15-20 minutes each on the hosted runner); all other 11 shards passed |
 | 99ea875 (§ 15 (1) regression, properties) | 50486804398 | cancelled by the integrator: superseded by the timeout fix |
-| 12b662c (formal job limit 150 minutes) | 50491072691 | see the final report |
+| 12b662c (formal job limit 150 minutes) | 50491072691 | **success**, all 26 jobs (12 A3 mutant shards) |
+| 47c1179 (§ 10) | 50510353645 | cancelled by the coordinator (superseded; the org's job limit) |
+| final head (merge 6, CI scheduling, this receipt) | see the report | |
 
 ## 10. Final authorised items (after acceptance of the development results)
 
@@ -638,3 +643,110 @@ now stated and tested.
   from 2019-01-01. The chapter XVII repeal of 2016-09-01 ends the unit.
 - **The 8 absent items in inv-A/B** are ledger:151, the chapter XVII repeal itself, which the
   inventory-only run does not have (§ 10.4).
+
+## 11. Final runs (merge 6: conservation follow-up, 9b0f27f)
+
+**Merge 6.** 3d5baf0 merges fix/a3-p22-conservation at 9b0f27f; that branch's CI 50501547722
+passed every job. The merge brings tools, tests and docs only: Court decisions recognised and
+classified, range expansion, partial and target-context regression fixtures, and the no_act
+audit with three fates. There was no conflict. The integration's `inert` fate in
+`a3_conservation.py` merges beside the new no_act classifier, and its self-test passes.
+
+### 11.1 Two reconciliations and one limitation (conservation final review)
+
+Source: `eval/a3/p22/conservation/reconcile/final-review-reconciliation.json`.
+
+**Shared-span groups.** The packet preflight emits one label per sibling pair, which gives 9
+pairwise labels. Those labels form **7 groups**:
+- P009/P011;
+- P048/P049;
+- P072/P073;
+- P071/P075/P077;
+- P078/P080;
+- P154/P155;
+- P157/P158.
+
+They hold **8 excess records** (162 − 154). The three-record group P071/P075/P077 yields three
+pairwise labels but only two excess records.
+
+**no_act, mode A vs B.** There are 1,339 in A and 1,347 in B, a net difference of **+8**: 18 occur
+in A only and 26 in B only. The instruments are the same; mode B's Phase 0 re-extraction splits two
+of them into more records:
+- TV/2012/208 § 1 (2) e): 8 records in B against 5 in A (+3);
+- TV/2017/159: 8 structurally verified records against 3 (+5).
+
+The refused records of TV/2017/159, TV/2014/99 and TV/2018/125 occur in both modes under different
+record ids.
+
+**relevance_unresolved: an explicit historical-completeness limitation.** 625 records (51
+instruments) have the fate `relevance_unresolved`. For each of them the no_act audit can neither
+prove irrelevance nor find positive evidence that it concerns the Mt. It is a statement about the
+completeness of the historical record (the completeness property, `docs/a3/properties.md`):
+- it is kept separate from determination and costs none;
+- no unit is held for it;
+- the conservation check accounts it as a fate of its own, never `irrelevant`.
+
+### 11.2 Final runs (`eval/a3/p22/runs-final/`, engine 3d5baf0)
+
+The runner is `runs-final/p22_runs.py`. Every directory under `eval/a3/p22/runs/` is unchanged.
+- `p22int-{m}` is now the main configuration: it reads the Mth. changes of postponed sections as
+  pre-commencement wording (`--postponed pre`).
+- `p22int-nopre-{m}` is the earlier main configuration.
+- In A and B the inventory receives `--driver-manifest`; § 10.4 explains why.
+- The engine binary is the same throughout.
+- A full disk on the shared machine interrupted two consensus runs (p22int-C, p22int-noguard-A)
+  and two conservation checks mid-way. They were repeated from scratch (each run directory is
+  rebuilt), and every manifest records engine commit 3d5baf0.
+
+| Run | Engine | Events | Events SHA-256 | Manifest SHA-256 |
+| --- | --- | ---: | --- | --- |
+| p22int-A / B / C | 3d5baf0 | 345 / 345 / 383 | `e2d35136…` / `95c97ac0…` / `36093ceb…` | `2a035c5f…` / `22dff7e1…` / `6b3b3b27…` |
+| p22int-nopre-A / B / C | 3d5baf0 | 345 / 345 / 383 | `c0a6e14f…` / `80358bcf…` / `1c566e85…` | `3e601422…` / `c5322c5c…` / `5b2d79e9…` |
+| p22int-noconsensus-A / B / C | 3d5baf0 | 345 / 345 / 383 | as p22int | `b94d3227…` / `388db2bb…` / `19ec9dd4…` |
+| p22int-control-A / B / C | 3d5baf0 | 343 / 343 / 382 | `8085d82a…` / `ff653745…` / `04ba195a…` | `1da823b8…` / `eea2cee7…` / `65f5428c…` |
+| p22int-noguard-A / B | 3d5baf0 | 345 | as p22int | `859a5ce2…` / `544913bb…` |
+| p22int-guardonly-A / B | 3d5baf0 | 345 | `b3fc8bd8…` / `ac30b84b…` | `422bc722…` / `4b1835ec…` |
+| p22int-guardpartial-plain-A / B | 3d5baf0 | 369 | `4177c734…` / `dff16921…` | `1197bc2f…` / `e3248379…` |
+
+**Byte comparison** (`runs-final/bytecompare.json`). Each pair matches on events, base and all 144
+state files, byte for byte:
+- `p22int-nopre-{A,B,C}` against the earlier `runs/p22int-{A,B,C}` (the scored main runs);
+- `p22int-nopre-plain` against `runs/p22int-noconsensus`;
+- `p22int-noconsensus` and `p22int` against `runs/p22int-mthpre-plain` and `runs/p22int-mthpre`;
+- the three controls against `runs/p22int-control`.
+
+So neither the conservation follow-up nor the § 10 controls change any state: the new main
+configuration is exactly the measured `p22int-mthpre`.
+
+The guard-only and guard-partial events differ from the earlier runs for two reasons: they now
+include the pre-commencement reading, and the merged census classifies the Court decisions.
+
+**Conservation** (`a3_conservation.py check`, `runs-final/conservation/`; A and B identical):
+
+| Config | Unaccounted | Result | Mt-target records | Instructions | relevance_unresolved |
+| --- | ---: | --- | --- | --- | ---: |
+| **p22int** | 0 | **pass** | applied 230, held 109, inert 2; supplementary applied 1; superseded 1 | covered 324, inert 1 | 625 |
+| p22int-noconsensus | 0 | pass | applied 223, held 116, inert 2; supplementary 1; superseded 1 | covered 324, inert 1 | 625 |
+| **p22int-nopre** | 0 | **pass** | applied 228, held 111, inert 2; supplementary 1; superseded 1 | covered 324, inert 1 | 625 |
+| p22int-noguard | 0 | pass | as p22int | as p22int | 625 |
+| p22int-guardonly | 0 | pass | applied 106, held 233, inert 2; refused record guarded 1 | covered 323, guarded 1, inert 1 | 625 |
+| p22int-guardpartial-plain | 0 | pass | held 339, inert 2; supplementary held 1 | covered 301, guarded 24 | 625 |
+| p22int-control (int-all's inputs) | 2 | fail (expected) | applied 167, held 174 | covered 324, unaccounted 1 | 625 |
+
+The control fails only on the Phase 2.1 defect: TV/2016/49 § 10 b)'s refused record and its
+instruction.
+
+The irrelevance proofs number 66,880 in A and 67,161 in B. They are fewer than at the first run
+because the merged no_act classifier now gives 625 records the fate `relevance_unresolved`
+(§ 11.1).
+
+**Check tools on the final runs** (`runs-final/regress/`):
+
+| Tool | p22int-A, -B | p22int-nopre-A, -B | p22int-C, nopre-C | guard-only A |
+| --- | --- | --- | --- | --- |
+| `mt_p22_precommence_check.py` | 215 pre-commencement changes, 4 exits from repealed, 0 violations | 213, 4, 0 | 278, 3, 0 | – |
+| `mt_p22_held_force_check.py` | 47 held events, 7,366 unit-dates, 7,324 undetermined, 42 settled later, **0 violations** | 49, 7,458, 7,416, 42, 0 | 4, 123, 123, 0, 0 | 48, 76,124, 76,124, 0, 0 |
+| `mt_p22_silent_recheck.py` (score names: p22int-mthpre-{m} = p22int-{m}, p22int-{m} = p22int-nopre-{m}) | 465 effect present, 8 superseded, 0 absent | 437, 8, 0 | no items | – |
+
+The main configuration has 47 held events, two fewer than nopre's 49: 85. § (3) and (9) are now
+applied.
