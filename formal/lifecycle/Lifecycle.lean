@@ -3530,7 +3530,7 @@ theorem content_recovery (U : List Addr) d d' (E : Eng) (g : List Event) (e : Ev
     (hu : gUnc g = true) (hk : keepG g e.target = true) (hex : (E.u e.target).ex = true)
     (hs : covers E.sticky e.target = false) (hlive : live (E.u e.target).v.life = true)
     (hop : e.op = .reenact lbl pay) (hc : e.certain = true) (heff : e.eff.isSome = true) (hpre : e.pre = false)
-    (hlab : lastLabel e.target = some lbl) (hown : payOwn pay [] = none) :
+    (hlab : lastLabel e.target = some lbl) (hown : payOwn pay [] = none) (hfc : fcov E e.target = false) :
     ((stepN U d E g).u e.target).ex = true ∧ ((estepG U d' (stepN U d E g) [e]).u e.target).det = true := by
   have hst : stepN U d E g = norm U (markK E (targets g) (keepG g) (heldBlk g) d) := by
     simp only [stepN, estepG_held U d E g e.target hu hk]
@@ -3542,7 +3542,7 @@ theorem content_recovery (U : List Addr) d d' (E : Eng) (g : List Event) (e : Ev
   have hp : (payAt pay (e.target.drop e.target.length)).isSome = true := by
     obtain ⟨t0, h0⟩ := payAt_nil pay; simp [h0]
   exact (replacement_resolves U d' _ e lbl pay e.target hop hc heff hpre hex1 hl1 hlab (isPre_refl _) hp
-    (by simpa using hown) hs1).1
+    (by simpa using hown) hs1 (by rw [hst, norm_fcov, markK_fcov]; exact hfc)).1
 
 /-- **Existence is not recovered by "helyébe"** (design § 4,
 `existence_not_recovered_by_replace`): with the existence of a unit
@@ -3623,11 +3623,11 @@ theorem recovery_sound (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) :
     · intro h1 h2; exfalso
       split at h2
       · simp [markF_det, h1] at h2
-      · simp only at h2; split at h2 <;> simp [markK_det, h1] at h2
+      · split at h2 <;> simp [markK_det, h1] at h2
     · intro h1 h2; exfalso
       split at h2
       · simp [markF_ex, h1] at h2
-      · simp only at h2; split at h2 <;> simp [markK_ex, h1] at h2
+      · split at h2 <;> simp [markK_ex, h1] at h2
   | false =>
     simp only [Bool.false_eq_true, ite_false]
     split
@@ -3666,7 +3666,7 @@ theorem typed_frame (U : List Addr) d (E : Eng) (g : List Event) (a : Addr)
         | false => rfl
         | true => rw [fScope_covers g a hf] at ha; cases ha
       exact markF_out E g d a hs
-    · simp only; split <;> simp [markK, ha]
+    · split <;> simp [markK, ha]
 
 theorem addB_mem (bs : List Blk) (b k : Blk) (h : k ∈ bs) : k ∈ addB bs b := by
   unfold addB; split
@@ -4031,9 +4031,12 @@ theorem allowed_exists (U : List Addr) (E : Eng) (g : List Event) (c : St) : ∃
   | true =>
     refine ⟨c, c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
     cases hf : foG g with
-    | true => simp only [hu, hf, ite_true]; exact ⟨fun _ _ => rfl, fun _ => WEq_refl _⟩
+    | true =>
+      simp only [hu, hf, ite_true]
+      exact ⟨fun _ _ => by trivial, fun _ => WEq_refl _⟩
     | false =>
-      simp only [hu, hf, ite_true, Bool.false_eq_true, ite_false]; exact ⟨fun _ _ => rfl, fun _ _ => ⟨rfl, rfl⟩⟩
+      simp only [hu, hf, ite_true, Bool.false_eq_true, ite_false]
+      exact ⟨fun _ _ => by trivial, fun _ _ => ⟨rfl, rfl⟩⟩
   | false =>
     refine ⟨cstepG U c g, c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
     simp only [hu, Bool.false_eq_true, ite_false]; exact ⟨g, GRes_refl g, rfl⟩
@@ -4722,9 +4725,9 @@ theorem precommence_awaiting (U : List Addr) (s : St) (e : Event) (hpre : preOp 
     unfold preOp at hpre
     rcases hop with h | ⟨l, p, h⟩
     · cases hop' : e.op <;> rw [hop'] at h hpre <;> simp only [textOp] at h <;> (try cases h) <;>
-        cases hlf : (s e.target).life <;> simp_all [illScoped, unplaced, live]
+        cases hlf : (s e.target).life <;> simp_all [illScoped, unplaced, live] <;> (split at hpre <;> simp_all)
     · rw [h] at hpre
-      cases hlf : (s e.target).life <;> simp_all [illScoped, unplaced, live]
+      cases hlf : (s e.target).life <;> simp_all [illScoped, unplaced, live] <;> (split at hpre <;> simp_all)
   refine ⟨hl, ?_⟩
   rcases hop with h | ⟨l, p, h⟩
   · unfold effOp

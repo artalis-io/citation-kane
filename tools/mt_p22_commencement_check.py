@@ -61,8 +61,9 @@ def load_changes(p):
 
 
 def targets(e):
+    """An event's targets; a range is taken as its parent (every sibling it may reach)."""
     ts = e.get("targets") or [e.get("target")]
-    return [t if (t is None or isinstance(t, str)) else t["from"] for t in ts]
+    return [t if (t is None or isinstance(t, str)) else " ".join(steps(t["from"])[:-1]) for t in ts]
 
 
 def census(new, old):
@@ -94,6 +95,18 @@ def census(new, old):
     return out
 
 
+def prov(e):
+    """The source of an event's date: a commencement clause, or the record's (or ledger's)
+    commencement kind."""
+    p = e.get("provenance") or {}
+    if p.get("clause"):
+        return p["clause"]
+    c = p.get("commences")
+    if isinstance(c, dict):
+        return c.get("kind") or ""
+    return str(c or p.get("time") or "")
+
+
 def day(d, k):
     return (datetime.date.fromisoformat(d) + datetime.timedelta(days=k)).isoformat()
 
@@ -122,9 +135,7 @@ def boundary(new):
             chg_at.setdefault(c["address"], []).append(c)
         scope = [t for e in es for t in targets(e)]
         row = {"date": d, "events": len(es), "applied": sorted(applied - applied0),
-               "provenance": sorted({(e["instrument"], e["op"], (e.get("provenance") or {}).get("clause") or
-                                      ((e.get("provenance") or {}).get("commences") or {}).get("kind") or "")
-                                     for e in es}),
+               "provenance": sorted({(e["instrument"], e["op"], prov(e)) for e in es}),
                "held": sum(1 for e in es if not e["certain"]),
                "lifecycle_changed": 0, "lifecycle_explained": 0, "after_changed": 0,
                "determination_changed": 0, "determination_in_scope": 0, "commence": []}
@@ -144,7 +155,11 @@ def boundary(new):
             if x.get("own_determined", True) != y.get("own_determined", True) or \
                     x.get("in_force_determined", True) != y.get("in_force_determined", True):
                 row["determination_changed"] += 1
-                ins = any(under(t, k) for t in scope) or any(b.get("event") and any(
+                # in scope: under a target, or an ancestor of one whose payload's disputed words it
+                # may own (design § 11: the owner blockers of a chain reach the chain's top)
+                ins = any(under(t, k) for t in scope) or any(t and under(k, t) and any(
+                    b.get("code") == "ownership" for b in y.get("blockers") or []) for t in scope) or \
+                    any(b.get("event") and any(
                     b.get("event") == e["id"] for e in es) for b in y.get("blockers") or [])
                 ins = ins or not k.startswith("§")  # a container's end reaches its members (design § 13)
                 row["determination_in_scope"] += bool(ins)
@@ -166,7 +181,11 @@ def boundary(new):
             exc = e.get("except") or []
             reach = [k for k in s1 if any(under(t, k) for t in targets(e)) and not any(under(x, k) for x in exc)]
             aw = [k for k in reach if (s0.get(k) or {}).get("state") == "awaiting"]
-            ok_in = [k for k in aw if s1[k]["state"] == "in_force"]
+            # reached and awaiting the day before: in force on the day, unless an operation of the
+            # same day ended it first (a pre-commencement re-enactment dropping it: never)
+            ok_in = [k for k in aw if s1[k]["state"] == "in_force" or
+                     (s1[k]["state"] == "never_commenced" and any(c["to"] == "never_commenced"
+                                                                  for c in chg_at.get(k, [])))]
             kept = [k for k in s1 if any(under(x, k) for x in exc)]
             kept_ok = [k for k in kept if (s0.get(k) or {}).get("state", "absent") == s1[k]["state"]]
             c = {"event": e["id"], "certain": e["certain"], "effective": e.get("effective"),
