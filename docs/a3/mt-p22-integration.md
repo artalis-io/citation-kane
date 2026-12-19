@@ -1,0 +1,438 @@
+# A3 Phase 2.2: integration of the five workstream branches (receipt)
+
+Status: **experimental, development.** Dated 2026-12-19. Branch `feat/a3-p22-integration`, from
+db16743. No truth was read: no reader answers, no scores, no `eval/a3/p21/eval*`. The ledger
+reaches mode C only, as before; ledger v2 is read once more, as in the ownership breakdown, only
+to define the registered changed-provision population for the dimension tables (§ 6.3). Data
+(outside Git): `eval/a3/p22/runs/`.
+
+## 1. Merges
+
+Five signed `--no-ff` merges, in order, each reading the branch's receipt first (the fifth,
+conservation, was added during the integration):
+
+| # | Merge commit | Branch (head) | Receipt | Conflicts |
+| ---: | --- | --- | --- | --- |
+| 1 | b37f7e1 | fix/a3-p22-commencement (4682481) | `docs/a3/mt-p22-comm.md` | none (the base was db16743) |
+| 2 | ef5d3f6 | fix/a3-p22-mth (d548322) | `docs/a3/mt-p22-mth.md` | Lifecycle.lean, checks.json, driver.c, source-map.json, amend_apply.c, apply_mutants.py |
+| 3 | d2e263d | fix/a3-p22-ownership (be0bfba) | `docs/a3/mt-p22-own.md`, `mt-p22-own-breakdown.md` | Lifecycle.lean, checks.json, source-map.json |
+| 4 | e96f574 | fix/a3-p22-chapter (7d04ab1) | `docs/a3/mt-p22-chapter.md` | Makefile, Lifecycle.lean, checks.json, driver.c, source-map.json, apply.c, apply_mutants.py, mt_reconstruct_auto.py |
+| – | 617563e | integration commit | this receipt § 7 | `tools/mt_mth_inventory.py --postponed pre` (default unchanged) |
+| – | 02dee5b | integration commit | § 9 | CI: the A3 mutants in twelve shards |
+| 5 | 3df6181 | fix/a3-p22-conservation (2ce3d20; from 7d04ab1, its three commits) | `docs/a3/mt-p22-conservation.md` | none (tools and tests only; no C, no Lean) |
+| – | 292234d | integration commit | § 5.5 | conservation check: inventory-inert events (interaction) |
+
+`src/apply/apply.{c,h}`, `test/test_apply.c` and `LifecycleDefs.lean` merged textually in merges
+2 and 3 but were reviewed for meaning, not taken as merged.
+
+### 1.1 Resolutions
+
+Every resolution keeps both sides; none picks one.
+
+- **Lean, checks.json, apply_mutants.py**: unions. Every theorem, `axiom_free` entry and C mutant
+  of every branch is present (checked mechanically against each branch's checks.json and
+  apply_mutants list: nothing missing).
+- **Re-anchored mutant**: `commencement-boundary-exclusive` (checks.json and apply_mutants)
+  matched the schedule line `if (ev_date(&ev[i]) <= date)`, which the inventory changed to
+  `if (!ev[i].inert && ev_date(&ev[i]) <= date)`; it now mutates the merged line (still rejected
+  in comTable0, § 4).
+- **LifecycleDefs**: `opOfCode 7` is `.commence []` (the commencement's exceptions).
+- **driver.c**: an `L_ev` carries both the exceptions and the inventory; every table generator of
+  every branch kept, plus the integration tables (§ 2).
+- **LifecycleData.lean** regenerated from the merged C after each merge with the existing driver,
+  never hand-merged: after merge 2 `invRows` changed (each unit's report now carries `wd`); after
+  merge 3 the export was byte-identical (no row reads the reference word "rész"); after merge 4
+  `memRows1` changed (`wd`). New tables `invComRows` (336) and `invHistRows` (28).
+- **apply.c (merge 4)**: the inventory gate and historical membership's `made_at` sit side by
+  side; `cik_ap_prepare` runs the gate first, then `made_at`, so a held event without timing
+  counts from its promulgation in both.
+- **mt_reconstruct_auto.py**: `--commencement` with `--supplement` and `--guard`; both manifests'
+  sections kept. The supplement's records also reach the commencement reader's candidate filter
+  (no 298. § record among them: no effect).
+- **test/amend_apply.c**: the event format documents `except`, `force_only` and `inventory`.
+- **Makefile**: both self-tests (consensus, structural extraction).
+- **Source map**: `apply.c` and `split.c` hashes recorded with `tools/formal.py --review` after
+  review of each change.
+
+## 2. Interactions, proved
+
+Each interaction found while merging is resolved model first: the Lean statement, then the C,
+then a correspondence table exported from the merged C and a C mutant the table rejects.
+
+### 2.1 Commencement × inventory gate (merge 2)
+
+**Found:** the model's gate `prepI` holds an event with `co := false`; the driver gives the C
+`co` as both `content_only` and `force_only`, but `cik_ap_inv_apply` cleared only
+`content_only`. A held COMMENCE of unresolved date would have kept the date-only doubt in the C
+(`markF`: wording kept) and lost it in the model (`markK`: wording dropped). The C is changed to
+the model: a held commencement's doubt is operation-level. This is the sound direction: the
+inventory did not establish the operation, target or payload, so "only the date is doubtful"
+does not hold.
+
+| Theorem | Statement |
+| --- | --- |
+| `invComTable` | 336 rows exported from the merged C: the general commencement dated or of unresolved date (date-only doubt), with no exception or § 2 excepted, through the inventory (none, transitional, commencement instruction, unclassified; all four components or the timing missing), then none or a pre-commencement change of the excepted § 2 with all four components or without timing; days 1, 2, 3, 5 (axiom-free) |
+| `gate_hold_not_force` | a held event is never a date-only commencement (`foEv` false) |
+| `gate_apply_keeps` | an applied event passes unchanged (exceptions, date-only doubt, date) |
+| `gate_keeps_exceptions` | the gate never changes a commencement's exceptions |
+| `force_needs_evidence` | an inventoried event still date-only after the gate is of the amendment or commencement class with all four components |
+| `dims_sound_inv` | the three dimensions (existence, wording, entry into force) stay sound through the gate (`runI`), from `dims_sound` |
+| `witness_inventory_commence` | non-vacuity (axiom-free): inventoried general commencement = plain; date-only doubt kept as commencement instruction (wording known), lost when unclassified, nothing commenced when transitional; a pre-commencement change of the excepted § 2 applies (awaiting, new wording) and without timing is held `[held, time]`; a change inside the unresolved reach is `input` and leaves it wholly uncertain; a transitional repeal leaves § 2 determined |
+
+Already general and carried over: `inert_unchanged` (an inert event anywhere, including under an
+unresolved commencement, leaves the run unchanged), `gate_keeps_event`, `missing_time_unresolved`.
+
+C mutant `held-commencement-keeps-force-only` (drop `e->force_only = false` on hold): rejected in
+`invComTable` (local, 963 s); also in apply_mutants against a new test_apply case (an inventoried
+date-only commencement of § 2 as commencement instruction / unclassified / transitional).
+
+New hypothesis: none in the existing theorems. `dims_sound_inv` assumes the concrete base equals
+the engine's (`heq`), as `dims_sound` does with no ownership input.
+
+### 2.2 Consensus × the dimensions (merge 3)
+
+With per-section commencement a state line also carries `wording_determined`, `in_force` and
+`in_force_determined`. The consensus tool compared only the registered fields and copied the
+first admissible replay's line, so it could have reported a dimension one replay leaves
+undetermined or gives otherwise. **Change**: `tools/mt_p22_consensus.py` KEYS include the three
+dimensions (agreement on more fields can only narrow). Theorem `consensus_replay_dims_sound`: a
+wording, or an entry into force, that every admissible replay determines and agrees on is the
+truth's when the truth resolves one replay (from `dims_sound` and `own_text_sound`; no new
+hypothesis beyond `consensus_replay_sound`'s). Self-test: 4/4 planted mutants still rejected. On
+the corpus the change determines exactly what the ownership branch's consensus did (§ 5.2).
+
+### 2.3 Historical membership × inventory × commencement (merge 4)
+
+**Found (1):** `made_at` (a unit can exist from the earliest insertion that can create it) read
+every event, the inert ones too; the model's `mayExist` reads the run's events, which are the
+gated ones (`invPrep`). An inert insertion would have made a possible member in the C (end
+refused) and none in the model (end applied). The C now skips inert events in `made_at`.
+
+**Found (2):** `trEv` nested an event's target with the layout but not a commencement's
+exceptions, while the C's exceptions are flat addresses: under a container layout the model
+ignored an exception the C honours. `trEv` now nests the exceptions. An exception naming a
+container would mean different things (C: the heading only; nested model: its members); the C
+now refuses such an event (`cik_ap_prepare`, INVALID_ARGUMENT) rather than guess. The regime
+reader produces section exceptions only (§§ 53, 115–131, 133, 148–152).
+
+| Theorem | Statement |
+| --- | --- |
+| `invHistTable` | 28 rows exported from the merged C (14 cases, days 2 and 6): an insertion before a chapter's repeal read as transitional (inert: end applies), as amendment with all four (possible member: refused), without timing promulgated after / before the end (applied / refused), unclassified (held, timing kept: refused); the end itself as repeal with all four (applied), as amendment (held: members covered), transitional (inert), without timing (held, unresolved: members covered); members awaiting commencement (§ 2 excepted) ended (never commenced) and § 2's own later commencement changing nothing; an end under an unresolved commencement of the act (members ended, wording known, entry into force unknown), with § 2 excepted; a held pre-commencement change of § 2 before the end (axiom-free) |
+| `inert_creates_nothing` | an inert event changes no end's possible members (`possD`) |
+| `inert_trEv_unchanged` | the whole translated run is the run without the inert event |
+
+C mutant `inert-insertion-creates-member` (made_at reads inert events): in checks.json
+(invHistTable) and apply_mutants (test_apply: an inert insertion before a chapter repeal; the
+container-exception refusal is a test_apply case too).
+
+The interactions the coordinator named, "a held or inert inventory event under an unresolved
+commencement" and "a container end on members awaiting commencement or inventory-held", are rows
+of `invComTable` and `invHistTable` and cases of the two witnesses; "the gate's events carrying
+the new wd/in_force dimensions" is `dims_sound_inv` plus the `wd` field every exported row now
+carries.
+
+## 3. Theorem and mutant union
+
+| | db16743 | +commencement | +mth | +ownership | +chapter | integration | total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| theorems (checks.json) | 79 | +23 | +12 | +9 | +10 | +11 | **144** |
+| axiom-free | 32 | +6 | +3 | 0 | +2 | +3 | **46** |
+| C mutants (formal) | 28 | +9 | +8 | 0 | +7 | +2 | **54** |
+| apply_mutants | 65 | | | | | | **86** (all rejected) |
+
+Integration theorems (11): `invComTable`, `gate_hold_not_force`, `gate_apply_keeps`,
+`gate_keeps_exceptions`, `force_needs_evidence`, `dims_sound_inv`, `witness_inventory_commence`,
+`consensus_replay_dims_sound`, `invHistTable`, `inert_creates_nothing`, `inert_trEv_unchanged`.
+Integration mutants (2): `held-commencement-keeps-force-only`, `inert-insertion-creates-member`.
+Mutants per table: comTable0 8, oneTable0 7, memTable1 7, ownTable0 6, gateTable 5, typTable0 4,
+memTable0 3, invTable 3, twoTable0 2, typTable1 2, one each for twoTable1–4, oneTable1,
+invComTable, invHistTable. `tools/test_formal_shards.py`: 54 mutants over 8 shards, each once.
+
+## 4. Formal results (local, macOS arm64, Lean 4.19.0, shared lock, RSS cap 6 GB)
+
+| Tree | Check | Result |
+| --- | --- | --- |
+| b37f7e1 (merge 1) | tree identical to 4682481, whose receipt records the run | – |
+| ef5d3f6 (merge 2) | `formal.py --area lifecycle --no-mutants` | pass: Defs, Data (regenerated = C export), Lifecycle.lean 927 s (peak 2.3 GB), axioms, differential 100,000 cases 0 disagreements |
+| ef5d3f6 | mutants 31/46 `commencement-boundary-exclusive` (re-anchored), 46/46 `held-commencement-keeps-force-only` (new) | rejected in comTable0 (499 s), in invComTable (963 s) |
+| ef5d3f6 | `formal.py --area destructive` (Phase 0b) | pass, all 7 mutants rejected |
+| d2e263d (merge 3) | `--no-mutants` | pass: Lifecycle.lean 1,507 s, axioms, differential 0 disagreements |
+| 617563e (merge 4 + tool option) | `--no-mutants` | pass: Lifecycle.lean 1,244 s (peak 2.2 GB), axioms (46 axiom-free), differential 0 disagreements |
+| 617563e | mutant 54/54 `inert-insertion-creates-member` (new) | rejected in invHistTable (1,187 s) |
+| 3df6181, 292234d (merge 5, conservation tool) | no C, Lean or source-map change (tools and tests only); `make check` incl. the conservation self-test with the new inert case, the guard cases and the regression fixture | pass |
+| 617563e | `make check` (apply_mutants 86/86, test_formal_shards, consensus self-test 4/4, structural self-test 18, test_mth_inventory), `make lint`, `make abi-check`, `make abbrev-check`, `make CC=gcc-14 BUILD=build/gcc14` | all pass |
+
+The integration theorems were first checked against the compiled merge-2 model in scratch files,
+then in the files themselves. The other 51 C mutants run in CI's shards (§ 9): they were rejected
+on their branches, and their tables were regenerated here.
+
+## 5. Runs and census
+
+Runner `eval/a3/p22/runs/p22_runs.py` (copied from `p21/runs/p21_runs.py`, which is unchanged;
+INT = this worktree; it refuses a dirty tree and builds `amend-apply`). Every run at engine commit
+617563e except `p22int-guardpartial` (292234d). Merge 5 changes the A/B driver (the guard by
+attribution); every A/B plain configuration was rerun at 3df6181 (`runs/recheck/`): events, every
+state file and the engine binary are byte-identical, so the 617563e runs stand for the merged
+tree (C's driver is unchanged). Each run uses the corrected base split by the merged engine and
+the 48 dates of `p21/runs/dates.txt`; each `run-manifest.json` has the engine commit and tree, binary, base, driver, inputs (records
+or ledger, supplement), inventory, consensus, events, census and every state file's SHA-256.
+Censuses: `p22_census.py` (every registered field; transitions; determined value changes; the
+entry-into-force dimension; the scope census's silent count; every unit-date with its address),
+written by `p22_report.py` to `census/*.json` and `CENSUS.json`; dimensions `p22_dims.py` →
+`DIMS.json`.
+
+Supplements: `a3_structural.py records` against the Phase 0b records (A) and the B+0b records
+(B) give the same single record as the chapter workstream's (byte-identical), and the census with
+it: 326 Mt. instructions, 325 covered by records, 1 by the supplement, **0 uncovered** (without
+it: 1, TV/2016/49 § 10 b).
+
+| Config | Inputs | Events | Events SHA-256 | Manifest SHA-256 |
+| --- | --- | ---: | --- | --- |
+| p22int-control-A / B / C | int-all's | 343 / 343 / 382 | `8085d82a…` / `ff653745…` / `04ba195a…` (= int-all's) | `7a6dda03…` / `a76d186c…` / `4c0f225f…` |
+| p22int-noconsensus-A / B / C | everything but consensus | 345 / 345 / 383 | `c0a6e14f…` / `80358bcf…` / `1c566e85…` | `8cf7e7c0…` / `7f8154a3…` / `38198499…` |
+| p22int-A / B / C | everything | as above | as above | `ebed56ba…` / `b49293e1…` / `1a79c134…` |
+| p22int-noguard-A / B | p22int without `--guard` | 345 | `c0a6e14f…` / `80358bcf…` | `a3274ca2…` / `b848b1c6…` |
+| p22int-guardonly-A / B | p22int without `--supplement` | 345 | `91ae4493…` / `c37116a9…` | `7f12819d…` / `36f3ba6e…` |
+| p22int-mthpre-A / B / C | p22int + `--postponed pre` | 345 / 345 / 383 | `e2d35136…` / `95c97ac0…` / `36093ceb…` | `78d36845…` / `25805e1e…` / `cfd80fc6…` |
+| p22int-guardpartial-plain-A / B | noconsensus + `--guard-partial` (3df6181 / 292234d) | 369 | `57f2bf17…` / `b40f8b1d…` | `cdb51d37…` / `bffe4d1e…` |
+
+`p22int-{m}`: `--commencement sections`; the Mth. inventory (`mt_mth_inventory.py`); Phase 0b (A:
+`eval/a3/phase0b/run/records.jsonl`, B: `eval/a3/p22/mth/corpus-B-phase0b/run/records.jsonl`; C has no
+record input); the split correction (engine); A/B: `--supplement` and `--guard`; consensus by
+replay over the plain run. C takes neither `--supplement` nor `--guard`: both read the automatic
+path's records (chapter receipt § 2.3–2.4).
+
+### 5.1 Control
+
+`p22int-control-{m}` reproduces `int-all-{m}`'s events byte for byte. Its states differ by
+exactly the two engine corrections the merge brings, and by nothing else (checked by comparing
+the control with each branch's single-correction run):
+
+| Mode | vs int-all | = split correction (vs `own/split-{m}`: 0 left) | = container marking (vs `chapter/engine-{m}`, `chapter/C`: 0 left) |
+| --- | --- | --- | --- |
+| A, B | 188 unit-dates (6 units) undetermined → determined, 136 new unit-dates (4 units), 670 (19) determined → undetermined, 210 (14) absent units now reported; 0 determined values changed | 88. § (1) a), 109. § (2) b), 109. §, 109. § (2), 109. § (3) b), 61. § (4) c); new 88. § (1) b), 109. § (2) c), 109. § (3) c), 61. § (4) d) | the 19 members of `alcim:5`, `alcim:76` held title changes; 14 absent universe units the held events now cover; 25 unit-dates of § 10 (5) from 2019-04-26 (in force → absent, undetermined: its insertion now `input`) |
+| C | 188 (6), 136 (4), 330 (12), 210 (14); 0 | same | the 12 units of the chapter receipt |
+
+### 5.2 Census against int-all (unit-dates over 48 dates; units in brackets)
+
+| Config | undet → det | det → undet | determined value changed | in-force changed | appeared / disappeared | silent (scope) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| control-A, -B | 188 (6) | 670 (19) | 0 | 25 (1) | 346 / 0 | 0 |
+| noconsensus-A, -B | 9,055 (231) | 677 (26) | 1,574 (164) | 4,682 (255) | 346 / 443 | 0 |
+| **p22int-A, -B** | **9,203 (239)** | **677 (26)** | **1,574 (164)** | **4,815 (261)** | 346 / 443 | **0** |
+| noguard-A, -B | 9,203 (239) | 677 (26) | 1,574 (164) | 4,815 (261) | 346 / 443 | 0 |
+| guardonly-A, -B | 3,168 (219) | 49,399 (1,685) | 117 (117) | 5,295 (336) | 2,141 / 258 | 0 |
+| mthpre-A, -B | 9,387 (243) | 670 (19) | 1,574 (164) | 4,815 (261) | 346 / 443 | 0 |
+| control-C | 188 (6) | 330 (12) | 0 | 0 | 346 / 0 | 0 |
+| noconsensus-C | 188 (6) | 330 (12) | 123 (123) | 126 (126) | 346 / 0 | 0 |
+| **p22int-C** | **328 (13)** | **330 (12)** | **123 (123)** | **259 (132)** | 346 / 0 | **0** |
+| mthpre-C | = p22int-C | | | | | |
+
+B equals A in every count (as on every branch). **Determined value changes, all explained**
+(`census/int-all-*__p22int-*.json`, every address and date):
+- 1,457 unit-dates (47 units) in force → repealed from 2016-09-01: TV/2016/49 § 10 b), chapter
+  XVII (`fejezet:XVII`, `alcím:101`, §§ 223–226, § 227 (1) a), c), d), (2), (2) a)–b), (4), (4)
+  a)–c)), the chapter receipt's repair (A/B only; C already had it from the ledger);
+- 117 (A/B) / 123 (C) unit-dates in force → awaiting on 2012-07-01: §§ 53, 115–131, 133, 148–152
+  (126 units; the other 9 in A/B and 3 in C are among them but undetermined, below).
+No other determined unit changes value in any configuration.
+
+### 5.3 Each branch's effect reproduces in the merged runs
+
+| Effect (A; B identical) | Branch run vs int-all | In p22int-A vs int-all |
+| --- | --- | --- |
+| commencement: unit-dates in force → awaiting on 2012-07-01 | 126 (117 determined) | 126 (117 determined; undetermined: §§ 53, 53 (2), 122, 122 (2), 126, 126 (2) held Mth. changes, § 115 (2) g), § 123 (5) c), § 129 (1) c)) |
+| inventory: units newly determined | 225 units, 8,867 unit-dates; 7 to uncertainty; 443 absent unit-dates gone | all 8,867 present (0 missing); the same 7; the same 443 |
+| split correction | 188 + 136 new | same |
+| consensus | 148 unit-dates (299. § n)–s), 146. §, 115. §; 109. § decided by the split) | 148, the same units and dates (p22int vs noconsensus) |
+| structural repeal | 47 units / 1,457 determined repealed; 6 § 227 units repealed undetermined | 47 / 1,457 the same; § 227 see below |
+| container marking | 19 units / 670 | the same 19 / 670 |
+
+C: commencement 126 (123 determined), split 188 + 136, consensus 140 (299. § n)–s), 146. §),
+container 12 / 330; the inventory changes nothing in C, as on its branch.
+
+**Interaction effects.** Every count is additive: undet → det 9,203 = 8,867 (inventory) + 188
+(split) + 148 (consensus); det → undet 677 = 7 + 670; value changes 1,574 = 117 + 1,457; in-force
+changes 4,815 = 126 + 2,888 + 133 + 1,668; in C 328 = 188 + 140, 259 = 126 + 133. One interaction
+changes values beyond any single branch: **§ 227, (1), (1) b), (3), (3) a)** — undetermined in force
+in int-all, determined in force from 2012-07-01 by the inventory (its re-enactments resolve their
+ownership), repealed and undetermined from 2016-09-01 by the structural repeal alone — are in
+p22int determined **repealed** from 2016-09-01 (5 units × 31 dates = 155 unit-dates, counted in the
+inventory's 8,867). Only § 227 (3) b) stays undetermined. The chapter receipt's "6 more § 227
+units repealed but undetermined" is therefore 1 in the cumulative run. Commencement × inventory:
+the Mth. changes of §§ 53 (2), 122 (2), 126 (2) are held without timing (withheld), so those 6
+units are undetermined on 2012-07-01 although commencement made them awaiting (§ 7 removes 4).
+
+### 5.4 The guard (A/B)
+
+- **Collateral cost of the guard in p22int: zero.** With the supplement the guard finds 0
+  uncovered instructions, so `p22int-noguard-{A,B}`'s events are byte-identical to `p22int`'s and
+  every state file is identical (0 unit-dates differ).
+- **Failure path** (`p22int-guardonly`, no supplement): the uncovered TV/2016/49 § 10 b) becomes an
+  UNKNOWN on the act from 2016-09-01: against p22int, 54,819 unit-dates (1,886 units) determined →
+  undetermined, 0 the other way; determination at every date from 2016-09-01 is 0 (cutoff 0 / 1,567
+  registered units). Before 2016-09-01 nothing differs. Sound and deliberately expensive, as the
+  chapter receipt describes; the container uncertainty propagation stays conservative.
+- **`--guard-partial`** (`p22int-guardpartial-plain-{A,B}`, extra; the consensus replay was
+  stopped after 45 minutes: under a whole-act UNKNOWN every replay carries the same hold, so it
+  cannot add a determination): 24 instructions guarded (the conservation branch had 23).
+  Determination is **zero from 2012-06-30**, not from 2013-07-31 as on the conservation branch:
+  against p22int-noconsensus 83,080 unit-dates (2,007 units) determined → undetermined; at the
+  cutoff 0 of 1,567, changed 0 of 598; over the grid only 2012-01-06 keeps any (1,429).
+  **Interaction:** the 24th instruction is TV/2012/86 § 15 (1). Phase 0b refuses its two records,
+  which makes the instruction partial under `--guard-partial` (on the conservation branch the
+  frozen records were certain, so it was covered). Its guard UNKNOWN (instrument TV/2012/86) then
+  passes through the Mth. inventory, which has no provision for a guard event and classes it
+  `unclassified`: held, and without established timing its time is removed (the gate), so it
+  counts from the Mth.'s promulgation (2012-06-28) instead of the pipeline's 2012-07-01. Both
+  layers are sound (they only widen uncertainty), but `--guard-partial` turns a provision the
+  inventory shows changes no Mt. text (transitional) into a whole-act hold. Not in the main
+  configurations.
+
+### 5.5 Conservation (merge 5) and TV/2012/86 § 15 (1)
+
+`tools/a3_conservation.py check` (records, supplement, index, run; `p22/runs/conservation/`) on
+every A/B configuration. **Interaction found:** in the integration the Mth. inventory classes
+TV/2012/86 § 15 (1) as transitional, so its two REPEAL events are inert: never scheduled
+(`cik_ap_inv_gate`; `nondestructive_class_inert`), their units determined. The check, which does
+not know the inventory, called that a silent hold and failed p22int-A/B (3 unaccounted: the two
+records and the instruction). It now gives an inventory-inert event the fate `inert` and an
+instruction whose covering records are all inert the fate `inert` (292234d; self-test: any other
+unapplied event on a determined unit stays unaccounted).
+
+| Config (A; B identical) | Unaccounted | Result | Fates (records; instructions) |
+| --- | ---: | --- | --- |
+| **p22int** | 0 | **pass** | applied 228, held 111, inert 2, supplement applied 1, refused record superseded 1; covered 324, inert 1 |
+| **p22int-noconsensus** | 0 | **pass** | applied 221, held 118, inert 2, supplement 1, superseded 1; covered 324, inert 1 |
+| p22int-noguard | 0 | pass | as p22int |
+| p22int-mthpre | 0 | pass | applied 230, held 109, inert 2, supplement 1, superseded 1; covered 324, inert 1 |
+| p22int-guardonly | 0 | pass | applied 104, held 235, inert 2, refused record guarded 1; covered 323, guarded 1, inert 1 |
+| p22int-guardpartial (plain) | 0 | pass | held 339, inert 2, supplement held 1, superseded 1; covered 301, guarded 24 |
+| p22int-control (int-all's inputs) | 2 | fail (expected) | exactly the Phase 2.1 defect: TV/2016/49 § 10 b)'s refused record and its instruction, neither guarded nor superseded (the conservation receipt's `plain`) |
+
+The census is 325 instructions with the merged guard (324 covered + § 15 (1)).
+
+**TV/2012/86 § 15 (1)** (the two false repeals of Mt. § 276 (2)–(3)), in p22int-A and -B:
+
+| Record (Phase 0b / B+0b records) | Event | Phase 0b | Inventory gate | Engine |
+| --- | --- | --- | --- | --- |
+| `1d76350d…`, REPEAL § 276 (2) | `1d76350d…` | refused (`verify_carrier`: the destructive verb's subject is not the Mt. unit), event held `held:refused` | class `transitional` (15. § (1): every Mt. designation a criterion, "alapján"), **inert** | never scheduled (`2 inert` in every engine log) |
+| `c03b9af1…`, REPEAL § 276 (3) | `c03b9af1…` | same | same | same |
+
+Both layers act independently: either alone keeps the repeals out (Phase 0b makes them uncertain,
+the gate removes them). With 85. § (39) applied, § 276 (2), (3) are determined in force with its
+text in p22int (the Mth. receipt's § 4.2). In the frozen inputs (control) the two records are
+certain and held behind another event.
+
+## 6. Three dimensions, all provisions and changed provisions
+
+Population (`p22_dims.py`): the registered measure's (the Phase 2 universe's units present at a
+grid date, a determined dead unit excluded; a title unit by `own_determined`); "changed": a dated
+ledger v2 operation effective by the date on the unit, an ancestor or, for an inserted unit, a
+descendant, exactly as `tools/mt_phase2_score.py` and the ownership breakdown define it (ledger v2
+read for this population only, SHA-256 checked; it never reaches an engine). Columns: n; registered
+(the registered determination); **wording** (`wording_determined`: the unit's own text, title and
+liveness); **lifecycle** (`in_force_determined`: entry into force); **existence**
+(`existence_determined`). Phase 2.1 runs have no wording or lifecycle field ("–"). Counts, not
+scores: no truth was read.
+
+At the cutoff grid date (2026-12-31):
+
+| Run | all: n | reg. | wording | lifecycle | existence | changed: n | reg. | wording | lifecycle | existence |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| int-all-A (= B) | 1,529 | 1,195 | – | – | 1,232 | 560 | 251 | – | – | 263 |
+| control-A (= B) | 1,528 | 1,184 | 1,168 | 1,219 | 1,219 | 559 | 239 | 223 | 250 | 250 |
+| noconsensus-A (= B) | 1,478 | 1,244 | 1,219 | 1,294 | 1,294 | 510 | 300 | 275 | 326 | 326 |
+| **p22int-A (= B)** | 1,478 | **1,250** | **1,225** | **1,300** | **1,300** | 510 | **306** | **281** | **332** | **332** |
+| noguard-A (= B) | = p22int-A | | | | | | | | | |
+| guardonly-A (= B) | 1,567 | 0 | 0 | 0 | 0 | 598 | 0 | 0 | 0 | 0 |
+| mthpre-A (= B) | 1,478 | 1,252 | 1,227 | 1,302 | 1,302 | 510 | 308 | 283 | 334 | 334 |
+| guardpartial-plain-A (= B) | 1,567 | 0 | 0 | 0 | 0 | 598 | 0 | 0 | 0 | 0 |
+| int-all-C | 1,482 | 1,253 | – | – | 1,310 | 514 | 310 | – | – | 342 |
+| control-C | 1,481 | 1,249 | 1,225 | 1,304 | 1,304 | 513 | 305 | 281 | 336 | 336 |
+| noconsensus-C | 1,481 | 1,249 | 1,225 | 1,304 | 1,304 | 513 | 305 | 281 | 336 | 336 |
+| **p22int-C** (= mthpre-C) | 1,481 | **1,255** | **1,231** | **1,310** | **1,310** | 513 | **311** | **287** | **342** | **342** |
+
+Summed over the 12 grid dates:
+
+| Run | all: n | reg. | wording | lifecycle | existence | changed: n | reg. | wording | lifecycle | existence |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| int-all-A | 18,121 | 14,792 | – | – | 15,236 | 4,652 | 1,676 | – | – | 1,767 |
+| control-A | 18,114 | 14,709 | 14,594 | 15,129 | 15,129 | 4,645 | 1,576 | 1,461 | 1,660 | 1,660 |
+| noconsensus-A | 17,688 | 15,610 | 15,395 | 16,188 | 16,188 | 4,226 | 2,484 | 2,269 | 2,726 | 2,726 |
+| **p22int-A** | 17,688 | **15,642** | **15,427** | **16,220** | **16,220** | 4,226 | **2,516** | **2,301** | **2,758** | **2,758** |
+| guardonly-A | 18,359 | 6,864 | 6,807 | 7,087 | 7,087 | 4,806 | 645 | 588 | 711 | 711 |
+| mthpre-A | 17,688 | 15,664 | 15,449 | 16,242 | 16,242 | 4,226 | 2,538 | 2,323 | 2,780 | 2,780 |
+| guardpartial-plain-A | 18,704 | 1,429 | 1,429 | 1,467 | 1,467 | 4,912 | 0 | 0 | 0 | 0 |
+| int-all-C | 17,635 | 15,847 | – | – | 16,505 | 4,173 | 2,738 | – | – | 3,043 |
+| control-C | 17,628 | 15,814 | 15,595 | 16,448 | 16,448 | 4,166 | 2,688 | 2,469 | 2,986 | 2,986 |
+| **p22int-C** | 17,628 | **15,846** | **15,627** | **16,480** | **16,480** | 4,166 | **2,720** | **2,501** | **3,018** | **3,018** |
+
+Reading: n falls in A/B (1,529 → 1,478) because the 47 chapter XVII units and the 443 absent
+unit-dates become determined dead and leave the population. **Lifecycle equals existence in every
+run**: on the corpus the commencement regime is established (no unresolved `force_only`
+commencement, `fsticky` empty), so entry into force is known exactly where the lifecycle is. Wording
+is below registered by 16–25 units: the registered measure counts a unit whose full text is
+determined although its own wording is a possible owner of disputed closing words inside it
+(`cik_ap_full_det`); `wording_determined` is the unit's own wording, which stays open there.
+
+## 7. The Mth. 85. § (3), (9), (10) interaction (`p22int-mthpre-{m}`)
+
+The Mth. workstream withheld the timing of 85. § (3), (9), (10) because their targets (Mt. 53. §
+(2), 122. § (2), 126. § (2)) lie in sections 85. § (47) postpones to 2013-01-01, which it did not
+apply. With per-section commencement merged the postponement is applied: those sections await
+until 2013-01-01. The changes are "… a következő szöveggel lép hatályba" (pre-commencement
+REENACTs) and the Mth. itself takes effect on 2012-07-01 (87. § (1); 85. § is not among its
+exceptions), so each change sets the wording of an awaiting unit on 2012-07-01, which then enters
+into force with it on 2013-01-01.
+
+**Feasible and sound under the wording dimension.** `mt_mth_inventory.py --postponed pre` (new
+integration option; default unchanged; self-test added) keeps the timing of such a change when it
+is a pre-commencement change whose date (2012-07-01) is before its target's postponed date
+(2013-01-01), recording `time_postponed_target`; the engine applies it only if the target awaits
+on that date (`precommence_awaiting`; otherwise refused `state`, uncertain). It never claims
+entry into force: the units stay `not_yet` until 2013-01-01.
+
+Outcome in A and B: 85. § (3) and (9) become certain (all four components, no other blocker);
+(10) stays held (its payload repair). Census of `p22int-mthpre-{A,B}` against `p22int-{A,B}`:
+**+191 unit-dates (7 units) undetermined → determined, nothing else**: §§ 53, 53 (2), 122,
+122 (2) at all 47 dates from 2012-06-30 (on 2012-07-01 awaiting with the Mth. wording, from
+2013-01-01 in force), and the act, § 126, § 126 (2) on 2012-06-30 only (the held changes no longer
+count from the Mth.'s promulgation once their date is known). 0 determined values changed, 0
+in-force changes, 0 determined → undetermined (the 7 of § 5.3 disappear). Mode C: no state changes
+(the ledger already applies these operations on 2012-07-01; with the option the inventory merely
+agrees on their time, so the events differ only in that annotation).
+
+It is kept out of `p22int-{m}`. It is the same reading as the commencement receipt's open point
+(§ 7 there: pre-commencement changes of excepted sections dated by the general date) and needs the
+same decision (§ 8).
+
+## 8. Limits and decisions
+
+1. **Pre-commencement changes of postponed sections** (commencement receipt § 7; § 7 here). Mode C
+   (ledger) and `p22int-mthpre` date them on 2012-07-01, the wording of an awaiting unit; A/B in
+   `p22int` hold them. Adopting `--postponed pre` in the main A/B configuration needs your
+   decision.
+2. **Container exceptions of a commencement** are refused by the C (§ 2.3) and not modelled; the
+   regime reader produces none.
+3. **Guard** stays whole-act; its collateral cost is zero only because the supplement covers the
+   one gap. A future uncovered instruction costs all determination from its date (§ 5.4).
+4. **Mutant coverage locally**: the three new or re-anchored mutants were run here; all 54 run in
+   CI's shards. CI's first run on 617563e had four A3 mutant shards cancelled at the 90-minute job
+   limit (seven mutants each); they now run in twelve shards (§ 9).
+5. **`--guard-partial`** stays off in the main configurations (coordinator's instruction); its
+   cost is measured in `p22int-guardpartial` (§ 5.4). Making it part of `--guard` is your decision
+   (conservation receipt § 7).
+6. **Conservation check × inventory**: the check now trusts the inventory's `transitional` and
+   `reference` classes (§ 5.5). A misclassified real change would then be accounted `inert`
+   rather than unaccounted; the guard against it is the inventory's own rule order and
+   exhaustive listing (Mth. receipt § 7).
+7. The four missing gazette issues remain explicit corpus limitations; local determination stays
+   separate from corpus completeness. Nothing here was scored.
+
+## 9. CI
+
+| Commit | Run | Result |
+| --- | --- | --- |
+| 617563e (the four merges, the inventory option) | 50458740825 | cancelled: every build, test, sanitizer and Windows job, `formal (A3)` (proofs), A2c, A2c.5, A2c.6, qualify and A3 mutant shards 2, 4, 7, 8 passed; shards 1, 3, 5, 6 were cancelled at the 90-minute job limit (every mutant they reached was rejected: 6, 4, 6 and 5 of 7; no mutant survived) |
+| 292234d + this receipt (twelve mutant shards, merge 5, the conservation interaction) | see the report | |
