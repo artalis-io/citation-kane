@@ -285,4 +285,7 @@ level, held reason, time; no gazette text.
 
 ## 8. CI
 
-CI_PLACEHOLDER
+| Commit | Run | Result |
+| --- | --- | --- |
+| 7bbdbcf (first push; with b782666) | 50461417985 | success, all jobs (host, Windows native, thread sanitizer, formal incl. the eight A3 mutant shards) |
+| this receipt update | see the final report | |
