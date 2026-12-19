@@ -324,6 +324,27 @@ the gate removes them). With 85. § (39) applied, § 276 (2), (3) are determined
 text in p22int (the Mth. receipt's § 4.2). In the frozen inputs (control) the two records are
 certain and held behind another event.
 
+### 5.6 End-to-end regression: TV/2012/86 § 15 (1)
+
+`tools/a3_p22_regress_15_1.py` (new; needs the run data, so it is a recorded tool run, not part of
+`make check`): `--engine build/amend-apply --dates p21/runs/dates.txt --run p22int-A --run p22int-B
+--run p22int-C --out eval/a3/p22/runs/regress/15-1.json`: **pass**.
+
+| Case (A and B identical) | § 15 (1) events applied | Stopped by | § 276 (2), (3) at 2026-12-31 |
+| --- | --- | --- | --- |
+| as run (p22int) | none, at every date | Phase 0b and the inventory gate | in force, determined (85. § (39)'s text) |
+| others certain: every other event on § 276 made certain (the 85. § (39) re-enactment `ac02cc85…`, already certain through the inventory; the held H/2023/AB/22 annulment of § 276 (8) `2be6b663…`) | none | Phase 0b and the inventory gate | in force, determined |
+| … and the § 15 (1) events made certain (Phase 0b removed) | none | **the inventory gate** (transitional: inert) | in force, determined |
+| … and their inventory removed (gate removed, Phase 0b kept) | none | **Phase 0b** (`verify_carrier`: refused, held) | not applied (held) |
+| … both removed (non-vacuity) | both (`1d76350d…` § 276 (2), `c03b9af1…` § 276 (3)) | – | repealed |
+| mode C (p22int-C) | there is no § 15 (1) event (the ledger has no operation there) | – | – |
+
+Each mechanism alone keeps both repeals from application. `make check` covers each one
+synthetically on the same text: the Phase 0b regression class (`test/regress/a3-phase0b-destructive.json`,
+the 2012-080 § 15 (1) record with "Mt. 276. § (2)–(3) is its criterion"), `test_mth_inventory`
+(a criterion before a destructive verb is transitional; its certain REPEAL of § 276 (2) is inert)
+and `test_apply` (a certain transitional repeal is inert, the unit stays in force).
+
 ## 6. Three dimensions, all provisions and changed provisions
 
 Population (`p22_dims.py`): the registered measure's (the Phase 2 universe's units present at a
@@ -375,6 +396,36 @@ commencement, `fsticky` empty), so entry into force is known exactly where the l
 is below registered by 16–25 units: the registered measure counts a unit whose full text is
 determined although its own wording is a possible owner of disputed closing words inside it
 (`cik_ap_full_det`); `wording_determined` is the unit's own wording, which stays open there.
+
+## 6a. Five results, four properties
+
+The four properties are defined in [`docs/a3/properties.md`](properties.md): **conservation**
+(nothing discovered disappears silently), **completeness** (everything relevant was discovered),
+**correctness** (each discovered operation was interpreted correctly) and **sound reconstruction**
+(every determined historical state is justified by sufficient evidence). They are reported
+separately; none stands in for another.
+
+| Result | p22int-A, -B | p22int-C | Property |
+| --- | --- | --- | --- |
+| 1. Record conservation (`a3_conservation.py check`) | **pass**, 0 unaccounted: 228 applied, 111 held, 2 inert (§ 15 (1)), 1 supplementary applied, 1 refused record superseded; 67,501 (A) / 67,782 (B) irrelevant with reasons, 4 own | not applicable (the check reads the automatic path's records; C's operations are the ledger's) | conservation |
+| 2. Instruction completeness (census coverage) | 325 Mt. instructions recognised: 324 covered by records, 1 inert (§ 15 (1)), 0 guarded, 0 uncovered; the independent scan finds no unrecognised amending instruction of an act and one decision form (H/2023/AB/8, no text effect) | the ledger's 382 operations (completeness of the ledger is its own adjudication) | completeness |
+| 3. Target correctness | what can be shown without truth: every applied event passed the verifier and the engine's preconditions; Phase 0b refuses destructive records whose verb's subject is not the Mt. unit (2 here); the Mth. inventory establishes operation, target and payload for all 47 Mth. changes and timing for 44, each matched against the records (37 events become certain; 0 contradictions with the ledger in C); the structural extraction agrees with the pipeline on 50 of 71 container repeals (no disagreement on a unit both read); the ledger reconciliation (report only) finds one census instruction with no ledger operation, § 15 (1), which the corrected runs keep out (§ 5.6). **Not established:** whether each bound Mt. unit, text and date is the true one (case d′: a record bound to the wrong unit); the scored evaluation measures it | ledger-adjudicated; the inventory contradicts no ledger operation | correctness |
+| 4. Textual determination (wording, cutoff) | 1,225 of 1,478 units (281 of 510 changed); registered 1,250 (306) | 1,231 of 1,481 (287 of 513); registered 1,255 (311) | sound reconstruction (wording dimension) |
+| 5. Lifecycle determination (cutoff) and correctness | 1,300 of 1,478 (332 of 510 changed); the regime of entry into force is read from the gazette (§§ 53, 115–131, 133, 148–152 on 2013-01-01) and the commencement receipt's boundary check (day before, of and after every commencement date) has 0 violations; correctness against truth not established | 1,310 of 1,481 (342 of 513) | sound reconstruction (entry-into-force dimension); correctness |
+
+Sound reconstruction itself is the formal result (§ 4): every determined dimension holds in every
+completion of the run's uncertainty (`dims_sound`, `dims_sound_inv`, `consensus_replay_dims_sound`,
+the correspondence tables), relative to the inputs: an incorrect certain operation would give a
+determined but wrong state, which is a correctness failure, not a soundness one.
+
+**No expansion of production semantics.** Beyond the authorised workstream corrections, the
+integration changes behaviour only where an interaction required it, and each change narrows or
+is opt-in: a held commencement loses its date-only doubt (more uncertainty, § 2.1); an inert event
+creates no possible member (follows the model, § 2.3); a commencement exception naming a container
+is refused (§ 2.3); the consensus tool agrees on more fields (§ 2.2); the conservation check
+accounts inventory-inert events (accounting only, § 5.5); `--postponed pre` is opt-in and off in
+every main configuration (§ 7); CI shards (§ 9). The main configurations use no option beyond those
+the coordinator listed.
 
 ## 7. The Mth. 85. § (3), (9), (10) interaction (`p22int-mthpre-{m}`)
 
