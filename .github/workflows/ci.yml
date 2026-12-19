@@ -61,7 +61,8 @@ jobs:
     # (payload, completeness), A3 (lifecycle: proofs, and its mutants in shards) and the others.
     name: formal (${{ matrix.areas.name }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # 150: an A3 mutant shard runs up to five mutants of 10-20 minutes each on a hosted runner
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:

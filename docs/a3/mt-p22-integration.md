@@ -470,7 +470,7 @@ same decision (§ 8).
    one gap. A future uncovered instruction costs all determination from its date (§ 5.4).
 4. **Mutant coverage locally**: the three new or re-anchored mutants were run here; all 54 run in
    CI's shards. CI's first run on 617563e had four A3 mutant shards cancelled at the 90-minute job
-   limit (seven mutants each); they now run in twelve shards (§ 9).
+   limit (seven mutants each); they now run in twelve shards with a 150-minute limit (§ 9).
 5. **`--guard-partial`** stays off in the main configurations (coordinator's instruction); its
    cost is measured in `p22int-guardpartial` (§ 5.4). Making it part of `--guard` is your decision
    (conservation receipt § 7).
@@ -486,4 +486,6 @@ same decision (§ 8).
 | Commit | Run | Result |
 | --- | --- | --- |
 | 617563e (the four merges, the inventory option) | 50458740825 | cancelled: every build, test, sanitizer and Windows job, `formal (A3)` (proofs), A2c, A2c.5, A2c.6, qualify and A3 mutant shards 2, 4, 7, 8 passed; shards 1, 3, 5, 6 were cancelled at the 90-minute job limit (every mutant they reached was rejected: 6, 4, 6 and 5 of 7; no mutant survived) |
-| 292234d + this receipt (twelve mutant shards, merge 5, the conservation interaction) | see the report | |
+| 347bf59 (twelve shards, merge 5, conservation interaction, receipt) | 50480564142 | cancelled: every job passed except A3 mutant shard 2/12, cancelled at the 90-minute limit after rejecting the 4 mutants it reached (5 per shard at 15-20 minutes each on the hosted runner); all other 11 shards passed |
+| 99ea875 (§ 15 (1) regression, properties) | 50486804398 | superseded by the timeout fix (see the report) |
+| (formal job limit 150 minutes) | see the report | |
