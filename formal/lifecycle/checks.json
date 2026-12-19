@@ -135,7 +135,17 @@
       "gate_keeps_exceptions",
       "force_needs_evidence",
       "dims_sound_inv",
-      "witness_inventory_commence"
+      "witness_inventory_commence",
+      "consensus_empty",
+      "consensus_sound",
+      "consensus_monotone",
+      "fixAt_resolves",
+      "widen_resolves",
+      "widen_own_text",
+      "widen_full_text",
+      "own_text_local",
+      "consensus_replay_sound",
+      "consensus_replay_dims_sound"
     ],
     "axiom_free": [
       "oneTable0",
