@@ -40,6 +40,11 @@ Every Mt. instruction is accounted too (covered by a record, or guarded).
   UNKNOWN on the act, held in the engine;
 - `superseded`: a refused record whose item a supplementary record re-extracts
   (`p22.time_from_record`); its fate is that record's;
+- `inert` (A3 Phase 2.2 integration): every event of the record carries an instruction
+  inventory's class `transitional` or `reference` (tools/mt_mth_inventory.py: the provision
+  changes no text of the Mt.), so the engine's gate never schedules it (`cik_ap_inv_gate`,
+  Lean `nondestructive_class_inert`); an Mt. instruction whose covering records are all inert is
+  `inert` too (the inventory's reading: not an amendment of the Mt.);
 - `irrelevant`: provably no operation on the Mt., with the reason: the Mt.'s own substantive
   text (the base), or a carrier whose own words and lead-in act on another act and designate
   the Mt. nowhere, or one that designates no act and no Mt. in its provision, section or
@@ -374,6 +379,9 @@ class Run:
 
     def fate(self, e):
         """The engine's fate of one event: (fate, detail)."""
+        inv = e.get("inventory") or {}
+        if inv.get("class") in INERT_CLASSES:
+            return "inert", {"inventory": inv["class"], "provision": inv.get("provision")}
         eff = e.get("effective") or e.get("promulgated")
         later = [d for d in self.dates if eff and d >= eff]
         if eff is None:
@@ -404,6 +412,27 @@ class Run:
         return "held", {"date": d0, "units": where, "typed": "".join(l for _, l in LETTERS if l in typed)}
 
 
+INERT_CLASSES = ("transitional", "reference")
+
+
+def inert_self_test():
+    """an inventory-inert event is accounted (`inert`), whatever the state of its unit; an
+    event without that class on a determined unit stays unaccounted"""
+    r = Run.__new__(Run)
+    r.dates = ["2012-07-01"]
+    r.applied = {"2012-07-01": set()}
+    st = {"§ 276 (2)": {"address": "§ 276 (2)", "determined": True}}
+    r.state = lambda d: st
+    e = {"id": "x", "op": "REPEAL", "target": "§ 276 (2)", "effective": "2012-07-01", "certain": False,
+         "inventory": {"class": "transitional", "provision": "15 (1)"}}
+    ok = r.fate(e)[0] == "inert"
+    e2 = dict(e, inventory={"class": "amendment"})
+    ok &= r.fate(e2)[0] == "unaccounted"
+    e3 = {k: v for k, v in e.items() if k != "inventory"}
+    ok &= r.fate(e3)[0] == "unaccounted"
+    return ok
+
+
 # ---- the check --------------------------------------------------------------------------------
 
 def check(records, supplement, corpus, run, strict_partial=False):
@@ -425,6 +454,8 @@ def check(records, supplement, corpus, run, strict_partial=False):
         fs = [(e["id"], *run.fate(e)) for e in evs]
         if any(f == "unaccounted" for _, f, _ in fs):
             return "unaccounted", {"why": "dropped at reconstruction", "events": fs}, fs
+        if all(f == "inert" for _, f, _ in fs):
+            return "inert", {"events": [(i, f, d) for i, f, d in fs]}, fs
         if all(f in ("applied", "scheduled") for _, f, _ in fs):
             return "applied", {"events": [(i, f) for i, f, _ in fs]}, fs
         typed = "".join(sorted({c for _, f, d in fs if f == "held" for c in d.get("typed", "")},
@@ -586,8 +617,12 @@ def check(records, supplement, corpus, run, strict_partial=False):
             out = {"stage": "instruction", "class": "instruction", "instrument": i["instrument"], "file": f,
                    "provision": i["provision"], "item": i["item"], "span": i["span"], "covered": cov,
                    "guard": g["id"] if g else None}
+            fates = {r["record"]: r["fate"] for r in cov_by_file.get(f, [])}
             if g and gf == "held":
                 out["fate"] = "guarded"
+            elif cov and all(fates.get(x) == "inert" for x in cov):
+                out["fate"] = "inert"
+                out["detail"] = {"why": "every covering record is inert by the instruction inventory"}
             elif cov:
                 out["fate"] = "covered"
             else:
@@ -841,6 +876,8 @@ def self_test(engine):
         if not cond:
             ok = False
             print(f"a3_conservation self-test FAILED: {what}")
+
+    expect(inert_self_test(), "an inventory-inert event is accounted, any other hold on a determined unit is not")
 
     def fates(rows, insrows):
         return {(r["class"], r.get("carrier") or (r.get("provision"), r.get("item")) or ""): r["fate"]
