@@ -176,7 +176,7 @@ def value(line):
 def run_engine(engine, base, events, dates, plain):
     """an engine run on a base, kept as its difference from the plain run: ({date: {address:
     line}} for the lines whose value differs, the applied events at the last date, event ->
-    refusal codes at the last date)"""
+    refusal codes at the last date, the applied events by date)"""
     d = tempfile.mkdtemp(prefix="cik-p22c-")
     try:
         bp = os.path.join(d, "base.json")
@@ -201,8 +201,8 @@ def run_engine(engine, base, events, dates, plain):
                             if b["code"] == "refused":
                                 last[b["event"]].add(b["refusal"])
                 diff[dt] = dd
-        applied = json.load(open(os.path.join(d, "s", max(plain) + ".applied.json")))
-        return diff, set(applied), dict(last or {})
+        by_date = {dt: json.load(open(os.path.join(d, "s", dt + ".applied.json"))) for dt in plain}
+        return diff, set(by_date[max(plain)]), dict(last or {}), by_date
     finally:
         shutil.rmtree(d)
 
@@ -357,6 +357,8 @@ def main():
                     if ad in plain[d] and not kept(plain[d][ad], u):
                         report["violations"].append({"component": c["id"], "interpretation": list(it), "date": d, "unit": ad})
 
+    chosen = {}  # component id -> admissible indices (the main consensus)
+
     def decide(without, recs=None):
         """(date, address) -> (line, record) for the consensus with these constraints off"""
         decided = {}
@@ -371,6 +373,8 @@ def main():
             R = [runs[(c["id"], it)] for it in c["interpretations"]]
             S, evid = admissible(c, R, events, typo, without)
             rec.update({"admissible": [list(c["interpretations"][i]) for i in S], "evidence": evid})
+            if recs is not None:
+                chosen[c["id"]] = S
             if not S:
                 rec["result"] = "refused: no admissible interpretation"
                 if recs is not None:
@@ -438,10 +442,24 @@ def main():
                                                  "components": r["components"], "admissible": r["admissible"],
                                                  "evidence": r["evidence"]})
                 f.write(json.dumps(u, ensure_ascii=False, separators=(",", ":")) + "\n")
-        for x in (".applied.json", ".changes.jsonl"):
-            src = os.path.join(a.run, "states", d + x)
-            if os.path.exists(src):
-                shutil.copy(src, os.path.join(a.out, "states", d + x))
+        # provenance: the events applied, at this date, in every admissible run of a component
+        # that determined a unit-date here, after the plain run's
+        A = list(json.load(open(os.path.join(a.run, "states", d + ".applied.json"))))
+        seen = set(A)
+        cids = sorted({r["components"][0] for (dd, _), (_, r) in decided.items() if dd == d})
+        for cid in cids:
+            c = next(x for x in comps if x["id"] == cid)
+            Rs = [runs[(cid, c["interpretations"][i])][3][d] for i in chosen[cid]]
+            common = set(Rs[0]).intersection(*map(set, Rs[1:]))
+            add = [e for e in Rs[0] if e in common and e not in seen]
+            A += add
+            seen |= set(add)
+            if add:
+                report.setdefault("applied_by_consensus", {}).setdefault(d, []).extend(add)
+        json.dump(A, open(os.path.join(a.out, "states", d + ".applied.json"), "w"))
+        src = os.path.join(a.run, "states", d + ".changes.jsonl")
+        if os.path.exists(src):
+            shutil.copy(src, os.path.join(a.out, "states", d + ".changes.jsonl"))
     for x in ("base.json", "events.jsonl", "payloads.jsonl"):
         if os.path.exists(os.path.join(a.run, x)):
             shutil.copy(os.path.join(a.run, x), os.path.join(a.out, x))
