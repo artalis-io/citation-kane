@@ -171,7 +171,7 @@ def main():
     # the inventory is admissible in modes A and B only with structural repeals or the guard
     # (the § 227 (1) b) counterexample, test/fixtures/a3-p22-inventory-chapter.json)
     fx = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                                     "test", "fixtures", "a3-p22-inventory-chapter.json")))
+                                     "test", "fixtures", "a3-p22-inventory-chapter.json"), encoding="utf-8"))
     case = fx["cases"][0]
     check(fx["source"]["instrument"] == "TV/2016/49" and fx["source"]["container"] == "fejezet:XVII" and
           case["unit"] == "§ 227 (1) b)" and case["expected_state"] == "repealed" and
