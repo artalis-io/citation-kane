@@ -264,6 +264,7 @@ def completeness_guard(a, prom, recs, by_file, events):
             continue
         v = st.View(p)
         v.decision = x.get("kind") == "decision" or "/AB/" in x["key"]
+        v.date = x["date"]
         inss = st.mt_instructions(v, MT, st.abbreviations(v))
         cover = [[] for _ in inss]
         for r, ts in mt_by_file.get(x["file"], []):
@@ -281,6 +282,8 @@ def completeness_guard(a, prom, recs, by_file, events):
             cov = cover[k]
             row = {"instrument": x["key"], "file": x["file"], "provision": ins["provision"],
                    "item": ins["item"], "span": b, "text": ins["text"], "covered": cov}
+            if "decision_class" in ins:
+                row["decision_class"] = ins["decision_class"]
             partial = []
             if cov:
                 for r in loose:

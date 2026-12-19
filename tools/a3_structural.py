@@ -135,6 +135,66 @@ FORMULA_RE = re.compile(
 # a Constitutional Court decision's operative words (its reasoning, after "Indokolás", is no
 # instruction)
 DECISION_RE = re.compile(r"megsemmisíti\b|hatályát\s+veszti|nem\s+lép\s+hatályba|szöveggel\s+marad\s+hatályban", re.I)
+# A3 Phase 2.2: a decision point that cites the act is recognised when it has any operative
+# wording of the Court; it is then classified, and only a textually effective or an unresolved
+# point is an instruction for the completeness guard (decision_class, DECISION_FEEDS)
+DEC_ANY_RE = re.compile(r"alaptörvény-ellenes|megsemmisít|hatályát\s+veszt|hatályba|hatályban|alkalmazható|"
+                        r"alkotmányos\s+követelmény|mulasztás|elutasít|visszautasít|megszüntet", re.I)
+DEC_REJECT_RE = re.compile(r"elutasítja|visszautasítja|eljárást\s+megszünteti", re.I)
+DEC_INTERP_RE = re.compile(r"alkotmányos\s+követelmény|mulasztás", re.I)
+DEC_PAST_RE = re.compile(r"alaptörvény-ellenes\s+volt", re.I)
+DEC_UNTIL_RE = re.compile(r"(\d{4})\.\s*(" + "|".join(("január", "február", "március", "április", "május", "június",
+                          "július", "augusztus", "szeptember", "október", "november", "december")) +
+                          r")\s+(\d{1,2})\.?-ig\s+hatályban\s+volt", re.I)
+DEC_NONAPPL_RE = re.compile(r"nem\s+alkalmazható", re.I)
+DECISION_FEEDS = ("textually_effective", "unresolved")
+_MONTHS = {m: i + 1 for i, m in enumerate(("január", "február", "március", "április", "május", "június", "július",
+                                            "augusztus", "szeptember", "október", "november", "december"))}
+
+
+def decision_class(view, a, b):
+    """The class of a decision point [a, b) (chars, masked text) that cites the act:
+    (class, evidence, interpretive). Classes: textually_effective (an annulment, a repeal, a
+    non-commencement, a text that remains in force), non_amending (established from the point's
+    own operative words: past unconstitutionality of a provision the point states was in force
+    only until a date before the decision, with no annulment; or non-application in pending
+    cases), rejection (a petition rejected or dismissed, nothing else), interpretive (a
+    constitutional requirement or a legislative omission, nothing else), unresolved (any other
+    operative wording). Evidence: byte spans and words. `interpretive`: the point bears on
+    interpretation or application (a separate field for a legal-reasoning layer)."""
+    seg = view.mask[a:b]
+
+    def ev(m, rule):
+        return {"rule": rule, "span": view.bspan(a + m.start(), a + m.end()), "words": view.text[a + m.start():a + m.end()]}
+
+    interp = []
+    for rx, why in ((DEC_INTERP_RE, "constitutional_requirement_or_omission"), (DEC_NONAPPL_RE, "non_application"),
+                    (re.compile(r"alaptörvény-ellenes(?!ség)", re.I), "unconstitutionality_declared")):
+        m = rx.search(seg)
+        if m:
+            interp.append(ev(m, why))
+    m = DECISION_RE.search(seg)
+    if m:
+        return "textually_effective", [ev(m, "textual_verb")], interp
+    past, until, nonappl = DEC_PAST_RE.search(seg), DEC_UNTIL_RE.search(seg), DEC_NONAPPL_RE.search(seg)
+    date = getattr(view, "date", None)
+    if past and until:
+        d = f"{int(until.group(1)):04d}-{_MONTHS[until.group(2).lower()]:02d}-{int(until.group(3)):02d}"
+        if date and d < date:
+            evs = [ev(past, "unconstitutional_in_the_past_tense"), dict(ev(until, "in_force_only_until"), date=d,
+                                                                         decision_date=date)]
+            if nonappl:
+                evs.append(ev(nonappl, "non_application"))
+            return "non_amending", evs, interp
+    if nonappl and re.search(r"folyamatban\s+lévő", seg) and not re.search(r"alaptörvény-ellenes(?!\s+volt)", seg):
+        return "non_amending", [ev(nonappl, "non_application_in_pending_cases")], interp
+    m = DEC_REJECT_RE.search(seg)
+    if m and not re.search(r"alaptörvény-ellenes(?!ség)", seg):
+        return "rejection", [ev(m, "petition_rejected")], interp
+    m = DEC_INTERP_RE.search(seg)
+    if m:
+        return "interpretive", [ev(m, "constitutional_requirement_or_omission")], interp
+    return "unresolved", [], interp
 # an act cited inside another act's title: "… 2012. évi I. törvény hatálybalépésével összefüggő
 # … szóló 2012. évi LXXXVI. törvény"
 TITLE_TAIL_RE = re.compile(r"[^§,;]{0,240}?szóló\s+\d{4}\.\s*évi\s+[IVXLCDM]+\.\s*törvény")
@@ -539,7 +599,7 @@ def decision_points(view):
     return [(cuts[k], cuts[k + 1], f"decision:{k}") for k in range(len(cuts) - 1) if cuts[k] < cuts[k + 1]], stop
 
 
-def mt_instructions(view, act, abbrev):
+def mt_instructions(view, act, abbrev, all_decisions=False):
     """Instructions of the view that act on `act`: each list item of a provision with an
     amending formula, or the provision. The act must be cited outside quotes in the item, or
     in the provision's lead-in when the item cites no act. Returns dicts with spans."""
@@ -553,9 +613,27 @@ def mt_instructions(view, act, abbrev):
         if s >= stop:
             break
         seg = view.mask[s:min(e, stop)]
-        if not (DECISION_RE if decision else FORMULA_RE).search(seg):
+        if decision:
+            # a decision: the title and preamble before point 1 are no point; a point is recognised
+            # with any operative wording and classified (A3 Phase 2.2); only a textually effective
+            # or unresolved point is an instruction unless all_decisions
+            if lab == "decision:0" and len(provs) > 1:
+                continue
+            if not DEC_ANY_RE.search(seg):
+                continue
+            if act not in [k for k, _, _ in acts_in(view, s, min(e, stop), abbrev)]:
+                continue
+            cls, evid, interp = decision_class(view, s, min(e, stop))
+            if cls not in DECISION_FEEDS and not all_decisions:
+                continue
+            out.append({"provision": lab, "item": None, "chars": [s, e], "span": view.bspan(s, e),
+                        "acts": sorted({k for k, _, _ in acts_in(view, s, min(e, stop), abbrev)}),
+                        "text": view.text[s:min(e, s + 240)], "decision_class": cls, "decision_evidence": evid,
+                        "interpretive": interp})
             continue
-        its = items(view, s, e) if not decision else []
+        if not FORMULA_RE.search(seg):
+            continue
+        its = items(view, s, e)
         lead_end = its[0][0] if its else e
         lead_acts = [k for k, _, _ in acts_in(view, s, lead_end, abbrev)]
         # an own-instrument clause ("E törvény …") is no amendment of another act
@@ -598,8 +676,9 @@ def cmd_census(a):
             continue
         v = View(p)
         v.decision = x.get("kind") == "decision" or "/AB/" in x["key"]
+        v.date = x["date"]
         ab = abbreviations(v)
-        for ins in mt_instructions(v, a.act, ab):
+        for ins in mt_instructions(v, a.act, ab, all_decisions=True):
             ins.update(instrument=x["key"], file=x["file"], date=x["date"])
             found.append(ins)
     recs = load_records(a.records, {f["file"] for f in found})
@@ -659,6 +738,11 @@ def self_test():
         v.decision = decision
         return [(i["provision"], i["item"]) for i in mt_instructions(v, "TV/2012/1", abbreviations(v))]
 
+    def classes(text, date):
+        v = _TextView(text)
+        v.decision, v.date = True, date
+        return [(i["provision"], i["decision_class"]) for i in mt_instructions(v, "TV/2012/1", abbreviations(v), all_decisions=True)]
+
     MT_ = "a munka törvénykönyvéről szóló 2012. évi I. törvény"
     cases = [
         # the defect: a chapter in a list item, the act in the lead-in
@@ -714,6 +798,21 @@ def self_test():
              f"3. Az Alkotmánybíróság {MT_} 55. § (1) bekezdés a) pont fordulata megsemmisítésére irányuló indítványt elutasítja.\n"
              "4. A megsemmisített rendelkezés a határozat közzétételét követő napon hatályát veszti.\nI n d o k o l á s\n", True),
          [("decision:1", None)]),
+        # census: every Court point citing the act is recognised and classified (A3 Phase 2.2)
+        (classes("Az Alkotmánybíróság 1/2099. (I. 1.) AB határozata\nh a t á r o z a t o t:\n"
+                 f"1. Az Alkotmánybíróság megállapítja, hogy {MT_} 2098. december 31-ig hatályban volt 294. § (1) bekezdés "
+                 "g) pontja alaptörvény-ellenes volt. Az alaptörvény-ellenes rendelkezés valamennyi folyamatban lévő ügyben nem alkalmazható.\n"
+                 f"2. Az Alkotmánybíróság {MT_} 66. § (9) bekezdése elleni alkotmányjogi panaszt visszautasítja.\n"
+                 f"3. Az Alkotmánybíróság megállapítja: {MT_} 55. § alkalmazásánál alkotmányos követelmény, hogy a munkáltató eljár.\n"
+                 f"4. Az Alkotmánybíróság megállapítja, hogy {MT_} 10. §-a alaptörvény-ellenes.\n"
+                 f"5. Az Alkotmánybíróság {MT_} 12. §-át megsemmisíti.\nI n d o k o l á s\n", "2099-01-01"),
+         [("decision:1", "non_amending"), ("decision:2", "rejection"), ("decision:3", "interpretive"),
+          ("decision:4", "unresolved"), ("decision:5", "textually_effective")]),
+        # the past-tense form is non-amending only when the in-force-until date precedes the decision
+        (classes("Az Alkotmánybíróság határozata\nh a t á r o z a t o t:\n"
+                 f"1. Az Alkotmánybíróság megállapítja, hogy {MT_} 2100. december 31-ig hatályban volt 5. §-a alaptörvény-ellenes volt.\n"
+                 "I n d o k o l á s\n", "2099-01-01"),
+         [("decision:1", "unresolved")]),
     ]
     bad = [(i, got, want) for i, (got, want) in enumerate(cases) if got != want]
     for i, got, want in bad:

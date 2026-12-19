@@ -1,0 +1,260 @@
+{
+ "version": "cik-a3-p22-target-context-regression/1",
+ "principle": "Structural context provides candidate evidence of target identity; the operative expression establishes the actual target. A subtitle naming the Mt. cannot by itself establish either relevance or irrelevance.",
+ "note": "TV/2012/86 § 90 (3): four refused REPEAL records of one carrier; targets established from the instrument's own §§ 26 and 57 (independently by the workstream and by the blind adjudicator, packets P009/P011); labels only",
+ "units_sha256": "51f60458d893c1f8758cd7b5ee6d7d87907aa22e80d877881871e3e13cac1173",
+ "units": [
+  {
+   "record": "4d643125d1983a301e68c96823674e301f8ae77a2d3fb8f7b5682bfb58dddeba",
+   "instrument": "TV/2012/86",
+   "file": "2012-080/01.txt",
+   "carrier": "TV/2012/86 § 90 (3)",
+   "carrier_span": [
+    282864,
+    282953
+   ],
+   "operation": "REPEAL",
+   "time": "2013-01-01",
+   "operative_expression": {
+    "verb": "Hatályát veszti",
+    "designations": [
+     "26. § (18)",
+     "26. § (20)",
+     "26. § (22)",
+     "57. § (2)"
+    ],
+    "act_cited": null,
+    "reads_as": "own-instrument provisions (no act named in the expression)"
+   },
+   "governing_heading": {
+    "number": "68",
+    "span": [
+     280224,
+     280309
+    ],
+    "names_mt": false,
+    "kind": "Alaptörvény sarkalatossági követelmény (closing part)"
+   },
+   "candidate_headings": [
+    {
+     "number": "65",
+     "span": [
+      242878,
+      242957
+     ],
+     "names_mt": true,
+     "role": "the Mt. amendment subtitle (§ 85); a candidate, not the governing heading"
+    },
+    {
+     "number": "67",
+     "span": [
+      279563,
+      279588
+     ],
+     "names_mt": false,
+     "role": "Záró rendelkezések"
+    }
+   ],
+   "established_target": "TV/2012/86 § 57 (2)",
+   "target_amends": {
+    "act": "TV/2004/123",
+    "provision": "Pftv. § 15"
+   },
+   "acts_on_mt": false,
+   "expected": {
+    "conservation_fate": "relevance_unresolved",
+    "noact_class": "unresolved",
+    "mt_evidence": false
+   }
+  },
+  {
+   "record": "cba9d16cb184005d87cb034966ede1b230c7212071b09adbda7771f675332f8e",
+   "instrument": "TV/2012/86",
+   "file": "2012-080/01.txt",
+   "carrier": "TV/2012/86 § 90 (3)",
+   "carrier_span": [
+    282864,
+    282953
+   ],
+   "operation": "REPEAL",
+   "time": "2013-01-01",
+   "operative_expression": {
+    "verb": "Hatályát veszti",
+    "designations": [
+     "26. § (18)",
+     "26. § (20)",
+     "26. § (22)",
+     "57. § (2)"
+    ],
+    "act_cited": null,
+    "reads_as": "own-instrument provisions (no act named in the expression)"
+   },
+   "governing_heading": {
+    "number": "68",
+    "span": [
+     280224,
+     280309
+    ],
+    "names_mt": false,
+    "kind": "Alaptörvény sarkalatossági követelmény (closing part)"
+   },
+   "candidate_headings": [
+    {
+     "number": "65",
+     "span": [
+      242878,
+      242957
+     ],
+     "names_mt": true,
+     "role": "the Mt. amendment subtitle (§ 85); a candidate, not the governing heading"
+    },
+    {
+     "number": "67",
+     "span": [
+      279563,
+      279588
+     ],
+     "names_mt": false,
+     "role": "Záró rendelkezések"
+    }
+   ],
+   "established_target": "TV/2012/86 § 26 (22)",
+   "target_amends": {
+    "act": "TV/1992/33",
+    "provision": "Kjt. § 80"
+   },
+   "acts_on_mt": false,
+   "expected": {
+    "conservation_fate": "relevance_unresolved",
+    "noact_class": "unresolved",
+    "mt_evidence": false
+   }
+  },
+  {
+   "record": "dc61221e95e31a1670db8373ae74f2eaf7dca5b8c8b3b00c63cc939c34d88487",
+   "instrument": "TV/2012/86",
+   "file": "2012-080/01.txt",
+   "carrier": "TV/2012/86 § 90 (3)",
+   "carrier_span": [
+    282864,
+    282953
+   ],
+   "operation": "REPEAL",
+   "time": "2013-01-01",
+   "operative_expression": {
+    "verb": "Hatályát veszti",
+    "designations": [
+     "26. § (18)",
+     "26. § (20)",
+     "26. § (22)",
+     "57. § (2)"
+    ],
+    "act_cited": null,
+    "reads_as": "own-instrument provisions (no act named in the expression)"
+   },
+   "governing_heading": {
+    "number": "68",
+    "span": [
+     280224,
+     280309
+    ],
+    "names_mt": false,
+    "kind": "Alaptörvény sarkalatossági követelmény (closing part)"
+   },
+   "candidate_headings": [
+    {
+     "number": "65",
+     "span": [
+      242878,
+      242957
+     ],
+     "names_mt": true,
+     "role": "the Mt. amendment subtitle (§ 85); a candidate, not the governing heading"
+    },
+    {
+     "number": "67",
+     "span": [
+      279563,
+      279588
+     ],
+     "names_mt": false,
+     "role": "Záró rendelkezések"
+    }
+   ],
+   "established_target": "TV/2012/86 § 26 (20)",
+   "target_amends": {
+    "act": "TV/1992/33",
+    "provision": "Kjt. § 59"
+   },
+   "acts_on_mt": false,
+   "expected": {
+    "conservation_fate": "relevance_unresolved",
+    "noact_class": "unresolved",
+    "mt_evidence": false
+   }
+  },
+  {
+   "record": "e1bf194b8f197f27c6f00e2f8584348316074f8d51744a23446af564e70370b5",
+   "instrument": "TV/2012/86",
+   "file": "2012-080/01.txt",
+   "carrier": "TV/2012/86 § 90 (3)",
+   "carrier_span": [
+    282864,
+    282953
+   ],
+   "operation": "REPEAL",
+   "time": "2013-01-01",
+   "operative_expression": {
+    "verb": "Hatályát veszti",
+    "designations": [
+     "26. § (18)",
+     "26. § (20)",
+     "26. § (22)",
+     "57. § (2)"
+    ],
+    "act_cited": null,
+    "reads_as": "own-instrument provisions (no act named in the expression)"
+   },
+   "governing_heading": {
+    "number": "68",
+    "span": [
+     280224,
+     280309
+    ],
+    "names_mt": false,
+    "kind": "Alaptörvény sarkalatossági követelmény (closing part)"
+   },
+   "candidate_headings": [
+    {
+     "number": "65",
+     "span": [
+      242878,
+      242957
+     ],
+     "names_mt": true,
+     "role": "the Mt. amendment subtitle (§ 85); a candidate, not the governing heading"
+    },
+    {
+     "number": "67",
+     "span": [
+      279563,
+      279588
+     ],
+     "names_mt": false,
+     "role": "Záró rendelkezések"
+    }
+   ],
+   "established_target": "TV/2012/86 § 26 (18)",
+   "target_amends": {
+    "act": "TV/1992/33",
+    "provision": "Kjt. § 44/A"
+   },
+   "acts_on_mt": false,
+   "expected": {
+    "conservation_fate": "relevance_unresolved",
+    "noact_class": "unresolved",
+    "mt_evidence": false
+   }
+  }
+ ]
+}

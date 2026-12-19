@@ -289,3 +289,331 @@ level, held reason, time; no gazette text.
 | --- | --- | --- |
 | 7bbdbcf (first push; with b782666) | 50461417985 | success, all jobs (host, Windows native, thread sanitizer, formal incl. the eight A3 mutant shards) |
 | this receipt update | see the final report | |
+
+## 9. Follow-up (2026-12-19, second pass)
+
+Authorised after the first pass was accepted. No change to production semantics; the registered
+events stay byte-identical (A `4f39f8e7…`, B `54bdcabf…`), and so do the guard, prime and
+guard-partial events of A and B (checked against the first pass's runs).
+
+### 9.1 Partial extraction: regression material
+
+`--guard-partial` stays opt-in and separately measured (§ 2.3). The 23 instructions it makes
+partial (identical in A and B) are frozen, labels only, in `test/fixtures/a3-partial-regression.json`
+(`units_sha256` **`7d5aab6d585dc231ead065a794839085a4799a70fcb57a22e2745622023a18ea`**; 23
+instructions, 32 records: instrument, provision, item, byte span, covering record ids, carriers,
+operations, Mt. targets, inventory counts, group flag, the guard's time). `make check` checks the
+fixture; `make partial-regression` (local) reruns the driver with `--guard --guard-partial` and
+requires the same labels.
+
+### 9.2 Constitutional Court decisions: recognition separate from semantics
+
+`a3_structural.mt_instructions` now **recognises** every operative point of a decision that cites
+the Mt. and has any operative wording of the Court, and **classifies** it (`decision_class`), with
+byte-span evidence and a separate `interpretive` field (a constitutional requirement, a legislative
+omission, non-application, a declaration of unconstitutionality) for a future legal-reasoning
+layer. Only `textually_effective` and `unresolved` points feed the guard (`DECISION_FEEDS`);
+the others are irrelevance proofs in the conservation check, with their evidence.
+
+| Class | Rule (from the point's own operative words) |
+| --- | --- |
+| textually_effective | an annulment ("megsemmisíti"), a repeal, a non-commencement, a text that remains in force |
+| non_amending | (i) "alaptörvény-ellenes volt" of a provision the point states was in force only until a date ("…-ig hatályban volt") earlier than the decision, no annulment verb; or (ii) non-application in pending cases ("folyamatban lévő … nem alkalmazható"), no declaration in the present tense |
+| rejection | a petition rejected or dismissed ("elutasítja", "visszautasítja"), no declaration |
+| interpretive | a constitutional requirement or a legislative omission, nothing textual |
+| unresolved | any other operative wording (fed to the guard) |
+
+Recognised points in the corpus (`eval/a3/p22/conservation/cc/census-A-all.json`), 13:
+
+| Decision, point | Class | Interpretive field |
+| --- | --- | --- |
+| H/2014/AB/17 (single paragraph) | textually_effective | unconstitutionality declared |
+| H/2021/AB/18 point 1 | interpretive (omission) | omission |
+| H/2021/AB/18 point 2 | rejection | – |
+| H/2021/AB/18 point 3 | interpretive (constitutional requirement) | requirement |
+| H/2022/AB/17 point 2 | rejection | – |
+| **H/2023/AB/8 point 1** | **non_amending** | non-application, unconstitutionality declared |
+| H/2023/AB/8 point 2 | rejection | – |
+| H/2023/AB/22 point 1 | textually_effective | unconstitutionality declared |
+| H/2023/AB/22 point 2 | non_amending (non-application in a pending case) | non-application |
+| H/2025/AB/1 point 1 | textually_effective | unconstitutionality declared |
+| H/2025/AB/1 point 2 | interpretive (constitutional requirement) | requirement |
+| H/2025/AB/1 point 3 | rejection | – |
+| H/2025/AB/13 point 1 | rejection | – |
+
+No point is unresolved, so the guard's set is unchanged (3 textually effective points, all
+covered).
+
+**H/2023/AB/8** (view `2023-088/06.txt`, promulgated 2023-06-20), point 1 — non-amending,
+established from its own operative words:
+- bytes 544–580 "2022. december 31-ig hatályban volt": the provision (Mt. § 294 (1) g) gg)) was in
+  force only until 2022-12-31, before the decision;
+- bytes 624–650 "alaptörvény-ellenes volt": unconstitutionality in the past tense;
+- bytes 868–885 "nem alkalmazható": non-application in the closed and pending cases;
+- no annulment verb in the point.
+Corroboration, not the basis: the repeal from 2023-01-01 is TV/2022/74 § 151 e), recognised and
+covered. The ledger records this point as an ANNUL of the same unit; the operative text annuls
+nothing (a reading difference, reported). Had it been unresolved, its guard UNKNOWN from
+2023-06-20 would cost: **ab8unres-A** below.
+
+| Run vs A′ | det → undet | from | determination at the cutoff |
+| --- | --- | --- | --- |
+| ab8unres-A (an UNKNOWN on the act, promulgated 2023-06-20, time from promulgation) | 1,606 units, 20,807 unit-dates | 2023-06-20 | 0 / 2,214 (A′ 1,599) |
+
+### 9.3 The count chain 390 → 385 → 384 → 382 → 380/381
+
+`eval/a3/p22/conservation/counts/count-chain.json` (script beside it), computed from the ledgers
+and the differentials, key (instrument, carrier section, Mt. unit):
+
+| Count | What | Identities |
+| ---: | --- | --- |
+| 390 | ledger v1 first-order entries (`mt-ledger.json`) | |
+| **385** | v1 differential (Phase 1 report § 7, `mt-reconciliation.md` § 1): 390 − 7 copies + 2 second-order | copies merged: H/2014/AB/17 § 65 (5); H/2023/AB/8 § 294 (1) g) gg); H/2025/AB/1 § 146 (2); TV/2015/223 § 86 → § 130 and → § 294 (1) k) ka); TV/2021/130 § 74 → 87. alcím; TV/2022/5 § 63 → § 214 (1) f). Second-order added: H/2022/ME/30 a) and b) |
+| **384** | ledger v2 operations evaluated: − 3 further copies + 2 substitutions split | copies: TV/2015/17 § 1 → § 101 (1) i); TV/2015/17 § 2 → § 140; TV/2022/5 § 64 → § 298 (5). Splits: TV/2013/252 § 175 (34) on § 9 (2); TV/2020/135 § 40 c) ca)/cb) on § 297 (4) |
+| **382** | first-order operations of v2, v3 and v3.1 (384 − the 2 second-order) | v2 and v3.1 first-order keys identical (v3/v3.1 corrected fields only) |
+| **380** | operations mapped to a guard-feeding census instruction (325) | unmapped: op 2 H/2023/AB/8 point 1 (recognised now, non_amending, not a feeding instruction); op 363 TV/2024/29 § 3 (3) (a commencement rule of the amending act, own-instrument clause, outside the census by design; the insertion it times, § 71 → Mt. § 204/A, is recognised and covered) |
+| 381 | operations mapped when every recognised Court point is counted (335 instructions) | op 2 → H/2023/AB/8 point 1; unmapped: op 363 only |
+
+Unmatched recognised instruction: TV/2012/86 § 15 (1) (a transitional rule read as Mt. § 276
+(2)–(3) repeals by the census and the pipeline; § 4.1). The 9 non-feeding Court points have no
+ledger operation either, which agrees with their classes.
+
+### 9.4 Range granularity: mechanical expansion
+
+`tools/a3_range_expand.py` (report; `reconcile/range-expansion.json`). Record side from the
+reconstruction run (prime-A): a re-enactment's range is the units of the state between its
+endpoints at the last grid date before its time; an insertion's is the units it creates (label
+sequence); never the ledger. Ledger side: each operation's unit. **All 15 cases are exactly
+equivalent** (no superset, subset or mismatch):
+
+| Instruction | Units (both sides) | Record side from |
+| --- | --- | --- |
+| TV/2012/86 § 85 (17) | § 158 (1)–(2) | label sequence (pre-commencement change: time is the Mt.'s commencement, no grid state before it) |
+| TV/2012/86 § 85 (23) | § 205, § 206 | label sequence (same) |
+| TV/2013/252 § 175 (13) | § 43 (3)–(4) | insertion |
+| TV/2017/159 § 202 (6) | § 153 (2)–(4) | state membership |
+| TV/2018/116 § 4 | § 97 (2)–(5) | state membership |
+| TV/2018/116 § 11 | § 135 (1)–(3) | state membership |
+| TV/2019/126 § 84 | § 228 (3)–(6) | state membership + unit |
+| TV/2019/126 § 86 (2) | § 295 (1) h)–i) | insertion |
+| TV/2019/126 § 86 (3) | § 295 (3)–(5) | state membership |
+| TV/2019/126 § 86 (4) | § 295 (6)–(9) | insertion |
+| TV/2022/74 § 116 (5) | § 55 (4)–(5) | insertion |
+| TV/2022/74 § 118 (2) | § 61 (4)–(6) | insertion |
+| TV/2022/74 § 119 | § 64 (3)–(4) | insertion |
+| TV/2022/74 § 145 (4) | § 294 (1) m)–n) | insertion |
+| TV/2024/57 § 17 | § 99 (3), (3a)–(3c) | insertion + unit |
+
+### 9.5 The `no_act` class as a residual-risk population
+
+`tools/a3_noact_audit.py` (`eval/a3/p22/conservation/noact-audit/`). The 1,339 members of A′'s
+`no_act` class (1,246 records, 93 formula words; 96 instruments) are a separate population: the
+conservation check's `no_act` reason is **not** a proof for them. Each is classified by stated
+rules into demonstrably irrelevant (with the rule) or relevance unresolved, never merged:
+
+| Rule | Members |
+| --- | ---: |
+| governing subtitle heading "… módosítása" names another act, no Mt. designation between it and the carrier, not in an annex | 822 |
+| the carrier designates no unit and the instrument has no Mt. instruction | 105 |
+| own-instrument clause ("E törvény …") in an instrument with no Mt. instruction | 8 |
+| a declared abbreviation of another act in the carrier | 3 |
+| **demonstrably irrelevant** | **938** |
+| **relevance unresolved** | **401** |
+
+By stratum (instrument type | class | rule | governing heading | abbreviation token | shared
+opening | annex | unit without act | own clause), `census.json` `by_stratum`: the unresolved are 4
+under a heading that names the Mt. (TV/2012/86 § 90 (3), "Hatályát veszti a 26. § (18), (20) és
+(22) bekezdése, az 57. § (2) bekezdése" under subtitle 65 "A munka törvénykönyvéről … módosítása":
+the conservation check's section-and-heading-line test missed the subtitle), 369 + 11 + 14 with no
+numbered heading (unit references with no act, undeclared tokens, none), 3 decision members.
+Unresolved members by instrument: TV/2012/223 99, TV/2018/125 83, TV/2020/68 76, TV/2013/237 25,
+TV/2019/109 15, others ≤ 13.
+
+**Sample.** Seed 20261219, n ≥ 150, method recorded in `draw-plan.json` (SHA-256 `fba60ea2…`)
+before the draw: strata from the census, quota max(2, proportional) or the whole stratum, seeded
+shuffle inside a stratum with instruments not yet drawn first. **162 members, 59 of the 96
+instruments** (113 automatically irrelevant, 49 unresolved): `draw.json` SHA-256
+`32e6c78c9a9844a95181f29cfaf830ca5cdb43f8adaed5f574b30d6eb6639b0e`.
+
+**Blind packets.** `packets/P001.md`–`P162.md` and `INDEX.json`: the instrument's heading and
+opening, its abbreviation definitions, the nearest earlier subtitle heading and act citation, and
+the instruction with the carrier marked ⟦…⟧; no automated class, rule, stratum or pipeline
+operation. The automated classifications of the sample are sealed separately:
+`sealed/automated-classifications.json`, SHA-256
+**`6d52898312c1b1813a560f68ad633abc22da339735de50ba4d5bd33a4c921dae`**. The adjudicator must read
+`packets/` only (`census.json` and `draw.json` carry the classes). The comparison is the
+coordinator's.
+
+## 10. Third pass: three fates for `no_act`, the blind audit
+
+Decisions after the second pass: the interpretive field is record-only (nothing reads it in Phase
+2.2); the `no_act` class is fixed before the adjudication result, without touching the packets,
+the draw or the sealed file.
+
+### 10.1 Three fates and the pass/fail policy
+
+A `no_act` member (a record or formula word whose provision cites no act) now ends in one of:
+- **irrelevant**, only by one of the four rules of § 9.5 (recorded as `no_act:<rule>`);
+- **relevance_unresolved**, a fate of its own, counted and listed (`relevance_unresolved` in each
+  `check-*.json`); it does not fail the check and is reported as residual risk;
+- **unaccounted** when there is positive Mt. evidence: the governing subtitle heading names the
+  Mt. That fails the check unless the member is applied, held or guarded.
+
+**The governing heading** (`a3_noact_audit.governing_heading`) is now the subtitle heading above
+the member's section, of any kind (walking back over section starts to the first one with a
+numbered heading block right above it), not the nearest earlier heading that names an
+amendment. A heading naming the Mt. is positive evidence and never a proof of irrelevance. The
+Court-decision members with no act go through the same classifier. A formula word's carrier is
+its provision.
+
+Fates, A and B (corpus to 2026-12-12; `check-*.json` of this pass, tool `879e0c769bc4dbaf…`):
+
+| Class / fate | plain-A | guard-A | A′ | plain-B | guard-B | B′ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| mt_target applied / held | 167 / 174 | 61 / 280 | 167 / 174 | 167 / 174 | 61 / 280 | 167 / 174 |
+| supplement applied | – | – | 1 | – | – | 1 |
+| in_instruction: unaccounted / guarded / superseded | **1** / – / – | – / 1 / – | – / – / 1 | **1** / – / – | – / 1 / – | – / – / 1 |
+| own irrelevant | 4 | 4 | 4 | 4 | 4 | 4 |
+| outside irrelevant | 66,876 | 66,876 | 66,876 | 67,157 | 67,157 | 67,157 |
+| of which no_act by a rule | 714 | 714 | 714 | 722 | 722 | 722 |
+| **outside relevance_unresolved** | **625** | **625** | **625** | **625** | **625** | **625** |
+| outside unaccounted (positive Mt. evidence) | 0 | 0 | 0 | 0 | 0 | 0 |
+| instructions covered / guarded / unaccounted | 324 / – / **1** | 324 / 1 / 0 | 325 / – / 0 | 324 / – / **1** | 324 / 1 / 0 | 325 / – / 0 |
+| check | **fail** (TV/2016/49 § 10 b)) | pass | pass | **fail** (same) | pass | pass |
+
+A′, no_act by rule: governing heading of another act's amendment 653, no unit and no Mt.
+instruction in the instrument 47, own-instrument clause in an instrument without one 11, declared
+abbreviation of another act 3. The 625 relevance-unresolved members lie in 51 instruments
+(TV/2017/197 135, TV/2012/223 98, TV/2018/125 83, TV/2020/68 76, TV/2013/237 27, TV/2013/252 26,
+TV/2013/240 21, TV/2019/109 16, others fewer); 569 records, 56 formula words. The first pass's 938
+rule-proved irrelevant fall to 714: the true governing heading is often a later heading that names
+no amendment ("Záró rendelkezések", "Az Alaptörvény … követelményének való megfelelés"), so the
+amendment-heading rule no longer applies. Census of this pass: `noact-audit/census-v2.json`.
+No member has positive Mt. evidence, so no guard change was needed and A/B registered, guard and
+prime events are unchanged.
+
+### 10.2 TV/2012/86 § 90 (3)
+
+The four members are four refused records of one carrier (bytes 282864–282953 of
+`2012-080/01.txt`), REPEAL, time 2013-01-01, targets `TV/2012/86 § 26 (18)`, `§ 26 (20)`,
+`§ 26 (22)`, `§ 57 (2)` (refusal `target_self`): "(3) Hatályát veszti a 26. § (18), (20) és (22)
+bekezdése, az 57. § (2) bekezdése." The governing subtitle is not 65 (the Mt. amendment, § 85),
+which the first pass's nearest-amendment-heading test picked: § 90 stands under "67. Záró
+rendelkezések"/"68. Az Alaptörvény sarkalatosságra vonatkozó követelményének való megfelelés".
+
+**My determination** (from the instrument's own text): it repeals the instrument's own amending
+provisions — § 26 (18), (20), (22) replace Kjt. §§ 44/A, 59 and 80 (the Kjt. is TV/1992/33, defined
+in § 26 (1)); § 57 (2) replaces Pftv. § 15 (TV/2004/123, defined in § 57 (1)). None of them acts on
+the Mt.; the Mt. appears there only inside the quoted Kjt./Pftv. texts. So the operation cannot act
+on the Mt., and nothing has to reach the guard; determination cost 0.
+
+**The blind adjudicator** (packets P009/P011, the same span): "refers to TV/2012/86's own 26. §
+(Kjt. amendments) and 57. § (Pftv.), not to the Mt. (the Mt. part is 85. §)." The two
+determinations agree.
+
+**Status in the check:** relevance_unresolved (no automated rule proves it; the agreement is
+manual), not irrelevant. Had it reached the guard (`noact90-A`: an UNKNOWN on the act from
+2013-01-01, first grid date 2013-07-31): 1,716 units, 70,568 unit-dates determined → undetermined,
+0 / 2,214 at the cutoff.
+
+### 10.3 The blind adjudication
+
+`noact-audit/comparison.json`; answers `adjudication/answers.jsonl` (SHA-256 `c976343f2e15…`),
+against the sealed classifications (`6d528983…`). The adjudicator saw only `packets/`.
+
+| Sealed class \ answer | no | yes | cannot tell |
+| --- | ---: | ---: | ---: |
+| irrelevant (first-pass rules) | 113 | 0 | 0 |
+| unresolved | 49 | 0 | 0 |
+
+One-sided 95% upper bounds on the share of members that act on the Mt., under independence:
+**all 162: 1.8%; rule-proved irrelevant: 2.6%; unresolved: 5.9%.** The sample spans only 59
+instrument clusters, and members of one instrument are not independent, so the effective n is
+smaller and the bounds are optimistic. The audit **bounds** the residual risk; it does not
+reclassify any relevance-unresolved member as irrelevant, and the pass/fail policy is unchanged.
+
+The sealed classes come from the second-pass classifier. Under this pass's classifier the 162
+sampled members are: 86 irrelevant in both, 47 unresolved in both, 27 first-pass irrelevant now
+unresolved, 2 first-pass unresolved now irrelevant. All 162 were adjudicated "no", so the change
+cannot have produced a disagreement.
+
+**Audit-design defects** (recorded, the packets are not changed): 9 packets mark a one-byte
+carrier (P012, P038, P040, P041, P055, P100, P134, P135, P146): formula words from the pipeline,
+whose carrier is the provision (this pass now uses the provision as their carrier); P009 and P011
+are the same span (two records of one carrier drawn twice: the draw is over records, not
+carriers); P128's marked span shows as " and" because it collides with the ⟦ ⟧ the question text
+uses. A future draw should deduplicate carriers, mark a formula word's provision, and use markers
+the question text does not use.
+
+### 10.4 Clustering, unique records, unique spans (final)
+
+`relevance_unresolved` stays a distinct fate; no unsampled member is promoted on the strength of
+the zero-error result. The registered result above (162 packets) is unchanged; the corrected
+figures stand beside it (one-sided 95% upper bound for 0 relevant out of n, 1 − 0.05^(1/n), under
+independence):
+
+| Unit | all | rule-proved irrelevant | unresolved |
+| --- | --- | --- | --- |
+| packets = unique records (registered) | 162 → 1.83% | 113 → 2.62% | 49 → 5.93% |
+| unique source spans | 154 → 1.93% | 106 → 2.79% | 48 → 6.05% |
+| instruments (clusters) | 59 → **4.95%** | 44 → 6.58% | 16 → 17.07% |
+
+**P009/P011 reconciled:** two distinct records (`4d643125…` targets TV/2012/86 § 57 (2),
+`cba9d16c…` § 26 (22)), sibling operations of one carrier; so 162 unique records, but the sample
+holds 154 unique spans (7 groups of sibling operations, 9 preflight labels, § 10.5). Treating each instrument
+as independent, 0/59 bounds the share of affected instruments at about 4.95%; whether even that
+applies depends on the sampling design: the draw was stratified by record strata with a preference
+for unseen instruments, not a random sample of instruments, so the instrument-level bound is
+indicative only.
+
+### 10.5 Preflight before sealing (`a3_noact_audit.py preflight`, in `make check`)
+
+`packets` now runs a preflight on the packets in memory and writes or seals nothing if it fails:
+duplicate records (error); records sharing a span (siblings labelled when their operation, target,
+old or new text differ; an identical operation is a duplicate, error); span bounds and character
+boundaries (error); spans shorter than 8 bytes (error); markers that occur anywhere but once
+around the carrier, or in the view (error; new packets use ⁅ ⁆ and a header that names no marker);
+exact recoverability of the marked words against the view's bytes (error). Eight synthetic cases
+pin each check in `make check`.
+
+On the registered packets (report only; not regenerated or resealed; markers ⟦ ⟧;
+`noact-audit/preflight-registered.json`): 162 packets, 162 unique records, 154 unique spans.
+
+| Check | Packets |
+| --- | --- |
+| marker collision (the header names ⟦ ⟧) | 162 (all) |
+| short span (one byte: formula words) | 9: P012, P038, P040, P041, P055, P100, P134, P135, P146 |
+| sibling operations sharing a span (labelled, allowed) | 9 labels: P009/P011, P048/P049, P072/P073, P071/P075/P077, P078/P080, P154/P155, P157/P158 |
+| duplicate record or duplicate operation | 0 |
+| span bounds | 0 |
+| not recoverable (marked words ≠ view bytes, reading the instruction section) | 0 |
+
+P128's " and" is the header collision: the first ⟦…⟧ pair in the file is the question's own;
+its instruction section recovers exactly.
+
+### 10.6 Regression fixture: target identity against structural context
+
+`test/fixtures/a3-target-context-regression.json` (`units_sha256`
+`51f60458d893c1f8758cd7b5ee6d7d87907aa22e80d877881871e3e13cac1173`), labels only: the four § 90
+(3) records, the operative expression (verb "Hatályát veszti", designations 26. § (18), (20),
+(22), 57. § (2), no act named), the governing subtitle (68, bytes 280224–280309, names no Mt.), the
+candidate headings (65, the Mt. amendment subtitle, names the Mt.; 67 Záró rendelkezések), the
+independently established targets (TV/2012/86 § 26 (18), (20), (22) → Kjt. §§ 44/A, 59, 80;
+§ 57 (2) → Pftv. § 15; not the Mt.) and the expected fate (relevance_unresolved, no Mt. evidence).
+`make check` verifies the labels and reproduces the context synthetically (governing heading 68,
+class unresolved; the first pass's reading, the Mt. subtitle as governing, is positive evidence and
+never irrelevance); with the views index the same check runs on the real view (passes).
+
+**Principle.** Structural context provides candidate evidence of target identity; the operative
+expression establishes the actual target. A subtitle naming the Mt. cannot by itself establish
+either relevance or irrelevance.
+
+### 10.7 CI
+
+| Commit | Run | Result |
+| --- | --- | --- |
+| 2ce3d20 (first pass, receipt) | 50470479146 | success |
+| 76293e8 (second pass: Court classes, partial fixture, range expansion, no_act audit tools) | 50488486792 | success, all jobs |
+| 36b9289 (third pass: three fates, decision members, receipt) | 50493505205 | in progress at hand-back |
+| 10b07b7 (preflight, target-context fixture, clustering; head of the code) | 50495071538 | queued at hand-back |
+| this table | reported to the coordinator | |
