@@ -4045,4 +4045,193 @@ theorem witness_completeness :
     (report (run U base [go] 3) [] 3 P1).1 = ⟨true, true, true, true⟩ := by
   decide
 
+
+/-! ## Consensus over bounded local interpretations (A3 Phase 2.2, workstream 4)
+
+An interpretation of a disputed list end is a split in which that fragment has
+one owner (`fixAt`), or in which its words are cut at a boundary into two
+fragments with the same possible owners (`splitAt`, the widening: every earlier
+interpretation is still there, `widen_*`). The admissible interpretations are
+those the constraints leave. A unit is determined by consensus when the list of
+admissible interpretations is non-empty and every member gives it the same
+value (`consensus`); an empty list is a refusal, a disagreement leaves it
+undetermined. The engine is run once per interpretation (a replay); each run
+is sound for every resolution of its own split (`ownership_sound`), so a value
+on which all admissible runs agree is the true one as soon as the truth
+resolves one of them (`consensus_replay_sound`). -/
+
+/-- The admissible interpretations agree: `some v` when the list is non-empty
+and every member gives `v`; `none` when it is empty (a refusal) or when two
+members differ (undetermined). -/
+def consensus {α β : Type} [DecidableEq β] : List α → (α → β) → Option β
+  | [], _ => none
+  | s :: ss, f => if ss.all (fun x => decide (f x = f s)) then some (f s) else none
+
+/-- **No admissible interpretation is a refusal**, never a value. -/
+theorem consensus_empty {α β : Type} [DecidableEq β] (f : α → β) : consensus ([] : List α) f = none := rfl
+
+/-- **Consensus is sound**: the agreed value is every admissible member's, in
+particular the truth's when the truth is admissible. -/
+theorem consensus_sound {α β : Type} [DecidableEq β] (S : List α) (f : α → β) (v : β)
+    (h : consensus S f = some v) : ∀ t ∈ S, f t = v := by
+  cases S with
+  | nil => simp [consensus] at h
+  | cons s ss =>
+    simp only [consensus] at h
+    split at h
+    · rename_i hall
+      simp only [Option.some.injEq] at h
+      subst h
+      intro t ht
+      simp only [List.mem_cons] at ht
+      rcases ht with rfl | ht
+      · rfl
+      · have := List.all_eq_true.1 hall t ht
+        simpa using this
+    · cases h
+
+/-- **A further sound constraint never changes a value nor loses one**: on a
+non-empty sublist of the admissible interpretations the consensus is the same. -/
+theorem consensus_monotone {α β : Type} [DecidableEq β] (S S' : List α) (f : α → β) (v : β)
+    (h : consensus S f = some v) (hsub : ∀ x ∈ S', x ∈ S) (hne : S' ≠ []) : consensus S' f = some v := by
+  have hv := consensus_sound S f v h
+  cases S' with
+  | nil => exact absurd rfl hne
+  | cons s ss =>
+    have hs : f s = v := hv s (hsub s (by simp))
+    have hall : ss.all (fun x => decide (f x = f s)) = true := by
+      apply List.all_eq_true.2
+      intro x hx
+      have : f x = v := hv x (hsub x (by simp [hx]))
+      simp [this, hs]
+    simp only [consensus]
+    rw [if_pos hall, hs]
+
+/-- One fragment's possible owners narrowed to one: an interpretation. -/
+def fixAt : List Frag → Nat → Addr → List Frag
+  | [], _, _ => []
+  | f :: fs, 0, o => ⟨f.toks, [o]⟩ :: fs
+  | f :: fs, k + 1, o => f :: fixAt fs k o
+
+/-- **The truth resolves its interpretation**: a resolution of the split whose
+owner of fragment `k` is `o` resolves the split with that fragment fixed to `o`. -/
+theorem fixAt_resolves : ∀ (sp : List Frag) (r : List Addr) (k : Nat) (o : Addr),
+    resolves sp r = true → r[k]? = some o → resolves (fixAt sp k o) r = true
+  | [], _, _, _, h, _ => by cases ‹List Addr› <;> simp_all [resolves, fixAt]
+  | _ :: _, [], _, _, h, _ => by simp [resolves] at h
+  | f :: fs, o' :: os, 0, o, h, hk => by
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hk
+    subst hk
+    simp only [resolves, fixAt, Bool.and_eq_true] at h ⊢
+    exact ⟨by simp, h.2⟩
+  | f :: fs, o' :: os, k + 1, o, h, hk => by
+    simp only [List.getElem?_cons_succ] at hk
+    simp only [resolves, fixAt, Bool.and_eq_true] at h ⊢
+    exact ⟨h.1, fixAt_resolves fs os k o h.2 hk⟩
+
+/-- A fragment's words cut at a boundary: two fragments with the same possible
+owners (the widening by a boundary inside the disputed words). -/
+def splitAt : List Frag → Nat → Nat → List Frag
+  | [], _, _ => []
+  | f :: fs, 0, n => ⟨f.toks.take n, f.owners⟩ :: ⟨f.toks.drop n, f.owners⟩ :: fs
+  | f :: fs, k + 1, n => f :: splitAt fs k n
+
+/-- The resolution of the cut split that gives both parts the old owner. -/
+def dupAt : List Addr → Nat → List Addr
+  | [], _ => []
+  | o :: os, 0 => o :: o :: os
+  | o :: os, k + 1 => o :: dupAt os k
+
+/-- **Widening keeps every interpretation** (S only widens): each resolution of
+the split resolves the cut split. -/
+theorem widen_resolves : ∀ (sp : List Frag) (r : List Addr) (k n : Nat),
+    resolves sp r = true → resolves (splitAt sp k n) (dupAt r k) = true
+  | [], [], _, _, _ => by simp [splitAt, dupAt, resolves]
+  | [], _ :: _, _, _, h => by simp [resolves] at h
+  | _ :: _, [], _, _, h => by simp [resolves] at h
+  | f :: fs, o :: os, 0, n, h => by
+    simp only [resolves, Bool.and_eq_true] at h
+    simp only [splitAt, dupAt, resolves, Bool.and_eq_true]
+    exact ⟨h.1, h.1, h.2⟩
+  | f :: fs, o :: os, k + 1, n, h => by
+    simp only [resolves, Bool.and_eq_true] at h
+    simp only [splitAt, dupAt, resolves, Bool.and_eq_true]
+    exact ⟨h.1, widen_resolves fs os k n h.2⟩
+
+/-- … with the same own texts. -/
+theorem widen_own_text : ∀ (sp : List Frag) (r : List Addr) (k n : Nat) (u : Addr),
+    ownText (splitAt sp k n) (dupAt r k) u = ownText sp r u
+  | [], _, _, _, _ => by cases ‹List Addr› <;> simp [splitAt, dupAt, ownText]
+  | _ :: _, [], k, _, _ => by cases k <;> simp [splitAt, dupAt, ownText]
+  | f :: fs, o :: os, 0, n, u => by
+    simp only [splitAt, dupAt, ownText]
+    cases o == u <;> simp [← List.append_assoc, List.take_append_drop]
+  | f :: fs, o :: os, k + 1, n, u => by
+    simp only [splitAt, dupAt, ownText]
+    rw [widen_own_text fs os k n u]
+
+/-- … and the same full texts. -/
+theorem widen_full_text : ∀ (sp : List Frag) (r : List Addr) (k n : Nat) (u : Addr),
+    fullText (splitAt sp k n) (dupAt r k) u = fullText sp r u
+  | [], _, _, _, _ => by cases ‹List Addr› <;> simp [splitAt, dupAt, fullText]
+  | _ :: _, [], k, _, _ => by cases k <;> simp [splitAt, dupAt, fullText]
+  | f :: fs, o :: os, 0, n, u => by
+    simp only [splitAt, dupAt, fullText]
+    cases isPre u o <;> simp [← List.append_assoc, List.take_append_drop]
+  | f :: fs, o :: os, k + 1, n, u => by
+    simp only [splitAt, dupAt, fullText]
+    rw [widen_full_text fs os k n u]
+
+/-- **Locality** (no product over disjoint components): a unit that may own no
+fragment of a second component has the same own text whatever that
+component's resolution, so its interpretations need not be enumerated. -/
+theorem own_text_local : ∀ (sp1 sp2 : List Frag) (r1 r2 r2' : List Addr) (u : Addr),
+    sp1.length = r1.length → resolves sp2 r2 = true → resolves sp2 r2' = true →
+    (∀ f ∈ sp2, u ∉ f.owners) →
+    ownText (sp1 ++ sp2) (r1 ++ r2) u = ownText (sp1 ++ sp2) (r1 ++ r2') u
+  | [], sp2, [], r2, r2', u, _, h2, h2', hu => by
+    simp only [List.nil_append]
+    induction sp2 generalizing r2 r2' with
+    | nil => cases r2 <;> cases r2' <;> simp_all [resolves]
+    | cons f fs ih =>
+      cases r2 with
+      | nil => simp [resolves] at h2
+      | cons o os =>
+        cases r2' with
+        | nil => simp [resolves] at h2'
+        | cons o' os' =>
+          simp only [resolves, Bool.and_eq_true] at h2 h2'
+          have m := contains_mem.1 h2.1
+          have m' := contains_mem.1 h2'.1
+          have hf := hu f (by simp)
+          have n1 : (o == u) = false := by
+            simp only [beq_eq_false_iff_ne, ne_eq]; intro h; subst h; exact hf m
+          have n2 : (o' == u) = false := by
+            simp only [beq_eq_false_iff_ne, ne_eq]; intro h; subst h; exact hf m'
+          simp only [ownText, n1, n2]
+          exact congrArg _ (ih os os' h2.2 h2'.2 (fun g hg => hu g (by simp [hg])))
+  | [], _, _ :: _, _, _, _, hl, _, _, _ => by simp at hl
+  | _ :: _, _, [], _, _, _, hl, _, _, _ => by simp at hl
+  | f :: fs, sp2, o :: os, r2, r2', u, hl, h2, h2', hu => by
+    simp only [List.cons_append, ownText]
+    rw [own_text_local fs sp2 os r2 r2' u (by simpa using hl) h2 h2' hu]
+
+/-- **Consensus over replays is sound.** `S` lists the admissible
+interpretations, each a split run by the engine from its own base
+resolution. If the truth `r` resolves one of them (`hs`, `hr`: the
+constraints are sound for it, `fixAt_resolves`) and `c` completes that run
+concretely, then a value on which all the runs agree for `a`, each determining
+it, is `c a`. -/
+theorem consensus_replay_sound (U : List Addr) (L : Addr → Life × Option (List Nat))
+    (S : List (List Frag)) (r0 : List Frag → List Addr) (es : List Event) (t : Nat)
+    (s : List Frag) (r : List Addr) (c : St) (a : Addr) (v : UV)
+    (h0 : ∀ q ∈ S, resolves q (r0 q) = true) (hs : s ∈ S) (hr : resolves s r = true)
+    (h : Completes U (initO (stOf L s (r0 s)) (ambOf s)) (blocks (schedule es t)) (stOf L s r) c)
+    (hdet : ∀ q ∈ S, ((runO U (stOf L q (r0 q)) (ambOf q) es t).u a).det = true)
+    (hv : consensus S (fun q => ((runO U (stOf L q (r0 q)) (ambOf q) es t).u a).v) = some v) :
+    c a = v := by
+  have h1 := ownership_sound U L s (r0 s) r es t c (h0 s hs) hr h a (hdet s hs)
+  rw [h1]
+  exact consensus_sound S _ v hv s hs
+
 end CikLifecycle

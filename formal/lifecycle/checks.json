@@ -93,7 +93,16 @@
       "witness_typed_refusal",
       "witness_history",
       "witness_idempotent",
-      "witness_completeness"
+      "witness_completeness",
+      "consensus_empty",
+      "consensus_sound",
+      "consensus_monotone",
+      "fixAt_resolves",
+      "widen_resolves",
+      "widen_own_text",
+      "widen_full_text",
+      "own_text_local",
+      "consensus_replay_sound"
     ],
     "axiom_free": [
       "oneTable0",
