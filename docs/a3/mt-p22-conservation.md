@@ -443,3 +443,106 @@ operation. The automated classifications of the sample are sealed separately:
 **`6d52898312c1b1813a560f68ad633abc22da339735de50ba4d5bd33a4c921dae`**. The adjudicator must read
 `packets/` only (`census.json` and `draw.json` carry the classes). The comparison is the
 coordinator's.
+
+## 10. Third pass: three fates for `no_act`, the blind audit
+
+Decisions after the second pass: the interpretive field is record-only (nothing reads it in Phase
+2.2); the `no_act` class is fixed before the adjudication result, without touching the packets,
+the draw or the sealed file.
+
+### 10.1 Three fates and the pass/fail policy
+
+A `no_act` member (a record or formula word whose provision cites no act) now ends in one of:
+- **irrelevant**, only by one of the four rules of § 9.5 (recorded as `no_act:<rule>`);
+- **relevance_unresolved**, a fate of its own, counted and listed (`relevance_unresolved` in each
+  `check-*.json`); it does not fail the check and is reported as residual risk;
+- **unaccounted** when there is positive Mt. evidence: the governing subtitle heading names the
+  Mt. That fails the check unless the member is applied, held or guarded.
+
+**The governing heading** (`a3_noact_audit.governing_heading`) is now the subtitle heading above
+the member's section, of any kind (walking back over section starts to the first one with a
+numbered heading block right above it), not the nearest earlier heading that names an
+amendment. A heading naming the Mt. is positive evidence and never a proof of irrelevance. The
+Court-decision members with no act go through the same classifier. A formula word's carrier is
+its provision.
+
+Fates, A and B (corpus to 2026-12-12; `check-*.json` of this pass, tool `879e0c769bc4dbaf…`):
+
+| Class / fate | plain-A | guard-A | A′ | plain-B | guard-B | B′ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| mt_target applied / held | 167 / 174 | 61 / 280 | 167 / 174 | 167 / 174 | 61 / 280 | 167 / 174 |
+| supplement applied | – | – | 1 | – | – | 1 |
+| in_instruction: unaccounted / guarded / superseded | **1** / – / – | – / 1 / – | – / – / 1 | **1** / – / – | – / 1 / – | – / – / 1 |
+| own irrelevant | 4 | 4 | 4 | 4 | 4 | 4 |
+| outside irrelevant | 66,876 | 66,876 | 66,876 | 67,157 | 67,157 | 67,157 |
+| of which no_act by a rule | 714 | 714 | 714 | 722 | 722 | 722 |
+| **outside relevance_unresolved** | **625** | **625** | **625** | **625** | **625** | **625** |
+| outside unaccounted (positive Mt. evidence) | 0 | 0 | 0 | 0 | 0 | 0 |
+| instructions covered / guarded / unaccounted | 324 / – / **1** | 324 / 1 / 0 | 325 / – / 0 | 324 / – / **1** | 324 / 1 / 0 | 325 / – / 0 |
+| check | **fail** (TV/2016/49 § 10 b)) | pass | pass | **fail** (same) | pass | pass |
+
+A′, no_act by rule: governing heading of another act's amendment 653, no unit and no Mt.
+instruction in the instrument 47, own-instrument clause in an instrument without one 11, declared
+abbreviation of another act 3. The 625 relevance-unresolved members lie in 51 instruments
+(TV/2017/197 135, TV/2012/223 98, TV/2018/125 83, TV/2020/68 76, TV/2013/237 27, TV/2013/252 26,
+TV/2013/240 21, TV/2019/109 16, others fewer); 569 records, 56 formula words. The first pass's 938
+rule-proved irrelevant fall to 714: the true governing heading is often a later heading that names
+no amendment ("Záró rendelkezések", "Az Alaptörvény … követelményének való megfelelés"), so the
+amendment-heading rule no longer applies. Census of this pass: `noact-audit/census-v2.json`.
+No member has positive Mt. evidence, so no guard change was needed and A/B registered, guard and
+prime events are unchanged.
+
+### 10.2 TV/2012/86 § 90 (3)
+
+The four members are four refused records of one carrier (bytes 282864–282953 of
+`2012-080/01.txt`), REPEAL, time 2013-01-01, targets `TV/2012/86 § 26 (18)`, `§ 26 (20)`,
+`§ 26 (22)`, `§ 57 (2)` (refusal `target_self`): "(3) Hatályát veszti a 26. § (18), (20) és (22)
+bekezdése, az 57. § (2) bekezdése." The governing subtitle is not 65 (the Mt. amendment, § 85),
+which the first pass's nearest-amendment-heading test picked: § 90 stands under "67. Záró
+rendelkezések"/"68. Az Alaptörvény sarkalatosságra vonatkozó követelményének való megfelelés".
+
+**My determination** (from the instrument's own text): it repeals the instrument's own amending
+provisions — § 26 (18), (20), (22) replace Kjt. §§ 44/A, 59 and 80 (the Kjt. is TV/1992/33, defined
+in § 26 (1)); § 57 (2) replaces Pftv. § 15 (TV/2004/123, defined in § 57 (1)). None of them acts on
+the Mt.; the Mt. appears there only inside the quoted Kjt./Pftv. texts. So the operation cannot act
+on the Mt., and nothing has to reach the guard; determination cost 0.
+
+**The blind adjudicator** (packets P009/P011, the same span): "refers to TV/2012/86's own 26. §
+(Kjt. amendments) and 57. § (Pftv.), not to the Mt. (the Mt. part is 85. §)." The two
+determinations agree.
+
+**Status in the check:** relevance_unresolved (no automated rule proves it; the agreement is
+manual), not irrelevant. Had it reached the guard (`noact90-A`: an UNKNOWN on the act from
+2013-01-01, first grid date 2013-07-31): 1,716 units, 70,568 unit-dates determined → undetermined,
+0 / 2,214 at the cutoff.
+
+### 10.3 The blind adjudication
+
+`noact-audit/comparison.json`; answers `adjudication/answers.jsonl` (SHA-256 `c976343f2e15…`),
+against the sealed classifications (`6d528983…`). The adjudicator saw only `packets/`.
+
+| Sealed class \ answer | no | yes | cannot tell |
+| --- | ---: | ---: | ---: |
+| irrelevant (first-pass rules) | 113 | 0 | 0 |
+| unresolved | 49 | 0 | 0 |
+
+One-sided 95% upper bounds on the share of members that act on the Mt., under independence:
+**all 162: 1.8%; rule-proved irrelevant: 2.6%; unresolved: 5.9%.** The sample spans only 59
+instrument clusters, and members of one instrument are not independent, so the effective n is
+smaller and the bounds are optimistic. The audit **bounds** the residual risk; it does not
+reclassify any relevance-unresolved member as irrelevant, and the pass/fail policy is unchanged.
+
+The sealed classes come from the second-pass classifier. Under this pass's classifier the 162
+sampled members are: 86 irrelevant in both, 47 unresolved in both, 27 first-pass irrelevant now
+unresolved, 2 first-pass unresolved now irrelevant. All 162 were adjudicated "no", so the change
+cannot have produced a disagreement.
+
+**Audit-design defects** (recorded, the packets are not changed): 9 packets mark a one-byte
+carrier (P012, P038, P040, P041, P055, P100, P134, P135, P146): formula words from the pipeline,
+whose carrier is the provision (this pass now uses the provision as their carrier); P009 and P011
+are the same span (two records of one carrier drawn twice: the draw is over records, not
+carriers); P128's marked span shows as " and" because it collides with the ⟦ ⟧ the question text
+uses. A future draw should deduplicate carriers, mark a formula word's provision, and use markers
+the question text does not use.
+
+CI_PLACEHOLDER_3
