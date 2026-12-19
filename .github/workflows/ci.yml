@@ -70,17 +70,22 @@ jobs:
           - {name: "A2c.5", args: "--area ingest"}
           - {name: "qualify", args: "--area qualify"}
           - {name: "A2c.6", args: "--area payload --area completeness"}
-          # A3: the proofs, then the C mutants in eight shards (each mutant re-elaborates the
-          # whole model, about ten minutes, so one job cannot hold them all)
+          # A3: the proofs, then the C mutants in twelve shards (each mutant re-elaborates the
+          # whole model, ten to fourteen minutes, so one job cannot hold them all; with 54
+          # mutants, eight shards of seven exceeded the 90-minute limit)
           - {name: "A3", args: "--area lifecycle --no-mutants"}
-          - {name: "A3 mutants 1/8", args: "--area lifecycle --mutant-shard 1/8"}
-          - {name: "A3 mutants 2/8", args: "--area lifecycle --mutant-shard 2/8"}
-          - {name: "A3 mutants 3/8", args: "--area lifecycle --mutant-shard 3/8"}
-          - {name: "A3 mutants 4/8", args: "--area lifecycle --mutant-shard 4/8"}
-          - {name: "A3 mutants 5/8", args: "--area lifecycle --mutant-shard 5/8"}
-          - {name: "A3 mutants 6/8", args: "--area lifecycle --mutant-shard 6/8"}
-          - {name: "A3 mutants 7/8", args: "--area lifecycle --mutant-shard 7/8"}
-          - {name: "A3 mutants 8/8", args: "--area lifecycle --mutant-shard 8/8"}
+          - {name: "A3 mutants 1/12", args: "--area lifecycle --mutant-shard 1/12"}
+          - {name: "A3 mutants 2/12", args: "--area lifecycle --mutant-shard 2/12"}
+          - {name: "A3 mutants 3/12", args: "--area lifecycle --mutant-shard 3/12"}
+          - {name: "A3 mutants 4/12", args: "--area lifecycle --mutant-shard 4/12"}
+          - {name: "A3 mutants 5/12", args: "--area lifecycle --mutant-shard 5/12"}
+          - {name: "A3 mutants 6/12", args: "--area lifecycle --mutant-shard 6/12"}
+          - {name: "A3 mutants 7/12", args: "--area lifecycle --mutant-shard 7/12"}
+          - {name: "A3 mutants 8/12", args: "--area lifecycle --mutant-shard 8/12"}
+          - {name: "A3 mutants 9/12", args: "--area lifecycle --mutant-shard 9/12"}
+          - {name: "A3 mutants 10/12", args: "--area lifecycle --mutant-shard 10/12"}
+          - {name: "A3 mutants 11/12", args: "--area lifecycle --mutant-shard 11/12"}
+          - {name: "A3 mutants 12/12", args: "--area lifecycle --mutant-shard 12/12"}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Fetch the pinned CBMC and Lean
