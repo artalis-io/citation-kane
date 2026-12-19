@@ -81,6 +81,32 @@ def all_abbreviations(v):
     return out
 
 
+SUBHEAD = re.compile(r"\d+(?:/[A-Z])?\.\s+[A-ZÁÉÍÓÖŐÚÜŰ]")
+
+
+def governing_heading(v, cbeg):
+    """The subtitle heading that governs the section holding cbeg: walking back over section
+    starts, the first one with a numbered heading block (one to three lines, no "§", not ending in
+    punctuation) right above it. (start, end) in chars, or None. Unlike the nearest heading that
+    merely names an amendment, a later heading of any kind ("Záró rendelkezések") governs."""
+    secs = [m.start() for m in st.SEC_RE.finditer(v.mask, 0, cbeg + 1)]
+    for s0 in reversed(secs):
+        pos, lines = s0, []
+        for _ in range(3):
+            ls = v.mask.rfind("\n", 0, max(0, pos - 1)) + 1
+            line = v.mask[ls:pos].strip()
+            if not line or ls >= pos:
+                break
+            lines.insert(0, ls)
+            pos = ls
+            if SUBHEAD.match(line):
+                block = v.mask[ls:s0].rstrip()
+                if "§" not in block and block[-1] not in ".,;:”":
+                    return ls, len(v.mask[:s0].rstrip())
+                break
+    return None
+
+
 def features(v, cbeg, cend, inst, census_files, f):
     """The strata and the evidence for one member at chars [cbeg, cend)."""
     feat = {"instrument_type": "act" if inst.startswith("TV/") else "decision" if "/AB/" in inst else "other"}
@@ -88,15 +114,19 @@ def features(v, cbeg, cend, inst, census_files, f):
     s, e = (prov[-1][0], prov[-1][1]) if prov else (max(0, cbeg - 400), min(len(v.mask), cend + 400))
     its = st.items(v, s, e) if prov else []
     lead = v.mask[s:its[0][0]] if its else ""
-    own = v.mask[cbeg:max(cend, cbeg + 1)]
-    heads = [m for m in HEADING_MOD.finditer(v.mask, 0, cbeg)]
-    h = heads[-1] if heads else None
+    # a formula word (one character): its provision is the carrier
+    own = v.mask[cbeg:cend] if cend - cbeg > 1 else v.mask[s:e]
+    gh = governing_heading(v, cbeg)
     feat["governing_heading"] = None
-    if h:
-        acts = [f"TV/{m.group(1)}/{st.roman(m.group(2))}" for m in st.ACT_RE.finditer(v.mask, h.start(), h.end())]
-        between = v.mask[h.end():cbeg]
-        feat["governing_heading"] = {"span": v.bspan(h.start(), h.end()), "words": v.text[h.start():h.end()][:200],
-                                     "acts": acts, "mt_after_heading": bool(re.search(r"2012\.\s*évi\s+I\.\s*törvény|(?<![\w.])Mt\.", between))}
+    if gh:
+        h0, h1 = gh
+        words = v.mask[h0:h1]
+        acts = [f"TV/{m.group(1)}/{st.roman(m.group(2))}" for m in st.ACT_RE.finditer(v.mask, h0, h1)]
+        between = v.mask[h1:cbeg]
+        feat["governing_heading"] = {"span": v.bspan(h0, h1), "words": v.text[h0:h1][:240], "acts": acts,
+                                     "modification": bool(re.search(r"módosítás", words)),
+                                     "names_mt": MT in acts or bool(re.search(r"(?<![\w.])Mt\.", words)),
+                                     "mt_after_heading": bool(re.search(r"2012\.\s*évi\s+I\.\s*törvény|(?<![\w.])Mt\.", between))}
     prev = [m for m in st.ACT_RE.finditer(v.mask, 0, cbeg)]
     feat["nearest_earlier_act"] = (f"TV/{prev[-1].group(1)}/{st.roman(prev[-1].group(2))}" if prev else None)
     feat["nearest_earlier_act_span"] = v.bspan(prev[-1].start(), prev[-1].end()) if prev else None
@@ -118,16 +148,20 @@ def features(v, cbeg, cend, inst, census_files, f):
 
 
 def classify(feat):
-    """(class, rule). Demonstrably irrelevant only by one of the rules below; anything else is
-    relevance unresolved."""
+    """(class, rule). Positive Mt. evidence first (the governing heading names the Mt.: never a
+    proof of irrelevance); then demonstrably irrelevant only by one of the four rules below;
+    anything else is relevance unresolved."""
     gh = feat["governing_heading"]
+    if gh and gh.get("names_mt"):
+        return "mt_evidence", "governing_heading_names_mt"
     if feat["carrier_abbreviations"]:
         acts = {a for c in feat["carrier_abbreviations"] for a in c["acts"]}
         if acts and MT not in acts and all(c["acts"] for c in feat["carrier_abbreviations"]):
             return "irrelevant", "declared_abbreviation_of_another_act"
     if feat["own_instrument_clause"] and not feat["instrument_has_mt_instruction"]:
         return "irrelevant", "own_instrument_clause_in_an_instrument_without_mt_instruction"
-    if gh and gh["acts"] and MT not in gh["acts"] and not gh["mt_after_heading"] and not feat["in_annex"]:
+    if (gh and gh.get("modification", True) and gh["acts"] and MT not in gh["acts"] and not gh["mt_after_heading"]
+            and not feat["in_annex"]):
         return "irrelevant", "governing_heading_names_another_act"
     if not feat["unit_designated"] and not feat["instrument_has_mt_instruction"]:
         return "irrelevant", "no_unit_and_no_mt_instruction_in_the_instrument"
@@ -137,8 +171,8 @@ def classify(feat):
 def stratum(feat, cls):
     gh = feat["governing_heading"]
     return "|".join([feat["instrument_type"], cls[0], cls[1] or "-",
-                     "heading_other" if gh and gh["acts"] and MT not in gh["acts"] else "heading_mt" if gh and MT in gh["acts"]
-                     else "heading_none_or_unnumbered",
+                     "heading_mt" if gh and gh.get("names_mt") else "heading_other_act" if gh and gh["acts"]
+                     else "heading_without_act" if gh else "no_heading",
                      "abbr" if feat["carrier_abbreviations"] else "undeclared_token" if feat["undeclared_tokens"] else "no_token",
                      "shared" if feat["shared_opening"] else "-", "annex" if feat["in_annex"] else "-",
                      "unit_without_act" if feat["malformed_reference"] else "-", "own" if feat["own_instrument_clause"] else "-"])
@@ -160,7 +194,11 @@ class Views:
 
 def cmd_census(a):
     chk = json.load(open(a.check))
-    members = [r for r in chk["irrelevant"] if r.get("reason") == "no_act"]
+    # the no_act members: irrelevant by a rule ("no_act:<rule>"), relevance unresolved, or (first
+    # pass) the undivided "no_act" reason
+    members = [r for r in chk["irrelevant"] if (r.get("reason") or "").startswith("no_act")] + \
+        [r for r in chk.get("relevance_unresolved", []) if r.get("reason") == "no_act"] + \
+        [r for r in chk.get("unaccounted", []) if "(governing heading names the Mt.)" in json.dumps(r.get("detail"), ensure_ascii=False)]
     want = {r["record"] for r in members if "record" in r}
     spans = {}
     for line in open(a.records, encoding="utf-8"):
@@ -312,6 +350,10 @@ def self_test():
         (dict(base, governing_heading={"acts": ["TV/1992/33"], "mt_after_heading": False}), ("irrelevant", "governing_heading_names_another_act")),
         (dict(base, governing_heading={"acts": ["TV/1992/33"], "mt_after_heading": True}), ("unresolved", None)),
         (dict(base, governing_heading={"acts": [MT], "mt_after_heading": False}), ("unresolved", None)),
+        (dict(base, governing_heading={"acts": [MT], "names_mt": True, "mt_after_heading": False}),
+         ("mt_evidence", "governing_heading_names_mt")),
+        (dict(base, governing_heading={"acts": [], "modification": False, "names_mt": False, "mt_after_heading": False}),
+         ("unresolved", None)),
         (dict(base, unit_designated=False), ("unresolved", None)),
         (dict(base, unit_designated=False, instrument_has_mt_instruction=False), ("irrelevant", "no_unit_and_no_mt_instruction_in_the_instrument")),
     ]

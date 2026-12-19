@@ -103,6 +103,7 @@ def load_module(name):
 
 
 st = load_module("a3_structural")
+NA = load_module("a3_noact_audit")
 
 
 def ov(x, y):
@@ -316,7 +317,17 @@ class Corpus:
             h0 = sec0  # the line before the section is no heading
         if [d for d in self.mt_designations(v, h0, sec1) if not d[2]]:
             return None, dict(where, acts=[], designations=["(section or heading)"])
-        return "no_act", where
+        # the residual population (a3_noact_audit): positive Mt. evidence (the governing subtitle
+        # heading names the Mt.) is never irrelevance; one of four stated rules proves
+        # irrelevance; anything else is relevance unresolved, a fate of its own
+        feat = NA.features(v, cbeg, max(cend, cbeg + 1), key, set(self.census), f)
+        cls, rule = NA.classify(feat)
+        if cls == "mt_evidence":
+            return None, dict(where, acts=[], designations=["(governing heading names the Mt.)"],
+                              heading=(feat["governing_heading"] or {}).get("words"))
+        if cls == "unresolved":
+            return "relevance_unresolved", dict(where, governing_heading=(feat["governing_heading"] or {}).get("words"))
+        return "no_act:" + rule, where
 
 
 UNIT_RE = re.compile(r"§|[Ff]ejezet|bekezdés|\bpont|alcím|mellékl|\b[Rr]ész[ée]\b|szakasz")
@@ -507,7 +518,9 @@ def check(records, supplement, corpus, run, strict_partial=False):
             return row
         reason, det = corpus.proof(f, corpus.char(f, span[0]), corpus.char(f, span[1]))
         row["class"] = "outside"
-        if reason:
+        if reason == "relevance_unresolved":
+            row.update(fate="relevance_unresolved", reason="no_act", detail=det)
+        elif reason:
             row.update(fate="irrelevant", reason=reason, detail=det)
         else:
             row.update(fate="unaccounted", detail=dict(det, why="carrier designates the Mt. but no instruction was recognised"))
@@ -552,7 +565,9 @@ def check(records, supplement, corpus, run, strict_partial=False):
             c = corpus.char(f, pos)
             reason, det = corpus.proof(f, c, c + 1, formula=True)
             row["class"] = "outside"
-            if reason:
+            if reason == "relevance_unresolved":
+                row.update(fate="relevance_unresolved", reason="no_act", detail=det)
+            elif reason:
                 row.update(fate="irrelevant", reason=reason, detail=det)
             else:
                 row.update(fate="unaccounted", detail=dict(det, why="formula where the Mt. is designated, no instruction recognised"))
@@ -619,6 +634,7 @@ def summarise(rows, insrows, partial, excluded):
             irr[k] = irr.get(k, 0) + 1
     return {"by_class_stage_fate": dict(sorted(tab.items())), "irrelevant_by_reason": dict(sorted(irr.items())),
             "outside_population": excluded, "partial_records": len(partial),
+            "relevance_unresolved": sum(1 for r in rows if r["fate"] == "relevance_unresolved"),
             "unaccounted": sum(1 for r in rows + insrows if r["fate"] == "unaccounted")}
 
 
@@ -641,10 +657,12 @@ def cmd_check(a):
                       "tool": {"path": os.path.abspath(__file__), "sha256": sha(os.path.abspath(__file__))}},
            "summary": summ, "partial": partial,
            "unaccounted": [r for r in rows + insrows if r["fate"] == "unaccounted"],
+           "relevance_unresolved": [r for r in rows if r["fate"] == "relevance_unresolved"],
            "irrelevant": [r for r in rows if r["fate"] == "irrelevant"],
-           "rows": [r for r in rows if r["fate"] != "irrelevant"], "instructions": insrows}
+           "rows": [r for r in rows if r["fate"] not in ("irrelevant", "relevance_unresolved")], "instructions": insrows}
     json.dump(out, open(a.out, "w"), indent=1, ensure_ascii=False)
     print(json.dumps({"mode": a.mode, "run": a.run, "unaccounted": summ["unaccounted"],
+                      "relevance_unresolved": summ["relevance_unresolved"],
                       "table": summ["by_class_stage_fate"]}, ensure_ascii=False))
     return 1 if summ["unaccounted"] else 0
 
@@ -883,7 +901,10 @@ def self_test(engine):
         expect(fa[("outside", "TV/2013/1 § 4")] == "irrelevant", "a repeal of another act is irrelevant")
         expect(("outside", "TV/2013/2 § 1") not in fa, "an instrument that never designates the Mt. is outside the population")
         irr = [r for r in rows if r["fate"] == "irrelevant" and r["class"] == "outside"]
-        expect(sorted(r["reason"] for r in irr) == ["no_act", "other_act"], f"two irrelevant rows: {irr}")
+        expect([r["reason"] for r in irr] == ["other_act"], f"one irrelevant row: {irr}")
+        # the own commencement clause of an instrument with Mt. instructions: relevance unresolved,
+        # a fate of its own (it may time the Mt. amendments), not a failure
+        expect([r["fate"] for r in rows if r.get("formula")] == ["relevance_unresolved"], "own clause: relevance unresolved")
         expect(len(un) == 4, f"four unaccounted without the guard: {un}")
         # 2. the guard: every one accounted (the refused records guarded, the instruction guarded)
         d = s.run(engine, "guard", ["--guard"])
