@@ -46,8 +46,14 @@ Items dated on or after a missing issue's conditional date (2019/100: 2020-01-01
   `heldout.json` SHA-256 `90adc17233ce30a824a150aebcd3bb6957a60adaa842328a7c586b1873f364e6`;
   388 items (CH 188, UN 150, TX 50). Both files are read-only. That directory joins the truth-isolation list: development agents
   never read it, and nothing from it reaches development.
-- Every provision a Phase 2.3 development agent inspects in gazette text is logged; at execution
-  the results are reported separately for items inspected during Phase 2.3 and items not.
+- Every provision a Phase 2.3 development agent inspects in gazette text is logged with its
+  section and the amendment instruction (instrument and carrier) through which it was seen.
+- **Refinement (2026-12-20, before execution; the sample is unchanged):** the registered sample
+  is preserved and reported in full whatever development later touches. Exposure is reported at
+  three levels: the provision itself, its section, and a shared amendment instruction (an item is
+  exposed if development inspected any provision amended by the same instruction). The unexposed
+  subset at each level is reported separately as the contamination-adjusted result. Repeated
+  observations of one provision or section are never treated as independent.
 
 ## 4. Reading and scoring (at execution)
 
