@@ -161,7 +161,24 @@
       "inert_trEv_unchanged",
       "precommence_no_resurrection",
       "fcov_keeps_force_open",
-      "held_commence_force_open"
+      "held_commence_force_open",
+      "narrow_sub",
+      "narrow_ne",
+      "narrow_sound",
+      "narrow_conflict",
+      "narrow_unknown_keeps",
+      "narrow_keeps_value",
+      "narrow_determined_sound",
+      "narrow_conflict_safe",
+      "narrow_variant_sound",
+      "narrow_replay_sound",
+      "mutant_unknown_refutes",
+      "mutant_greedy_conflict",
+      "mutant_max_coverage",
+      "mutant_majority",
+      "pfix_resolves",
+      "pfixTable",
+      "pfixBadTable"
     ],
     "axiom_free": [
       "oneTable0",
@@ -209,7 +226,13 @@
       "witness_inventory_commence",
       "memTable1",
       "witness_hist",
-      "invHistTable"
+      "invHistTable",
+      "pfixTable",
+      "pfixBadTable",
+      "mutant_unknown_refutes",
+      "mutant_greedy_conflict",
+      "mutant_max_coverage",
+      "mutant_majority"
     ],
     "c_mutants": [
       {
@@ -596,6 +619,69 @@
         "from": "    if (text_op(e))\n        return true;\n    if (e->op != AP_OP_REENACT",
         "to": "    if (text_op(e) || e->op == AP_OP_COMMENCE)\n        return true;\n    if (e->op != AP_OP_REENACT",
         "theorem": "comTable0"
+      },
+      {
+        "name": "pfix-dispute-start-unchecked",
+        "file": "src/apply/apply.c",
+        "from": "    if (total > f->n || f->n - total < e->pay[H].own_from)",
+        "to": "    if (total > f->n)",
+        "theorem": "pfixBadTable"
+      },
+      {
+        "name": "pfix-owners-inwards",
+        "file": "src/apply/apply.c",
+        "from": "        if (prev && !rel_prefix(&e->pay[o].rel, prev))",
+        "to": "        if (0)",
+        "theorem": "pfixBadTable"
+      },
+      {
+        "name": "pfix-words-unchecked",
+        "file": "src/apply/apply.c",
+        "from": "        if (memcmp(f->p + at, fx->seg[j].words.p, fx->seg[j].words.n) != 0)",
+        "to": "        if (0)",
+        "theorem": "pfixBadTable"
+      },
+      {
+        "name": "pfix-empty-segment",
+        "file": "src/apply/apply.c",
+        "from": "        if (fx->seg[j].words.n == 0)\n",
+        "to": "        if (0)\n",
+        "theorem": "pfixBadTable"
+      },
+      {
+        "name": "pfix-dispute-start-zero",
+        "file": "src/apply/apply.c",
+        "from": "        e->pay[e->top[k] + h].own_from = (uint32_t)(fr->span.b - fb);",
+        "to": "        e->pay[e->top[k] + h].own_from = 0;",
+        "theorem": "pfixBadTable"
+      },
+      {
+        "name": "pfix-ownership-kept",
+        "file": "src/apply/apply.c",
+        "from": "            e->pay[q].own = -1;\n            e->pay[q].own_n = 0;\n            e->pay[q].own_hold = false;",
+        "to": "            e->pay[q].own_hold = false;",
+        "theorem": "pfixTable"
+      },
+      {
+        "name": "pfix-closing-words-dropped",
+        "file": "src/apply/apply.c",
+        "from": "        if (o == H)\n            continue;\n        ap_buf *c = &e->pay[o].close;",
+        "to": "        if (o == H || 1)\n            continue;\n        ap_buf *c = &e->pay[o].close;",
+        "theorem": "pfixTable"
+      },
+      {
+        "name": "pfix-cut-ignored",
+        "file": "src/apply/apply.c",
+        "from": "    f->n = keep;\n",
+        "to": "",
+        "theorem": "pfixTable"
+      },
+      {
+        "name": "pfix-not-applied",
+        "file": "src/apply/apply.c",
+        "from": "        if (s == CIK_OK)\n            s = fix_payload(st->a, e);",
+        "to": "        if (s == CIK_OK)\n            (void)fix_payload;",
+        "theorem": "pfixTable"
       }
     ]
   }

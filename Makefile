@@ -225,6 +225,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/test_formal_shards.py
 	$(PYTHON) -I tools/mt_scope_census.py --self-test
 	$(PYTHON) -I tools/mt_p22_consensus.py --self-test
+	$(PYTHON) -I tools/mt_p23_consensus.py --self-test
 	$(PYTHON) -I tools/a3_structural.py --self-test
 	$(PYTHON) -I tools/a3_conservation.py --self-test --engine $(BUILD)/amend-apply$(EXE)
 	$(PYTHON) -I tools/a3_conservation.py --guard-tests --engine $(BUILD)/amend-apply$(EXE)

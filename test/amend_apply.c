@@ -832,6 +832,39 @@ static ap_event *load_events(const cik_alloc *a, const char *path, size_t *count
                 set_buf(a, &e->ctx_close, cl);
             }
         }
+        /* A3 Phase 2.3: interpretations fixing payload chains' owners, "payload_own":
+         * [{"unit": N, "top": PART, "segments": [{"owner": PART, "words": "..."}]}] (part
+         * indices relative to the payload unit's first part, as --payloads lists them) */
+        const jv *po = jget(o, "payload_own");
+        if (po && po->t != J_NULL) {
+            if (po->t != J_ARR || po->n == 0)
+                die("event %s: payload_own is a non-empty array", mt[i].id);
+            e->pfix = cik_calloc(a, po->n, sizeof *e->pfix);
+            if (!e->pfix)
+                die("%s", "out of memory");
+            e->npfix = (uint32_t)po->n;
+            for (size_t k = 0; k < po->n; k++) {
+                const jv *fx = &po->items[k], *un = jget(fx, "unit"), *tp = jget(fx, "top"),
+                         *sg = jget(fx, "segments");
+                if (fx->t != J_OBJ || !un || un->t != J_NUM || un->num < 0 || !tp ||
+                    tp->t != J_NUM || tp->num < 0 || !sg || sg->t != J_ARR || sg->n == 0)
+                    die("event %s: bad payload_own", mt[i].id);
+                e->pfix[k].unit = (uint32_t)un->num;
+                e->pfix[k].top = (uint32_t)tp->num;
+                e->pfix[k].seg = cik_calloc(a, sg->n, sizeof *e->pfix[k].seg);
+                if (!e->pfix[k].seg)
+                    die("%s", "out of memory");
+                e->pfix[k].nseg = (uint32_t)sg->n;
+                for (size_t j = 0; j < sg->n; j++) {
+                    const jv *x = &sg->items[j], *ow = jget(x, "owner");
+                    const char *w = jstr(x, "words");
+                    if (x->t != J_OBJ || !ow || ow->t != J_NUM || ow->num < 0 || !w)
+                        die("event %s: bad payload_own segment", mt[i].id);
+                    e->pfix[k].seg[j].owner = (uint32_t)ow->num;
+                    set_buf(a, &e->pfix[k].seg[j].words, w);
+                }
+            }
+        }
         /* the atomic group: instruction and effective date */
         const char *ins_id = jstr(o, "instruction");
         char key[1024];
@@ -1133,7 +1166,9 @@ static void write_units(const ap_state *st, FILE *f, const ev_meta *mt, uint32_t
 /* --payloads: each REENACT and INSERT payload's split, one JSON line per event:
  * {"id","refusal": the payload's refusal or null,"units":[{"label","kind","parts":
  * [{"rel","text","close","title","own"}]}]}; "own" is null when the part's own text is
- * established, else {"top": the chain's top, relative to the unit, "n": its possible owners} */
+ * established, else {"top": the chain's top, relative to the unit, "n": its possible owners,
+ * and on the chain's holder "from": the byte of its text, or of its closing words when it has
+ * children, where the disputed words start (A3 Phase 2.3)} */
 static void write_payloads(const char *path, const ap_event *ev, const ev_meta *mt, size_t n) {
     FILE *f = fopen(path, "wb");
     if (!f)
@@ -1178,7 +1213,12 @@ static void write_payloads(const char *path, const ap_event *ev, const ev_meta *
                     addr_str(&e->pay[pt->own].rel, os, sizeof os);
                     fprintf(f, "{\"top\":");
                     out_str(f, os, strlen(os));
-                    fprintf(f, ",\"n\":%u}", pt->own_n);
+                    fprintf(f, ",\"n\":%u", pt->own_n);
+                    /* the chain's holder: its disputed words start at byte "from" of its text
+                     * (a leaf) or closing words (A3 Phase 2.3) */
+                    if (pt->own_hold)
+                        fprintf(f, ",\"from\":%u", pt->own_from);
+                    fputc('}', f);
                 } else
                     fprintf(f, "null");
                 fputc('}', f);

@@ -2063,6 +2063,12 @@ void cik_ap_event_free(const cik_alloc *a, ap_event *e) {
     }
     cik_free(a, e->pay);
     cik_free(a, e->top);
+    for (uint32_t k = 0; k < e->npfix; k++) {
+        for (uint32_t j = 0; j < e->pfix[k].nseg; j++)
+            buf_free(a, &e->pfix[k].seg[j].words);
+        cik_free(a, e->pfix[k].seg);
+    }
+    cik_free(a, e->pfix);
     memset(e, 0, sizeof *e);
 }
 
@@ -2125,6 +2131,21 @@ static cik_status add_unit(const cik_alloc *a, ap_event *e, const char *t, size_
             pt->own_n = pc->own_n;
         }
         e->npay++;
+    }
+    /* each disputed chain's holder and where its disputed words start (A3 Phase 2.3) */
+    for (size_t f = 0; f < sp.nfrag; f++) {
+        const ap_frag *fr = &sp.frag[f];
+        if (fr->owner != UINT32_MAX || fr->n < 2 || fr->span.e <= fr->span.b)
+            continue;
+        bool leaf = fr->evidence == AP_OWN_UNDECIDED;
+        uint32_t h = leaf ? fr->leaf : sp.p[fr->leaf].parent;
+        if (h >= sp.n)
+            continue;
+        size_t fb = leaf ? sp.p[h].text.b : sp.p[h].close.b;
+        if (fr->span.b < fb)
+            continue;
+        e->pay[e->top[k] + h].own_hold = true;
+        e->pay[e->top[k] + h].own_from = (uint32_t)(fr->span.b - fb);
     }
     memcpy(e->pay[e->top[k]].label, label, AP_LABEL_MAX);
     cik_ap_split_free(a, &sp);
@@ -2234,6 +2255,113 @@ done:
     return s;
 }
 
+/* ---- payload ownership given as input (A3 Phase 2.3) ------------------------------------- */
+
+static bool rel_prefix(const ap_addr *p, const ap_addr *c) {
+    if (p->n >= c->n)
+        return false;
+    for (uint8_t d = 0; d < p->n; d++)
+        if (p->s[d].kind != c->s[d].kind || strcmp(p->s[d].label, c->s[d].label) != 0)
+            return false;
+    return true;
+}
+
+/* Fixes one chain of a payload unit to the interpretation fx (ap_pfix): the segments tile a
+ * suffix of the holder's disputed words; the first owner is the holder or one of its possible
+ * owners above it, each next one strictly above the previous (the model's monotone resolution:
+ * owners never move inwards along the words). Then the holder keeps the words before the cut
+ * and its own segment, each other owner's segment precedes its closing words, and every
+ * member's ownership is established. */
+static cik_status fix_chain(const cik_alloc *a, ap_event *e, const ap_pfix *fx) {
+    if (!e->top || fx->unit >= e->ntop || fx->nseg == 0)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: payload_own: no such unit");
+    uint32_t b = e->top[fx->unit], en = e->top[fx->unit + 1];
+    if (fx->top >= en - b)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: payload_own: no such part");
+    int32_t T = (int32_t)(b + fx->top);
+    if (e->pay[T].own != T || e->pay[T].own_n < 2)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: payload_own: the top is not disputed");
+    uint32_t H = UINT32_MAX, members = 0;
+    for (uint32_t q = b; q < en; q++)
+        if (e->pay[q].own == T && e->pay[q].own_n >= 2) {
+            members++;
+            if (e->pay[q].own_hold)
+                H = q;
+        }
+    if (H == UINT32_MAX || members != e->pay[T].own_n)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: payload_own: no holder");
+    bool in_close = false;
+    for (uint32_t q = b; q < en && !in_close; q++)
+        in_close = rel_prefix(&e->pay[H].rel, &e->pay[q].rel);
+    ap_buf *f = in_close ? &e->pay[H].close : &e->pay[H].text;
+    /* the owners: chain members, strictly outwards from the holder */
+    const ap_addr *prev = NULL;
+    size_t total = 0;
+    for (uint32_t j = 0; j < fx->nseg; j++) {
+        uint32_t o = b + fx->seg[j].owner;
+        if (fx->seg[j].owner >= en - b || e->pay[o].own != T || e->pay[o].own_n < 2)
+            return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: payload_own: not a possible owner");
+        if (o != H && !rel_prefix(&e->pay[o].rel, &e->pay[H].rel))
+            return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: payload_own: not above the holder");
+        if (prev && !rel_prefix(&e->pay[o].rel, prev))
+            return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: payload_own: owners move inwards");
+        if (fx->seg[j].words.n == 0)
+            return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: payload_own: an empty segment");
+        prev = &e->pay[o].rel;
+        total += fx->seg[j].words.n;
+    }
+    /* the segments tile a suffix of the disputed words */
+    if (total > f->n || f->n - total < e->pay[H].own_from)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT,
+                        "apply: payload_own: beyond the disputed words");
+    size_t at = f->n - total;
+    for (uint32_t j = 0; j < fx->nseg; j++) {
+        if (memcmp(f->p + at, fx->seg[j].words.p, fx->seg[j].words.n) != 0)
+            return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: payload_own: the words differ");
+        at += fx->seg[j].words.n;
+    }
+    /* place the words: the holder's field ends at the cut, then its own segment */
+    size_t keep = f->n - total;
+    for (uint32_t j = 0; j < fx->nseg; j++)
+        if (b + fx->seg[j].owner == H)
+            keep += fx->seg[j].words.n;
+    for (uint32_t j = fx->nseg; j-- > 0;) {
+        uint32_t o = b + fx->seg[j].owner;
+        if (o == H)
+            continue;
+        ap_buf *c = &e->pay[o].close;
+        size_t n2 = fx->seg[j].words.n + c->n;
+        char *p = cik_malloc(a, n2);
+        if (!p)
+            return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
+        memcpy(p, fx->seg[j].words.p, fx->seg[j].words.n);
+        if (c->n)
+            memcpy(p + fx->seg[j].words.n, c->p, c->n);
+        cik_free(a, c->p);
+        c->p = p;
+        c->n = n2;
+    }
+    f->n = keep;
+    for (uint32_t q = b; q < en; q++)
+        if (e->pay[q].own == T) {
+            e->pay[q].own = -1;
+            e->pay[q].own_n = 0;
+            e->pay[q].own_hold = false;
+        }
+    return CIK_OK;
+}
+
+static cik_status fix_payload(const cik_alloc *a, ap_event *e) {
+    if (e->npfix && e->label_bad)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: payload_own on a refused payload");
+    for (uint32_t k = 0; k < e->npfix; k++) {
+        cik_status s = fix_chain(a, e, &e->pfix[k]);
+        if (s != CIK_OK)
+            return s;
+    }
+    return CIK_OK;
+}
+
 /* ---- the instruction inventory (A3 Phase 2.2) -------------------------------------------- */
 
 bool cik_ap_op_destructive(uint8_t op) {
@@ -2315,6 +2443,9 @@ cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
         }
         if (s == CIK_OK && e->has_anchor)
             s = ensure(st, &e->anchor);
+        if (s == CIK_OK && e->npfix && e->op != AP_OP_REENACT && e->op != AP_OP_INSERT)
+            return cik_fail(CIK_ERROR_INVALID_ARGUMENT,
+                            "apply: event %zu: payload_own without a payload", i);
         if (s != CIK_OK || (e->op != AP_OP_REENACT && e->op != AP_OP_INSERT))
             continue;
         /* an inert event (the inventory's gate, above) is never scheduled, so it creates
@@ -2328,6 +2459,8 @@ cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
         uint8_t kind = t0->n ? t0->s[t0->n - 1].kind : AP_K_ROOT;
         if (!e->top) /* a caller may give the payload's units itself */
             s = split_payload(st->a, e, kind);
+        if (s == CIK_OK)
+            s = fix_payload(st->a, e);
         /* the payload's units, under their targets */
         for (uint32_t j = 0; j < e->ntop && s == CIK_OK && !e->label_bad; j++) {
             ap_addr base;

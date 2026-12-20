@@ -5714,4 +5714,218 @@ theorem held_commence_force_open (U : List Addr) (d : Nat) (E : Eng) (g : List E
   simp only [hu, hfo, ite_true, Bool.false_eq_true, ite_false]
   split <;> simp [markK, hcov, hk]
 
+
+/-! ## Narrowing by the drafters' characterisations (A3 Phase 2.3, P4)
+
+A later amending operation states its target and its scope ("the closing words
+of paragraph (3)", "in point b)"): its drafter's characterisation of the text
+in force when it applies. Replayed under each admissible interpretation of an
+ownership dispute, a certain operation with confirmed identity either fits
+(`some true`: it applies), is refuted (`some false`: its stated scope does not
+contain its words there, not even once), or cannot be evaluated there (`none`:
+held, refused for another reason, or its words occur more than once). An
+interpretation survives unless some characterisation refutes it (`survives`).
+`narrow` keeps the surviving interpretations; when none survives, the
+characterisations conflict with each other or with every interpretation, at
+least one is false, and the set is kept as it was: conflicting
+characterisations keep the uncertainty (`narrow_conflict`). A unit is then
+determined only when every surviving interpretation gives it the same value
+(`consensus`). Soundness assumes what every certain operation already assumes:
+its words and scope are those of the instrument, which describes the text in
+force (`narrow_sound`, `narrow_replay_sound`); a detected conflict needs no
+assumption at all (`narrow_conflict_safe`). Coverage never selects: the rule
+reads no count of determined units, and the four mutants below (unknown read as
+refuted, greedy elimination that skips a conflicting characterisation, the
+interpretation that determines most, a majority) each lose the truth on a
+concrete case. -/
+
+/-- An interpretation survives a characterisation unless it is refuted there. -/
+def survives {α : Type} (c : α → Option Bool) (i : α) : Bool := c i != some false
+
+def survivesAll {α : Type} (cs : List (α → Option Bool)) (i : α) : Bool := cs.all (fun c => survives c i)
+
+/-- The surviving interpretations; all of them when none survives (a conflict). -/
+def narrow {α : Type} (S : List α) (cs : List (α → Option Bool)) : List α :=
+  if (S.filter (survivesAll cs)).isEmpty then S else S.filter (survivesAll cs)
+
+/-- Narrowing only removes interpretations. -/
+theorem narrow_sub {α : Type} (S : List α) (cs : List (α → Option Bool)) : ∀ x ∈ narrow S cs, x ∈ S := by
+  intro x hx
+  unfold narrow at hx
+  split at hx
+  · exact hx
+  · exact (List.mem_filter.1 hx).1
+
+/-- … and never all of them. -/
+theorem narrow_ne {α : Type} (S : List α) (cs : List (α → Option Bool)) (h : S ≠ []) : narrow S cs ≠ [] := by
+  unfold narrow
+  split
+  · exact h
+  · rename_i hne
+    intro he
+    exact hne (by simp [he])
+
+/-- **The truth survives** every characterisation that is true of it. -/
+theorem narrow_sound {α : Type} (S : List α) (cs : List (α → Option Bool)) (t : α) (ht : t ∈ S)
+    (hc : ∀ c ∈ cs, c t ≠ some false) : t ∈ narrow S cs := by
+  have hs : survivesAll cs t = true := by
+    simp only [survivesAll, List.all_eq_true]
+    intro c hcm
+    simp [survives, hc c hcm]
+  unfold narrow
+  split
+  · exact ht
+  · exact List.mem_filter.2 ⟨ht, hs⟩
+
+/-- **Conflicting characterisations keep the uncertainty**: when no
+interpretation survives them all, nothing is removed. -/
+theorem narrow_conflict {α : Type} (S : List α) (cs : List (α → Option Bool))
+    (h : ∀ x ∈ S, survivesAll cs x = false) : narrow S cs = S := by
+  unfold narrow
+  have : S.filter (survivesAll cs) = [] := by
+    apply List.filter_eq_nil_iff.2
+    intro x hx
+    simp [h x hx]
+  simp [this]
+
+/-- An interpretation where no characterisation can be evaluated is never removed. -/
+theorem narrow_unknown_keeps {α : Type} (S : List α) (cs : List (α → Option Bool)) (i : α) (hi : i ∈ S)
+    (hu : ∀ c ∈ cs, c i = none) : i ∈ narrow S cs :=
+  narrow_sound S cs i hi (fun c hc => by simp [hu c hc])
+
+/-- **Narrowing never changes nor loses a value** the whole set agreed on. -/
+theorem narrow_keeps_value {α β : Type} [DecidableEq β] (S : List α) (cs : List (α → Option Bool))
+    (f : α → β) (v : β) (h : consensus S f = some v) : consensus (narrow S cs) f = some v := by
+  have hne : S ≠ [] := by intro he; subst he; simp [consensus] at h
+  exact consensus_monotone S _ f v h (narrow_sub S cs) (narrow_ne S cs hne)
+
+/-- **Determination only by agreement of every survivor**, and then it is the
+truth's value (for any observation `f` of an interpretation's run that is sound
+for that run: the value of `ownership_sound`, the full text of `full_det_sound`,
+the dimensions of `dims_sound`; each field group is agreed separately). -/
+theorem narrow_determined_sound {α β : Type} [DecidableEq β] (S : List α) (cs : List (α → Option Bool))
+    (f : α → β) (v : β) (t : α) (ht : t ∈ S) (hc : ∀ c ∈ cs, c t ≠ some false)
+    (h : consensus (narrow S cs) f = some v) : f t = v :=
+  consensus_sound _ f v h t (narrow_sound S cs t ht hc)
+
+/-- On a detected conflict the agreed value is the truth's with no assumption
+about any characterisation. -/
+theorem narrow_conflict_safe {α β : Type} [DecidableEq β] (S : List α) (cs : List (α → Option Bool))
+    (f : α → β) (v : β) (t : α) (ht : t ∈ S) (hcf : ∀ x ∈ S, survivesAll cs x = false)
+    (h : consensus (narrow S cs) f = some v) : f t = v := by
+  rw [narrow_conflict S cs hcf] at h
+  exact consensus_sound S f v h t ht
+
+/-- **Variants** (payload interpretations are event variants, not base
+splits): if the truth's variant is admissible, every characterisation is true
+of it, and its run is sound for its own inputs (`hrun`), a value every
+surviving variant agrees on is the true one. -/
+theorem narrow_variant_sound {α β : Type} [DecidableEq β] (S : List α) (cs : List (α → Option Bool))
+    (val : α → β) (truth v : β) (t : α) (ht : t ∈ S) (hc : ∀ c ∈ cs, c t ≠ some false)
+    (hrun : val t = truth) (h : consensus (narrow S cs) val = some v) : truth = v := by
+  rw [← hrun]; exact narrow_determined_sound S cs val v t ht hc h
+
+/-- **Narrowed consensus over replays is sound** (`consensus_replay_sound` on
+the surviving base interpretations). -/
+theorem narrow_replay_sound (U : List Addr) (L : Addr → Life × Option (List Nat))
+    (S : List (List Frag)) (cs : List (List Frag → Option Bool)) (r0 : List Frag → List Addr)
+    (es : List Event) (t : Nat) (s : List Frag) (r : List Addr) (c : St) (a : Addr) (v : UV)
+    (h0 : ∀ q ∈ S, resolves q (r0 q) = true) (hs : s ∈ S) (hr : resolves s r = true)
+    (hc : ∀ k ∈ cs, k s ≠ some false)
+    (h : Completes U (initO (stOf L s (r0 s)) (ambOf s)) (blocks (schedule es t)) (stOf L s r) c)
+    (hdet : ∀ q ∈ narrow S cs, ((runO U (stOf L q (r0 q)) (ambOf q) es t).u a).det = true)
+    (hv : consensus (narrow S cs) (fun q => ((runO U (stOf L q (r0 q)) (ambOf q) es t).u a).v) = some v) :
+    c a = v :=
+  consensus_replay_sound U L (narrow S cs) r0 es t s r c a v (fun q hq => h0 q (narrow_sub S cs q hq))
+    (narrow_sound S cs s hs hc) hr h hdet hv
+
+/-! Mutants of the rule, each unsound on a concrete case (truth 0, or the
+interpretation a characterisation that is true of the truth keeps). -/
+
+/-- Mutant: an interpretation survives only where a characterisation fits
+(unknown read as refuted). -/
+def narrowStrict {α : Type} (S : List α) (cs : List (α → Option Bool)) : List α :=
+  S.filter (fun i => cs.all (fun c => c i == some true))
+
+/-- Mutant: characterisations applied one at a time, one that would leave none
+skipped (the conflict resolved by order). -/
+def narrowGreedy {α : Type} : List α → List (α → Option Bool) → List α
+  | S, [] => S
+  | S, c :: cs => narrowGreedy (if (S.filter (survives c)).isEmpty then S else S.filter (survives c)) cs
+
+/-- Mutant: the interpretation with the highest score (e.g. most units determined). -/
+def pickMax (S : List Nat) (score : Nat → Nat) : Option Nat :=
+  S.foldl (fun b x => match b with
+    | none => some x
+    | some y => if score x > score y then some x else some y) none
+
+/-- Mutant: the value most survivors give. -/
+def majority (S : List Nat) (f : Nat → Nat) : Option Nat :=
+  S.findSome? (fun x => if 2 * (S.filter (fun y => f y == f x)).length > S.length then some (f x) else none)
+
+def exFalse0 : Nat → Option Bool := fun i => if i == 0 then some false else some true
+def exTrue0 : Nat → Option Bool := fun i => if i == 1 then some false else some true
+def exUnknown0 : Nat → Option Bool := fun i => if i == 0 then none else some true
+
+/-- Unknown read as refuted removes the truth (0), which `narrow` keeps. -/
+theorem mutant_unknown_refutes : 0 ∉ narrowStrict [0, 1] [exUnknown0] ∧ 0 ∈ narrow [0, 1] [exUnknown0] := by
+  decide
+
+/-- A false characterisation first, a true one second: greedy elimination keeps
+only the false one's survivor (1) and loses the truth (0); `narrow` sees the
+conflict and keeps both. -/
+theorem mutant_greedy_conflict :
+    narrowGreedy [0, 1] [exFalse0, exTrue0] = [1] ∧ narrow [0, 1] [exFalse0, exTrue0] = [0, 1] := by
+  decide
+
+/-- Choosing by coverage gives a value (1's) where the survivors disagree; the
+truth may be 0. -/
+theorem mutant_max_coverage : pickMax [0, 1] (fun i => i) = some 1 ∧ consensus [0, 1] (fun i => i) = none := by
+  decide
+
+/-- A majority determines 8 although the truth (0) gives 7; consensus does not
+determine. -/
+theorem mutant_majority :
+    majority [0, 1, 2] (fun i => if i == 0 then 7 else 8) = some 8 ∧
+    consensus (narrow [0, 1, 2] []) (fun i => if i == 0 then 7 else 8) = none := by
+  decide
+
+/-! ### Payload ownership given as input (A3 Phase 2.3)
+
+The engine splits a payload itself, so a payload interpretation is given to it
+as input (an event's `payload_own`): the holder's disputed words cut into
+segments with owners, innermost first. `pfix_resolves`: such an input is one
+interpretation of the payload's own split, its words cut at a boundary
+(`splitAt`, the widening) with each part given one possible owner; so the set
+of all cuts contains the truth's interpretation (`widen_resolves`,
+`fixAt_resolves`), and each fixed run is an ordinary certain operation with an
+established payload. `pfixTable`: the C with the input against the model's run
+of the resolved payload (`shPayFix`), for every shape, cut and a follow-up
+text change of the last unit or of the list's unit; `pfixBadTable`: every input
+that is not an interpretation is refused (never read some other way). -/
+
+theorem pfix_resolves (pre w : List Nat) (H o : Addr) (n : Nat) (hne : (H == o) = false) :
+    resolves (splitAt [⟨pre, [H]⟩, ⟨w, [o, H]⟩] 1 n) [H, H, o] = true ∧
+    ownText (splitAt [⟨pre, [H]⟩, ⟨w, [o, H]⟩] 1 n) [H, H, o] H = pre ++ w.take n ∧
+    ownText (splitAt [⟨pre, [H]⟩, ⟨w, [o, H]⟩] 1 n) [H, H, o] o = w.drop n := by
+  have hne' : (o == H) = false := by
+    simp only [beq_eq_false_iff_ne, ne_eq] at hne ⊢; exact fun h => hne h.symm
+  simp [splitAt, resolves, ownText, hne, hne']
+
+namespace C0
+theorem pfixTable : ((pfixRows.drop 0).take 14).all checkOwnRow = true := by decide
+end C0
+
+namespace C1
+theorem pfixTable : ((pfixRows.drop 14).take 14).all checkOwnRow = true := by decide
+end C1
+
+theorem pfixTable :
+    pfixRows.length = 27 ∧
+    ((pfixRows.drop 0).take 14).all checkOwnRow = true ∧
+    ((pfixRows.drop 14).take 14).all checkOwnRow = true :=
+  ⟨by decide, C0.pfixTable, C1.pfixTable⟩
+
+theorem pfixBadTable : pfixBad.length = 21 ∧ pfixBad.all checkPfixBad = true := by decide
+
 end CikLifecycle

@@ -44,6 +44,9 @@ typedef struct {
 typedef struct {
     unsigned id, instr, op, lbl, npe;
     unsigned shtop, pw; /* op 10: a re-enactment with the shape payload (top, pw) */
+    unsigned cut;       /* op 11: op 10's disputed payload (pw 2) with its chain fixed as input,
+                           the leaf keeping the first `cut` of the two disputed words (A3 Phase
+                           2.3, payload_own) */
     L_pe pe[3];
     int has_anchor;
     L_addr anchor;
@@ -499,6 +502,11 @@ static void n_ev(const L_ev *e) {
         N(e->shtop);
         N(e->pw);
         break;
+    case 11:
+        N(e->lbl);
+        N(e->shtop);
+        N(e->cut);
+        break;
     case 7:
         N(e->nex);
         for (unsigned k = 0; k < e->nex; k++)
@@ -694,6 +702,67 @@ static void state_from_split(ap_state *st, const char *t, const ap_split *sp) {
     free(addr);
 }
 
+/* The payload_own input of an op 11 event (A3 Phase 2.3): shPay's chain (the unit, part 0,
+ * and its last part) fixed with the leaf keeping the first `cut` of "zaro szo". `bad` builds
+ * the invalid inputs of the pfixBad rows instead: 1 words reaching before the disputed words,
+ * 2 an owner that is no possible owner (point a), paragraph (1)), 3 owners moving inwards,
+ * 4 words that differ, 5 an empty segment, 6 a fix of a chain that is not disputed (pw 1). */
+static void pseg(ap_pseg *g, uint32_t owner, const char *w) {
+    g->owner = owner;
+    g->words.n = strlen(w);
+    g->words.p = malloc(g->words.n ? g->words.n : 1);
+    memcpy(g->words.p, w, g->words.n);
+}
+
+static void pfix_set(ap_event *c, unsigned top, unsigned cut, unsigned bad) {
+    uint32_t leaf = top == 2 ? 2 : 3;
+    c->npfix = 1;
+    c->pfix = calloc(1, sizeof *c->pfix);
+    ap_pfix *f = c->pfix;
+    f->seg = calloc(2, sizeof *f->seg);
+    switch (bad) {
+    case 1:
+        f->nseg = 1;
+        pseg(&f->seg[0], 0, "szilva zaro szo");
+        break;
+    case 2:
+        f->nseg = 1;
+        pseg(&f->seg[0], 1, "zaro szo");
+        break;
+    case 3:
+        f->nseg = 2;
+        pseg(&f->seg[0], 0, "zaro ");
+        pseg(&f->seg[1], leaf, "szo");
+        break;
+    case 4:
+        f->nseg = 1;
+        pseg(&f->seg[0], 0, "zaro sz0");
+        break;
+    case 5:
+        f->nseg = 2;
+        pseg(&f->seg[0], leaf, "");
+        pseg(&f->seg[1], 0, "zaro szo");
+        break;
+    case 6:
+        f->nseg = 1;
+        pseg(&f->seg[0], 0, "zaro szo");
+        break;
+    default:
+        if (cut == 2) {
+            f->nseg = 1;
+            pseg(&f->seg[0], leaf, "zaro szo");
+        } else if (cut == 1) {
+            f->nseg = 2;
+            pseg(&f->seg[0], leaf, "zaro ");
+            pseg(&f->seg[1], 0, "szo");
+        } else {
+            f->nseg = 1;
+            pseg(&f->seg[0], 0, "zaro szo");
+        }
+        break;
+    }
+}
+
 /* The completeness items of the current case (missing issues, open items: id, day). */
 static ap_kitem kitems[4];
 static size_t nkitems = 0;
@@ -709,16 +778,16 @@ static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_sha
         ap_event *c = &ce[i];
         c->id = (uint32_t)i;
         c->group = e->instr;
-        c->op = (uint8_t)(e->op == 0 || e->op == 10 ? AP_OP_REENACT
-                          : e->op == 1              ? AP_OP_INSERT
-                          : e->op == 2              ? AP_OP_REPLACE_TEXT
-                          : e->op == 3              ? AP_OP_REPEAL_TEXT
-                          : e->op == 4              ? AP_OP_REPLACE_TITLE
-                          : e->op == 5              ? AP_OP_REPEAL
-                          : e->op == 6              ? AP_OP_ANNUL
-                          : e->op == 8              ? AP_OP_ANNUL_TEXT
-                          : e->op == 9              ? (e->lbl ? AP_OP_ANNUL : AP_OP_REPEAL)
-                                                    : AP_OP_COMMENCE);
+        c->op = (uint8_t)(e->op == 0 || e->op == 10 || e->op == 11 ? AP_OP_REENACT
+                          : e->op == 1                             ? AP_OP_INSERT
+                          : e->op == 2                             ? AP_OP_REPLACE_TEXT
+                          : e->op == 3                             ? AP_OP_REPEAL_TEXT
+                          : e->op == 4                             ? AP_OP_REPLACE_TITLE
+                          : e->op == 5                             ? AP_OP_REPEAL
+                          : e->op == 6                             ? AP_OP_ANNUL
+                          : e->op == 8                             ? AP_OP_ANNUL_TEXT
+                          : e->op == 9 ? (e->lbl ? AP_OP_ANNUL : AP_OP_REPEAL)
+                                       : AP_OP_COMMENCE);
         c->pre = e->pre;
         c->eff = e->has_eff ? cdate(e->eff) : 0;
         c->prom = cdate(e->prom);
@@ -745,12 +814,14 @@ static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_sha
             c->has_anchor = true;
             c->anchor = to_c(&e->anchor);
         }
-        if (e->op == 10) {
+        if (e->op == 10 || e->op == 11) {
             char pt[512];
-            size_t pn = pay_text(e->shtop, e->pw, pt);
+            size_t pn = pay_text(e->shtop, e->op == 11 ? 2 : e->pw, pt);
             c->new_.p = malloc(pn);
             memcpy(c->new_.p, pt, pn);
             c->new_.n = pn;
+            if (e->op == 11)
+                pfix_set(c, e->shtop, e->cut, 0);
         } else if (e->op <= 1) {
             c->npay = e->npe;
             c->pay = calloc(e->npe, sizeof *c->pay);
@@ -1081,6 +1152,84 @@ static void own_tables(void) {
                         }
         printf("]\n");
     }
+    words_mode = 0;
+}
+
+/* ---- the pfix rows: payload ownership given as input (A3 Phase 2.3) --------------------- */
+
+/* pfixRows: for each payload shape (tops 0-2), each cut of the disputed words (0-2) and a
+ * follow-up on day 3 (none; "szo" -> "eper" on the list's last unit; the same on the list's
+ * unit, its whole subtree), the C run with the fixed payload against the model's run of the
+ * resolved payload (shPayFix). pfixBad: each invalid input (pfix_set's `bad`) is refused by
+ * cik_ap_prepare (1) and the valid one accepted (0). */
+static void pfix_tables(void) {
+    words_mode = 1;
+    printf("\ndef pfixRows : List String := [");
+    first = 1;
+    for (unsigned top = 0; top < 3; top++)
+        for (unsigned cut = 0; cut < 3; cut++)
+            for (unsigned k = 0; k < 3; k++) {
+                L_shape sh = {top, 1, 0, 0, 0};
+                L_ev ev[3];
+                ev[0] = commence0();
+                own_tmpl(5, &sh, &ev[1]);
+                ev[1].op = 11;
+                ev[1].cut = cut;
+                size_t ne = 2;
+                if (k) {
+                    static const unsigned szo[] = {20}, eper[] = {23};
+                    memset(&ev[2], 0, sizeof ev[2]);
+                    ev[2].op = 2;
+                    ev[2].target = k == 1 ? sh_leaf(&sh) : sh_list(&sh);
+                    set_list(ev[2].old, &ev[2].nold, szo, 1);
+                    set_list(ev[2].nw, &ev[2].nnew, eper, 1);
+                    ev[2].certain = 1;
+                    ev[2].has_eff = 1;
+                    ev[2].eff = 3;
+                    ev[2].prom = 1;
+                    ev[2].instr = 2;
+                    ev[2].inst = 2;
+                    ev[2].pos = 1;
+                    ne = 3;
+                }
+                printf("%s\n  \"", first ? "" : ",");
+                first = 0;
+                run_shape(&sh, ev, ne, 3);
+                putchar('"');
+            }
+    printf("]\n");
+    printf("\ndef pfixBad : List String := [");
+    first = 1;
+    for (unsigned top = 0; top < 3; top++)
+        for (unsigned bad = 0; bad < 7; bad++) {
+            cik_alloc a;
+            cik_alloc_init(&a, NULL);
+            ap_state st;
+            cik_ap_state_init(&a, &st);
+            ap_event *c = calloc(1, sizeof *c);
+            c->op = AP_OP_REENACT;
+            c->certain = true;
+            c->eff = cdate(2);
+            c->prom = cdate(1);
+            c->nt = 1;
+            c->t = calloc(1, sizeof *c->t);
+            L_shape sh = {top, 1, 0, 0, 0};
+            L_addr la = sh_list(&sh);
+            c->t[0].from = c->t[0].to = to_c(&la);
+            char pt[512];
+            size_t pn = pay_text(top, bad == 6 ? 1 : 2, pt);
+            c->new_.p = malloc(pn);
+            memcpy(c->new_.p, pt, pn);
+            c->new_.n = pn;
+            pfix_set(c, top, 1, bad);
+            cik_status r = cik_ap_prepare(&st, c, 1);
+            printf("%s\n  \"%u %u %u\"", first ? "" : ",", top, bad, r == CIK_OK ? 0u : 1u);
+            first = 0;
+            cik_ap_event_free(&a, c);
+            free(c);
+            cik_ap_state_free(&st);
+        }
+    printf("]\n");
     words_mode = 0;
 }
 
@@ -1823,6 +1972,7 @@ static void table(void) {
     typ_tables();
     com_tables();
     own_tables();
+    pfix_tables();
     mem_tables();
     inv_tables();
     hist_tables();

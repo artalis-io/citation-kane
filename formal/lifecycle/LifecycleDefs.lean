@@ -961,6 +961,18 @@ def shPay (top pw : Nat) : List PE :=
     [⟨[], (if top == 0 then [4, 12] else [1, 2, 12]), none, own⟩, ⟨[(6, 1)], [6, 13], none, none⟩,
      ⟨[(6, 2)], [7, 14], none, none⟩, ⟨[(6, 3)], [8, 15] ++ tail, none, own⟩]
 
+/-- `shPay top 2` with its disputed words fixed as input (A3 Phase 2.3,
+payload_own): the last unit keeps the first `cut` of them, the list's unit the
+rest as its closing words; every ownership established. -/
+def shPayFix (top cut : Nat) : List PE :=
+  let w : List Nat := [18, 20]
+  if top == 2 then
+    [⟨[], [1, 2, 12] ++ w.drop cut, none, none⟩, ⟨[(5, 1)], [4, 13], none, none⟩,
+     ⟨[(5, 2)], [5, 15] ++ w.take cut, none, none⟩]
+  else
+    [⟨[], (if top == 0 then [4, 12] else [1, 2, 12]) ++ w.drop cut, none, none⟩, ⟨[(6, 1)], [6, 13], none, none⟩,
+     ⟨[(6, 2)], [7, 14], none, none⟩, ⟨[(6, 3)], [8, 15] ++ w.take cut, none, none⟩]
+
 def op (xs : List Nat) : Option (Op × List Nat) := do
   let (k, r) ← take xs
   match k with
@@ -1004,6 +1016,11 @@ def op (xs : List Nat) : Option (Op × List Nat) := do
     let (tp, r) ← take r
     let (pw, r) ← take r
     pure (.reenact l (shPay tp pw), r)
+  | 11 => do
+    let (l, r) ← take r
+    let (tp, r) ← take r
+    let (cut, r) ← take r
+    pure (.reenact l (shPayFix tp cut), r)
   | 7 => do
     let (n, r) ← take r
     let (ex, r) ← many addr n r
@@ -1129,6 +1146,16 @@ def checkOwn (xs : List Nat) : Bool :=
   | none => false
 
 def checkOwnRow (s : String) : Bool := checkOwn (nums s)
+
+/-- A payload_own input row (A3 Phase 2.3): shape top, input kind, the C's
+status (0 accepted, 1 refused). Kind 0 is a valid interpretation; kinds 1-6 are
+not one (words before the disputed words, an owner that may own none of them,
+owners moving inwards, words that differ, an empty segment, a chain that is not
+disputed), and the C must refuse each rather than read it some other way. -/
+def checkPfixBad (s : String) : Bool :=
+  match nums s with
+  | [top, k, st] => top < 3 && k < 7 && st == (if k == 0 then 0 else 1)
+  | _ => false
 
 /-! ## Container membership (A3 Phase 2.1 integration, design § 13)
 

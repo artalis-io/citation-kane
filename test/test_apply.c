@@ -753,6 +753,62 @@ static void test_payload_ownership(void) {
     reset();
 }
 
+/* A payload's disputed closing words fixed as input (A3 Phase 2.3, payload_own): each
+ * interpretation establishes the chain; a later change of the paragraph's closing words then
+ * applies where the paragraph owns its words and is refused where the point does; an input
+ * that is not an interpretation is an invalid argument. */
+static ap_event *own_fix(ap_event *e, uint32_t owner, const char *words) {
+    e->npfix = 1;
+    e->pfix = cik_calloc(&A, 1, sizeof *e->pfix);
+    e->pfix[0].unit = 0;
+    e->pfix[0].top = 0;
+    e->pfix[0].nseg = 1;
+    e->pfix[0].seg = cik_calloc(&A, 1, sizeof *e->pfix[0].seg);
+    e->pfix[0].seg[0].owner = owner;
+    setb(&e->pfix[0].seg[0].words, words);
+    return e;
+}
+
+static void test_payload_own(void) {
+    static const char *pay = "(1) A munkáltató döntést hoz, ha a) egy, b) kettő vagy három esetén.";
+    for (int w = 0; w < 2; w++) {
+        ap_state st;
+        /* world 0: the paragraph owns "esetén."; world 1: the point keeps it */
+        own_fix(ev(AP_OP_REENACT, "§ 1 (1)", NULL, pay, 21000101, 1), w ? 2u : 0u, "esetén.");
+        ap_event *c = ev(AP_OP_REPLACE_TEXT, "§ 1 (1)", "esetén", "célból", 21010101, 2);
+        c->scope = AP_SCOPE_CLOSING;
+        own_run(&st, 21011231);
+        const ap_node *p1 = U(&st, "§ 1 (1)"), *pb = U(&st, "§ 1 (1) b)");
+        if (w == 0)
+            EXPECT(p1->det && pb->det && text_is(&st, pb, "b) kettő vagy három ") &&
+                       !has_blk(p1, AP_B_REFUSED, -1),
+                   "the paragraph's closing words fixed: the later change applies");
+        else
+            EXPECT(!p1->det && has_blk(p1, AP_B_REFUSED, AP_R_OCCURRENCE) &&
+                       !has_blk(p1, AP_B_OWNER, -1),
+                   "the point's words fixed: the later change of closing words is refused");
+        cik_ap_state_free(&st);
+        reset();
+    }
+
+    /* not interpretations: words before the disputed ones (the point's first word), an owner
+     * that may own none of them (point a)), words that differ */
+    static const struct {
+        uint32_t owner;
+        const char *words;
+    } bad[] = {{0, "kettő vagy három esetén."}, {1, "esetén."}, {0, "eseten."}};
+
+    for (size_t k = 0; k < sizeof bad / sizeof bad[0]; k++) {
+        ap_state st;
+        base_split(&st, OWN_BASE);
+        own_fix(ev(AP_OP_REENACT, "§ 1 (1)", NULL, pay, 21000101, 1), bad[k].owner, bad[k].words);
+        EXPECT(cik_ap_prepare(&st, events, nev) == CIK_ERROR_INVALID_ARGUMENT,
+               "payload_own %zu refused", k);
+        cik_ap_state_free(&st);
+        reset();
+    }
+}
+
 static void test_precommencement(void) {
     ev(AP_OP_REPLACE_TEXT, "§ 2", "második", "kettedik", ACT, 1)->pre = true;
     ap_state st;
@@ -2042,6 +2098,7 @@ int main(void) {
     test_ownership_split();
     test_ownership_engine();
     test_payload_ownership();
+    test_payload_own();
     test_precommencement();
     test_commencement();
     test_precommence_controls();

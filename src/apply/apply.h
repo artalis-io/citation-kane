@@ -364,7 +364,30 @@ typedef struct {
     int32_t own;    /* its own text is disputed (own_n >= 2): the index in the event's pay of the
                        chain's top */
     uint32_t own_n; /* the number of possible owners; below 2: its own text is established */
+    /* the chain's holder (A3 Phase 2.3): the part whose text (a leaf) or closing words (a block
+     * break) hold the disputed words, from byte own_from of that field to its end */
+    bool own_hold;
+    uint32_t own_from;
 } ap_part;
+
+/* A3 Phase 2.3 (ownership): one interpretation of a payload chain's disputed words, given as
+ * input (an event's "payload_own"): the words cut into segments, innermost owner first, each
+ * owner a part index relative to the payload unit's first part. cik_ap_prepare applies it after
+ * the split: the segments must tile a suffix of the holder's disputed words, the owners must be
+ * possible owners of that chain, strictly outwards, and the first may be the holder itself;
+ * the chain's ownership is then established. Anything else is an invalid argument (never
+ * guessed, never ignored). */
+typedef struct {
+    uint32_t owner;
+    ap_buf words;
+} ap_pseg;
+
+typedef struct {
+    uint32_t unit; /* the payload unit (0-based, payload order) */
+    uint32_t top;  /* the chain's top, a part index relative to the unit */
+    ap_pseg *seg;
+    uint32_t nseg;
+} ap_pfix;
 
 typedef struct {
     ap_addr from, to; /* to == from unless a range */
@@ -427,6 +450,10 @@ typedef struct {
     uint8_t inv;
     uint8_t inv_ev;
     bool inert; /* set by cik_ap_prepare */
+    /* REENACT, INSERT: interpretations fixing payload chains' owners (A3 Phase 2.3; owned by
+     * the event; ap_pfix) */
+    ap_pfix *pfix;
+    uint32_t npfix;
 } ap_event;
 
 /* An unresolved commencement's scope: the target's subtree outside the exceptions. */
