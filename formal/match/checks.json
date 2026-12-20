@@ -1,0 +1,174 @@
+{
+  "lean": {
+    "driver": "driver.c",
+    "sources": [
+      "src/apply/split.c",
+      "src/apply/apply.c",
+      "src/core/foundation.c"
+    ],
+    "defs": "MatchDefs.lean",
+    "data": "MatchData.lean",
+    "main": "Match.lean",
+    "namespace": "CikMatch",
+    "run": {
+      "main": "MatchRun.lean",
+      "cases": 100000
+    },
+    "theorems": [
+      "lay_equivalence",
+      "lay_length",
+      "lay_tokens",
+      "lay_bytes",
+      "lay_differ",
+      "canonAt_change",
+      "safeL_hyphen",
+      "safeL_slash",
+      "safeL_dash",
+      "safeL_soft",
+      "safeL_ws",
+      "safeR_hyphen",
+      "safeR_slash",
+      "safeR_dash",
+      "safeR_soft",
+      "safeR_ws",
+      "unwrap_nil",
+      "kept_sorted",
+      "unwrap_get",
+      "removed_soft",
+      "hyphen_kept",
+      "span_recover",
+      "span_identity",
+      "exact_lay",
+      "exPos_sub",
+      "G_shape",
+      "count_mono",
+      "ex_le_lay",
+      "legacy_sub",
+      "unique_required",
+      "ambiguous_refused",
+      "legacy_same",
+      "span_stable",
+      "all_superset",
+      "witness_w5",
+      "witness_dash",
+      "witness_hyphen",
+      "witness_blank",
+      "witness_join",
+      "witness_split",
+      "witness_ambiguous",
+      "witness_every",
+      "witness_soft",
+      "witness_no_evidence",
+      "witness_digits",
+      "coverage",
+      "ruleTable",
+      "flankTable",
+      "softTable",
+      "multTable"
+    ],
+    "axiom_free": [
+      "witness_w5",
+      "witness_dash",
+      "witness_hyphen",
+      "witness_blank",
+      "witness_join",
+      "witness_split",
+      "witness_ambiguous",
+      "witness_every",
+      "witness_soft",
+      "witness_no_evidence",
+      "witness_digits",
+      "coverage",
+      "ruleTable",
+      "flankTable",
+      "softTable",
+      "multTable"
+    ],
+    "c_mutants": [
+      {
+        "name": "whitespace-deleted",
+        "file": "src/apply/apply.c",
+        "from": "        if (rm)\n            continue;",
+        "to": "        if (rm || is_ws(t[i]))\n            continue;",
+        "theorem": "ruleTable"
+      },
+      {
+        "name": "line-break-joins-tokens",
+        "file": "src/apply/apply.c",
+        "from": "        if (rm)\n            continue;",
+        "to": "        if (rm || t[i] == '\\n')\n            continue;",
+        "theorem": "ruleTable"
+      },
+      {
+        "name": "any-white-space-equivalent",
+        "file": "src/apply/apply.c",
+        "from": "    if (c == '\\n' && safe_l(w, k) && safe_r(w + k + 1, n - k - 1))",
+        "to": "    if (is_ws((char)c))",
+        "theorem": "ruleTable"
+      },
+      {
+        "name": "hyphen-meaning-ignored",
+        "file": "src/apply/apply.c",
+        "from": "               b == '!' || b == '%';",
+        "to": "               b == '!' || b == '%' || b == '-';",
+        "theorem": "ruleTable"
+      },
+      {
+        "name": "soft-wrap-without-evidence",
+        "file": "src/apply/apply.c",
+        "from": "        if (ev[k] == p)\n            return true;\n    return false;",
+        "to": "        if (ev[k] == p)\n            return true;\n    return true;",
+        "theorem": "softTable"
+      },
+      {
+        "name": "dash-meaning-ignored",
+        "file": "src/apply/apply.c",
+        "from": "           ((b == 0x9D || b == 0x99) && k >= 3",
+        "to": "           ((b == 0x9D || b == 0x99 || b == 0x93) && k >= 3",
+        "theorem": "flankTable"
+      },
+      {
+        "name": "break-before-comma",
+        "file": "src/apply/apply.c",
+        "from": "b == '(' || b == '['",
+        "to": "b == '(' || b == '[' || b == ','",
+        "theorem": "flankTable"
+      },
+      {
+        "name": "lead-byte-unchecked",
+        "file": "src/apply/apply.c",
+        "from": "    return cont_b(b) && k >= 2 && latin_lead(w[k - 2]);",
+        "to": "    return cont_b(b);",
+        "theorem": "flankTable"
+      },
+      {
+        "name": "coordinates-lost",
+        "file": "src/apply/apply.c",
+        "from": "        map[o++] = i;",
+        "to": "        map[o] = o;\n        o++;",
+        "theorem": "softTable"
+      },
+      {
+        "name": "first-of-several",
+        "file": "src/apply/apply.c",
+        "from": "!r->overlap : r->eq_pos == 1;",
+        "to": "!r->overlap : r->eq_pos >= 1;",
+        "theorem": "multTable"
+      },
+      {
+        "name": "overlap-ignored",
+        "file": "src/apply/apply.c",
+        "from": "r->eq_pos >= 1 && !r->overlap :",
+        "to": "r->eq_pos >= 1 :",
+        "theorem": "multTable"
+      },
+      {
+        "name": "byte-exact-behaviour-changed",
+        "file": "src/apply/apply.c",
+        "from": "    return r->eq_pos != r->ex_pos;",
+        "to": "    return r->eq_pos > 0;",
+        "theorem": "multTable"
+      }
+    ]
+  }
+}
