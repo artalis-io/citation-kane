@@ -234,7 +234,7 @@ The subtitle 87 units and § 298 (5) keep their identity, compound and payload h
 | B | as A | as A |
 | C registered / fixed 513 | 60.6% (311/513) | 60.6% (311/513), unchanged |
 
-One provision leaves A's population as determined dead.
+One provision leaves A's population as determined dead: § 204 (3). TV/2013/196 § 27 re-enacts § 204 with (1) and (2) only. This resolves one of W5's live A/C mismatches, since C already had § 204 (3) dead.
 
 ### 5.3 The C-only set and the A/C common census
 
