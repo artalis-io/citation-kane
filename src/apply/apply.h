@@ -318,13 +318,70 @@ typedef struct {
 } ap_iv;
 
 /* One change an applied operation made to a unit (provenance, A3 Phase 2.1): the event, its
- * type, the date, the lifecycle before and after, and whether its text or title changed. */
+ * type, the date, the lifecycle before and after, and whether its text or title changed;
+ * `layout` when a text operation's occurrences were matched up to the layout equivalence
+ * (A3 Phase 2.3: some occurrence spans a line wrap). */
 typedef struct {
     uint32_t ev, date;
     uint8_t op; /* ap_op */
     uint8_t life_from, life_to;
     bool text, title;
+    bool layout;
 } ap_chg;
+
+/* ---- layout-equivalent occurrences (A3 Phase 2.3, formal/match/MatchDefs.lean) -----------
+ *
+ * Gazette texts keep their line breaks; amending words do not. Two texts are layout-equivalent
+ * when they differ only where one has a line break and the other a space, and the line break
+ * stands for an inter-word space: a single break between a character that can end a word or
+ * clause (a letter or digit, . , ; : ) ] ? ! %, §, ” or ’) and one that can start one (a letter
+ * or digit, ( [, §, „ or “). Never next to a hyphen, dash, slash, soft hyphen or other white
+ * space. The relation keeps the length, every non-white-space byte and every white-space
+ * position, so token boundaries, numbers, labels, punctuation, hyphens and dashes, and the byte
+ * offsets of a match. An occurrence at p: the window t[p, p + on) is layout-equivalent to the
+ * old words (each side's breaks judged inside itself). */
+typedef struct {
+    size_t ex;     /* byte-exact occurrences, non-overlapping, left to right (the legacy count) */
+    size_t ex_pos; /* positions where the old words occur byte for byte (overlaps included) */
+    size_t eq_pos; /* positions where they occur up to the layout equivalence */
+    bool overlap;  /* two layout-equivalent occurrences overlap */
+} ap_occ;
+
+/* The occurrences of old[0, on) in t[0, n) (on > 0). */
+void cik_ap_occ(const char *t, size_t n, const char *old, size_t on, ap_occ *r);
+/* Some occurrence exists only up to the layout equivalence. */
+bool cik_ap_occ_layout(const ap_occ *r);
+/* The precondition: byte-exact as before (exactly one, or at least one for every occurrence)
+ * when every occurrence is byte-exact; otherwise a single-occurrence operation needs exactly one
+ * admissible occurrence and an every-occurrence operation at least one, none overlapping. */
+bool cik_ap_occ_ok(const ap_occ *r, bool all);
+/* The occurrence starts an operation replaces: every layout-equivalent one when `layout`, else
+ * the byte-exact ones, non-overlapping, left to right. Writes at most cap; returns the number. */
+size_t cik_ap_occ_starts(const char *t, size_t n, const char *old, size_t on, bool layout,
+                         size_t *out, size_t cap);
+/* Rule 2 (evidenced end-of-line hyphenation): removes each hyphen whose offset is in ev[0, nev)
+ * and the line break after it, where it stands between two letters; out and map hold n bytes
+ * each; map[k] is the original offset of out[k]. Returns the length of out. The engine has no
+ * such evidence: the instrument views already carry the evidenced joins (cik-view/2). */
+size_t cik_ap_unwrap(const char *t, size_t n, const size_t *ev, size_t nev, char *out, size_t *map);
+
+/* An occurrence check whose byte-exact and layout-equivalent positions differ: the event, its
+ * target, the occurrences, whether it is an every-occurrence operation and the decision. */
+typedef struct {
+    uint32_t ev;
+    ap_addr target;
+    ap_occ occ;
+    bool all, ok;
+} ap_layrec;
+
+typedef struct {
+    ap_layrec *r;
+    size_t n, cap;
+    bool oom; /* a record was lost to memory */
+} ap_laylog;
+
+/* Frees the records (allocated with the state's allocator). */
+void cik_ap_laylog_free(const cik_alloc *a, ap_laylog *lg);
 
 typedef struct {
     ap_addr addr;
@@ -446,7 +503,9 @@ typedef struct {
     size_t nfsticky, capfsticky;
     uint32_t *applied;
     size_t napplied, capapplied;
-    size_t nbase; /* the base's units: node[0..nbase), in document order (cik_ap_prepare) */
+    size_t nbase;      /* the base's units: node[0..nbase), in document order (cik_ap_prepare) */
+    ap_laylog *laylog; /* the caller's, or NULL: occurrence checks whose byte-exact and
+                          layout-equivalent counts differ (never copied by cik_ap_state_clone) */
 } ap_state;
 
 /* A state from a base: units in document order, each with its address, text, closing text,

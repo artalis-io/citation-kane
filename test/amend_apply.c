@@ -44,6 +44,10 @@
  *                     date from which the item (a missing issue, an open item) could reach a unit.
  *       --payloads writes each REENACT and INSERT payload's split (its units and their parts,
  *       with each part's ownership, or its refusal) to FILE, one line per event.
+ *       --layout FILE writes every occurrence check whose byte-exact and layout-equivalent
+ *       counts differ (A3 Phase 2.3, formal/match): {"date","event","target","all","exact",
+ *       "exact_positions","layout_positions","overlap","applies"}, one line per run date, event
+ *       and target. A change made through a layout-equivalent match carries "layout":true.
  *       It also writes DATE.applied.json (the applied events, in order) and DATE.changes.jsonl:
  *       every change an applied operation made to a unit, with the operation's type
  *       {"address","event","op","type","date","from","to","text","title"} (provenance: a
@@ -1295,16 +1299,47 @@ static void write_changes(const ap_state *st, FILE *f, const ev_meta *mt) {
             out_str(f, mt[c->ev].id, strlen(mt[c->ev].id));
             fprintf(f,
                     ",\"op\":\"%s\",\"type\":\"%s\",\"date\":\"%s\",\"from\":\"%s\",\"to\":\"%s\","
-                    "\"text\":%s,\"title\":%s}\n",
+                    "\"text\":%s,\"title\":%s%s}\n",
                     cik_ap_op_name(c->op), cik_ap_op_type(c->op), ds,
                     cik_ap_life_name(c->life_from), cik_ap_life_name(c->life_to),
-                    c->text ? "true" : "false", c->title ? "true" : "false");
+                    c->text ? "true" : "false", c->title ? "true" : "false",
+                    c->layout ? ",\"layout\":true" : "");
         }
     }
 }
 
+/* --layout: every occurrence check whose byte-exact and layout-equivalent counts differ, one
+ * JSON line per run date, event and target (repeated checks of one event on one date once). */
+static void write_layout(FILE *f, const ap_laylog *lg, const ev_meta *mt, uint32_t date) {
+    char ds[16];
+    date_str(date, ds);
+    for (size_t i = 0; i < lg->n; i++) {
+        const ap_layrec *r = &lg->r[i];
+        bool seen = false;
+        for (size_t j = 0; j < i && !seen; j++)
+            seen = lg->r[j].ev == r->ev && cik_ap_addr_eq(&lg->r[j].target, &r->target) &&
+                   lg->r[j].ok == r->ok && lg->r[j].occ.eq_pos == r->occ.eq_pos &&
+                   lg->r[j].occ.ex_pos == r->occ.ex_pos;
+        if (seen)
+            continue;
+        char as[256];
+        addr_str(&r->target, as, sizeof as);
+        fprintf(f, "{\"date\":\"%s\",\"event\":", ds);
+        out_str(f, mt[r->ev].id, strlen(mt[r->ev].id));
+        fprintf(f, ",\"target\":");
+        out_str(f, as, strlen(as));
+        fprintf(f,
+                ",\"all\":%s,\"exact\":%zu,\"exact_positions\":%zu,\"layout_positions\":%zu,"
+                "\"overlap\":%s,\"applies\":%s}\n",
+                r->all ? "true" : "false", r->occ.ex, r->occ.ex_pos, r->occ.eq_pos,
+                r->occ.overlap ? "true" : "false", r->ok ? "true" : "false");
+    }
+    if (lg->oom)
+        fprintf(f, "{\"date\":\"%s\",\"lost\":true}\n", ds);
+}
+
 static int do_apply(const char *base, const char *events, const char *out, uint32_t *dates,
-                    size_t nd, const char *payloads) {
+                    size_t nd, const char *payloads, const char *layout) {
     cik_alloc a;
     cik_alloc_init(&a, NULL);
     ap_state st0;
@@ -1319,10 +1354,20 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
         write_payloads(payloads, ev, mt, n);
     if (MKDIR(out) != 0 && errno != EEXIST)
         die("cannot create %s", out);
+    FILE *lf = NULL;
+    if (layout && !(lf = fopen(layout, "wb")))
+        die("cannot write %s", layout);
     for (size_t k = 0; k < nd; k++) {
         ap_state st;
-        if (cik_ap_state_clone(&st0, &st) != CIK_OK || cik_ap_run(&st, ev, n, dates[k]) != CIK_OK)
+        ap_laylog lg = {NULL, 0, 0, false};
+        if (cik_ap_state_clone(&st0, &st) != CIK_OK)
             die("%s", cik_last_error());
+        st.laylog = lf ? &lg : NULL;
+        if (cik_ap_run(&st, ev, n, dates[k]) != CIK_OK)
+            die("%s", cik_last_error());
+        if (lf)
+            write_layout(lf, &lg, mt, dates[k]);
+        cik_ap_laylog_free(&a, &lg);
         char ds[16], path[4096];
         date_str(dates[k], ds);
         snprintf(path, sizeof path, "%s/%s.jsonl", out, ds);
@@ -1373,6 +1418,8 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
     free(ev);
     free(mt);
     cik_ap_state_free(&st0);
+    if (lf)
+        fclose(lf);
     for (size_t i = 0; i < ninterned; i++)
         free(interned[i]);
     free(interned);
@@ -1382,7 +1429,7 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
 int main(int argc, char **argv) {
     const char *split = NULL, *kind = "act", *base = NULL, *events = NULL, *out = NULL,
                *cond = NULL;
-    const char *payloads = NULL, *heads = NULL, *members = NULL;
+    const char *payloads = NULL, *heads = NULL, *members = NULL, *layout = NULL;
     uint32_t dates[4096];
     size_t nd = 0;
     for (int i = 1; i < argc; i++) {
@@ -1402,6 +1449,8 @@ int main(int argc, char **argv) {
             members = argv[++i];
         else if (!strcmp(argv[i], "--payloads") && i + 1 < argc)
             payloads = argv[++i];
+        else if (!strcmp(argv[i], "--layout") && i + 1 < argc)
+            layout = argv[++i];
         else if (!strcmp(argv[i], "--typed"))
             typed_mode = true;
         else if (!strcmp(argv[i], "--conditional") && i + 1 < argc)
@@ -1428,7 +1477,7 @@ int main(int argc, char **argv) {
             fprintf(stderr, "usage: amend-apply --split FILE [--kind KIND]\n"
                             "       amend-apply --base BASE.json --events EVENTS.jsonl --out DIR "
                             "(--date YYYY-MM-DD)... [--dates FILE] [--payloads FILE] [--typed] "
-                            "[--conditional FILE]\n"
+                            "[--conditional FILE] [--layout FILE]\n"
                             "       amend-apply --heads BASE.json\n"
                             "       amend-apply --members BASE.json\n");
             return 2;
@@ -1444,7 +1493,7 @@ int main(int argc, char **argv) {
         die("%s", "--base, --events, --out and a date are required");
     if (cond)
         load_conditional(cond);
-    int rc = do_apply(base, events, out, dates, nd, payloads);
+    int rc = do_apply(base, events, out, dates, nd, payloads, layout);
     for (size_t i = 0; i < nkitems; i++)
         free(kids[i]);
     free(kids);

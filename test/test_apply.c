@@ -195,6 +195,7 @@ static void test_split(void) {
  *   alcím:1 "Alapok"; 1. § (1) two sentences; (2) opening words, points a) b), closing words;
  *   2. §; (with two_subtitles: alcím:2 "Végek";) 3. § */
 static bool two_subtitles;
+static const char *sec2 = "2. § A második szakasz.\n"; /* the layout tests wrap it */
 
 static void base(ap_state *st) {
     cik_ap_state_init(&A, st);
@@ -208,7 +209,7 @@ static void base(ap_state *st) {
              {"§ 1 (2)", "(2) A tag\n", "nyilatkozik.\n", NULL},
              {"§ 1 (2) a)", "a) írásban,\n", "", NULL},
              {"§ 1 (2) b)", "b) szóban\n", "", NULL},
-             {"§ 2", "2. § A második szakasz.\n", "", NULL},
+             {"§ 2", sec2, "", NULL},
              {"alcím:2", "2. ", "", "Végek\n"},
              {"§ 3", "3. § A harmadik.\n", "", NULL}};
 
@@ -1095,6 +1096,82 @@ static void test_scopes(void) {
 /* The last change a unit records: its type and lifecycle after. */
 static const ap_chg *last_chg(const ap_node *u) {
     return u->nchg ? &u->chg[u->nchg - 1] : NULL;
+}
+
+/* Layout-equivalent occurrences (A3 Phase 2.3, formal/match): a line wrap where the words have
+ * a space matches; a break next to a hyphen or dash, a blank line, or a deleted space never
+ * does; several admissible occurrences of a single-occurrence operation are refused; an
+ * every-occurrence operation replaces them all; the byte-exact behaviour is kept otherwise. */
+static void test_layout(void) {
+    ap_occ r;
+    const char *t = "A munkaerő-\nkölcsönzés és a második\nszakasz";
+    cik_ap_occ(t, strlen(t), "második szakasz", 16, &r);
+    EXPECT(r.ex == 0 && r.ex_pos == 0 && r.eq_pos == 1 && cik_ap_occ_layout(&r) &&
+               cik_ap_occ_ok(&r, false),
+           "a wrap matches a space");
+    cik_ap_occ(t, strlen(t), "munkaerő- kölcsönzés", 21, &r);
+    EXPECT(r.eq_pos == 0, "a hyphen keeps its line break");
+    cik_ap_occ(t, strlen(t), "munkaerő-kölcsönzés", 20, &r);
+    EXPECT(r.eq_pos == 0, "no soft wrap without evidence");
+    t = "x \xE2\x80\x93\na";
+    cik_ap_occ(t, strlen(t), "x \xE2\x80\x93 a", 7, &r);
+    EXPECT(r.eq_pos == 0, "a dash keeps its line break");
+    t = "a\n\nb ab";
+    cik_ap_occ(t, strlen(t), "a b", 3, &r);
+    EXPECT(r.eq_pos == 0, "a blank line is no word space, nor a missing space");
+    t = "a b a\nb";
+    cik_ap_occ(t, strlen(t), "a b", 3, &r);
+    EXPECT(r.ex == 1 && r.ex_pos == 1 && r.eq_pos == 2 && !cik_ap_occ_ok(&r, false) &&
+               cik_ap_occ_ok(&r, true),
+           "two admissible occurrences: one required, every one allowed");
+    size_t st0[4];
+    EXPECT(cik_ap_occ_starts(t, strlen(t), "a b", 3, true, st0, 4) == 2 && st0[0] == 0 &&
+               st0[1] == 4,
+           "the starts are the original offsets");
+    t = "aaa";
+    cik_ap_occ(t, 3, "aa", 2, &r);
+    EXPECT(!cik_ap_occ_layout(&r) && r.ex == 1 && cik_ap_occ_ok(&r, false),
+           "byte-exact overlaps as before");
+    char u[16];
+    size_t map[16], evo[1] = {1};
+    size_t un = cik_ap_unwrap("a-\nb x-\ny", 9, evo, 1, u, map);
+    EXPECT(un == 7 && !memcmp(u, "ab x-\ny", 7) && map[1] == 3 && map[2] == 4,
+           "an evidenced soft wrap is removed, with its offsets kept");
+
+    /* the engine */
+    sec2 = "2. § A második\nszakasz és a második szakasz.\n";
+    ap_state st;
+    ev(AP_OP_REPLACE_TEXT, "§ 2", "második szakasz", "harmadik rész", 21000101, 1);
+    run(&st, 21001231);
+    EXPECT(has_blk(U(&st, "§ 2"), AP_B_REFUSED, AP_R_OCCURRENCE),
+           "one byte-exact and one wrapped occurrence: refused");
+    cik_ap_state_free(&st);
+    reset();
+    ev(AP_OP_REPLACE_TEXT, "§ 2", "második szakasz", "harmadik rész", 21000101, 1)->all = true;
+    run(&st, 21001231);
+    EXPECT(U(&st, "§ 2")->det &&
+               text_is(&st, U(&st, "§ 2"), "2. § A harmadik rész és a harmadik rész.\n") &&
+               last_chg(U(&st, "§ 2")) && last_chg(U(&st, "§ 2"))->layout,
+           "every occurrence: both replaced, the change marked");
+    cik_ap_state_free(&st);
+    reset();
+    sec2 = "2. § A második\nszakasz.\n";
+    ev(AP_OP_REPLACE_TEXT, "§ 2", "második szakasz", "harmadik rész", 21000101, 1);
+    ap_laylog lg = {NULL, 0, 0, false};
+    base(&st);
+    st.laylog = &lg;
+    ev(AP_OP_COMMENCE, "", NULL, NULL, ACT, 0);
+    EXPECT(cik_ap_prepare(&st, events, nev) == CIK_OK &&
+               cik_ap_run(&st, events, nev, 21001231) == CIK_OK,
+           "layout run");
+    EXPECT(U(&st, "§ 2")->det && text_is(&st, U(&st, "§ 2"), "2. § A harmadik rész.\n"),
+           "a single wrapped occurrence applies");
+    EXPECT(lg.n >= 1 && lg.r[0].occ.ex_pos == 0 && lg.r[0].occ.eq_pos == 1 && lg.r[0].ok,
+           "the differing counts are recorded");
+    cik_ap_laylog_free(&A, &lg);
+    cik_ap_state_free(&st);
+    reset();
+    sec2 = "2. § A második szakasz.\n";
 }
 
 /* Destructive scope (A3 Phase 2.1): text-level types never end a unit; a unit-level type with
@@ -2047,6 +2124,7 @@ int main(void) {
     test_precommence_controls();
     test_ranges();
     test_scopes();
+    test_layout();
     test_types();
     test_conflict();
     test_payload_bounds();

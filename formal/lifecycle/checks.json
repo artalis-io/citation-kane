@@ -222,8 +222,8 @@
       {
         "name": "exactly-once-removed",
         "file": "src/apply/apply.c",
-        "from": "    return e->all ? c >= 1 : c == 1;",
-        "to": "    return c >= 1;",
+        "from": "    return all ? r->ex >= 1 : r->ex == 1;",
+        "to": "    return r->ex >= 1;",
         "theorem": "oneTable1"
       },
       {

@@ -1,0 +1,6 @@
+{
+  "scope": "the layout-equivalent occurrence matcher of the reconstruction engine (cik_ap_occ, cik_ap_occ_layout, cik_ap_occ_ok, cik_ap_occ_starts, cik_ap_unwrap and their use by the text operations' precondition and effect in src/apply/apply.c), against Match.lean (A3 Phase 2.3, docs/a3/mt-p23-ws.md).",
+  "files": {
+    "src/apply/apply.c": "d4867d57767128a8639dc462ca87498a90d24556d922abfe4e65aeb86c4631f2"
+  }
+}
