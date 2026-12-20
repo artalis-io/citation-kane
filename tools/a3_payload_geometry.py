@@ -407,9 +407,10 @@ def self_test():
     assert p["recovered_ws"] == "(1) A munkabér szabály a saját.", p["recovered_ws"]
     assert p["counts"]["repair_refuted"] == 1 and p["counts"]["missing_space"] == 3, p["counts"]
     assert p["boundary"]["open"]["glyph"]["glyph"] == "„" and p["boundary"]["close"]["glyph"]["glyph"] == "”"
-    # an ambiguous gap abstains with typed C
+    # an ambiguous gap abstains with typed C, the decision recorded as ambiguous
     p = run(d, "t", os.path.join(d, "v.txt"), {"k": (b, e)}, {1: page(2.0, 0.7)})["payloads"]["k"]
     assert not p["established"] and p["typed"] == ["C"] and "gap" in p["why"], p
+    assert [x["decision"] for x in p["decisions"] if x["decision"] not in ("none", "space")] == ["ambiguous"], p
     # an unsupported page abstains
     p = run(d, "t", os.path.join(d, "v.txt"), {"k": (b, e)}, {1: "unsupported: test", 2: page(2.0)})["payloads"]["k"]
     assert not p["established"], p
@@ -426,6 +427,30 @@ def self_test():
             for i in range(200)]
     p = run(d, "t", os.path.join(d, "v.txt"), {"k": (b, e)}, {1: bad})["payloads"]["k"]
     assert not p["established"] and "uncalibrated" in p["why"], p
+    # a payload over three pages (running head and page number at each break): an unsupported
+    # middle page abstains although both boundary marks are printed
+    src3 = ("Az Mt. a következő:\n„(1) Amunka\nHEAD 1\n\fszabály\nnem\n2\n\fvége.”\n(2) Más\n")
+    open(os.path.join(d, "text-source", "m.txt"), "w", encoding="utf-8").write(src3)
+    open(os.path.join(d, "text-raw", "m.txt"), "w", encoding="utf-8").write(src3)
+    view3 = "Az Mt. a következő:\n„(1) Amunka\nszabály\nnem\nvége.”\n(2) Más\n"
+    open(os.path.join(d, "v3.txt"), "w", encoding="utf-8").write(view3)
+    filler = glyph_line("x" * 20000, 600, {})
+    pg1 = glyph_line("Az Mt. a következő:", 690, {1: 2.0, 5: 2.0, 7: 2.0}) + \
+        glyph_line("„(1) Amunka", 680, {3: 2.0, 5: 2.0}) + glyph_line("HEAD 1", 100, {3: 2.0}) + filler
+    pg2 = glyph_line("szabály", 690, {}) + glyph_line("nem", 680, {}) + glyph_line("2", 100, {})
+    pg3 = glyph_line("vége.”", 690, {}) + glyph_line("(2) Más", 680, {2: 2.0})
+    b3, e3 = view3.index("(1)"), view3.index("”")
+    p = run(d, "m", os.path.join(d, "v3.txt"), {"k": (b3, e3)}, {1: pg1, 2: pg2, 3: pg3})["payloads"]["k"]
+    assert p["established"] and p["recovered_ws"] == "(1) A munka szabály nem vége." and \
+        [x["page"] for x in p["lines"]] == [1, 2, 2, 3], p
+    p = run(d, "m", os.path.join(d, "v3.txt"), {"k": (b3, e3)}, {1: pg1, 2: "unsupported: test", 3: pg3})["payloads"]["k"]
+    assert not p["established"] and "unsupported" in p["why"], p
+    # a first line found twice in the issue text: not located, abstain
+    src4 = src3.replace("Az Mt. a következő:\n", "„(1) Amunka\nAz Mt. a következő:\n")
+    open(os.path.join(d, "text-source", "m.txt"), "w", encoding="utf-8").write(src4)
+    open(os.path.join(d, "text-raw", "m.txt"), "w", encoding="utf-8").write(src4)
+    p = run(d, "m", os.path.join(d, "v3.txt"), {"k": (b3, e3)}, {1: pg1, 2: pg2, 3: pg3})["payloads"]["k"]
+    assert not p["established"] and "found 2 times" in p["why"], p
     print("a3_payload_geometry self-test: ok")
 
 
