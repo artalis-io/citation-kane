@@ -61,6 +61,7 @@
       "witness_no_evidence",
       "witness_digits",
       "coverage",
+      "classes",
       "ruleTable",
       "flankTable",
       "softTable",
@@ -79,6 +80,7 @@
       "witness_no_evidence",
       "witness_digits",
       "coverage",
+      "classes",
       "ruleTable",
       "flankTable",
       "softTable",
@@ -111,7 +113,7 @@
         "file": "src/apply/apply.c",
         "from": "               b == '!' || b == '%';",
         "to": "               b == '!' || b == '%' || b == '-';",
-        "theorem": "ruleTable"
+        "theorem": "flankTable"
       },
       {
         "name": "soft-wrap-without-evidence",

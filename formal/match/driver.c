@@ -13,17 +13,18 @@
  * evidence, so its text is the original and its map the identity).
  *
  * The tables:
- *   ruleRows   every text of 0-4 characters over {a, b, space, line break, hyphen} against five
- *              old words, single-occurrence (rule 1, multiplicity, hyphens);
+ *   ruleRows   every text of 0-3 characters over {a, b, space, line break, hyphen} against five
+ *              old words, single-occurrence (rule 1, joined and split tokens);
  *   flankRows  every pair of characters from a set of 22 (letters, digits, accented letters,
  *              punctuation, brackets, §, quotes, hyphen, dashes, slash, soft hyphen, space, line
- *              break) around a line break and around a space, with an extra letter on either
- *              side, against the words with a space (the flank rule; window edges);
+ *              break) around a line break against the words with a space, and the reverse (the
+ *              flank rule), and window edges;
  *   softRows   texts with line-end hyphens against joined, hyphenated and spaced old words,
  *              under every evidence subset of their hyphen offsets and one wrong offset (rule 2,
  *              coordinates);
- *   multRows   every text of 0-5 characters over {a, space, line break} against four old words,
- *              single- and every-occurrence (multiplicity, ambiguity, overlap, legacy). */
+ *   multRows   every text of 0-5 characters over {a, space, line break} against "a a" and "aa",
+ *              single- and every-occurrence (multiplicity, ambiguity, overlap, legacy).
+ * The random cases (100,000, MatchRun.lean) reach longer texts, more characters and evidence. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -127,7 +128,7 @@ static void rule_rows(void) {
     static const char *const olds[] = {"a b", "a-b", "a- b", " b", "ab"};
     begin("ruleRows");
     char t[64];
-    for (size_t len = 0; len <= 4; len++) {
+    for (size_t len = 0; len <= 3; len++) {
         size_t lim = 1;
         for (size_t i = 0; i < len; i++)
             lim *= 5;
@@ -167,18 +168,15 @@ static void flank_rows(void) {
     begin("flankRows");
     char t[64], o[64];
     for (size_t i = 0; i < nc; i++)
-        for (size_t j = 0; j < nc; j++)
-            for (int ctx = 0; ctx < 3; ctx++) {
-                const char *pre = ctx == 1 ? "x" : "", *post = ctx == 2 ? "y" : "";
-                int tn = snprintf(t, sizeof t, "%s%s\n%s%s", pre, cs[i], cs[j], post);
-                int on = snprintf(o, sizeof o, "%s %s", cs[i], cs[j]);
-                lean_row(NULL, 0, o, (size_t)on, t, (size_t)tn, 0);
-                if (ctx == 0) { /* the reverse: a space in the text, a line break in the words */
-                    tn = snprintf(t, sizeof t, "%s %s", cs[i], cs[j]);
-                    on = snprintf(o, sizeof o, "%s\n%s", cs[i], cs[j]);
-                    lean_row(NULL, 0, o, (size_t)on, t, (size_t)tn, 0);
-                }
-            }
+        for (size_t j = 0; j < nc; j++) {
+            int tn = snprintf(t, sizeof t, "%s\n%s", cs[i], cs[j]);
+            int on = snprintf(o, sizeof o, "%s %s", cs[i], cs[j]);
+            lean_row(NULL, 0, o, (size_t)on, t, (size_t)tn, 0);
+            /* the reverse: a space in the text, a line break in the words */
+            tn = snprintf(t, sizeof t, "%s %s", cs[i], cs[j]);
+            on = snprintf(o, sizeof o, "%s\n%s", cs[i], cs[j]);
+            lean_row(NULL, 0, o, (size_t)on, t, (size_t)tn, 0);
+        }
     /* window edges: old words that start or end inside a character, or at a break */
     static const char *const edge[][2] = {{"\x93\nb", "\xE2\x80\x93\nb"},
                                           {"a\n", "a\nb"},
@@ -197,26 +195,8 @@ static void soft_rows(void) {
         "ab-\ncd", "ab-\ncd ab-\ncd", "a-\nb",   "1-\n2",  "a-\n1",
         "a-\nB",   "x a-\nb",         "a-\n\nb", "a -\nb", "\xC3\xA9-\n\xC3\xA1",
         "a-b-\nc", "a-\nb-\nc"};
-    static const char *const olds[] = {"abcd",
-                                       "ab-cd",
-                                       "ab cd",
-                                       "ab",
-                                       "cd",
-                                       "ab",
-                                       "a-b",
-                                       "a b",
-                                       "12",
-                                       "1-2",
-                                       "a1",
-                                       "aB",
-                                       "a",
-                                       "b",
-                                       "abc",
-                                       "a-bc",
-                                       "\xC3\xA9\xC3\xA1",
-                                       "bc",
-                                       "abcd abcd",
-                                       "ab-\ncd"};
+    static const char *const olds[] = {"abcd", "ab-cd", "ab cd", "ab",  "a-b",
+                                       "12",   "1-2",   "aB",    "abc", "\xC3\xA9\xC3\xA1"};
     begin("softRows");
     for (size_t k = 0; k < sizeof texts / sizeof *texts; k++) {
         const char *t = texts[k];
@@ -239,7 +219,7 @@ static void soft_rows(void) {
 
 static void mult_rows(void) {
     static const char *const al[] = {"a", " ", "\n"};
-    static const char *const olds[] = {"a a", "a a a", "aa", "a"};
+    static const char *const olds[] = {"a a", "aa"};
     begin("multRows");
     char t[64];
     for (size_t len = 0; len <= 5; len++) {
@@ -283,6 +263,14 @@ static void random_cases(unsigned count) {
         }
         if (rnd(2) && n >= 2) { /* old words cut from the text, a line break made a space */
             size_t b = rnd((unsigned)n), e = b + 1 + rnd((unsigned)(n - b));
+            const char *nl = memchr(t, '\n', n);
+            if (nl && rnd(2)) { /* around a line break */
+                size_t at = (size_t)(nl - t);
+                b = at > 0 ? at - 1 - rnd((unsigned)(at < 4 ? at : 4)) + 1 : 0;
+                e = at + 2 + rnd(4);
+                if (e > n)
+                    e = n;
+            }
             on = e - b;
             memcpy(o, t + b, on);
             for (size_t i = 0; i < on; i++)
