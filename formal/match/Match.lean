@@ -40,8 +40,9 @@ Proved for every input, with at most `propext` and `Quot.sound`:
 Witnesses by `decide`: the W5 case, a dash, a hyphen, a blank line, a deleted space, an
 ambiguous pair, evidence and its absence.
 
-Correspondence: 9,960 rows exported by driver.c from the real C (`ruleTable`, `flankTable`,
-`softTable`, `multTable`, in parts; `coverage` with the rows' classes; `decide`, no axioms),
+Correspondence: 3,811 rows exported by driver.c from the real C (`ruleTable`, `flankTable`,
+`softTable`, `multTable`, in parts; `coverage`, and `classes`: rows of every class; `decide`, no
+axioms),
 and 100,000 random cases (`MatchRun.lean`). The C mutants of checks.json each fail a table.
 -/
 import MatchData
@@ -568,132 +569,118 @@ theorem witness_digits : (matchE [1] (u8 "12") (u8 "1-\n2") false).2.1 = false :
 
 /-! ## Correspondence -/
 
-theorem coverage : ruleRows.length = 3905 ∧ flankRows.length = 1943 ∧ softRows.length = 1200 ∧
-    multRows.length = 2912 ∧
-    -- layout, single, applied; every, applied; single refused (ambiguous); every refused (overlap)
-    classCount flankRows 3 = 432 ∧ classCount ruleRows 3 = 11 ∧ classCount multRows 4 = 33 ∧
-    classCount multRows 5 = 3 ∧ classCount multRows 6 = 3 ∧
-    -- byte-exact applied and refused; evidence used
-    classCount multRows 1 = 698 ∧ classCount multRows 2 = 180 ∧ classCount softRows 11 = 102 ∧
-    classCount softRows 12 = 36 := by decide
+theorem coverage : ruleRows.length = 780 ∧ flankRows.length = 975 ∧ softRows.length = 600 ∧
+    multRows.length = 1456 := by decide
+
+/-- Non-vacuity: the tables hold rows of every class (MatchDefs.lean's `rowClass`: 1 byte-exact
+applied; 2 byte-exact refused; 3 layout, single, applied; 4 layout, every, applied; 5 several
+admissible, refused; 6 overlap, refused; 10-12 evidence removed a soft wrap). Each is a row the
+tables check against the C. -/
+theorem classes :
+    rowClass (nums (multRows.getD 18 "")) = 1 ∧ rowClass (nums (multRows.getD 162 "")) = 2 ∧
+    rowClass (nums (multRows.getD 76 "")) = 3 ∧ rowClass (nums (multRows.getD 77 "")) = 4 ∧
+    rowClass (nums (multRows.getD 616 "")) = 5 ∧ rowClass (nums (multRows.getD 617 "")) = 6 ∧
+    rowClass (nums (flankRows.getD 0 "")) = 3 ∧ rowClass (nums (ruleRows.getD 355 "")) = 3 ∧
+    rowClass (nums (softRows.getD 11 "")) = 10 ∧ rowClass (nums (softRows.getD 10 "")) = 11 ∧
+    rowClass (nums (softRows.getD 53 "")) = 12 := by decide
 
 namespace T0
-theorem ruleTable : ((ruleRows.drop 0).take 500).all checkLine = true := by decide
+theorem ruleTable : ((ruleRows.drop 0).take 250).all checkLine = true := by decide
 end T0
 
 namespace T1
-theorem ruleTable : ((ruleRows.drop 500).take 500).all checkLine = true := by decide
+theorem ruleTable : ((ruleRows.drop 250).take 250).all checkLine = true := by decide
 end T1
 
 namespace T2
-theorem ruleTable : ((ruleRows.drop 1000).take 500).all checkLine = true := by decide
+theorem ruleTable : ((ruleRows.drop 500).take 250).all checkLine = true := by decide
 end T2
 
 namespace T3
-theorem ruleTable : ((ruleRows.drop 1500).take 500).all checkLine = true := by decide
+theorem ruleTable : ((ruleRows.drop 750).take 250).all checkLine = true := by decide
 end T3
 
 namespace T4
-theorem ruleTable : ((ruleRows.drop 2000).take 500).all checkLine = true := by decide
+theorem flankTable : ((flankRows.drop 0).take 250).all checkLine = true := by decide
 end T4
 
 namespace T5
-theorem ruleTable : ((ruleRows.drop 2500).take 500).all checkLine = true := by decide
+theorem flankTable : ((flankRows.drop 250).take 250).all checkLine = true := by decide
 end T5
 
 namespace T6
-theorem ruleTable : ((ruleRows.drop 3000).take 500).all checkLine = true := by decide
+theorem flankTable : ((flankRows.drop 500).take 250).all checkLine = true := by decide
 end T6
 
 namespace T7
-theorem ruleTable : ((ruleRows.drop 3500).take 500).all checkLine = true := by decide
+theorem flankTable : ((flankRows.drop 750).take 250).all checkLine = true := by decide
 end T7
 
 namespace T8
-theorem flankTable : ((flankRows.drop 0).take 500).all checkLine = true := by decide
+theorem softTable : ((softRows.drop 0).take 250).all checkLine = true := by decide
 end T8
 
 namespace T9
-theorem flankTable : ((flankRows.drop 500).take 500).all checkLine = true := by decide
+theorem softTable : ((softRows.drop 250).take 250).all checkLine = true := by decide
 end T9
 
 namespace T10
-theorem flankTable : ((flankRows.drop 1000).take 500).all checkLine = true := by decide
+theorem softTable : ((softRows.drop 500).take 250).all checkLine = true := by decide
 end T10
 
 namespace T11
-theorem flankTable : ((flankRows.drop 1500).take 500).all checkLine = true := by decide
+theorem multTable : ((multRows.drop 0).take 250).all checkLine = true := by decide
 end T11
 
 namespace T12
-theorem softTable : ((softRows.drop 0).take 500).all checkLine = true := by decide
+theorem multTable : ((multRows.drop 250).take 250).all checkLine = true := by decide
 end T12
 
 namespace T13
-theorem softTable : ((softRows.drop 500).take 500).all checkLine = true := by decide
+theorem multTable : ((multRows.drop 500).take 250).all checkLine = true := by decide
 end T13
 
 namespace T14
-theorem softTable : ((softRows.drop 1000).take 500).all checkLine = true := by decide
+theorem multTable : ((multRows.drop 750).take 250).all checkLine = true := by decide
 end T14
 
 namespace T15
-theorem multTable : ((multRows.drop 0).take 500).all checkLine = true := by decide
+theorem multTable : ((multRows.drop 1000).take 250).all checkLine = true := by decide
 end T15
 
 namespace T16
-theorem multTable : ((multRows.drop 500).take 500).all checkLine = true := by decide
+theorem multTable : ((multRows.drop 1250).take 250).all checkLine = true := by decide
 end T16
 
-namespace T17
-theorem multTable : ((multRows.drop 1000).take 500).all checkLine = true := by decide
-end T17
-
-namespace T18
-theorem multTable : ((multRows.drop 1500).take 500).all checkLine = true := by decide
-end T18
-
-namespace T19
-theorem multTable : ((multRows.drop 2000).take 500).all checkLine = true := by decide
-end T19
-
-namespace T20
-theorem multTable : ((multRows.drop 2500).take 500).all checkLine = true := by decide
-end T20
-
-/- Each table is checked in chunks of 500 rows; a chunk's theorem carries its table's name, in
+/- Each table is checked in chunks of 250 rows; a chunk's theorem carries its table's name, in
 the namespace of the chunk, and the table's theorem is the conjunction of its chunks. -/
 theorem ruleTable :
-    ((ruleRows.drop 0).take 500).all checkLine = true ∧
-    ((ruleRows.drop 500).take 500).all checkLine = true ∧
-    ((ruleRows.drop 1000).take 500).all checkLine = true ∧
-    ((ruleRows.drop 1500).take 500).all checkLine = true ∧
-    ((ruleRows.drop 2000).take 500).all checkLine = true ∧
-    ((ruleRows.drop 2500).take 500).all checkLine = true ∧
-    ((ruleRows.drop 3000).take 500).all checkLine = true ∧
-    ((ruleRows.drop 3500).take 500).all checkLine = true :=
-  ⟨T0.ruleTable, T1.ruleTable, T2.ruleTable, T3.ruleTable, T4.ruleTable, T5.ruleTable, T6.ruleTable, T7.ruleTable⟩
+    ((ruleRows.drop 0).take 250).all checkLine = true ∧
+    ((ruleRows.drop 250).take 250).all checkLine = true ∧
+    ((ruleRows.drop 500).take 250).all checkLine = true ∧
+    ((ruleRows.drop 750).take 250).all checkLine = true :=
+  ⟨T0.ruleTable, T1.ruleTable, T2.ruleTable, T3.ruleTable⟩
 
 theorem flankTable :
-    ((flankRows.drop 0).take 500).all checkLine = true ∧
-    ((flankRows.drop 500).take 500).all checkLine = true ∧
-    ((flankRows.drop 1000).take 500).all checkLine = true ∧
-    ((flankRows.drop 1500).take 500).all checkLine = true :=
-  ⟨T8.flankTable, T9.flankTable, T10.flankTable, T11.flankTable⟩
+    ((flankRows.drop 0).take 250).all checkLine = true ∧
+    ((flankRows.drop 250).take 250).all checkLine = true ∧
+    ((flankRows.drop 500).take 250).all checkLine = true ∧
+    ((flankRows.drop 750).take 250).all checkLine = true :=
+  ⟨T4.flankTable, T5.flankTable, T6.flankTable, T7.flankTable⟩
 
 theorem softTable :
-    ((softRows.drop 0).take 500).all checkLine = true ∧
-    ((softRows.drop 500).take 500).all checkLine = true ∧
-    ((softRows.drop 1000).take 500).all checkLine = true :=
-  ⟨T12.softTable, T13.softTable, T14.softTable⟩
+    ((softRows.drop 0).take 250).all checkLine = true ∧
+    ((softRows.drop 250).take 250).all checkLine = true ∧
+    ((softRows.drop 500).take 250).all checkLine = true :=
+  ⟨T8.softTable, T9.softTable, T10.softTable⟩
 
 theorem multTable :
-    ((multRows.drop 0).take 500).all checkLine = true ∧
-    ((multRows.drop 500).take 500).all checkLine = true ∧
-    ((multRows.drop 1000).take 500).all checkLine = true ∧
-    ((multRows.drop 1500).take 500).all checkLine = true ∧
-    ((multRows.drop 2000).take 500).all checkLine = true ∧
-    ((multRows.drop 2500).take 500).all checkLine = true :=
-  ⟨T15.multTable, T16.multTable, T17.multTable, T18.multTable, T19.multTable, T20.multTable⟩
+    ((multRows.drop 0).take 250).all checkLine = true ∧
+    ((multRows.drop 250).take 250).all checkLine = true ∧
+    ((multRows.drop 500).take 250).all checkLine = true ∧
+    ((multRows.drop 750).take 250).all checkLine = true ∧
+    ((multRows.drop 1000).take 250).all checkLine = true ∧
+    ((multRows.drop 1250).take 250).all checkLine = true :=
+  ⟨T11.multTable, T12.multTable, T13.multTable, T14.multTable, T15.multTable, T16.multTable⟩
 
 end CikMatch

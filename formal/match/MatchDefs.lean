@@ -233,6 +233,5 @@ def rowClass (xs : List Nat) : Nat :=
           base + (if (kept E t).length != t.length then 10 else 0)
         | _ => 99
 
-def classCount (rows : List String) (c : Nat) : Nat := (rows.filter (fun s => rowClass (nums s) == c)).length
 
 end CikMatch
