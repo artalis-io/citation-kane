@@ -564,11 +564,148 @@ theorem comTable0 :
   ⟨C0.comTable0, C1.comTable0, C2.comTable0, C3.comTable0, C4.comTable0, C5.comTable0, C6.comTable0, C7.comTable0,
    C8.comTable0, C9.comTable0⟩
 
+/-! ### Same-day ordering rows (A3 Phase 2.3): one instrument; an established precedence; triples -/
+
+namespace C0
+theorem ordTable0 : ((ordRows0.drop 0).take 50).all checkRow = true := by decide
+end C0
+
+namespace C1
+theorem ordTable0 : ((ordRows0.drop 50).take 50).all checkRow = true := by decide
+end C1
+
+namespace C2
+theorem ordTable0 : ((ordRows0.drop 100).take 50).all checkRow = true := by decide
+end C2
+
+namespace C3
+theorem ordTable0 : ((ordRows0.drop 150).take 50).all checkRow = true := by decide
+end C3
+
+namespace C4
+theorem ordTable0 : ((ordRows0.drop 200).take 50).all checkRow = true := by decide
+end C4
+
+theorem ordTable0 :
+    ((ordRows0.drop 0).take 50).all checkRow = true ∧
+    ((ordRows0.drop 50).take 50).all checkRow = true ∧
+    ((ordRows0.drop 100).take 50).all checkRow = true ∧
+    ((ordRows0.drop 150).take 50).all checkRow = true ∧
+    ((ordRows0.drop 200).take 50).all checkRow = true :=
+  ⟨C0.ordTable0, C1.ordTable0, C2.ordTable0, C3.ordTable0, C4.ordTable0⟩
+
+namespace C0
+theorem ordTable1 : ((ordRows1.drop 0).take 50).all checkRow = true := by decide
+end C0
+
+namespace C1
+theorem ordTable1 : ((ordRows1.drop 50).take 50).all checkRow = true := by decide
+end C1
+
+namespace C2
+theorem ordTable1 : ((ordRows1.drop 100).take 50).all checkRow = true := by decide
+end C2
+
+namespace C3
+theorem ordTable1 : ((ordRows1.drop 150).take 50).all checkRow = true := by decide
+end C3
+
+namespace C4
+theorem ordTable1 : ((ordRows1.drop 200).take 50).all checkRow = true := by decide
+end C4
+
+theorem ordTable1 :
+    ((ordRows1.drop 0).take 50).all checkRow = true ∧
+    ((ordRows1.drop 50).take 50).all checkRow = true ∧
+    ((ordRows1.drop 100).take 50).all checkRow = true ∧
+    ((ordRows1.drop 150).take 50).all checkRow = true ∧
+    ((ordRows1.drop 200).take 50).all checkRow = true :=
+  ⟨C0.ordTable1, C1.ordTable1, C2.ordTable1, C3.ordTable1, C4.ordTable1⟩
+
+namespace C0
+theorem ordTable2 : ((ordRows2.drop 0).take 25).all checkRow = true := by decide
+end C0
+
+namespace C1
+theorem ordTable2 : ((ordRows2.drop 25).take 25).all checkRow = true := by decide
+end C1
+
+namespace C2
+theorem ordTable2 : ((ordRows2.drop 50).take 25).all checkRow = true := by decide
+end C2
+
+namespace C3
+theorem ordTable2 : ((ordRows2.drop 75).take 25).all checkRow = true := by decide
+end C3
+
+namespace C4
+theorem ordTable2 : ((ordRows2.drop 100).take 25).all checkRow = true := by decide
+end C4
+
+namespace C5
+theorem ordTable2 : ((ordRows2.drop 125).take 25).all checkRow = true := by decide
+end C5
+
+namespace C6
+theorem ordTable2 : ((ordRows2.drop 150).take 25).all checkRow = true := by decide
+end C6
+
+namespace C7
+theorem ordTable2 : ((ordRows2.drop 175).take 25).all checkRow = true := by decide
+end C7
+
+namespace C8
+theorem ordTable2 : ((ordRows2.drop 200).take 25).all checkRow = true := by decide
+end C8
+
+namespace C9
+theorem ordTable2 : ((ordRows2.drop 225).take 25).all checkRow = true := by decide
+end C9
+
+namespace C10
+theorem ordTable2 : ((ordRows2.drop 250).take 25).all checkRow = true := by decide
+end C10
+
+namespace C11
+theorem ordTable2 : ((ordRows2.drop 275).take 25).all checkRow = true := by decide
+end C11
+
+namespace C12
+theorem ordTable2 : ((ordRows2.drop 300).take 25).all checkRow = true := by decide
+end C12
+
+namespace C13
+theorem ordTable2 : ((ordRows2.drop 325).take 25).all checkRow = true := by decide
+end C13
+
+namespace C14
+theorem ordTable2 : ((ordRows2.drop 350).take 25).all checkRow = true := by decide
+end C14
+
+theorem ordTable2 :
+    ((ordRows2.drop 0).take 25).all checkRow = true ∧
+    ((ordRows2.drop 25).take 25).all checkRow = true ∧
+    ((ordRows2.drop 50).take 25).all checkRow = true ∧
+    ((ordRows2.drop 75).take 25).all checkRow = true ∧
+    ((ordRows2.drop 100).take 25).all checkRow = true ∧
+    ((ordRows2.drop 125).take 25).all checkRow = true ∧
+    ((ordRows2.drop 150).take 25).all checkRow = true ∧
+    ((ordRows2.drop 175).take 25).all checkRow = true ∧
+    ((ordRows2.drop 200).take 25).all checkRow = true ∧
+    ((ordRows2.drop 225).take 25).all checkRow = true ∧
+    ((ordRows2.drop 250).take 25).all checkRow = true ∧
+    ((ordRows2.drop 275).take 25).all checkRow = true ∧
+    ((ordRows2.drop 300).take 25).all checkRow = true ∧
+    ((ordRows2.drop 325).take 25).all checkRow = true ∧
+    ((ordRows2.drop 350).take 25).all checkRow = true :=
+  ⟨C0.ordTable2, C1.ordTable2, C2.ordTable2, C3.ordTable2, C4.ordTable2, C5.ordTable2, C6.ordTable2, C7.ordTable2, C8.ordTable2, C9.ordTable2, C10.ordTable2, C11.ordTable2, C12.ordTable2, C13.ordTable2, C14.ordTable2⟩
+
 theorem coverage : oneRows0.length = 125 ∧ oneRows1.length = 125 ∧ twoRows0.length = 225 ∧
     twoRows1.length = 225 ∧ twoRows2.length = 225 ∧ twoRows3.length = 225 ∧
     twoRows4.length = 225 ∧ typRows0.length = 225 ∧ typRows1.length = 60 ∧
     ownRows0.length = 360 ∧ ownRows1.length = 360 ∧ ownRows2.length = 120 ∧ memRows0.length = 21 ∧
-    comRows0.length = 480 ∧ memRows1.length = 24 := by decide
+    comRows0.length = 480 ∧ memRows1.length = 24 ∧ ordRows0.length = 225 ∧ ordRows1.length = 225 ∧
+    ordRows2.length = 375 := by decide
 
 theorem isPre_refl (a : Addr) : isPre a a = true := by
   induction a with
@@ -1631,11 +1768,223 @@ inductive Steps (U : List Addr) (d : Nat) : Eng → List (List Event) → St →
   | cons (E : Eng) (g : List Event) (gs : List (List Event)) (c c1 c2 : St) :
       Allowed U E g c c1 → Steps U d (stepN U d E g) gs c1 c2 → Steps U d E (g :: gs) c c2
 
-/-- A concrete run the engine's run stands for: allowed steps, block by block. -/
+/-! ### The admissible orders of a block (A3 Phase 2.3) -/
+
+theorem insAll_perm {α : Type} (x : α) : ∀ (l p : List α), p ∈ insAll x l → p.Perm (x :: l)
+  | [], p, h => by simp only [insAll, List.mem_singleton] at h; subst h; exact List.Perm.refl _
+  | y :: ys, p, h => by
+    simp only [insAll, List.mem_cons, List.mem_map] at h
+    rcases h with rfl | ⟨q, hq, rfl⟩
+    · exact List.Perm.refl _
+    · exact ((insAll_perm x ys q hq).cons y).trans (List.Perm.swap x y ys)
+
+theorem insAll_mem {α : Type} (x : α) : ∀ (l1 l2 : List α), l1 ++ x :: l2 ∈ insAll x (l1 ++ l2)
+  | [], l2 => by cases l2 <;> simp [insAll]
+  | y :: ys, l2 => by
+    simp only [List.cons_append, insAll, List.mem_cons, List.mem_map]
+    exact Or.inr ⟨_, insAll_mem x ys l2, rfl⟩
+
+/-- `perms` lists exactly the orders of a list. -/
+theorem perms_perm {α : Type} : ∀ (l p : List α), p ∈ perms l → p.Perm l
+  | [], p, h => by simp only [perms, List.mem_singleton] at h; subst h; exact List.Perm.refl _
+  | x :: xs, p, h => by
+    simp only [perms, List.mem_flatMap] at h
+    obtain ⟨q, hq, hp⟩ := h
+    exact (insAll_perm x q p hp).trans ((perms_perm xs q hq).cons x)
+
+theorem perms_complete {α : Type} : ∀ (l p : List α), p.Perm l → p ∈ perms l
+  | [], p, h => by rw [h.eq_nil]; simp [perms]
+  | x :: xs, p, h => by
+    obtain ⟨l1, l2, rfl⟩ := List.append_of_mem (h.mem_iff.2 List.mem_cons_self)
+    have h' : (l1 ++ l2).Perm xs := (List.perm_middle.symm.trans h).cons_inv
+    simp only [perms, List.mem_flatMap]
+    exact ⟨l1 ++ l2, perms_complete xs _ h', insAll_mem x l1 l2⟩
+
+theorem perms_mem {α : Type} (l p : List α) : p ∈ perms l ↔ p.Perm l :=
+  ⟨perms_perm l p, perms_complete l p⟩
+
+/-- **Admissible orders, exactly**: an order of the block is admissible iff it
+is a permutation of the block's groups that respects every stated precedence,
+or, when no permutation respects them all, any permutation. -/
+theorem adm_exact (b o : List (List Event)) :
+    o ∈ adm b ↔ o.Perm b ∧ (resp o = true ∨ ∀ o' ∈ perms b, resp o' = false) := by
+  unfold adm
+  split
+  · rename_i he
+    rw [perms_mem]
+    simp only [List.isEmpty_iff, List.filter_eq_nil_iff, Bool.not_eq_true] at he
+    exact ⟨fun h => ⟨h, Or.inr he⟩, fun h => h.1⟩
+  · rename_i he
+    rw [List.mem_filter, perms_mem]
+    constructor
+    · exact fun h => ⟨h.1, Or.inl h.2⟩
+    · intro ⟨hp, hr⟩
+      refine ⟨hp, ?_⟩
+      rcases hr with hr | hr
+      · exact hr
+      · exfalso; apply he
+        simp only [List.isEmpty_iff, List.filter_eq_nil_iff, Bool.not_eq_true]
+        exact hr
+
+theorem adm_perm (b o : List (List Event)) (h : o ∈ adm b) : o.Perm b := ((adm_exact b o).1 h).1
+
+/-- **Precedence**: when some order respects every stated precedence, every
+admissible order does (a dropped precedence would admit more orders). -/
+theorem adm_resp (b : List (List Event)) (h : ∃ o ∈ perms b, resp o = true) :
+    ∀ o ∈ adm b, resp o = true := by
+  intro o ho
+  rcases ((adm_exact b o).1 ho).2 with hr | hr
+  · exact hr
+  · obtain ⟨o', ho', hr'⟩ := h; rw [hr o' ho'] at hr'; cases hr'
+
+theorem adm_ne (b : List (List Event)) : adm b ≠ [] := by
+  intro h
+  have : b ∈ adm b := by
+    rw [adm_exact]
+    refine ⟨List.Perm.refl _, ?_⟩
+    by_cases hb : resp b = true
+    · exact Or.inl hb
+    · by_cases hx : ∃ o' ∈ perms b, resp o' = true
+      · obtain ⟨o', ho', hr⟩ := hx
+        have := (adm_exact b o').2 ⟨perms_perm b o' ho', Or.inl hr⟩
+        rw [h] at this; cases this
+      · exact Or.inr (fun o' ho' => by simpa using fun h' => hx ⟨o', ho', h'⟩)
+  rw [h] at this; cases this
+
+theorem pick_perm {α : Type} (p : α → Bool) : ∀ (l : List α) (q : α × List α), pick p l = some q →
+    l.Perm (q.1 :: q.2)
+  | [], q, h => by simp [pick] at h
+  | x :: xs, q, h => by
+    simp only [pick] at h
+    split at h
+    · cases h; exact List.Perm.refl _
+    · cases hq : pick p xs with
+      | none => rw [hq] at h; cases h
+      | some q' =>
+        rw [hq] at h; cases h
+        exact ((pick_perm p xs q' hq).cons x).trans (List.Perm.swap q'.1 x q'.2)
+
+theorem topo_perm : ∀ (n : Nat) (l : List (List Event)), (topo n l).Perm l
+  | 0, l => List.Perm.refl _
+  | n + 1, l => by
+    simp only [topo]
+    split
+    · rename_i q hq
+      exact ((topo_perm n q.2).cons q.1).trans (pick_perm _ l q hq).symm
+    · exact List.Perm.refl _
+
+/-- The order the engine applies is admissible. -/
+theorem canon_mem (b : List (List Event)) : canon b ∈ adm b := by
+  unfold canon
+  split
+  · rename_i hr
+    exact (adm_exact b _).2 ⟨topo_perm _ b, Or.inl hr⟩
+  · cases h : adm b with
+    | nil => exact absurd h (adm_ne b)
+    | cons o os => simp
+
+theorem canon_perm (b : List (List Event)) : (canon b).Perm b := adm_perm b _ (canon_mem b)
+
+/-- A concrete run the engine's run stands for: allowed steps, block by block,
+the groups of each block in any admissible order (A3 Phase 2.3: the order key
+does not fix the order of one day's instructions). -/
 inductive Completes (U : List Addr) : Eng → List (List (List Event)) → St → St → Prop
   | nil (E : Eng) (c : St) : Completes U E [] c c
-  | cons (E : Eng) (b : List (List Event)) (bs : List (List (List Event))) (c c1 c2 : St) :
-      Steps U (bDate b) E b c c1 → Completes U (stepBlock U E b) bs c1 c2 → Completes U E (b :: bs) c c2
+  | cons (E : Eng) (b : List (List Event)) (bs : List (List (List Event))) (o : List (List Event)) (c c1 c2 : St) :
+      o ∈ adm b → Steps U (bDate b) E o c c1 → Completes U (stepBlock U E b) bs c1 c2 →
+      Completes U E (b :: bs) c c2
+
+/-! ### The consensus of the admissible orders -/
+
+theorem mergeU_v (rs : List Eng) (C : Eng) c d (a : Addr) : ((mergeU rs C c d).u a).v = (C.u a).v := by
+  simp only [mergeU]; split <;> rfl
+
+theorem mergeU_sticky (rs : List Eng) (C : Eng) c d : (mergeU rs C c d).sticky = C.sticky := rfl
+theorem mergeU_fsticky (rs : List Eng) (C : Eng) c d : (mergeU rs C c d).fsticky = C.fsticky := rfl
+theorem mergeU_applied (rs : List Eng) (C : Eng) c d : (mergeU rs C c d).applied = C.applied := rfl
+theorem mergeU_fcov (rs : List Eng) (C : Eng) c d a : fcov (mergeU rs C c d) a = fcov C a := rfl
+
+theorem sameAU_eq {r x : AU} (h : sameAU r x = true) : r.det = x.det ∧ r.ex = x.ex ∧ r.wd = x.wd ∧ r.v = x.v := by
+  simp only [sameAU, Bool.and_eq_true, beq_iff_eq] at h
+  exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
+
+theorem mergeU_det (rs : List Eng) (C : Eng) c d (a : Addr) :
+    ((mergeU rs C c d).u a).det = ((C.u a).det && !rs.any (fun r => disD (r.u a) (C.u a))) := by
+  simp only [mergeU]
+  split
+  · rfl
+  · rename_i h
+    simp only [List.any_eq_true, Bool.not_eq_true', not_exists, not_and, Bool.not_eq_false] at h
+    have : rs.any (fun r => disD (r.u a) (C.u a)) = false := by
+      rw [List.any_eq_false]
+      intro r hr
+      obtain ⟨h1, -, -, h4⟩ := sameAU_eq (h r hr)
+      simp [disD, h1, h4]
+    simp [this]
+
+theorem mergeU_ex (rs : List Eng) (C : Eng) c d (a : Addr) :
+    ((mergeU rs C c d).u a).ex = ((C.u a).ex && !rs.any (fun r => disX (r.u a) (C.u a))) := by
+  simp only [mergeU]
+  split
+  · rfl
+  · rename_i h
+    simp only [List.any_eq_true, Bool.not_eq_true', not_exists, not_and, Bool.not_eq_false] at h
+    have : rs.any (fun r => disX (r.u a) (C.u a)) = false := by
+      rw [List.any_eq_false]
+      intro r hr
+      obtain ⟨-, h2, -, h4⟩ := sameAU_eq (h r hr)
+      simp [disX, h2, h4]
+    simp [this]
+
+theorem mergeU_wd (rs : List Eng) (C : Eng) c d (a : Addr) :
+    ((mergeU rs C c d).u a).wd = ((C.u a).wd && !rs.any (fun r => disW (r.u a) (C.u a))) := by
+  simp only [mergeU]
+  split
+  · rfl
+  · rename_i h
+    simp only [List.any_eq_true, Bool.not_eq_true', not_exists, not_and, Bool.not_eq_false] at h
+    have : rs.any (fun r => disW (r.u a) (C.u a)) = false := by
+      rw [List.any_eq_false]
+      intro r hr
+      obtain ⟨-, -, h3, h4⟩ := sameAU_eq (h r hr)
+      simp [disW, h3, h4]
+    simp [this]
+
+theorem mergeU_hist (rs : List Eng) (C : Eng) c d (a : Addr) : ((mergeU rs C c d).u a).hist = (C.u a).hist := by
+  simp only [mergeU]; split <;> rfl
+
+/-- The consensus keeps soundness: if one of the runs relates to a concrete
+state, so does the merge (it keeps only what every run determines the same). -/
+theorem mergeU_sound (rs : List Eng) (C : Eng) c d (c1 : St) (r : Eng) (hr : r ∈ rs) (hR : R r c1)
+    (hX : RX r c1) (hW : RW r c1) (hI : Inv C) (hIW : InvW C) :
+    R (mergeU rs C c d) c1 ∧ RX (mergeU rs C c d) c1 ∧ Inv (mergeU rs C c d) ∧
+      RW (mergeU rs C c d) c1 ∧ InvW (mergeU rs C c d) := by
+  refine ⟨fun a ha => ?_, fun a ha => ?_, fun a ha => ?_, fun a ha => ?_, fun a ha => ?_, fun a ha => ?_⟩
+  · rw [mergeU_det] at ha
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at ha
+    have hd := ha.2 r hr
+    simp only [disD, ha.1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at hd
+    rw [mergeU_v, ← hd.2]; exact hR a hd.1
+  · rw [mergeU_ex] at ha
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at ha
+    have hd := ha.2 r hr
+    simp only [disX, ha.1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at hd
+    rw [mergeU_v]
+    have h := hX a hd.1.1
+    exact ⟨h.1.trans hd.1.2, h.2.trans hd.2⟩
+  · rw [mergeU_sticky] at ha
+    rw [mergeU_det, mergeU_ex, (hI a ha).1, (hI a ha).2]; simp
+  · rw [mergeU_wd] at ha
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at ha
+    have hd := ha.2 r hr
+    simp only [disW, ha.1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at hd
+    rw [mergeU_v]
+    have h := hW a hd.1.1.1
+    exact ⟨h.1.trans hd.1.1.2, h.2.1.trans hd.1.2, h.2.2.trans hd.2⟩
+  · rw [mergeU_sticky] at ha
+    rw [mergeU_wd, hIW.1 a ha]; simp
+  · rw [mergeU_fcov] at ha
+    rw [mergeU_det, mergeU_ex, (hIW.2 a ha).1, (hIW.2 a ha).2]; simp
 
 theorem norm_u (U : List Addr) (E : Eng) (a : Addr) : (norm U E).u a = E.u a := by
   simp only [norm]
@@ -1695,6 +2044,31 @@ theorem markPairs_R (d : Nat) (ps : List (List Event × List Event)) : ∀ (E : 
       hW hIW (fun _ _ => rfl)
     exact ih _ c h1 h2 (markU_Inv E _ _ d hI) h3 h4
 
+/-- Every step has a concrete step it stands for (skip an uncertain group,
+apply a certain one as read): so every run has a concrete run, and the
+soundness invariants hold of every engine state a run reaches. -/
+theorem allowed_exists (U : List Addr) (E : Eng) (g : List Event) (c : St) : ∃ c', Allowed U E g c c' := by
+  cases hu : gUnc g with
+  | true =>
+    refine ⟨c, c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
+    cases hf : foG g with
+    | true =>
+      simp only [hu, hf, ite_true]
+      exact ⟨fun _ _ => by trivial, fun _ => WEq_refl _⟩
+    | false =>
+      simp only [hu, hf, ite_true, Bool.false_eq_true, ite_false]
+      exact ⟨fun _ _ => by trivial, fun _ _ => ⟨rfl, rfl⟩⟩
+  | false =>
+    refine ⟨cstepG U c g, c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
+    simp only [hu, Bool.false_eq_true, ite_false]; exact ⟨g, GRes_refl g, rfl⟩
+
+theorem steps_exists (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng) (c : St), ∃ c', Steps U d E gs c c'
+  | [], E, c => ⟨c, Steps.nil E c⟩
+  | g :: gs, E, c => by
+    obtain ⟨c1, h1⟩ := allowed_exists U E g c
+    obtain ⟨c2, h2⟩ := steps_exists U d gs (stepN U d E g) c1
+    exact ⟨c2, Steps.cons E g gs c c1 c2 h1 h2⟩
+
 theorem completes_sound (U : List Addr) : ∀ (E : Eng) (bs : List (List (List Event))) (c c' : St), R E c →
     RX E c → Inv E → RW E c → InvW E → Completes U E bs c c' →
     R (bs.foldl (stepBlock U) E) c' ∧ RX (bs.foldl (stepBlock U) E) c' ∧ Inv (bs.foldl (stepBlock U) E) ∧
@@ -1702,9 +2076,13 @@ theorem completes_sound (U : List Addr) : ∀ (E : Eng) (bs : List (List (List E
   intro E bs c c' hR hX hI hW hIW h
   induction h with
   | nil E c => exact ⟨hR, hX, hI, hW, hIW⟩
-  | cons E b bs c c1 c2 hS _ ih =>
-    obtain ⟨h1, h2, h3, h4, h5⟩ := steps_sound U (bDate b) E b c c1 hR hX hI hW hIW hS
-    obtain ⟨h6, h7, h8, h9, h10⟩ := markPairs_R (bDate b) _ _ c1 h1 h2 h3 h4 h5
+  | cons E b bs o c c1 c2 ho hS _ ih =>
+    obtain ⟨h1, h2, h3, h4, h5⟩ := steps_sound U (bDate b) E o c c1 hR hX hI hW hIW hS
+    obtain ⟨c3, hc3⟩ := steps_exists U (bDate b) (canon b) E c
+    obtain ⟨-, -, i3, -, i5⟩ := steps_sound U (bDate b) E (canon b) c c3 hR hX hI hW hIW hc3
+    obtain ⟨h6, h7, h8, h9, h10⟩ := mergeU_sound ((adm b).map (runB U (bDate b) E))
+      (runB U (bDate b) E (canon b)) (canon b) (bDate b) c1 (runB U (bDate b) E o)
+      (List.mem_map_of_mem ho) h1 h2 h4 i3 i5
     exact ih ((norm_R U _ _).2 h6) ((norm_RX U _ _).2 h7) ((norm_Inv U _).2 h8) ((norm_RW U _ _).2 h9)
       ((norm_InvW U _).2 h10)
 
@@ -2182,17 +2560,17 @@ theorem atomic_union (U : List Addr) (s : St) (amb : List (Addr × (Addr × Nat)
   | nil => intro E _; exact ⟨[], by simp, by simp⟩
   | cons b bs ih =>
     intro E hb
-    obtain ⟨S1, h1, e1⟩ := fold_applied U (bDate b) b E
+    obtain ⟨S1, h1, e1⟩ := fold_applied U (bDate b) (canon b) E
     obtain ⟨S2, h2, e2⟩ := ih (stepBlock U E b) (fun b' hb' => hb b' (List.mem_cons_of_mem _ hb'))
     refine ⟨S1 ++ S2, ?_, ?_⟩
     · intro g hg
       simp only [List.mem_append] at hg
       rcases hg with hg | hg
-      · exact hb b (List.mem_cons_self) g (h1 g hg)
+      · exact hb b (List.mem_cons_self) g ((canon_perm b).mem_iff.1 (h1 g hg))
       · exact h2 g hg
     · simp only [List.foldl] at e2 ⊢
       rw [e2]
-      simp only [stepBlock, norm_applied, markPairs_applied, e1, List.flatMap_append, List.append_assoc]
+      simp only [stepBlock, norm_applied, mergeU_applied, runB, e1, List.flatMap_append, List.append_assoc]
 
 theorem vals_aApply (E : Eng) e d : vals (aApply E e d) = effOp (vals E) e := by
   funext a
@@ -2843,39 +3221,310 @@ theorem conflicts_weak (U : List Addr) d (E1 E2 : Eng) (k : Nat) (hl : Le E1 E2)
       · simpa [targets_flip] using ht
     · right; exact conflicts_weak U d E1 E2 k hl gs a h
 
+/-! ### The block's characterisation and monotonicity (A3 Phase 2.3) -/
+
+theorem stepBlock_v (U : List Addr) (E : Eng) (b : List (List Event)) (a : Addr) :
+    ((stepBlock U E b).u a).v = ((runB U (bDate b) E (canon b)).u a).v := by
+  simp only [stepBlock, norm_u, mergeU_v]
+
+theorem stepBlock_det (U : List Addr) (E : Eng) (b : List (List Event)) (a : Addr) :
+    ((stepBlock U E b).u a).det = true ↔
+      ∀ o ∈ adm b, ((runB U (bDate b) E o).u a).det = true ∧
+        ((runB U (bDate b) E o).u a).v = ((runB U (bDate b) E (canon b)).u a).v := by
+  simp only [stepBlock, norm_u, mergeU_det, Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false,
+    List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+  constructor
+  · intro ⟨h1, h2⟩ o ho
+    have := h2 o ho
+    simp only [disD, h1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at this
+    exact this
+  · intro h
+    have hc := (h (canon b) (canon_mem b)).1
+    refine ⟨hc, fun o ho => ?_⟩
+    obtain ⟨h1, h2⟩ := h o ho
+    simp [disD, h1, h2]
+
+theorem stepBlock_ex (U : List Addr) (E : Eng) (b : List (List Event)) (a : Addr) :
+    ((stepBlock U E b).u a).ex = true ↔
+      ∀ o ∈ adm b, ((runB U (bDate b) E o).u a).ex = true ∧
+        XEq ((runB U (bDate b) E o).u a).v ((runB U (bDate b) E (canon b)).u a).v := by
+  simp only [stepBlock, norm_u, mergeU_ex, Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false,
+    List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+  constructor
+  · intro ⟨h1, h2⟩ o ho
+    have := h2 o ho
+    simp only [disX, h1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at this
+    exact ⟨this.1.1, this.1.2, this.2⟩
+  · intro h
+    have hc := (h (canon b) (canon_mem b)).1
+    refine ⟨hc, fun o ho => ?_⟩
+    obtain ⟨h1, h2, h3⟩ := h o ho
+    simp [disX, h1, h2, h3]
+
+theorem stepBlock_wd (U : List Addr) (E : Eng) (b : List (List Event)) (a : Addr) :
+    ((stepBlock U E b).u a).wd = true ↔
+      ∀ o ∈ adm b, ((runB U (bDate b) E o).u a).wd = true ∧
+        WEq ((runB U (bDate b) E o).u a).v ((runB U (bDate b) E (canon b)).u a).v := by
+  simp only [stepBlock, norm_u, mergeU_wd, Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false,
+    List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+  constructor
+  · intro ⟨h1, h2⟩ o ho
+    have := h2 o ho
+    simp only [disW, h1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at this
+    exact ⟨this.1.1.1, this.1.1.2, this.1.2, this.2⟩
+  · intro h
+    have hc := (h (canon b) (canon_mem b)).1
+    refine ⟨hc, fun o ho => ?_⟩
+    obtain ⟨h1, h2, h3, h4⟩ := h o ho
+    simp [disW, h1, h2, h3, h4]
+
+theorem flipE_aft (k : Nat) (e : Event) : (flipE k e).aft = e.aft := by
+  unfold flipE; split <;> rfl
+
+theorem gIns_flip (k : Nat) (g : List Event) : gIns (g.map (flipE k)) = gIns g := by
+  cases g <;> simp [gIns, flipE_instr]
+
+theorem req_flip (k : Nat) (g h : List Event) : req (g.map (flipE k)) (h.map (flipE k)) = req g h := by
+  simp [req, gIns_flip, List.any_map, Function.comp_def, flipE_aft]
+
+theorem resp_flip (k : Nat) : ∀ o : List (List Event), resp (o.map (List.map (flipE k))) = resp o
+  | [] => rfl
+  | g :: gs => by simp [resp, List.all_map, Function.comp_def, req_flip, resp_flip k gs]
+
+theorem insAll_map {α β : Type} (f : α → β) (x : α) : ∀ l : List α,
+    insAll (f x) (l.map f) = (insAll x l).map (List.map f)
+  | [] => rfl
+  | y :: ys => by simp [insAll, insAll_map f x ys, List.map_map, Function.comp_def]
+
+theorem perms_map {α β : Type} (f : α → β) : ∀ l : List α, perms (l.map f) = (perms l).map (List.map f)
+  | [] => rfl
+  | x :: xs => by
+    simp only [List.map_cons, perms, perms_map f xs, List.flatMap_map, List.map_flatMap, insAll_map]
+
+theorem adm_flip (k : Nat) (b : List (List Event)) :
+    adm (b.map (List.map (flipE k))) = (adm b).map (List.map (List.map (flipE k))) := by
+  have hf : (perms (b.map (List.map (flipE k)))).filter resp =
+      ((perms b).filter resp).map (List.map (List.map (flipE k))) := by
+    rw [perms_map, List.filter_map]
+    congr 1
+    apply List.filter_congr
+    intro o _
+    simp [Function.comp_def, resp_flip]
+  unfold adm
+  rw [hf, perms_map]
+  simp only [List.isEmpty_map]
+  split <;> rfl
+
+theorem pick_map {α β : Type} (f : α → β) (p : α → Bool) (p' : β → Bool) (hp : ∀ x, p' (f x) = p x) :
+    ∀ l : List α, pick p' (l.map f) = (pick p l).map (fun q => (f q.1, q.2.map f))
+  | [] => rfl
+  | x :: xs => by
+    simp only [List.map_cons, pick, hp]
+    split
+    · rfl
+    · rw [pick_map f p p' hp xs]; cases pick p xs <;> rfl
+
+theorem topo_flip (k : Nat) : ∀ (n : Nat) (l : List (List Event)),
+    topo n (l.map (List.map (flipE k))) = (topo n l).map (List.map (flipE k))
+  | 0, l => rfl
+  | n + 1, l => by
+    have hp := pick_map (List.map (flipE k)) (fun g => l.all (fun h => !req g h))
+      (fun g => (l.map (List.map (flipE k))).all (fun h => !req g h))
+      (fun g => by simp [List.all_map, Function.comp_def, req_flip]) l
+    simp only [topo]
+    rw [hp]
+    cases pick (fun g => l.all (fun h => !req g h)) l with
+    | none => rfl
+    | some q => simp [topo_flip k n q.2]
+
+theorem canon_flip (k : Nat) (b : List (List Event)) :
+    canon (b.map (List.map (flipE k))) = (canon b).map (List.map (flipE k)) := by
+  unfold canon
+  rw [List.length_map, topo_flip, resp_flip, adm_flip]
+  split
+  · rfl
+  · cases adm b <;> rfl
+
+theorem XEq_symm {u v : UV} (h : XEq u v) : XEq v u := ⟨h.1.symm, h.2.symm⟩
+
 theorem stepBlock_weak (U : List Addr) (k : Nat) (b : List (List Event)) (E1 E2 : Eng) (h : Le E1 E2) :
     Le (stepBlock U E1 (b.map (List.map (flipE k)))) (stepBlock U E2 b) := by
   have hd : bDate (b.map (List.map (flipE k))) = bDate b := by
     cases b with
     | nil => rfl
     | cons g _ => cases g <;> simp [bDate, gDate, flipE_date]
-  simp only [stepBlock, hd]
-  apply Le_norm
-  have hf := fold_weak U (bDate b) k b E1 E2 h
-  refine ⟨?_, fun a => ?_⟩
-  · exact LeT_congr hf.1 ⟨(markPairs_eq _ _ _ []).1, markPairs_fsticky _ _ _⟩
-      ⟨(markPairs_eq _ _ _ []).1, markPairs_fsticky _ _ _⟩
-  · obtain ⟨_, hv1, hd1, hx1⟩ := markPairs_eq (bDate b) (conflicts U (bDate b) E1 (b.map (List.map (flipE k))))
-      ((b.map (List.map (flipE k))).foldl (stepN U (bDate b)) E1) a
-    obtain ⟨_, hv2, hd2, hx2⟩ :=
-      markPairs_eq (bDate b) (conflicts U (bDate b) E2 b) (b.foldl (stepN U (bDate b)) E2) a
-    refine ⟨fun ha => ?_, fun ha => ?_⟩
-    · rw [hd1] at ha
-      rw [hd2, hv2, hv1]
-      simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
-      obtain ⟨h1, h2⟩ := (hf.2 a).1 ha.1
-      refine ⟨?_, h2⟩
-      cases hc : covers (pairT (conflicts U (bDate b) E2 b)) a with
-      | false => simp [h1]
-      | true => rw [conflicts_weak U (bDate b) E1 E2 k h b a hc] at ha; cases ha.2
-    · rw [hx1] at ha
-      rw [hx2, hv2, hv1]
-      simp only [Bool.and_eq_true, Bool.not_eq_true'] at ha
-      obtain ⟨h1, h2⟩ := (hf.2 a).2 ha.1
-      refine ⟨?_, h2⟩
-      cases hc : covers (pairT (conflicts U (bDate b) E2 b)) a with
-      | false => simp [h1]
-      | true => rw [conflicts_weak U (bDate b) E1 E2 k h b a hc] at ha; cases ha.2
+  have hf : ∀ o, Le (runB U (bDate b) E1 (o.map (List.map (flipE k)))) (runB U (bDate b) E2 o) :=
+    fun o => fold_weak U (bDate b) k o E1 E2 h
+  have hc := hf (canon b)
+  rw [← canon_flip] at hc
+  refine ⟨?_, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
+  · have hc' : LeT (runB U (bDate (b.map (List.map (flipE k)))) E1 (canon (b.map (List.map (flipE k)))))
+        (runB U (bDate b) E2 (canon b)) := by rw [hd]; exact hc.1
+    exact LeT_congr hc' ⟨rfl, rfl⟩ ⟨rfl, rfl⟩
+  · rw [stepBlock_det, hd] at ha
+    have hcd := (ha _ (canon_mem _)).1
+    obtain ⟨hc1, hc2⟩ := (hc.2 a).1 hcd
+    rw [stepBlock_v, stepBlock_v, hd, hc2]
+    refine ⟨(stepBlock_det U E2 b a).2 (fun o ho => ?_), rfl⟩
+    have h1 := ha (o.map (List.map (flipE k))) (by rw [adm_flip]; exact List.mem_map_of_mem ho)
+    obtain ⟨h2, h3⟩ := (hf o).2 a |>.1 h1.1
+    exact ⟨h2, by rw [h3, h1.2, hc2]⟩
+  · rw [stepBlock_ex, hd] at ha
+    have hcx := (ha _ (canon_mem _)).1
+    obtain ⟨hc1, hc2⟩ := (hc.2 a).2 hcx
+    rw [stepBlock_v, stepBlock_v, hd]
+    refine ⟨(stepBlock_ex U E2 b a).2 (fun o ho => ?_), hc2⟩
+    have h1 := ha (o.map (List.map (flipE k))) (by rw [adm_flip]; exact List.mem_map_of_mem ho)
+    obtain ⟨h2, h3⟩ := (hf o).2 a |>.2 h1.1
+    exact ⟨h2, XEq_trans h3 (XEq_trans h1.2 (XEq_symm hc2))⟩
+
+/-! ### Same-day ordering: consensus, preservation, order freedom (A3 Phase 2.3) -/
+
+/-- **Consensus** (A3 Phase 2.3): a block determines a unit exactly when every
+admissible order of its instructions determines it, all with one value. -/
+theorem consensus_accepted (U : List Addr) (E : Eng) (b : List (List Event)) (a : Addr) :
+    ((stepBlock U E b).u a).det = true ↔
+      (∀ o ∈ adm b, ((runB U (bDate b) E o).u a).det = true) ∧
+      ∀ o ∈ adm b, ∀ o' ∈ adm b, ((runB U (bDate b) E o).u a).v = ((runB U (bDate b) E o').u a).v := by
+  rw [stepBlock_det]
+  constructor
+  · intro h
+    exact ⟨fun o ho => (h o ho).1, fun o ho o' ho' => (h o ho).2.trans (h o' ho').2.symm⟩
+  · intro ⟨h1, h2⟩ o ho
+    exact ⟨h1 o ho, h2 o ho _ (canon_mem b)⟩
+
+/-- The value a block determines is the value of every admissible order. -/
+theorem consensus_value (U : List Addr) (E : Eng) (b : List (List Event)) (a : Addr)
+    (h : ((stepBlock U E b).u a).det = true) :
+    ∀ o ∈ adm b, ((stepBlock U E b).u a).v = ((runB U (bDate b) E o).u a).v := by
+  intro o ho; rw [stepBlock_v]; exact ((stepBlock_det U E b a).1 h o ho).2.symm
+
+/-- **Uncertainty preserved**: when two admissible orders disagree on a unit
+(one leaves it undetermined, or their values differ), the block leaves it
+undetermined. -/
+theorem uncertainty_preserved (U : List Addr) (E : Eng) (b : List (List Event)) (a : Addr)
+    (o o' : List (List Event)) (ho : o ∈ adm b) (ho' : o' ∈ adm b)
+    (h : ¬ (((runB U (bDate b) E o).u a).det = true ∧ ((runB U (bDate b) E o').u a).det = true ∧
+      ((runB U (bDate b) E o).u a).v = ((runB U (bDate b) E o').u a).v)) :
+    ((stepBlock U E b).u a).det = false := by
+  cases hd : ((stepBlock U E b).u a).det with
+  | false => rfl
+  | true =>
+    exfalso; apply h
+    obtain ⟨h1, h2⟩ := (consensus_accepted U E b a).1 hd
+    exact ⟨h1 o ho, h1 o' ho', h2 o ho o' ho'⟩
+
+/-- The same for existence (lifecycle and title): kept only when every
+admissible order determines it the same. -/
+theorem existence_preserved (U : List Addr) (E : Eng) (b : List (List Event)) (a : Addr)
+    (o o' : List (List Event)) (ho : o ∈ adm b) (ho' : o' ∈ adm b)
+    (h : ¬ (((runB U (bDate b) E o).u a).ex = true ∧ ((runB U (bDate b) E o').u a).ex = true ∧
+      XEq ((runB U (bDate b) E o).u a).v ((runB U (bDate b) E o').u a).v)) :
+    ((stepBlock U E b).u a).ex = false := by
+  cases hd : ((stepBlock U E b).u a).ex with
+  | false => rfl
+  | true =>
+    exfalso; apply h
+    have h1 := (stepBlock_ex U E b a).1 hd
+    exact ⟨(h1 o ho).1, (h1 o' ho').1, XEq_trans (h1 o ho).2 (XEq_symm (h1 o' ho').2)⟩
+
+/-- **Commuting instructions**: where every admissible order gives a unit the
+same report, the block gives it that report: either order may be used. -/
+theorem confluent_unit (U : List Addr) (E : Eng) (b : List (List Event)) (a : Addr)
+    (h : ∀ o ∈ adm b, (runB U (bDate b) E o).u a = (runB U (bDate b) E (canon b)).u a) :
+    (stepBlock U E b).u a = (runB U (bDate b) E (canon b)).u a := by
+  simp only [stepBlock, norm_u, mergeU]
+  split
+  · rename_i hx
+    exfalso
+    obtain ⟨r, hr, hne⟩ := List.any_eq_true.1 hx
+    obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hr
+    rw [h o ho] at hne
+    simp [sameAU] at hne
+  · rfl
+
+theorem req_self (g : List Event) : req g g = false := by simp [req]
+
+theorem adm_pair (g h : List Event) (h1 : req g h = false) (h2 : req h g = false) :
+    adm [g, h] = [[g, h], [h, g]] := by
+  simp [adm, perms, insAll, resp, h1, h2]
+
+/-- Two incomparable instructions of one day (neither must follow the other):
+the block determines a unit exactly when both orders determine it with one
+value. -/
+theorem pair_consensus (U : List Addr) (E : Eng) (g h : List Event) (a : Addr)
+    (h1 : req g h = false) (h2 : req h g = false) :
+    ((stepBlock U E [g, h]).u a).det = true ↔
+      ((runB U (bDate [g, h]) E [g, h]).u a).det = true ∧ ((runB U (bDate [g, h]) E [h, g]).u a).det = true ∧
+      ((runB U (bDate [g, h]) E [g, h]).u a).v = ((runB U (bDate [g, h]) E [h, g]).u a).v := by
+  rw [consensus_accepted, adm_pair g h h1 h2]
+  constructor
+  · intro ⟨hd, hv⟩
+    exact ⟨hd _ (by simp), hd _ (by simp), hv _ (by simp) _ (by simp)⟩
+  · intro ⟨hd1, hd2, hv⟩
+    refine ⟨fun o ho => ?_, fun o ho o' ho' => ?_⟩
+    · simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at ho
+      rcases ho with rfl | rfl
+      · exact hd1
+      · exact hd2
+    · simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at ho ho'
+      rcases ho with rfl | rfl <;> rcases ho' with rfl | rfl
+      · rfl
+      · exact hv
+      · exact hv.symm
+      · rfl
+
+theorem adm_ordered (g h : List Event) (h1 : req g h = false) (h2 : req h g = true) :
+    adm [g, h] = [[g, h]] := by
+  simp [adm, perms, insAll, resp, h1, h2]
+
+/-- **An established precedence**: when the second instruction must follow
+the first, that is the block's only admissible order and the block applies
+it, whatever the order key says. -/
+theorem precedence_applied (U : List Addr) (E : Eng) (b : List (List Event)) (o : List (List Event))
+    (h : adm b = [o]) (a : Addr) : (stepBlock U E b).u a = (runB U (bDate b) E o).u a := by
+  have hc : canon b = o := by
+    have := canon_mem b; rw [h] at this; simpa using this
+  rw [← hc]
+  exact confluent_unit U E b a (fun o' ho' => by rw [h] at ho'; simp at ho'; rw [ho', hc])
+
+theorem adm_congr (b b' : List (List Event)) (hp : b.Perm b') (o : List (List Event)) :
+    o ∈ adm b ↔ o ∈ adm b' := by
+  rw [adm_exact, adm_exact]
+  have hm : ∀ o', o' ∈ perms b ↔ o' ∈ perms b' := fun o' => by
+    rw [perms_mem, perms_mem]; exact ⟨fun h => h.trans hp, fun h => h.trans hp.symm⟩
+  constructor
+  · intro ⟨h1, h2⟩; exact ⟨h1.trans hp, h2.imp id (fun h o' ho' => h o' ((hm o').2 ho'))⟩
+  · intro ⟨h1, h2⟩; exact ⟨h1.trans hp.symm, h2.imp id (fun h o' ho' => h o' ((hm o').1 ho'))⟩
+
+/-- **Order freedom** (A3 Phase 2.3): the order in which a block's groups are
+presented (by the order key's promulgation, instrument and position, or by
+the input) never changes what the block determines, nor a determined value. -/
+theorem block_order_free (U : List Addr) (E : Eng) (b b' : List (List Event)) (hp : b.Perm b')
+    (hd : bDate b = bDate b') (a : Addr) :
+    ((stepBlock U E b).u a).det = ((stepBlock U E b').u a).det ∧
+    (((stepBlock U E b).u a).det = true → ((stepBlock U E b).u a).v = ((stepBlock U E b').u a).v) := by
+  have key : ∀ (b b' : List (List Event)), b.Perm b' → bDate b = bDate b' →
+      ((stepBlock U E b).u a).det = true → ((stepBlock U E b').u a).det = true ∧
+        ((stepBlock U E b).u a).v = ((stepBlock U E b').u a).v := by
+    intro b b' hp hd h
+    obtain ⟨h1, h2⟩ := (consensus_accepted U E b a).1 h
+    have h1' : ∀ o ∈ adm b', ((runB U (bDate b') E o).u a).det = true := fun o ho => by
+      rw [← hd]; exact h1 o ((adm_congr b b' hp o).2 ho)
+    have h2' : ∀ o ∈ adm b', ∀ o' ∈ adm b',
+        ((runB U (bDate b') E o).u a).v = ((runB U (bDate b') E o').u a).v := fun o ho o' ho' => by
+      rw [← hd]; exact h2 o ((adm_congr b b' hp o).2 ho) o' ((adm_congr b b' hp o').2 ho')
+    refine ⟨(consensus_accepted U E b' a).2 ⟨h1', h2'⟩, ?_⟩
+    rw [stepBlock_v, stepBlock_v, ← hd]
+    exact h2 _ (canon_mem b) _ ((adm_congr b b' hp _).2 (canon_mem b'))
+  constructor
+  · cases h1 : ((stepBlock U E b).u a).det with
+    | true => exact ((key b b' hp hd h1).1).symm
+    | false =>
+      cases h2 : ((stepBlock U E b').u a).det with
+      | false => rfl
+      | true => rw [(key b' b hp.symm hd.symm h2).1] at h1; cases h1
+  · intro h; exact (key b b' hp hd h).2
 
 theorem insE_map (k : Nat) (e : Event) : ∀ l : List Event,
     insE (flipE k e) (l.map (flipE k)) = (insE e l).map (flipE k)
@@ -3797,8 +4446,8 @@ theorem fold_HP (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng), HP E
 
 theorem stepBlock_HP (U : List Addr) (E : Eng) (b : List (List Event)) : HP E (stepBlock U E b) := by
   intro a
-  simp only [stepBlock, norm_u]
-  exact ((fold_HP U _ b E) a).trans (markPairs_HP _ _ _ a)
+  simp only [stepBlock, norm_u, mergeU_hist]
+  exact (fold_HP U _ (canon b) E) a
 
 theorem blocks_HP (U : List Addr) : ∀ (bs : List (List (List Event))) (E : Eng), HP E (bs.foldl (stepBlock U) E)
   | [], E => HP_refl E
@@ -4023,6 +4672,19 @@ theorem markPairs_IX (d : Nat) : ∀ (ps : List (List Event × List Event)) (E :
   | [], _, h1, h2 => ⟨h1, h2⟩
   | _ :: ps, E, h1, h2 => markPairs_IX d ps _ (markU_Inv E _ _ d h1) (markU_DX E _ _ d h2)
 
+theorem mergeU_IX (rs : List Eng) (C : Eng) c d (hI : Inv C) (hD : DX C) (hr : ∀ r ∈ rs, DX r) :
+    Inv (mergeU rs C c d) ∧ DX (mergeU rs C c d) := by
+  refine ⟨fun a ha => ?_, fun a ha => ?_⟩
+  · rw [mergeU_sticky] at ha
+    rw [mergeU_det, mergeU_ex, (hI a ha).1, (hI a ha).2]; simp
+  · rw [mergeU_det] at ha
+    rw [mergeU_ex]
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at ha ⊢
+    refine ⟨hD a ha.1, fun r hrr => ?_⟩
+    have hd := ha.2 r hrr
+    simp only [disD, ha.1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at hd
+    simp [disX, hr r hrr a hd.1, hd.2]
+
 theorem fold_IX (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng), Inv E → DX E →
     Inv (gs.foldl (stepN U d) E) ∧ DX (gs.foldl (stepN U d) E)
   | [], _, h1, h2 => ⟨h1, h2⟩
@@ -4034,8 +4696,11 @@ theorem blocks_IX (U : List Addr) : ∀ (bs : List (List (List Event))) (E : Eng
     Inv (bs.foldl (stepBlock U) E) ∧ DX (bs.foldl (stepBlock U) E)
   | [], _, h1, h2 => ⟨h1, h2⟩
   | b :: bs, E, h1, h2 => by
-    obtain ⟨i1, i2⟩ := fold_IX U (bDate b) b E h1 h2
-    obtain ⟨j1, j2⟩ := markPairs_IX (bDate b) (conflicts U (bDate b) E b) _ i1 i2
+    obtain ⟨i1, i2⟩ := fold_IX U (bDate b) (canon b) E h1 h2
+    obtain ⟨j1, j2⟩ := mergeU_IX ((adm b).map (runB U (bDate b) E)) _ (canon b) (bDate b) i1 i2
+      (fun r hr => by
+        obtain ⟨o, -, rfl⟩ := List.mem_map.1 hr
+        exact (fold_IX U (bDate b) o E h1 h2).2)
     exact blocks_IX U bs _ ((norm_Inv U _).2 j1) (fun a ha => by
       simp only [stepBlock, norm_u] at ha ⊢; exact j2 a ha)
 
@@ -4043,38 +4708,13 @@ theorem run_IX (U : List Addr) (s : St) (amb : List (Addr × (Addr × Nat))) (es
     Inv (runO U s amb es t) ∧ DX (runO U s amb es t) :=
   blocks_IX U _ _ (fun a ha => by simp [initO, covers] at ha) (fun a _ => rfl)
 
-/-- Every step has a concrete step it stands for (skip an uncertain group,
-apply a certain one as read): so every run has a concrete run, and the
-soundness invariants hold of every engine state a run reaches. -/
-theorem allowed_exists (U : List Addr) (E : Eng) (g : List Event) (c : St) : ∃ c', Allowed U E g c c' := by
-  cases hu : gUnc g with
-  | true =>
-    refine ⟨c, c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
-    cases hf : foG g with
-    | true =>
-      simp only [hu, hf, ite_true]
-      exact ⟨fun _ _ => by trivial, fun _ => WEq_refl _⟩
-    | false =>
-      simp only [hu, hf, ite_true, Bool.false_eq_true, ite_false]
-      exact ⟨fun _ _ => by trivial, fun _ _ => ⟨rfl, rfl⟩⟩
-  | false =>
-    refine ⟨cstepG U c g, c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
-    simp only [hu, Bool.false_eq_true, ite_false]; exact ⟨g, GRes_refl g, rfl⟩
-
-theorem steps_exists (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng) (c : St), ∃ c', Steps U d E gs c c'
-  | [], E, c => ⟨c, Steps.nil E c⟩
-  | g :: gs, E, c => by
-    obtain ⟨c1, h1⟩ := allowed_exists U E g c
-    obtain ⟨c2, h2⟩ := steps_exists U d gs (stepN U d E g) c1
-    exact ⟨c2, Steps.cons E g gs c c1 c2 h1 h2⟩
-
 theorem completes_exists (U : List Addr) : ∀ (bs : List (List (List Event))) (E : Eng) (c : St),
     ∃ c', Completes U E bs c c'
   | [], E, c => ⟨c, Completes.nil E c⟩
   | b :: bs, E, c => by
-    obtain ⟨c1, h1⟩ := steps_exists U (bDate b) b E c
+    obtain ⟨c1, h1⟩ := steps_exists U (bDate b) (canon b) E c
     obtain ⟨c2, h2⟩ := completes_exists U bs (stepBlock U E b) c1
-    exact ⟨c2, Completes.cons E b bs c c1 c2 h1 h2⟩
+    exact ⟨c2, Completes.cons E b bs (canon b) c c1 c2 (canon_mem b) h1 h2⟩
 
 theorem run_invariants (U : List Addr) (s : St) (amb : List (Addr × (Addr × Nat))) (es : List Event) (t : Nat) :
     Inv (runO U s amb es t) ∧ InvW (runO U s amb es t) := by
@@ -4176,7 +4816,7 @@ def base : St := baseSt [([], ⟨.awaiting, [], none⟩), (S, ⟨.awaiting, [1],
   (P1, ⟨.awaiting, [2, 3], none⟩), (T, ⟨.awaiting, [4], some [5]⟩)]
 /-- An event: id (also instruction, instrument and position), operation, target, date. -/
 def ev (id : Nat) (op : Op) (t : Addr) (d : Nat) (certain := true) (inst := id) (pre := false) (co := false) : Event :=
-  ⟨id, id, op, t, pre, some d, d, inst, id, certain, co⟩
+  ⟨id, id, op, t, pre, some d, d, inst, id, certain, co, []⟩
 def go : Event := ev 100 (.commence []) [] 1
 def at_ (es : List Event) (t : Nat) (a : Addr) : AU := (run U base (go :: es) t).u a
 end W
@@ -4271,8 +4911,8 @@ def est : List Frag := [⟨[1], [S]⟩, ⟨[2], [P]⟩, ⟨[3], [A]⟩, ⟨[4], 
 def rC : List Addr := [S, P, A, C, C]   -- the words read as c)'s (the split's reading)
 def rP : List Addr := [S, P, A, C, P]   -- read as (1)'s closing words
 def L : Addr → Life × Option (List Nat) := fun a => (if a == [] || U.contains a && a != D then .awaiting else .absent, none)
-def ev (id : Nat) (op : Op) (t : Addr) (certain := true) : Event := ⟨id, id, op, t, false, some 2, 2, id, id, certain, false⟩
-def go : Event := ⟨100, 100, .commence [], [], false, some 1, 1, 100, 100, true, false⟩
+def ev (id : Nat) (op : Op) (t : Addr) (certain := true) : Event := ⟨id, id, op, t, false, some 2, 2, id, id, certain, false, []⟩
+def go : Event := ⟨100, 100, .commence [], [], false, some 1, 1, 100, 100, true, false, []⟩
 def E (sp : List Frag) (r : List Addr) (es : List Event) : Eng := runO U (stOf L sp r) (ambOf sp) (go :: es) 3
 end WO
 
@@ -4523,9 +5163,9 @@ theorem run_scope_attributed (U : List Addr) (s : St) (es : List Event) (t : Nat
     simp only [List.foldl] at h
     by_cases h1 : ((stepBlock U E b).u a).v.life = (E.u a).v.life
     · exact ih _ (fun b' hb' => hb b' (List.mem_cons_of_mem _ hb')) (by rw [h1]; exact h)
-    · simp only [stepBlock, norm_u, markPairs_v] at h1
-      obtain ⟨g, hg, e, he, hx⟩ := fold_life U (bDate b) b E a h1
-      exact ⟨e, schedule_mem es t g (hb b List.mem_cons_self g hg) e he, hx⟩
+    · simp only [stepBlock, norm_u, mergeU_v, runB] at h1
+      obtain ⟨g, hg, e, he, hx⟩ := fold_life U (bDate b) (canon b) E a h1
+      exact ⟨e, schedule_mem es t g (hb b List.mem_cons_self g ((canon_perm b).mem_iff.1 hg)) e he, hx⟩
 
 /-- A run of text-level (or refused untyped) operations only keeps every
 unit's lifecycle, so every unit's existence. -/
@@ -4737,9 +5377,9 @@ theorem end_idempotent (v : UV) :
 
 namespace WH
 open WM
-def rep (t : Addr) (d : Option Nat) : Event := ⟨1, 1, .repeal, t, false, d, 1, 1, 1, true, false⟩
-def ins (x : Addr) (l : Nat) (d : Nat) (prom := d) : Event := ⟨2, 2, .insert l [] none, x, false, some d, prom, 2, 2, true, false⟩
-def insU (x : Addr) (l : Nat) (prom : Nat) : Event := ⟨2, 2, .insert l [] none, x, false, none, prom, 2, 2, true, false⟩
+def rep (t : Addr) (d : Option Nat) : Event := ⟨1, 1, .repeal, t, false, d, 1, 1, 1, true, false, []⟩
+def ins (x : Addr) (l : Nat) (d : Nat) (prom := d) : Event := ⟨2, 2, .insert l [] none, x, false, some d, prom, 2, 2, true, false, []⟩
+def insU (x : Addr) (l : Nat) (prom : Nat) : Event := ⟨2, 2, .insert l [] none, x, false, none, prom, 2, 2, true, false, []⟩
 end WH
 
 open WM WH in
@@ -5043,7 +5683,7 @@ def U : List Addr := [[], S1, P1, S2, S3]
 def base : St := baseSt [([], ⟨.awaiting, [], none⟩), (S1, ⟨.awaiting, [1], none⟩),
   (P1, ⟨.awaiting, [2, 3], none⟩), (S2, ⟨.awaiting, [4], none⟩), (S3, ⟨.awaiting, [5], none⟩)]
 def ev (id : Nat) (op : Op) (t : Addr) (d : Nat) (certain := true) (pre := false) (co := false) : Event :=
-  ⟨id, id, op, t, pre, some d, d, id, id, certain, co⟩
+  ⟨id, id, op, t, pre, some d, d, id, id, certain, co, []⟩
 /-- The act's general commencement on day 2, with exceptions. -/
 def gen (ex : List Addr) : Event := ev 100 (.commence ex) [] 2
 /-- The excepted § 2's own commencement on day 4. -/

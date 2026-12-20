@@ -66,7 +66,9 @@
  * "target": "§ 9 (2)" | {"from","to"}, or "targets": [...], "scope": {"kind":
  * whole|opening|closing|sentence|title, "n"}, "all_occurrences", "old", "new", "effective":
  * date|null, "promulgated", "instrument", "position": [carrier, operation], "certain", "blockers":
- * [...], "provenance", "context": {"opening", "closing"}, "anchor": address, "except": [address]
+ * [...], "provenance", "context": {"opening", "closing"}, "anchor": address, "after": [instruction
+ * | {"instruction", "rule", ...}] (A3 Phase 2.3: instructions this one must follow when both take
+ * effect on its date, an established precedence; the order key is never one), "except": [address]
  * (a COMMENCE's exceptions), "force_only": bool (a COMMENCE of unresolved date whose doubt is its
  * date only, A3 Phase 2.2), "inventory": {"class": amendment|transitional|reference|commencement|
  * repeal|unclassified, "evidence": {"op", "target", "payload", "time"}} (A3 Phase 2.2:
@@ -837,6 +839,26 @@ static ap_event *load_events(const cik_alloc *a, const char *path, size_t *count
         char key[1024];
         snprintf(key, sizeof key, "%s\x1f%s", ins_id ? ins_id : mt[i].id, eff ? eff : "-");
         e->group = intern(key);
+        /* A3 Phase 2.3: the instructions this one must follow on the same date ("after": an
+         * instruction identifier, or an object naming one with its rule and provenance) */
+        const jv *af = jget(o, "after");
+        if (af && af->t != J_NULL) {
+            if (af->t != J_ARR)
+                die("event %s: \"after\" is a list", mt[i].id);
+            e->nafter = (uint32_t)af->n;
+            e->after = af->n ? cik_calloc(a, af->n, sizeof *e->after) : NULL;
+            if (af->n && !e->after)
+                die("%s", "out of memory");
+            for (size_t k = 0; k < af->n; k++) {
+                const jv *x = &af->items[k];
+                const char *bi = x->t == J_STR ? x->s : x->t == J_OBJ ? jstr(x, "instruction") : NULL;
+                if (!bi)
+                    die("event %s: an \"after\" entry names no instruction", mt[i].id);
+                char bk[1024];
+                snprintf(bk, sizeof bk, "%s\x1f%s", bi, eff ? eff : "-");
+                e->after[k] = intern(bk);
+            }
+        }
     }
     for (size_t i = 0; i < m; i++)
         jfree(&objs[i]);

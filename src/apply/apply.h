@@ -393,6 +393,12 @@ typedef struct {
      * (a general commencement "with the exception of ..."); owned by the event */
     ap_addr *except;
     uint32_t nexcept;
+    /* A3 Phase 2.3: the groups (ap_event.group) this event's instruction must follow when they
+     * take effect in the same block (one date and phase): a precedence the driver established
+     * with its provenance (an ordering rule, never the order key); owned by the event. A block
+     * applies only orders respecting every such precedence, or every order when none does. */
+    uint32_t *after;
+    uint32_t nafter;
     ap_target *t;
     uint32_t nt;
     uint8_t scope;
