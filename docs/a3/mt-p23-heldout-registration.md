@@ -41,8 +41,10 @@ Items dated on or after a missing issue's conditional date (2019/100: 2020-01-01
 - The seed is secret; its SHA-256 is committed here before the draw and the seed is revealed at
   execution, so the sample cannot be regenerated from the repository.
 - Seed SHA-256: `906082e0d4bab457ec2e761fa8b3d9e398931cde54e653fe0412eab5fe0cd715`
-- The sample is written only under `eval/a3/p23/heldout/` (data tree, outside Git). Its SHA-256
-  is added here after the draw. That directory joins the truth-isolation list: development agents
+- The sample is written only under `eval/a3/p23/heldout/` (data tree, outside Git).
+- **Drawn 2026-12-20** after commit 17606b5 (this registration with the seed commitment):
+  `heldout.json` SHA-256 `90adc17233ce30a824a150aebcd3bb6957a60adaa842328a7c586b1873f364e6`;
+  388 items (CH 188, UN 150, TX 50). Both files are read-only. That directory joins the truth-isolation list: development agents
   never read it, and nothing from it reaches development.
 - Every provision a Phase 2.3 development agent inspects in gazette text is logged; at execution
   the results are reported separately for items inspected during Phase 2.3 and items not.
