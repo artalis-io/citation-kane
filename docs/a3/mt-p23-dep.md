@@ -225,10 +225,15 @@ operation on § 9 (3) is refused by the line-break defect (§ 9) and holds 83.
 
 **A-only (62; C loses).** Primary: different atomicity constraints **61** (secondary: missing
 extraction 44, different payload interpretation 17, operation granularity 8), missing extraction
-1. C's undetermination: **unnecessary conservatism 45** (instruction granularity; payload head not
-disambiguated by the carrier position), **justified 17** (the splitter's p) r) refusal and payload
-ownership disputes that also bind under the engine's rules, reached through the same grouping).
-No ledger-path defect beyond the granularity choice was found.
+1. C's undetermination: **unnecessary conservatism in all 62** (`differential.json`). In 61 the
+unit's own operations are not in doubt: a sibling operation of the same ledger instruction holds it
+(instruction granularity). The sibling's own hold is itself justified under the engine's rules in
+17 of them (§ 121 (1), § 127 (2), § 195 (5), § 213 b), § 55 (1) b), c), § 77 (2) a), § 98 (2): the
+p) r) `label` refusal of TV/2018/116 § 11 on § 135 (2); § 118 (4), § 135 (7), § 143 (5), § 146 (1),
+§ 146 (1) b): the § 115 (2) payload ownership dispute; § 130, § 66 (6): the § 294 (1) dispute;
+§ 297, § 297 (4): the § 99 (3) dispute), but it reaches these units only through the grouping.
+The other 45 are held by the two payload-less ledger operations (payload head occurring twice, not
+disambiguated by the carrier position). No ledger-path defect beyond the granularity choice was found.
 
 **C-only (61; A loses).** Primary: ledger-specific evidence **58** (the ledger adjudicates what
 the automatic inventory holds: Mth. payload repairs in 38 cases, other Acts' unclassified provisions in 29 (overlapping),
