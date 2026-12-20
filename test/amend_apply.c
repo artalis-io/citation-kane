@@ -67,15 +67,16 @@
  * whole|opening|closing|sentence|title, "n"}, "all_occurrences", "old", "new", "effective":
  * date|null, "promulgated", "instrument", "position": [carrier, operation], "certain", "blockers":
  * [...], "provenance", "context": {"opening", "closing"}, "anchor": address, "except": [address]
- * (a COMMENCE's exceptions), "force_only": bool (a COMMENCE of unresolved date whose doubt is its
- * date only, A3 Phase 2.2), "inventory": {"class": amendment|transitional|reference|commencement|
- * repeal|unclassified, "evidence": {"op", "target", "payload", "time"}} (A3 Phase 2.2:
- * cik_ap_inv_gate; a component is established when present and not null)} An unknown op, scope
- * kind or inventory class stops the run. A type that disagrees with its scope or texts (a REPEAL
- * or ANNUL with "old", a text type without it, a certain UNKNOWN) is refused by the engine with
- * the code "scope" and never applied. The act itself is the target "" (or "*"). Instruments are
- * ordered by their identifiers' bytes; an instruction's operations with one effective date form
- * one atomic group.
+ * (a COMMENCE's exceptions), "payload_lines": {"bytes", "starts"} (a REENACT's or INSERT's
+ * payload line starts in the gazette layout, A3 Phase 2.3), "force_only": bool (a COMMENCE of
+ * unresolved date whose doubt is its date only, A3 Phase 2.2), "inventory": {"class":
+ * amendment|transitional|reference|commencement| repeal|unclassified, "evidence": {"op", "target",
+ * "payload", "time"}} (A3 Phase 2.2: cik_ap_inv_gate; a component is established when present and
+ * not null)} An unknown op, scope kind or inventory class stops the run. A type that disagrees with
+ * its scope or texts (a REPEAL or ANNUL with "old", a text type without it, a certain UNKNOWN) is
+ * refused by the engine with the code "scope" and never applied. The act itself is the target ""
+ * (or "*"). Instruments are ordered by their identifiers' bytes; an instruction's operations with
+ * one effective date form one atomic group.
  *
  * Uses the library's internal headers; not installed.
  * Copyright 2026 Artalis. Licensed under the Apache License, Version 2.0.
@@ -815,6 +816,30 @@ static ap_event *load_events(const cik_alloc *a, const char *path, size_t *count
         e->all = jbool(o, "all_occurrences", false);
         set_buf(a, &e->old, jstr(o, "old"));
         set_buf(a, &e->new_, jstr(o, "new"));
+        /* the payload's gazette line starts (A3 Phase 2.3, tools/a3_payload_lines.py):
+         * {"bytes": the flat payload's length, "starts": [byte offsets]}; each start is 0 or
+         * follows white space; a mismatch stops the run (the lines belong to another text) */
+        const jv *pl = jget(o, "payload_lines");
+        if (pl && pl->t != J_NULL) {
+            const jv *by = pl->t == J_OBJ ? jget(pl, "bytes") : NULL;
+            const jv *ss = pl->t == J_OBJ ? jget(pl, "starts") : NULL;
+            if (!by || by->t != J_NUM || !ss || ss->t != J_ARR ||
+                (e->op != AP_OP_REENACT && e->op != AP_OP_INSERT) || by->num != (double)e->new_.n ||
+                e->new_.n == 0)
+                die("event %s: \"payload_lines\" does not fit the payload", mt[i].id);
+            e->lines = cik_calloc(a, e->new_.n, 1);
+            if (!e->lines)
+                die("out of memory%s", "");
+            for (size_t k = 0; k < ss->n; k++) {
+                const jv *x = &ss->items[k];
+                if (x->t != J_NUM || x->num < 0 || x->num >= (double)e->new_.n)
+                    die("event %s: a line start outside the payload", mt[i].id);
+                size_t off = (size_t)x->num;
+                if (off > 0 && !strchr(" \t\n", e->new_.p[off - 1]))
+                    die("event %s: a line start not after white space", mt[i].id);
+                e->lines[off] = 1;
+            }
+        }
         const char *an = jstr(o, "anchor");
         if (an) {
             e->has_anchor = true;
@@ -1150,6 +1175,10 @@ static void write_payloads(const char *path, const ap_event *ev, const ev_meta *
             out_str(f, r, strlen(r));
         } else
             fprintf(f, "null");
+        if (e->lines) {
+            static const char *const lc[] = {"flat", "lines", "refuse"};
+            fprintf(f, ",\"lines\":\"%s\"", lc[e->lines_choice < 3 ? e->lines_choice : 0]);
+        }
         fprintf(f, ",\"units\":[");
         for (uint32_t j = 0; j < e->ntop && !e->label_bad; j++) {
             const ap_part *t = &e->pay[e->top[j]];

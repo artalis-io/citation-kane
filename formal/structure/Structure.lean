@@ -1,0 +1,109 @@
+import StructureData
+set_option maxHeartbeats 0
+namespace CikStructure
+
+/-!
+# The label sequence and payload line evidence (A3 Phase 2.3, docs/a3/mt-p23-struct.md)
+
+The reference semantics of two rules of the structural splitter (src/apply/split.c) and the
+engine's payload reading (src/apply/apply.c), written before the C:
+
+* **the label-sequence gap**: a list of lettered points read at line starts may skip q or w
+  (p → r, v → x), the drafting convention the corpus's gazette views evidence (a "p)" line is
+  followed by "r)" in 21 of 992 lists, 2.1%, and "v)" by "x)" in 12 of 227, 5.3%; for every
+  other letter at most 0.7%); never in single-line text, never any other letter;
+* **payload line evidence**: a payload's gazette line starts are candidate evidence of where
+  its units start. The line reading is used only where the flat one is refused; readings that
+  disagree are refused (`boundary`), never one chosen.
+
+Proved for every input, with at most `propext` and `Quot.sound`:
+* `no_gap_single_line`: without line evidence the relation is the one before (`base`);
+* `gap_monotone`: line evidence never removes a successor;
+* `gap_only_qw`: a successor admitted only with line evidence is p → r or v → x after a common
+  prefix; `seqGap_skips`: each skips exactly one letter, q or w;
+* `combine_*`: the line reading is used only when the flat one is refused and it reads
+  (`combine_lines_only`), never over a flat reading (`combine_no_override`); readings that
+  disagree are refused (`combine_disagree`); with no line evidence, or both refused, nothing
+  changes (`combine_flat_unchanged`, `combine_both_refused`); agreeing readings are the flat one.
+
+By `decide`, no axioms: `succ_increasing` (every successor on the vocabulary rises in the
+Hungarian alphabetical order, so a list's labels never repeat and a reading is unique),
+`witness_gap`, and the correspondence tables exported from the C: `succTable` (every pair of
+the vocabulary, with and without line evidence), `combTable` (all 16 inputs), `splitTable` and
+`pbTable` (line starts given to the splitter and to the payload boundaries).
+-/
+
+theorem no_gap_single_line (a b : Lab) (k : Nat) : succ a b k false = base a b k := by
+  simp [succ]
+
+theorem gap_monotone (a b : Lab) (k : Nat) (h : succ a b k false = true) : succ a b k true = true := by
+  simp [succ] at h ⊢; exact Or.inl h
+
+theorem gap_only_qw (a b : Lab) (k : Nat) (h : succ a b k true = true) (hb : base a b k = false) :
+    a.take k = b.take k ∧ seqGap (a.drop k) (b.drop k) = true := by
+  simp only [succ, hb, Bool.false_or, Bool.true_and] at h
+  unfold gapRel at h
+  cases a with
+  | nil => simp at h
+  | cons c cs =>
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    exact ⟨h.1.2, h.2⟩
+
+theorem seqGap_skips (x y : Lab) (h : seqGap x y = true) :
+    (x = [112] ∧ y = [114]) ∨ (x = [118] ∧ y = [120]) := by
+  unfold seqGap at h
+  simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+  exact h
+
+/-- p, q, r and v, w, x are consecutive bytes: the gap skips exactly q (113) or w (119). -/
+theorem gap_letter : (112 + 1 = 113 ∧ 112 + 2 = 114) ∧ (118 + 1 = 119 ∧ 118 + 2 = 120) := by decide
+
+theorem combine_flat_unchanged (f l s : Bool) : combine false f l s = .flat := by
+  simp [combine]
+
+theorem combine_lines_only (h f l s : Bool) (hc : combine h f l s = .lines) :
+    h = true ∧ f = false ∧ l = true := by
+  cases h <;> cases f <;> cases l <;> cases s <;> simp_all [combine]
+
+theorem combine_no_override (h l s : Bool) : combine h true l s ≠ .lines := by
+  cases h <;> cases l <;> cases s <;> simp [combine]
+
+theorem combine_disagree (l s : Bool) (hd : l = false ∨ s = false) : combine true true l s = .refuse := by
+  cases l <;> cases s <;> simp_all [combine]
+
+theorem combine_agree : combine true true true true = .flat := by decide
+
+theorem combine_both_refused (s : Bool) : combine true false false s = .flat := by
+  cases s <;> simp [combine]
+
+/-- The vocabulary of the `succ` rows (letters, digraphs). -/
+def letters : List Lab := alphabet
+
+/-- On the letters and digraphs, every successor (with line evidence, so with the gap) rises in
+the alphabetical order: a list read by the relation never repeats a label. -/
+theorem succ_increasing :
+    letters.all (fun a => letters.all (fun b => !succ a b 0 true || decide (rank a < rank b))) = true := by
+  decide
+
+/-- Non-vacuity: the TV/2018/116 § 11 list (p) r) s)) reads with line evidence and not on one
+line; q) still follows p); no other letter may be skipped (o → q, q → s, u → w); a digraph's
+own successors are unchanged; a subpoint of p) skips q only after its prefix. -/
+theorem witness_gap :
+    succ [112] [114] 0 true = true ∧ succ [112] [114] 0 false = false ∧
+    succ [114] [115] 0 true = true ∧ succ [112] [113] 0 true = true ∧
+    succ [111] [113] 0 true = false ∧ succ [113] [115] 0 true = false ∧
+    succ [117] [119] 0 true = false ∧ succ [118] [120] 0 true = true ∧
+    succ [99] [99, 115] 0 true = true ∧ succ [99] [101] 0 true = false ∧
+    succ [112, 112] [112, 114] 1 true = true ∧ succ [112, 112] [112, 114] 0 true = false ∧
+    succ [49, 53] [49, 55] 0 true = false := by
+  decide
+
+theorem succTable : succRows.all checkSuccRow = true := by decide
+
+theorem combTable : combRows.all checkCombRow = true := by decide
+
+theorem splitTable : splitRows.all checkSplitRow = true := by decide
+
+theorem pbTable : pbRows.all checkSplitRow = true := by decide
+
+end CikStructure

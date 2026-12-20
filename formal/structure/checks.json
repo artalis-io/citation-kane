@@ -1,0 +1,94 @@
+{
+  "lean": {
+    "driver": "driver.c",
+    "sources": [
+      "src/apply/split.c",
+      "src/apply/apply.c",
+      "src/core/foundation.c"
+    ],
+    "defs": "StructureDefs.lean",
+    "data": "StructureData.lean",
+    "main": "Structure.lean",
+    "namespace": "CikStructure",
+    "theorems": [
+      "no_gap_single_line",
+      "gap_monotone",
+      "gap_only_qw",
+      "seqGap_skips",
+      "gap_letter",
+      "combine_flat_unchanged",
+      "combine_lines_only",
+      "combine_no_override",
+      "combine_disagree",
+      "combine_agree",
+      "combine_both_refused",
+      "succ_increasing",
+      "witness_gap",
+      "succTable",
+      "combTable",
+      "splitTable",
+      "pbTable"
+    ],
+    "axiom_free": [
+      "gap_letter",
+      "combine_agree",
+      "succ_increasing",
+      "witness_gap",
+      "succTable",
+      "combTable",
+      "splitTable",
+      "pbTable"
+    ],
+    "c_mutants": [
+      {
+        "name": "gap-without-line-evidence",
+        "file": "src/apply/split.c",
+        "from": "    if (gap && cik_ap_seq_gap(a, b))\n        return true;",
+        "to": "    if (cik_ap_seq_gap(a, b))\n        return true;",
+        "theorem": "succTable"
+      },
+      {
+        "name": "gap-any-letter",
+        "file": "src/apply/split.c",
+        "from": "           ((a[0] == 'p' && b[0] == 'r') || (a[0] == 'v' && b[0] == 'x'));",
+        "to": "           b[0] == a[0] + 2;",
+        "theorem": "succTable"
+      },
+      {
+        "name": "gap-not-taken",
+        "file": "src/apply/split.c",
+        "from": "    if (gap && cik_ap_seq_gap(a, b))\n        return true;",
+        "to": "    if (0)\n        return true;",
+        "theorem": "succTable"
+      },
+      {
+        "name": "disagreement-accepted",
+        "file": "src/apply/apply.c",
+        "from": "        return same ? AP_LC_FLAT : AP_LC_REFUSE;",
+        "to": "        return AP_LC_FLAT;",
+        "theorem": "combTable"
+      },
+      {
+        "name": "lines-override-flat",
+        "file": "src/apply/apply.c",
+        "from": "        return AP_LC_REFUSE; /* the layout contradicts the flat reading */",
+        "to": "        return AP_LC_LINES;",
+        "theorem": "combTable"
+      },
+      {
+        "name": "split-line-starts-ignored",
+        "file": "src/apply/split.c",
+        "from": "    if (x->ls)\n        return x->ls[p] != 0;\n",
+        "to": "",
+        "theorem": "splitTable"
+      },
+      {
+        "name": "payload-line-starts-ignored",
+        "file": "src/apply/split.c",
+        "from": "    if (ls)\n        return ls[p] != 0;\n    if (!lines)",
+        "to": "    if (!lines)",
+        "theorem": "pbTable"
+      }
+    ]
+  }
+}

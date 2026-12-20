@@ -1250,6 +1250,30 @@ target that may exist at its date (historical membership). -/
 def possD (lay : Lay) (U : List Addr) (es : List Event) (e : Event) : List Addr :=
   U.filter (fun x => x.length == 1 && memI lay e.target x == none && mayExist lay es e x)
 
+/-! ### Membership-changing replacement (A3 Phase 2.3, docs/a3/mt-p23-struct.md)
+
+A re-enactment of a container whose payload holds units of its members (a
+subtitle's heading with its sections: the C's compound) replaces the nested
+container's subtree: each member the payload holds takes its payload value, and
+each member it omits ends with its subordinate structure (`effOp`, `.reenact`,
+on the nested addresses). Units outside the container keep their values
+(`frame`). Membership is read at the replacement's date as for an end: a
+possible member (`possD`) the payload does not name could be an omitted member
+or not, so the replacement is refused `membership`, with a copy on each such
+unit (never guessed; the copies mark them uncertain). A possible member the
+payload names is placed by the instrument's own words; the C applies that case
+and the model does not represent it (the `rep` rows have none). -/
+
+/-- The payload holds units of members (entries below the container's own). -/
+def compoundPay (pay : List PE) : Bool := pay.any (fun q => q.rel != [])
+
+/-- The payload names a top-level unit: an entry lies in it. -/
+def payNames (pay : List PE) (x : Addr) : Bool := pay.any (fun q => q.rel.take 1 == x)
+
+/-- The possible members a replacement omits. -/
+def possR (lay : Lay) (U : List Addr) (es : List Event) (e : Event) (pay : List PE) : List Addr :=
+  (possD lay U es e).filter (fun x => !payNames pay x)
+
 /-- An event under the layout: a container end with possible members (`possD`)
 becomes `unplacedEnd` (when typed), with a copy for each of them; every address
 is nested, a commencement's exceptions too (A3 Phase 2.2 integration: the C
@@ -1272,6 +1296,12 @@ def trEv (lay : Lay) (U : List Addr) (es : List Event) (e : Event) : List Event 
     match e.op with
     | .insert l p anc => [{ e with op := .insert l p (anc.map (nest lay U)), target := t }]
     | .commence ex => [{ e with op := .commence (ex.map (nest lay U)), target := t }]
+    | .reenact _ p =>
+      let R := possR lay U es e p
+      if isCont e.target && compoundPay p && !R.isEmpty then
+        { e with op := .unplacedEnd false, target := t } ::
+          R.map (fun x => { e with op := .unplacedEnd false, target := nest lay U x })
+      else [{ e with target := t }]
     | _ => [{ e with target := t }]
 
 def memEntry (xs : List Nat) : Option ((Addr × UV × Nat) × List Nat) := do

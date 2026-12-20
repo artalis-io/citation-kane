@@ -1366,12 +1366,58 @@ static void test_compound(void) {
            "a subtitle with two sections");
     cik_ap_state_free(&st);
     reset();
-    /* only one of the sections it heads: refused, and the sections it heads are uncertain */
+    /* only one of the sections it heads: the membership-changing replacement (A3 Phase 2.3,
+     * the model's REENACT of a container nesting its members): the title replaced, § 1
+     * re-enacted, § 2, which the payload omits, ended; the neighbour § 3 (another subtitle's)
+     * keeps its value; the earlier membership stays readable at an earlier date */
     ev(AP_OP_REENACT, "alcím:1", NULL, "1. Alapelvek 1. § Az első.", 21000101, 1);
     run(&st, 21001231);
-    EXPECT(has_blk(U(&st, "alcím:1"), AP_B_REFUSED, AP_R_COMPOUND) && !U(&st, "§ 1")->det &&
-               !U(&st, "§ 2")->det && U(&st, "§ 3")->det,
-           "a subtitle without one of its sections");
+    EXPECT(U(&st, "alcím:1")->det && title_is(U(&st, "alcím:1"), "Alapelvek") &&
+               U(&st, "§ 1")->det && text_is(&st, U(&st, "§ 1"), "1. § Az első.") &&
+               U(&st, "§ 2")->det && U(&st, "§ 2")->life == AP_REPEALED && U(&st, "§ 3")->det &&
+               U(&st, "§ 3")->life == AP_IN_FORCE &&
+               text_is(&st, U(&st, "§ 3"), "3. § A harmadik.\n"),
+           "a subtitle replaced without one of its sections");
+    {
+        bool chg = false;
+        const ap_node *s2 = U(&st, "§ 2");
+        for (uint32_t k = 0; k < s2->nchg; k++)
+            chg |= s2->chg[k].op == AP_OP_REENACT && s2->chg[k].life_to == AP_REPEALED &&
+                   s2->chg[k].date == 21000101;
+        EXPECT(chg, "the omitted section ended by the replacement (provenance)");
+    }
+    cik_ap_state_free(&st);
+    reset();
+    ev(AP_OP_REENACT, "alcím:1", NULL, "1. Alapelvek 1. § Az első.", 21000101, 1);
+    run(&st, 20991231);
+    EXPECT(U(&st, "§ 2")->det && U(&st, "§ 2")->life == AP_IN_FORCE &&
+               text_is(&st, U(&st, "§ 2"), "2. § A második szakasz.\n"),
+           "the earlier membership before the replacement");
+    cik_ap_state_free(&st);
+    reset();
+    /* atomic: a later operation of the same instruction refused, nothing of the replacement
+     * applies (§ 2 stays in force, uncertain) */
+    {
+        ap_event *e1 =
+            ev(AP_OP_REENACT, "alcím:1", NULL, "1. Alapelvek 1. § Az első.", 21000101, 1);
+        ap_event *e2 = ev(AP_OP_REPLACE_TEXT, "§ 3", "nincs ilyen", "más", 21000101, 1);
+        e2->group = e1->group;
+        run(&st, 21001231);
+        EXPECT(!U(&st, "§ 2")->det && U(&st, "§ 2")->life == AP_IN_FORCE && !U(&st, "§ 1")->det &&
+                   U(&st, "§ 1 (2)")->life == AP_IN_FORCE,
+               "a membership change applied atomically with its instruction");
+        cik_ap_state_free(&st);
+        reset();
+    }
+    /* an omitted head whose membership is not established (a section added after the base
+     * between the subtitle's last section and the next subtitle's first): refused
+     * `membership`, never guessed; the sections it heads stay uncertain */
+    ev(AP_OP_INSERT, "§ 2/A", NULL, "2/A. § Beszúrt.", 21000101, 1);
+    ev(AP_OP_REENACT, "alcím:1", NULL, "1. Alapelvek 1. § Az első.", 21000601, 2);
+    run(&st, 21001231);
+    EXPECT(has_blk(U(&st, "alcím:1"), AP_B_REFUSED, AP_R_MEMBERSHIP) && !U(&st, "§ 2")->det &&
+               U(&st, "§ 2")->life == AP_IN_FORCE && U(&st, "§ 3")->det,
+           "an omitted head of unestablished membership");
     cik_ap_state_free(&st);
     reset();
     /* a section the subtitle does not head */
@@ -1466,12 +1512,144 @@ static void test_compound(void) {
                        U(&st, "§ 3")->det,
                    "a compound over a nested base list");
         else
-            EXPECT(has_blk(U(&st, "alcím:1"), AP_B_REFUSED, AP_R_COMPOUND) && !U(&st, "§ 2")->det &&
-                       U(&st, "§ 3")->det,
-                   "a compound without a headed section, over a nested base list");
+            EXPECT(U(&st, "§ 2")->det && U(&st, "§ 2")->life == AP_REPEALED && U(&st, "§ 3")->det &&
+                       U(&st, "§ 3")->life == AP_IN_FORCE,
+                   "a compound without a headed section ends it, over a nested base list");
         cik_ap_state_free(&st);
         reset();
     }
+}
+
+/* ---- payload line evidence and the label-sequence gap (A3 Phase 2.3) --------------------- */
+
+/* The line starts of a flat text: the bytes after which each of the given words starts. */
+static uint8_t *line_mask(const char *t, const char *const *at, size_t k) {
+    size_t n = strlen(t);
+    uint8_t *m = cik_calloc(&A, n, 1);
+    if (!m)
+        exit(1);
+    m[0] = 1;
+    for (size_t j = 0; j < k; j++) {
+        const char *q = strstr(t, at[j]);
+        if (!q)
+            exit(1);
+        m[q - t] = 1;
+    }
+    return m;
+}
+
+static void test_payload_lines(void) {
+    /* the sequence gap: p -> r and v -> x, at line starts only, single letters only */
+    EXPECT(cik_ap_successor("p", "r", 0, true) && !cik_ap_successor("p", "r", 0, false) &&
+               cik_ap_successor("v", "x", 0, true) && !cik_ap_successor("o", "q", 0, true) &&
+               !cik_ap_successor("p", "s", 0, true) && !cik_ap_successor("q", "s", 0, true) &&
+               cik_ap_successor("p", "q", 0, true) && cik_ap_successor("c", "cs", 0, true) &&
+               !cik_ap_successor("pp", "pr", 0, true) && cik_ap_successor("pp", "pr", 1, true) &&
+               !cik_ap_successor("15", "17", 0, true),
+           "the label-sequence gap");
+    /* a list running p) r) s): read in lines (the gazette's layout), refused on one line */
+    const char *g =
+        "(2) Kollektív szerződés\na) egy,\nb) kettő,\nc) három,\nd) négy,\ne) öt,\n"
+        "f) hat,\ng) hét,\nh) nyolc,\ni) kilenc,\nj) tíz,\nk) tizenegy,\nl) tizenkettő,\n"
+        "m) tizenhárom,\nn) tizennégy,\no) tizenöt,\np) tizenhat,\nr) tizenhét\n"
+        "s) tizennyolc\nfoglaltaktól csak a javára térhet el.";
+    ap_split sp;
+    cik_ap_split(&A, AP_K_PARAGRAPH, g, strlen(g), &sp);
+    bool r_found = false;
+    for (size_t i = 0; i < sp.n; i++)
+        r_found |= !strcmp(sp.p[i].label, "r");
+    EXPECT(sp.status == AP_SPLIT_OK && r_found && sp.n == 19, "p) r) s) in lines: %d %zu %s",
+           sp.status, sp.n, sp.why);
+    cik_ap_split_free(&A, &sp);
+    char flat[1024];
+    size_t fl = strlen(g);
+    memcpy(flat, g, fl + 1);
+    for (size_t i = 0; i < fl; i++)
+        if (flat[i] == '\n')
+            flat[i] = ' ';
+    cik_ap_split(&A, AP_K_PARAGRAPH, flat, fl, &sp);
+    EXPECT(sp.status == AP_SPLIT_AMBIGUOUS, "p) r) on one line refused: %d", sp.status);
+    cik_ap_split_free(&A, &sp);
+    /* the same flat text with its line starts given: read, the texts the flat bytes */
+    {
+        const char *at[] = {"a) egy", "b) k", "c) h", "d) n", "e) ö",     "f) h", "g) h",
+                            "h) ny",  "i) k", "j) t", "k) t", "l) t",     "m) t", "n) t",
+                            "o) t",   "p) t", "r) t", "s) t", "foglaltak"};
+        uint8_t *m = line_mask(flat, at, sizeof at / sizeof at[0]);
+        cik_ap_split_lines(&A, AP_K_PARAGRAPH, flat, fl, m, &sp);
+        EXPECT(sp.status == AP_SPLIT_OK && sp.n == 19 && memchr(flat, '\n', fl) == NULL,
+               "p) r) with given line starts: %d %zu", sp.status, sp.n);
+        /* the ownership evidence still reads the flat text: the last point's words disputed
+         * as on one line, never settled by the given line starts */
+        bool undecided = sp.nfrag > 0 && sp.frag[sp.nfrag - 1].evidence == AP_OWN_UNDECIDED;
+        EXPECT(undecided, "ownership evidence unchanged by given line starts");
+        cik_ap_split_free(&A, &sp);
+        cik_free(&A, m);
+    }
+    /* a skipped letter that also appears: out of sequence, refused */
+    const char *g2 = "(2) Lista\na) egy,\nb) kettő,\nc) három,\nd) négy,\ne) öt,\nf) hat,\n"
+                     "g) hét,\nh) nyolc,\ni) kilenc,\nj) tíz,\nk) tizenegy,\nl) tizenkettő,\n"
+                     "m) tizenhárom,\nn) tizennégy,\no) tizenöt,\np) tizenhat,\nr) tizenhét,\n"
+                     "q) tizennyolc.";
+    cik_ap_split(&A, AP_K_PARAGRAPH, g2, strlen(g2), &sp);
+    EXPECT(sp.status != AP_SPLIT_OK, "a gap whose letter follows: refused");
+    cik_ap_split_free(&A, &sp);
+
+    ap_state st;
+    /* the engine: a payload refused flat ("(1)" and "(2)" inside a line read as unit starts)
+     * reads with its gazette line starts; the units' texts are the flat bytes */
+    {
+        const char *pay =
+            "1. § (1) Az első. (2) A második. (3) Az (1) vagy a (2) bekezdés szerint.";
+        ev(AP_OP_REENACT, "§ 1", NULL, pay, 21000101, 1);
+        run(&st, 21001231);
+        EXPECT(has_blk(U(&st, "§ 1"), AP_B_REFUSED, AP_R_LABEL), "flat: refused label");
+        cik_ap_state_free(&st);
+        reset();
+        ap_event *e = ev(AP_OP_REENACT, "§ 1", NULL, pay, 21000101, 1);
+        const char *at[] = {"(1) Az", "(2) A m", "(3) Az"};
+        e->lines = line_mask(pay, at, 3);
+        run(&st, 21001231);
+        EXPECT(U(&st, "§ 1")->det && U(&st, "§ 1 (3)")->det &&
+                   text_is(&st, U(&st, "§ 1 (3)"), "(3) Az (1) vagy a (2) bekezdés szerint.") &&
+                   U(&st, "§ 1 (2) a)")->life == AP_REPEALED &&
+                   events[0].lines_choice == AP_LC_LINES,
+               "lines: read");
+        cik_ap_state_free(&st);
+        reset();
+    }
+    /* the readings disagree: the flat one takes "1." inside a line for a numbered point, the
+     * layout has no unit there: refused `boundary`, never one reading chosen */
+    {
+        const char *pay = "1. § (1) Az első november 1. és más. (2) A második.";
+        ap_event *e = ev(AP_OP_REENACT, "§ 1", NULL, pay, 21000101, 1);
+        const char *at[] = {"(1) Az", "(2) A m"};
+        e->lines = line_mask(pay, at, 2);
+        run(&st, 21001231);
+        EXPECT(has_blk(U(&st, "§ 1"), AP_B_REFUSED, AP_R_BOUNDARY) &&
+                   events[0].lines_choice == AP_LC_REFUSE,
+               "readings disagree: boundary");
+        cik_ap_state_free(&st);
+        reset();
+        /* both agree: the flat reading, unchanged */
+        const char *pay2 = "1. § (1) Az első. (2) A második.";
+        e = ev(AP_OP_REENACT, "§ 1", NULL, pay2, 21000101, 1);
+        e->lines = line_mask(pay2, at, 2);
+        run(&st, 21001231);
+        EXPECT(U(&st, "§ 1 (2)")->det && events[0].lines_choice == AP_LC_FLAT &&
+                   text_is(&st, U(&st, "§ 1"), "1. § (1) Az első. (2) A második."),
+               "readings agree");
+        cik_ap_state_free(&st);
+        reset();
+    }
+    /* the combination itself */
+    EXPECT(cik_ap_lines_combine(false, false, true, false) == AP_LC_FLAT &&
+               cik_ap_lines_combine(true, true, true, true) == AP_LC_FLAT &&
+               cik_ap_lines_combine(true, true, true, false) == AP_LC_REFUSE &&
+               cik_ap_lines_combine(true, true, false, false) == AP_LC_REFUSE &&
+               cik_ap_lines_combine(true, false, true, false) == AP_LC_LINES &&
+               cik_ap_lines_combine(true, false, false, false) == AP_LC_FLAT,
+           "lines combination");
 }
 
 /* ---- allocation failure ------------------------------------------------------------------ */
@@ -2051,6 +2229,7 @@ int main(void) {
     test_conflict();
     test_payload_bounds();
     test_compound();
+    test_payload_lines();
     test_compound_ownership();
     test_containers();
     test_typed_evidence();

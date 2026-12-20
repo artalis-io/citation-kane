@@ -161,7 +161,20 @@ typedef struct {
  * for memory or limits. Free with cik_ap_split_free. */
 cik_status cik_ap_split(const cik_alloc *a, uint8_t kind, const char *text, size_t n,
                         ap_split *out);
+/* cik_ap_split with the line starts the caller gives (A3 Phase 2.3, payload line evidence):
+ * ls[p] != 0 when a line starts at byte p of a flat text (ls holds n bytes; NULL: the text's own
+ * line breaks, cik_ap_split). A unit may start only at a given line start, and a lettered list
+ * may then take the label-sequence gap; the ownership evidence still reads only the text's own
+ * line breaks. Not for AP_K_ROOT (ls is ignored there). */
+cik_status cik_ap_split_lines(const cik_alloc *a, uint8_t kind, const char *text, size_t n,
+                              const uint8_t *ls, ap_split *out);
 void cik_ap_split_free(const cik_alloc *a, ap_split *s);
+/* The label-sequence gap (formal/structure): b may follow a in a lettered list read at line
+ * starts although a letter is skipped: "p" -> "r" or "v" -> "x" (single letters only). */
+bool cik_ap_seq_gap(const char *a, const char *b);
+/* The splitter's successor relation (labels of one sequence; keep: the bytes of a point's prefix
+ * a subpoint's labels carry); with `gap`, also the label-sequence gap. */
+bool cik_ap_successor(const char *a, const char *b, size_t keep, bool gap);
 /* The accounting check alone: every byte of [0, n) in exactly one span of s. */
 bool cik_ap_split_accounts(const ap_split *s, size_t n, size_t *bad);
 /* The label the text starts with for a unit of the kind ("9" for "9. § …", "2a" for
@@ -215,6 +228,24 @@ typedef struct {
 cik_status cik_ap_payload_bounds(const cik_alloc *a, uint8_t kind, const char *t, size_t n,
                                  ap_pb_mode mode, const char *const *expect, size_t k,
                                  const char *range_to, size_t from, ap_bounds *out);
+/* cik_ap_payload_bounds with the line starts the caller gives (ls, n bytes; NULL: the text's
+ * own line breaks): a unit starts only at a given line start (A3 Phase 2.3). */
+cik_status cik_ap_payload_bounds_lines(const cik_alloc *a, uint8_t kind, const char *t, size_t n,
+                                       const uint8_t *ls, ap_pb_mode mode,
+                                       const char *const *expect, size_t k, const char *range_to,
+                                       size_t from, ap_bounds *out);
+
+/* How a payload's flat reading and its line reading combine (A3 Phase 2.3, formal/structure):
+ * the line reading is candidate evidence, never a licence to override the flat one. */
+typedef enum {
+    AP_LC_FLAT = 0, /* use the flat reading: no line evidence, both refused (the flat refusal
+                       stands), or both read the same units */
+    AP_LC_LINES,    /* use the line reading: the flat reading refused, the line reading reads */
+    AP_LC_REFUSE    /* refuse AP_R_BOUNDARY: the readings disagree (one reads, the other refuses
+                       or reads other units) */
+} ap_lines_choice;
+
+ap_lines_choice cik_ap_lines_combine(bool have_lines, bool flat_ok, bool lines_ok, bool same);
 
 /* ---- the engine -------------------------------------------------------------------------- */
 
@@ -427,6 +458,13 @@ typedef struct {
     uint8_t inv;
     uint8_t inv_ev;
     bool inert; /* set by cik_ap_prepare */
+    /* REENACT, INSERT (A3 Phase 2.3): the payload's line starts in the instrument's gazette
+     * layout, new_.n bytes (lines[p] != 0: a line starts at byte p of the flat payload), owned by
+     * the event; NULL when the caller gives none. cik_ap_prepare reads the payload both ways and
+     * combines them (cik_ap_lines_combine); the units' texts are always the flat payload's */
+    uint8_t *lines;
+    /* how the payload was read (set by cik_ap_prepare): ap_lines_choice */
+    uint8_t lines_choice;
 } ap_event;
 
 /* An unresolved commencement's scope: the target's subtree outside the exceptions. */

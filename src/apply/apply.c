@@ -470,6 +470,9 @@ typedef struct {
     const ap_part *pay; /* parts relative to target (REENACT, INSERT) */
     uint32_t npay;
     char lbl[AP_LABEL_MAX];
+    /* a member a subtitle's replacement omits (A3 Phase 2.3): the REENACT ends the target's
+     * subtree (the model's effOp on a nested member outside the payload) */
+    bool end;
 } ap_uop;
 
 static ap_addr parent_of(const ap_addr *a) {
@@ -820,12 +823,18 @@ static bool label_in(const char *l, const char *lo, const char *hi) {
     return cik_ap_label_cmp(l, lo) >= 0 && (!hi || cik_ap_label_cmp(l, hi) < 0);
 }
 
-/* A compound with one target (the subtitle): may its sections be read from the state? They
- * must be exactly the live sections the subtitle heads (sub_range), each with its existence
- * determined (a re-enactment reads only lifecycles, the model's `lifeOp`: a section that only
- * may own disputed closing words still has a known lifecycle). PRE_OK, or the refusal
- * (AP_R_COMPOUND when they differ or cannot be read). */
-static int compound_heads(const ap_state *st, const ap_event *e) {
+/* A compound with one target (the subtitle): may its sections be read from the state? Every
+ * section of the payload must be a live section the subtitle heads (sub_range), each head with
+ * its existence determined (a re-enactment reads only lifecycles, the model's `lifeOp`: a
+ * section that only may own disputed closing words still has a known lifecycle). The live heads
+ * the payload omits are the replacement's membership change (A3 Phase 2.3, the model's REENACT
+ * of a container that nests its members): each must be an established member (cik_ap_member;
+ * else AP_R_MEMBERSHIP, never guessed); they are written to omit[0..*nomit) (at most cap, else
+ * AP_R_COMPOUND) and ended with the instruction. PRE_OK, or the refusal (AP_R_COMPOUND when the
+ * sections cannot be read or the payload names a section the subtitle does not head). */
+static int compound_heads(const ap_state *st, const ap_event *e, ap_addr *omit, uint32_t *nomit,
+                          uint32_t cap) {
+    *nomit = 0;
     if (e->op != AP_OP_REENACT)
         return AP_R_COMPOUND; /* a new subtitle heads nothing yet: its sections must be named */
     const ap_node *u = cik_ap_find(st, &e->t[0].from);
@@ -849,7 +858,7 @@ static int compound_heads(const ap_state *st, const ap_event *e) {
         if (live(v->life))
             cnt++;
     }
-    if (cnt != e->nsec)
+    if (cnt < e->nsec)
         return AP_R_COMPOUND;
     for (uint32_t j = 1; j < e->ntop; j++) {
         const char *l = e->pay[e->top[j]].label;
@@ -862,7 +871,27 @@ static int compound_heads(const ap_state *st, const ap_event *e) {
         if (!v || !live(v->life) || !label_in(l, lo, hi))
             return AP_R_COMPOUND;
     }
-    return PRE_OK;
+    if (cnt == e->nsec)
+        return PRE_OK;
+    /* the membership change: the live heads the payload omits, each an established member */
+    size_t ci = (size_t)(u - st->node);
+    for (size_t i = 0; i < st->n; i++) {
+        const ap_node *v = &st->node[i];
+        if (v->addr.n != 1 || v->addr.s[0].kind != AP_K_SECTION ||
+            !label_in(v->addr.s[0].label, lo, hi) || !live(v->life))
+            continue;
+        bool named = false;
+        for (uint32_t j = 1; j < e->ntop && !named; j++)
+            named = !strcmp(v->addr.s[0].label, e->pay[e->top[j]].label);
+        if (named)
+            continue;
+        if (member_ix(st, ci, i) != 1)
+            return AP_R_MEMBERSHIP;
+        if (*nomit >= cap)
+            return AP_R_COMPOUND;
+        omit[(*nomit)++] = v->addr;
+    }
+    return *nomit + e->nsec == cnt ? PRE_OK : AP_R_COMPOUND;
 }
 
 /* A one-target compound also covers the sections its subtitle heads in the base layout: a
@@ -1417,8 +1446,10 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
         }
         switch (cik_ap_op_class(e->op)) {
         case AP_CL_STRUCTURE: {
-            const ap_part *pt = part_at(o, &u->addr);
-            if (pt || is_target) {
+            const ap_part *pt = o->end ? NULL : part_at(o, &u->addr);
+            if (o->end)
+                u->life = end_life(u->life); /* a member the replacement omits */
+            else if (pt || is_target) {
                 ow = true;
                 if (pt && pt->own_n >= 2 && pt->own >= 0 && (uint32_t)pt->own < e->npay) {
                     own = &e->pay[pt->own];
@@ -1615,11 +1646,23 @@ static int expand(const ap_state *st, const ap_event *e, ap_uops *out) {
         }
     }
     if ((e->op == AP_OP_REENACT || e->op == AP_OP_INSERT) && e->nsec && e->nt == 1 && used == 1) {
-        /* a compound with one target: its sections, each to its own address, when they are
-         * exactly the ones the subtitle heads */
-        int r = compound_heads(st, e);
+        /* a compound with one target: its sections, each to its own address, when each is
+         * one the subtitle heads; the heads it omits end with it (A3 Phase 2.3) */
+        ap_addr omit[64];
+        uint32_t nomit = 0;
+        int r = compound_heads(st, e, omit, &nomit, 64);
         if (r != PRE_OK)
             return r;
+        for (uint32_t j = 0; j < nomit; j++) {
+            if (!grow(st->a, (void **)&out->o, &out->cap, out->n + 1, sizeof *out->o, AP_NODES_MAX))
+                return -2;
+            ap_uop *o = &out->o[out->n++];
+            memset(o, 0, sizeof *o);
+            o->e = e;
+            o->target = omit[j];
+            o->end = true;
+            memcpy(o->lbl, omit[j].s[0].label, AP_LABEL_MAX);
+        }
         for (uint32_t j = 1; j < e->ntop; j++) {
             if (!grow(st->a, (void **)&out->o, &out->cap, out->n + 1, sizeof *out->o, AP_NODES_MAX))
                 return -2;
@@ -2063,16 +2106,19 @@ void cik_ap_event_free(const cik_alloc *a, ap_event *e) {
     }
     cik_free(a, e->pay);
     cik_free(a, e->top);
+    cik_free(a, e->lines);
     memset(e, 0, sizeof *e);
 }
 
-/* Appends one payload unit [b, en) of the kind, split into its subtree, as top unit k. */
-static cik_status add_unit(const cik_alloc *a, ap_event *e, const char *t, size_t b, size_t en,
-                           uint8_t kind, const char label[AP_LABEL_MAX], uint32_t k) {
+/* Appends one payload unit [b, en) of the kind, split into its subtree, as top unit k (ls: the
+ * payload's line starts, or NULL). */
+static cik_status add_unit(const cik_alloc *a, ap_event *e, const char *t, const uint8_t *ls,
+                           size_t b, size_t en, uint8_t kind, const char label[AP_LABEL_MAX],
+                           uint32_t k) {
     while (en > b && is_ws(t[en - 1]))
         en--;
     ap_split sp;
-    cik_status s = cik_ap_split(a, kind, t + b, en - b, &sp);
+    cik_status s = cik_ap_split_lines(a, kind, t + b, en - b, ls ? ls + b : NULL, &sp);
     if (s != CIK_OK)
         return s;
     if (sp.status != AP_SPLIT_OK) {
@@ -2144,7 +2190,7 @@ static uint8_t pb_code(ap_pb_status s) {
  * cik_ap_payload_bounds finds (design § 10). A container's payload is its title, unless it
  * holds sections: then a subtitle's is a compound (the subtitle's title, then each section;
  * nsec), any other container's is refused AP_R_COMPOUND. */
-static cik_status split_payload(const cik_alloc *a, ap_event *e, uint8_t kind) {
+static cik_status split_payload(const cik_alloc *a, ap_event *e, uint8_t kind, const uint8_t *ls) {
     const char *t = e->new_.p ? e->new_.p : "";
     size_t n = e->new_.n;
     bool range = e->t[0].range;
@@ -2161,7 +2207,8 @@ static cik_status split_payload(const cik_alloc *a, ap_event *e, uint8_t kind) {
             bad_payload(e, AP_R_LABEL);
             goto done;
         }
-        s = cik_ap_payload_bounds(a, AP_K_SECTION, t, n, AP_PB_CHAIN, NULL, 0, NULL, p0 + used, bd);
+        s = cik_ap_payload_bounds_lines(a, AP_K_SECTION, t, n, ls, AP_PB_CHAIN, NULL, 0, NULL,
+                                        p0 + used, bd);
         if (s != CIK_OK)
             goto done;
         if (bd->status != AP_PB_OK) {
@@ -2192,9 +2239,9 @@ static cik_status split_payload(const cik_alloc *a, ap_event *e, uint8_t kind) {
             s = cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
             goto done;
         }
-        s = add_unit(a, e, t, p0, nsec ? bd->at[0] : n, kind, lab, 0);
+        s = add_unit(a, e, t, ls, p0, nsec ? bd->at[0] : n, kind, lab, 0);
         for (uint32_t j = 0; j < nsec && s == CIK_OK && !e->label_bad; j++)
-            s = add_unit(a, e, t, bd->at[j], j + 1 < nsec ? bd->at[j + 1] : n, AP_K_SECTION,
+            s = add_unit(a, e, t, ls, bd->at[j], j + 1 < nsec ? bd->at[j + 1] : n, AP_K_SECTION,
                          bd->label[j], j + 1);
         if (s == CIK_OK && !e->label_bad) {
             e->ntop = 1 + nsec;
@@ -2209,8 +2256,8 @@ static cik_status split_payload(const cik_alloc *a, ap_event *e, uint8_t kind) {
     for (uint32_t j = 0; j < e->nt && k < AP_PAY_UNITS_MAX; j++)
         expect[k++] = e->t[j].from.n ? e->t[j].from.s[e->t[j].from.n - 1].label : "";
     const ap_addr *to = &e->t[0].to;
-    s = cik_ap_payload_bounds(a, kind, t, n, range ? AP_PB_RANGE : AP_PB_LIST, expect, k,
-                              to->n ? to->s[to->n - 1].label : "", 0, bd);
+    s = cik_ap_payload_bounds_lines(a, kind, t, n, ls, range ? AP_PB_RANGE : AP_PB_LIST, expect, k,
+                                    to->n ? to->s[to->n - 1].label : "", 0, bd);
     if (s != CIK_OK)
         goto done;
     if (bd->status != AP_PB_OK) {
@@ -2223,7 +2270,7 @@ static cik_status split_payload(const cik_alloc *a, ap_event *e, uint8_t kind) {
         goto done;
     }
     for (size_t j = 0; j < bd->n && s == CIK_OK && !e->label_bad; j++)
-        s = add_unit(a, e, t, bd->at[j], j + 1 < bd->n ? bd->at[j + 1] : n, kind, bd->label[j],
+        s = add_unit(a, e, t, ls, bd->at[j], j + 1 < bd->n ? bd->at[j + 1] : n, kind, bd->label[j],
                      (uint32_t)j);
     if (s == CIK_OK && !e->label_bad) {
         e->ntop = (uint32_t)bd->n;
@@ -2232,6 +2279,88 @@ static cik_status split_payload(const cik_alloc *a, ap_event *e, uint8_t kind) {
 done:
     cik_free(a, bd);
     return s;
+}
+
+ap_lines_choice cik_ap_lines_combine(bool have_lines, bool flat_ok, bool lines_ok, bool same) {
+    if (!have_lines)
+        return AP_LC_FLAT;
+    if (flat_ok && lines_ok)
+        return same ? AP_LC_FLAT : AP_LC_REFUSE;
+    if (flat_ok)
+        return AP_LC_REFUSE; /* the layout contradicts the flat reading */
+    return lines_ok ? AP_LC_LINES : AP_LC_FLAT;
+}
+
+/* Frees an event's payload split (its units and tops), leaving the event unsplit. */
+static void pay_free(const cik_alloc *a, ap_event *e) {
+    for (uint32_t k = 0; k < e->npay; k++) {
+        buf_free(a, &e->pay[k].text);
+        buf_free(a, &e->pay[k].close);
+        buf_free(a, &e->pay[k].title);
+    }
+    cik_free(a, e->pay);
+    cik_free(a, e->top);
+    e->pay = NULL;
+    e->top = NULL;
+    e->npay = e->ntop = e->nsec = 0;
+}
+
+/* Two splits of one payload read the same units: tops, addresses, kinds, labels, texts, titles
+ * and ownership. */
+static bool same_split(const ap_event *x, const ap_event *y) {
+    if (x->ntop != y->ntop || x->nsec != y->nsec || x->npay != y->npay)
+        return false;
+    for (uint32_t j = 0; j <= x->ntop; j++)
+        if (x->top[j] != y->top[j])
+            return false;
+    for (uint32_t k = 0; k < x->npay; k++) {
+        const ap_part *p = &x->pay[k], *q = &y->pay[k];
+        if (!cik_ap_addr_eq(&p->rel, &q->rel) || p->kind != q->kind ||
+            strcmp(p->label, q->label) != 0 || !buf_eq(&p->text, &q->text) ||
+            !buf_eq(&p->close, &q->close) || p->has_title != q->has_title ||
+            !buf_eq(&p->title, &q->title) || p->own != q->own || p->own_n != q->own_n)
+            return false;
+    }
+    return true;
+}
+
+/* The payload read flat and, when the event carries its gazette line starts, read with them;
+ * the two combined by cik_ap_lines_combine (A3 Phase 2.3). */
+static cik_status read_payload(const cik_alloc *a, ap_event *e, uint8_t kind) {
+    cik_status s = split_payload(a, e, kind, NULL);
+    e->lines_choice = AP_LC_FLAT;
+    if (s != CIK_OK || !e->lines)
+        return s;
+    ap_event y;
+    memset(&y, 0, sizeof y);
+    y.t = e->t;
+    y.nt = e->nt;
+    y.new_ = e->new_;
+    s = split_payload(a, &y, kind, e->lines);
+    if (s != CIK_OK) {
+        pay_free(a, &y);
+        return s;
+    }
+    bool fok = !e->label_bad, lok = !y.label_bad;
+    ap_lines_choice c = cik_ap_lines_combine(true, fok, lok, fok && lok && same_split(e, &y));
+    e->lines_choice = (uint8_t)c;
+    if (c == AP_LC_LINES) {
+        pay_free(a, e);
+        e->pay = y.pay;
+        e->top = y.top;
+        e->npay = y.npay;
+        e->ntop = y.ntop;
+        e->nsec = y.nsec;
+        e->label_bad = false;
+        e->bad_code = 0;
+        return CIK_OK;
+    }
+    pay_free(a, &y);
+    if (c == AP_LC_REFUSE) {
+        pay_free(a, e);
+        bad_payload(e, AP_R_BOUNDARY);
+    }
+    return CIK_OK;
 }
 
 /* ---- the instruction inventory (A3 Phase 2.2) -------------------------------------------- */
@@ -2327,7 +2456,7 @@ cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
         const ap_addr *t0 = &e->t[0].from;
         uint8_t kind = t0->n ? t0->s[t0->n - 1].kind : AP_K_ROOT;
         if (!e->top) /* a caller may give the payload's units itself */
-            s = split_payload(st->a, e, kind);
+            s = read_payload(st->a, e, kind);
         /* the payload's units, under their targets */
         for (uint32_t j = 0; j < e->ntop && s == CIK_OK && !e->label_bad; j++) {
             ap_addr base;
