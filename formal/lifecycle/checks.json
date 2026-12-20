@@ -161,7 +161,27 @@
       "inert_trEv_unchanged",
       "precommence_no_resurrection",
       "fcov_keeps_force_open",
-      "held_commence_force_open"
+      "held_commence_force_open",
+      "ordTable0",
+      "ordTable1",
+      "ordTable2",
+      "perms_mem",
+      "adm_exact",
+      "adm_resp",
+      "canon_mem",
+      "mergeU_sound",
+      "stepBlock_det",
+      "stepBlock_ex",
+      "stepBlock_wd",
+      "consensus_accepted",
+      "consensus_value",
+      "uncertainty_preserved",
+      "existence_preserved",
+      "confluent_unit",
+      "pair_consensus",
+      "precedence_applied",
+      "block_order_free",
+      "witness_order"
     ],
     "axiom_free": [
       "oneTable0",
@@ -209,7 +229,11 @@
       "witness_inventory_commence",
       "memTable1",
       "witness_hist",
-      "invHistTable"
+      "invHistTable",
+      "ordTable0",
+      "ordTable1",
+      "ordTable2",
+      "witness_order"
     ],
     "c_mutants": [
       {
@@ -260,13 +284,6 @@
         "from": "    return e->pre ? 0 : e->op == AP_OP_COMMENCE ? 1 : 2;",
         "to": "    return e->op == AP_OP_COMMENCE ? 1 : 2;",
         "theorem": "oneTable0"
-      },
-      {
-        "name": "conflict-check-removed",
-        "file": "src/apply/apply.c",
-        "from": "            if (ok && !c) {",
-        "to": "            if (0) {",
-        "theorem": "twoTable0"
       },
       {
         "name": "ownership-not-propagated-to-last-point",
@@ -596,6 +613,62 @@
         "from": "    if (text_op(e))\n        return true;\n    if (e->op != AP_OP_REENACT",
         "to": "    if (text_op(e) || e->op == AP_OP_COMMENCE)\n        return true;\n    if (e->op != AP_OP_REENACT",
         "theorem": "comTable0"
+      },
+      {
+        "name": "same-instrument-order-trusted",
+        "file": "src/apply/apply.c",
+        "from": "                if (comp[i] == comp[j] ||\n",
+        "to": "                if (comp[i] == comp[j] || g[0]->inst == h[0]->inst ||\n",
+        "theorem": "ordTable0"
+      },
+      {
+        "name": "instrument-rank-tie-break",
+        "file": "src/apply/apply.c",
+        "from": "        return false; /* an instruction never follows itself */",
+        "to": "        return false; /* an instruction never follows itself */\n    if (sc->ev[sc->gstart[i]]->inst > sc->ev[sc->gstart[j]]->inst)\n        return true;",
+        "theorem": "twoTable0"
+      },
+      {
+        "name": "promulgation-tie-break",
+        "file": "src/apply/apply.c",
+        "from": "        return false; /* an instruction never follows itself */",
+        "to": "        return false; /* an instruction never follows itself */\n    if (sc->ev[sc->gstart[i]]->prom > sc->ev[sc->gstart[j]]->prom)\n        return true;",
+        "theorem": "ordTable1"
+      },
+      {
+        "name": "non-confluent-accepted",
+        "file": "src/apply/apply.c",
+        "from": "                    dis[q] |= node_dis(&r.node[q], &st->node[q]);",
+        "to": "                    (void)q;",
+        "theorem": "twoTable0"
+      },
+      {
+        "name": "precedence-dropped",
+        "file": "src/apply/apply.c",
+        "from": "    if (sc->ev[sc->gstart[i]]->group == gj)\n        return false; /* an instruction never follows itself */",
+        "to": "    if (sc->ev[sc->gstart[i]]->group == gj || 1)\n        return false; /* an instruction never follows itself */",
+        "theorem": "ordTable1"
+      },
+      {
+        "name": "precedence-reversed",
+        "file": "src/apply/apply.c",
+        "from": "                    if (before[(cm[idx[p]] - g0) * ng + (cm[idx[q]] - g0)])",
+        "to": "                    if (before[(cm[idx[q]] - g0) * ng + (cm[idx[p]] - g0)])",
+        "theorem": "ordTable1"
+      },
+      {
+        "name": "canonical-order-from-key",
+        "file": "src/apply/apply.c",
+        "from": "        bool cyc = !ord_resp(sc, ord, ng);",
+        "to": "        bool cyc = true;",
+        "theorem": "ordTable1"
+      },
+      {
+        "name": "triples-not-enumerated",
+        "file": "src/apply/apply.c",
+        "from": "        if (m <= AP_ORDER_MAX) {",
+        "to": "        if (m <= 2) {",
+        "theorem": "ordTable2"
       }
     ]
   }

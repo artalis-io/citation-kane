@@ -4878,6 +4878,36 @@ theorem witness_conflict :
       ⟨⟨.inForce, [7, 8], none⟩, true, true, true, [], 0, []⟩ := by
   decide
 
+namespace WQ
+def S : Addr := [(1, 1)]           -- § 1, undivided
+def P1 : Addr := [(1, 1), (2, 1)]  -- § 1 (1)
+def P2 : Addr := [(1, 1), (2, 2)]  -- § 1 (2)
+def P3 : Addr := [(1, 1), (2, 3)]  -- § 1 (3)
+def U : List Addr := [[], S, P1, P2, P3]
+def base : St := baseSt [([], ⟨.awaiting, [], none⟩), (S, ⟨.awaiting, [1], none⟩)]
+def go : Event := ⟨100, 100, .commence [], [], false, some 1, 1, 100, 100, true, false, []⟩
+/-- § 1 re-enacted, divided into (1) and (2), on day 2 (its instrument ranked second). -/
+def re : Event :=
+  ⟨1, 1, .reenact 1 [⟨[], [9], none, none⟩, ⟨[(2, 1)], [2], none, none⟩, ⟨[(2, 2)], [3], none, none⟩], S, false,
+   some 2, 1, 2, 1, true, false, []⟩
+/-- § 1 supplemented with (3) on the same day (its instrument ranked first); `aft`: the
+instructions it must follow. -/
+def ins (aft : List Nat) : Event := ⟨2, 2, .insert 3 [⟨[], [6], none, none⟩] none, P3, false, some 2, 1, 1, 2, true, false, aft⟩
+def at_ (es : List Event) (a : Addr) : AU := (run U base (go :: es) 2).u a
+end WQ
+
+open WQ in
+/-- Same-day order (A3 Phase 2.3; the shape of Mt. § 128 on 2020-01-01): without a
+precedence the two orders disagree on (3) (kept, or ended by the re-enactment), so (3) is
+undetermined, naming both instructions, while § 1 and (1) are determined; with the established
+precedence (the supplement follows the division) the only admissible order applies and (3) is
+determined in force. The order key puts the supplement first: it decides nothing. -/
+theorem witness_order :
+    (at_ [re, ins []] P3).det = false ∧ (at_ [re, ins []] P1).det = true ∧ (at_ [re, ins []] S).det = true ∧
+    (at_ [re, ins []] P3).blk = [.conflict 2, .conflict 1] ∧
+    at_ [re, ins [1]] P3 = ⟨⟨.inForce, [6], none⟩, true, true, true, [], 0, []⟩ := by
+  decide
+
 open W in
 /-- An unresolved time stays: a later re-enactment does not resolve it, since
 the event may still take effect after it. -/
