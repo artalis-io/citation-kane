@@ -1509,7 +1509,8 @@ static int context_check(const ap_state *st, const ap_uop *o) {
     if (!cik_ap_leading_label(kind, buf, n, lab, &used))
         used = 0;
     int ok = 1;
-    if (e->has_ctx_open && !cik_ap_ctx_match(buf + used, n - used, e->ctx_open.p, e->ctx_open.n, false))
+    if (e->has_ctx_open &&
+        !cik_ap_ctx_match(buf + used, n - used, e->ctx_open.p, e->ctx_open.n, false))
         ok = 0;
     if (ok == 1 && e->has_ctx_close &&
         !cik_ap_ctx_match(buf + used, n - used, e->ctx_close.p, e->ctx_close.n, true))

@@ -1,7 +1,7 @@
 {
   "scope": "the experimental reconstruction engine (src/apply/apply.c, its addresses and splitter in src/apply/split.c), against the reference semantics Lifecycle.lean (A3 Phase 2, docs/design/mt-phase2-design.md § 7).",
   "files": {
-    "src/apply/apply.c": "a037e40a2648a38a801f615f97de8dde2d5d9d9c05bdca95e3cdb2d07bd04281",
+    "src/apply/apply.c": "2fe7cf5e966fd028e68bf4c5928e3621cd95fffb1078073367f7b8c80ca0a16a",
     "src/apply/split.c": "5d36bd98457282248ec25f89b6a381732d4d2b21da4586e859bd2f9ca068eab3"
   }
 }
