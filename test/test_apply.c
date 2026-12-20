@@ -1077,10 +1077,18 @@ static void test_scopes(void) {
     /* the context check passes, and is skipped (with a note) under an uncertain parent */
     e = ev(AP_OP_REPLACE_TEXT, "§ 1 (2) a)", "írásban", "levélben", 21000101, 1);
     e->has_ctx_open = e->has_ctx_close = true;
-    setb(&e->ctx_open, "A   tag");
+    setb(&e->ctx_open, "A tag");
     setb(&e->ctx_close, "nyilatkozik.");
     run(&st, 21001231);
     EXPECT(U(&st, "§ 1 (2) a)")->det && U(&st, "§ 1 (2) a)")->nnote == 0, "context holds");
+    cik_ap_state_free(&st);
+    reset();
+    /* no unrestricted white-space normalisation (A3 Phase 2.3 cgran): extra spaces refuse */
+    e = ev(AP_OP_REPLACE_TEXT, "§ 1 (2) a)", "írásban", "levélben", 21000101, 1);
+    e->has_ctx_open = true;
+    setb(&e->ctx_open, "A   tag");
+    run(&st, 21001231);
+    EXPECT(!U(&st, "§ 1 (2) a)")->det, "collapsed spaces are no context");
     cik_ap_state_free(&st);
     reset();
     ev(AP_OP_REPLACE_TEXT, "§ 1 (2) b)", "szóban", "x", 20991201, 1)->certain = false;
@@ -1102,6 +1110,26 @@ static const ap_chg *last_chg(const ap_node *u) {
  * a space matches; a break next to a hyphen or dash, a blank line, or a deleted space never
  * does; several admissible occurrences of a single-occurrence operation are refused; an
  * every-occurrence operation replaces them all; the byte-exact behaviour is kept otherwise. */
+/* The context check's comparison (A3 Phase 2.3 cgran): the layout equivalence and the
+ * rendering's trailing terminator, no other white-space tolerance. */
+static void test_ctx_match(void) {
+    const char *t = "A munkaviszony\nmegsz\xC5\xB1nik\na) a munkav\xC3\xA1llal\xC3\xB3 hal\xC3\xA1l\xC3\xA1val.\n";
+    size_t n = strlen(t);
+    EXPECT(cik_ap_ctx_match(t, n, "A munkaviszony", 14, false), "opening, byte for byte");
+    EXPECT(cik_ap_ctx_match(t, n, "A munkaviszony megsz\xC5\xB1nik", 22, false), "opening across a wrap");
+    EXPECT(cik_ap_ctx_match(t, n, "hal\xC3\xA1l\xC3\xA1val.", 12, true), "closing before the terminator");
+    EXPECT(!cik_ap_ctx_match(t, n, "A  munkaviszony", 15, false), "a doubled space is not collapsed");
+    EXPECT(!cik_ap_ctx_match(t, n, " A munkaviszony", 15, false), "leading white space is not skipped");
+    EXPECT(!cik_ap_ctx_match(t, n, "Amunkaviszony", 13, false), "no white space is deleted");
+    EXPECT(!cik_ap_ctx_match(t, n, "hal\xC3\xA1l\xC3\xA1val. ", 13, true), "the words' own trailing space counts");
+    const char *u = "a\n\nb c";
+    EXPECT(!cik_ap_ctx_match(u, strlen(u), "a b", 3, false), "a blank line is no word space");
+    const char *v = "munka-\nv\xC3\xA1llal\xC3\xB3";
+    EXPECT(!cik_ap_ctx_match(v, strlen(v), "munka- v\xC3\xA1llal\xC3\xB3", 14, false), "a hyphen keeps its line break");
+    EXPECT(!cik_ap_ctx_match(t, 3, "A munkaviszony", 14, false), "longer than the text");
+    EXPECT(cik_ap_ctx_match(t, n, "", 0, true), "empty words");
+}
+
 static void test_layout(void) {
     ap_occ r;
     const char *t = "A munkaerő-\nkölcsönzés és a második\nszakasz";
@@ -2125,6 +2153,7 @@ int main(void) {
     test_ranges();
     test_scopes();
     test_layout();
+    test_ctx_match();
     test_types();
     test_conflict();
     test_payload_bounds();

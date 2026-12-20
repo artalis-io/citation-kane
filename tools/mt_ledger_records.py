@@ -69,6 +69,30 @@ example 175. § (14) and 175. § (34)) stay in one group unless all of these hol
 Failing pairs are joined transitively; each component is one atomic group. The manifest records
 each group's candidates, their evidence and every pair's failing criteria.
 
+`--instruction provision` (correction 8, A3 Phase 2.3, docs/a3/mt-p23-cgran.md) is correction 6
+with each carrier provision located in the instrument's view (`view_layout`, `carrier_extent`):
+its section label "N. §" and paragraph label "(k)" at a line start outside every quotation, the
+paragraphs of the section numbered 1, 2, … with no words before the first, the quotation depth
+back at zero where each extent ends (an open quotation, a printing error, leaves its section
+unlocated; the next section is recognised by its number N = M + 1). A located extent is
+corroborated when the ledger's recorded carrier line (where.issue_line) occurs in the view only
+inside it. Two changes to the criteria:
+- C3 also holds when both carriers are located, corroborated and disjoint, every located payload
+  span lies inside its own carrier, and a carrier whose operations need words holds a quotation:
+  a carrier's quoted payload is part of the carrier, so separate carriers share none even when a
+  payload's head was not found (correction 6 joined such a carrier to every other one);
+- C6 no cross-reference: both carriers located and corroborated, and neither carrier's own words
+  (outside quotations and the amended act's bracketed context words) refer to a provision other
+  than the amended act's unit it names ("e §", or a "bekezdés", "pont", "alpont", "mondat" with
+  no section designation in its clause, not the definite "a bekezdés" taking up the unit just
+  named, nor a new unit introduced by "következő").
+Points of one paragraph stay one instruction (C5); every operation of one carrier stays in it.
+
+`--payload-carrier` (A3 Phase 2.3): a payload head that the rules above leave ambiguous is resolved
+only when exactly one occurrence, with its tail, lies inside the carrier provision's located and
+corroborated extent (a point's own extent for a point carrier); a single occurrence outside the
+extent is refused (`payload_carrier`). Recorded in the event's provenance (`carrier_position`).
+
 **Base fidelity (Phase 2.1 correction 4, off by default).** With `--fidelity WORDLEX`, each
 view a payload is read from is first corrected by `tools/mt_base_fidelity.py` (a space is
 inserted only where the PDF's word geometry and the lexicons agree; `--lexicon` is the frozen
@@ -88,7 +112,7 @@ event, always uncertain, with the blocker `conversion_refused` and its evidence.
 event records its conversion in `provenance.conversion`.
 
   tools/mt_ledger_records.py --ledger L --index INDEX --lexicon LEX --out EVENTS.jsonl --manifest M.json
-      [--labels view] [--instruction section|carrier|independent --base BASE.json]
+      [--labels view] [--instruction section|carrier|independent|provision --base BASE.json] [--payload-carrier]
       [--fidelity WORDLEX --fidelity-log LOG.json [--pdf-dir DIR]] [--types registered|typed]
   tools/mt_ledger_records.py --self-test
 """
@@ -172,10 +196,13 @@ def recover_label(view, vs, target):
             "after": "line start" if prev == "\n" else prev}
 
 
-def find_payload(view, head, tail, lex, evidence=None, sec=None, label=None):
+def find_payload(view, head, tail, lex, evidence=None, sec=None, label=None, extent=None):
     """Locate head..tail in the view, comparing with whitespace normalised. Returns (text, evidence).
     With `label` (an engine address), a missing label of that unit is recovered from the view
-    (correction 5); the evidence then has "label"."""
+    (correction 5); the evidence then has "label". With `extent` (the carrier provision's located
+    extent, --payload-carrier), a head the rules above leave ambiguous is resolved only when
+    exactly one occurrence, with its tail, lies inside the extent; a single occurrence outside it
+    is refused (`payload_carrier`)."""
     pos = []
     flat = []
     for i, ch in enumerate(view):
@@ -198,9 +225,27 @@ def find_payload(view, head, tail, lex, evidence=None, sec=None, label=None):
             hits2 = [x for x in hits if secre.search(f[max(0, x - 400):x]) and mtre.search(f[max(0, x - 400):x])]
             if len(hits2) == 1:
                 hits = hits2
+    by_carrier = None
+    if extent is not None:
+        allh = [m.start() for m in re.finditer(re.escape(h), f)]
+
+        def inside(x):
+            y = f.find(t, x)
+            return extent[0] <= pos[x] and y >= 0 and pos[y + len(t) - 1] < extent[1]
+        ins = [x for x in allh if inside(x)]
+        by_carrier = {"extent": list(extent), "occurrences": len(allh), "inside": len(ins),
+                      "rule_hits": len(hits)}
+        if len(hits) == 1 and not inside(hits[0]):
+            return None, {"code": "payload_carrier", "evidence": dict(by_carrier, head=head,
+                                                                      note="the only occurrence lies outside the carrier")}
+        if len(hits) != 1 and len(ins) == 1:
+            hits = ins
+            by_carrier["resolved"] = True
     if len(hits) != 1:
-        return None, {"code": "payload_head", "evidence": {"head": head, "occurrences": len(hits),
-                                                           "instruction": instruction_words(evidence)}}
+        ev = {"head": head, "occurrences": len(hits), "instruction": instruction_words(evidence)}
+        if by_carrier is not None:
+            ev["carrier"] = by_carrier
+        return None, {"code": "payload_head", "evidence": ev}
     s = hits[0]
     e = f.find(t, s)
     if e < 0 or e - s > 40000:
@@ -219,7 +264,10 @@ def find_payload(view, head, tail, lex, evidence=None, sec=None, label=None):
         if lab:
             ev["evidence"]["label"] = lab
         return None, ev
-    return text, dict({"span": [vs, ve]}, **({"label": lab} if lab else {}))
+    out = dict({"span": [vs, ve]}, **({"label": lab} if lab else {}))
+    if by_carrier and by_carrier.get("resolved"):
+        out["carrier_position"] = by_carrier
+    return text, out
 
 
 def render_simple(raw, lex):
@@ -443,12 +491,20 @@ def carrier_unit(carrier):
     return "§ " + (m.group(1) or m.group(2)) + (" " + m.group(3) if m.group(3) else "")
 
 
-def candidate(carrier, entries, cont):
+def candidate(carrier, entries, cont, cx=None):
     """One candidate unit's evidence. entries: dicts with ledger, entry (the ledger object),
-    events (ids, certain, blockers codes, effective), spans ([file, start, end])."""
+    events (ids, certain, blockers codes, effective), spans ([file, start, end]). cx (correction
+    8): the carrier provisions' located extents by ledger id."""
     c = {"carrier": carrier, "instruction_unit": carrier_unit(carrier), "ledger": [], "targets": [],
          "unresolved": [], "ranges": [], "spans": [], "payload_blockers": [], "dates": [],
          "time_unresolved": [], "uncertain": []}
+    if cx is not None:
+        exs = [cx.get(x["ledger"]) or {"error": "no extent"} for x in entries]
+        spans = {tuple(e["span"]) if "span" in e else None for e in exs}
+        c["extent"] = exs[0] if len(spans) == 1 else {"error": "entries of one carrier located apart"}
+        c["needs_quotation"] = any(
+            x["entry"].get("new_text_head") or x["entry"].get("operation") in ("REENACT", "INSERT", "REPLACE_TITLE")
+            for x in entries)
     for x in entries:
         o = x["entry"]
         ts = effect_targets(o)
@@ -480,8 +536,37 @@ def related(a, b, cont):
     return ca is not None and cb is not None and (canon(a) in cb or canon(b) in ca)
 
 
-def pair_criteria(A, B, cont):
-    """The five criteria for keeping candidates A and B in separate groups. Each: holds, evidence."""
+def located(X):
+    e = X.get("extent") or {}
+    return "span" in e and e.get("corroborated") is True
+
+
+def structural_payload(A, B):
+    """Correction 8's C3: the payload of each carrier lies inside its own located extent, so two
+    carriers whose extents are disjoint share none, whether or not a payload's head was found:
+    both extents located and corroborated, disjoint in one view, every located payload span inside
+    its own carrier's extent, and a carrier whose operations need words holds a quotation."""
+    if not (located(A) and located(B)):
+        return False, "extent not located"
+    ea, eb = A["extent"], B["extent"]
+    if ea["view"] != eb["view"]:
+        return False, "extents in different views"
+    if not (ea["span"][1] <= eb["span"][0] or eb["span"][1] <= ea["span"][0]):
+        return False, "extents overlap"
+    for X in (A, B):
+        ex = X["extent"]
+        for sp in X["spans"]:
+            f, a, b = sp["span"]
+            if f != ex["view"] or a < ex["span"][0] or b > ex["span"][1]:
+                return False, f"payload span outside its carrier ({X['carrier']})"
+        if X.get("needs_quotation") and not ex.get("quotations"):
+            return False, f"no quotation in the carrier ({X['carrier']})"
+    return True, "disjoint carrier extents"
+
+
+def pair_criteria(A, B, cont, provision=False):
+    """The five criteria for keeping candidates A and B in separate groups (six with
+    --instruction provision: C3 may hold structurally, and C6). Each: holds, evidence."""
     out = {}
     rel = [[a, b] for a in A["targets"] for b in B["targets"] if related(a, b, cont)]
     out["C1_disjoint_effects"] = {"holds": not rel, "evidence": {"related_targets": rel,
@@ -496,15 +581,24 @@ def pair_criteria(A, B, cont):
     pb = A["payload_blockers"] + B["payload_blockers"]
     out["C3_no_shared_payload"] = {"holds": not so and not pb,
                                    "evidence": {"span_overlaps": so, "payload_blockers": pb}}
+    if provision and not out["C3_no_shared_payload"]["holds"] and not so:
+        ok, why = structural_payload(A, B)
+        out["C3_no_shared_payload"]["evidence"]["structural"] = why
+        out["C3_no_shared_payload"]["holds"] = ok
     tu = A["time_unresolved"] + B["time_unresolved"]
     out["C4_commencement_established"] = {"holds": not tu, "evidence": {"time_unresolved": tu}}
     ia, ib = A["instruction_unit"], B["instruction_unit"]
     out["C5_complete_instructions"] = {"holds": ia is not None and ib is not None and ia != ib,
                                        "evidence": {"instruction_units": [ia, ib]}}
+    if provision:
+        refs = {X["carrier"]: (X.get("extent") or {}).get("cross_references") for X in (A, B)}
+        out["C6_no_cross_reference"] = {
+            "holds": located(A) and located(B) and not any(refs.values()),
+            "evidence": {"located": [located(A), located(B)], "cross_references": refs}}
     return out
 
 
-def group_independent(cands, cont):
+def group_independent(cands, cont, provision=False):
     """Union of the candidates whose pair fails any criterion. Returns (components as lists of
     candidate indexes in input order, failing pairs with evidence, number of pairs that hold)."""
     n = len(cands)
@@ -518,7 +612,7 @@ def group_independent(cands, cont):
     fails, held = [], 0
     for i in range(n):
         for j in range(i + 1, n):
-            cr = pair_criteria(cands[i], cands[j], cont)
+            cr = pair_criteria(cands[i], cands[j], cont, provision)
             bad = {k: v["evidence"] for k, v in cr.items() if not v["holds"]}
             if bad:
                 fails.append({"pair": [cands[i]["carrier"], cands[j]["carrier"]], "failing": bad})
@@ -531,6 +625,210 @@ def group_independent(cands, cont):
     return sorted(comps.values()), fails, held
 
 
+# ---- correction 8 (A3 Phase 2.3, cgran): carrier provisions located in the instrument's view ----
+#
+# A carrier provision (a paragraph of the amending section, or the section itself when it has no
+# paragraphs) is located in the instrument's view by its structure alone: its section's label
+# "N. §" and its paragraph label "(k)" at a line start outside every quotation („ … ”), the
+# paragraph labels of the section running 1, 2, … with no label twice, no words between the
+# section label and its first paragraph (no opening formula shared by the paragraphs), and the
+# quotation depth back at zero where the extent ends. Its extent runs to the next paragraph or
+# section label. Everything an extent establishes is recorded; anything else leaves it unknown.
+
+SECTION_LABEL = re.compile(r"(?m)^(\d+)(/[A-Z])?\. §")
+# A label at a line start followed by a lower-case word is a wrapped reference ("(3) bekezdéssel"),
+# never a label (a paragraph or point opens with its own words); a wrong exclusion or inclusion
+# breaks the consecutive sequence the layout requires, so it leaves the section unlocated.
+LOWER = "a-záéíóöőúüű"
+PARA_LABEL = re.compile(r"(?m)^\((\d+[a-z]?)\)(?![ \t]*[" + LOWER + r"])")
+POINT_LABEL = re.compile(r"(?m)^([a-z]{1,2})\)(?![ \t]*(?:pont|alpont))")
+
+
+def consecutive(labs):
+    """Paragraph labels 1, 2, 3, … (an inserted "3a" may follow 3; a run of letters continues)."""
+    if not labs or labs[0] != "1":
+        return False
+    for x, y in zip(labs, labs[1:]):
+        (a, sa), (b, sb) = lkey(x), lkey(y)
+        if not ((b == a + 1 and sb == "") or (b == a and sb and (sa == "" and sb == "a" or
+                                                              sa and ord(sb) == ord(sa) + 1))):
+            return False
+    return True
+OPEN_Q, CLOSE_Q = "„", "”"
+
+
+def view_layout(view):
+    """Sections, paragraphs and points at quotation depth zero. The depth is counted from each
+    accepted section label: a label "N. §" at a line start is a section label when the depth
+    counted since the previous section label is zero, or, when it is not (a quotation left open,
+    a printing error), when N continues the previous label's number (N = M + 1) - the previous
+    section is then unlocated. Returns {"sections": {label: {"span", "paragraphs", "points",
+    "error"}}, "duplicates", "depth"} (depth: bytearray, the depth before each character)."""
+    cands = {m.start(): m for m in SECTION_LABEL.finditer(view)}
+    dep = bytearray(len(view) + 1)
+    d, prev, starts, broken = 0, None, [], set()
+    for i, ch in enumerate(view):
+        m = cands.get(i)
+        if m is not None:
+            lab = m.group(1) + (m.group(2) or "")
+            if d == 0:
+                starts.append((lab, i, m.end()))
+                prev = lab
+            elif prev is not None and m.group(2) is None and re.fullmatch(r"\d+", prev) \
+                    and int(m.group(1)) == int(prev) + 1:
+                broken.add(prev)
+                starts.append((lab, i, m.end()))
+                prev, d = lab, 0
+        dep[i] = min(d, 255)
+        if ch == OPEN_Q:
+            d += 1
+        elif ch == CLOSE_Q and d > 0:
+            d -= 1
+    dep[len(view)] = min(d, 255)
+    secs, dup = {}, []
+    for k, (lab, s0, s1) in enumerate(starts):
+        end = starts[k + 1][1] if k + 1 < len(starts) else len(view)
+        if lab in secs:
+            dup.append(lab)
+            secs[lab]["error"] = "section label twice"
+            continue
+        x = {"span": [s0, end], "paragraphs": None, "points": None,
+             "error": "quotation open at the end of an extent" if lab in broken else None}
+        body = view[s1:end]
+        paras = []
+        m1 = re.match(r"[ \t]*\((\d+[a-z]?)\)", body)
+        if m1:
+            paras.append((m1.group(1), s1 + m1.start(1) - 1))
+        for m in PARA_LABEL.finditer(view, s1, end):
+            if dep[m.start()] == 0:
+                paras.append((m.group(1), m.start()))
+        if paras:
+            labs = [p[0] for p in paras]
+            if not m1:
+                x["error"] = x["error"] or "words before the first paragraph"
+            elif not consecutive(labs):
+                x["error"] = x["error"] or "paragraph labels out of sequence"
+            else:
+                x["paragraphs"] = {}
+                for i, (q, ps) in enumerate(paras):
+                    pe = paras[i + 1][1] if i + 1 < len(paras) else end
+                    x["paragraphs"][q] = [ps, pe]
+        units = list((x["paragraphs"] or {"": x["span"]}).items())
+        x["points"] = {}
+        for q, (ps, pe) in units:
+            pts = [(m.group(1), m.start()) for m in POINT_LABEL.finditer(view, ps, pe) if dep[m.start()] == 0]
+            seq = [p[0] for p in pts]
+            if pts and seq == [chr(ord("a") + i) for i in range(len(seq))]:
+                for i, (pl, pps) in enumerate(pts):
+                    x["points"][(q, pl)] = [pps, pts[i + 1][1] if i + 1 < len(pts) else pe]
+        if x["error"] is None:
+            for sp in ([x["span"]] + list((x["paragraphs"] or {}).values())):
+                if dep[sp[1]] != 0:
+                    x["error"] = "quotation open at the end of an extent"
+                    break
+        secs[lab] = x
+    return {"sections": secs, "duplicates": dup, "depth": dep}
+
+
+CARRIER = re.compile(r"^(?:§\s*(\d+(?:/[A-Z])?)|(\d+(?:/[A-Z])?)\.\s*§)(?:\s*\((\d+[a-z]?)\))?(?:\s*([a-z]{1,2})\))?")
+
+
+def carrier_extent(layout, carrier, point=False):
+    """The carrier provision's extent: {"unit", "span", "level"} or {"unit", "error"}. With
+    point, a carrier naming a point is located at the point (payload location only; atomicity
+    stays at the paragraph, criterion C5)."""
+    unit = carrier_unit(carrier)
+    if unit is None:
+        return {"unit": None, "error": "carrier not parseable"}
+    m = CARRIER.match(norm(carrier))
+    seclab, para, pt = m.group(1) or m.group(2), m.group(3), m.group(4)
+    sec = layout["sections"].get(seclab)
+    if sec is None:
+        return {"unit": unit, "error": "section not found at quotation depth zero"}
+    if sec["error"]:
+        return {"unit": unit, "error": sec["error"]}
+    if para is not None and sec["paragraphs"] is None:
+        return {"unit": unit, "error": "the section has no paragraphs"}
+    if para is not None and para not in sec["paragraphs"]:
+        return {"unit": unit, "error": "paragraph not found"}
+    if point and pt is not None:
+        sp = sec["points"].get((para or "", pt))
+        if sp is None:
+            return {"unit": unit, "error": "point not found"}
+        return {"unit": unit + f" {pt})", "span": list(sp), "level": "point"}
+    if para is None:
+        return {"unit": unit, "span": list(sec["span"]), "level": "section"}
+    return {"unit": unit, "span": list(sec["paragraphs"][para]), "level": "paragraph"}
+
+
+XREF_WORD = re.compile(r"\b(bekezdés\w*|pont\w*|alpont\w*|mondat\w*)|\be (?=§|bekezdés|pont)")
+
+
+def own_words(view, dep, span):
+    """The carrier's own words: its extent outside every quotation (each quotation one space) and
+    outside the amended act's context words, which the gazette prints in square brackets at
+    quotation depth zero ("[Munkában töltött időnek minősül …]")."""
+    out = []
+    br = 0
+    for i in range(span[0], span[1]):
+        ch = view[i]
+        if dep[i] != 0:
+            continue
+        if ch == "[":
+            br += 1
+            out.append(" ")
+        elif ch == "]" and br:
+            br -= 1
+        elif br:
+            continue
+        elif ch == OPEN_Q:
+            out.append(" ")
+        elif ch != CLOSE_Q:
+            out.append(ch)
+    return re.sub(r"\s+", " ", "".join(out)).strip()
+
+
+def cross_references(words):
+    """References in a carrier's own words to a provision other than the amended act's unit it
+    names: "e §", "e bekezdés", "e pont", and every "bekezdés", "pont", "alpont" or "mondat" that
+    does not designate a unit of the amended act. It designates one when its clause (back to a
+    comma, semicolon, colon or full stop that ends no number) holds a section designation
+    ("N. §", or "a §" taking up the section just named), when it is the definite "a bekezdés"
+    or "a pont" taking up the unit just named, or when "következő" introduces it with its new
+    label (an inserted unit)."""
+    refs = []
+    for m in XREF_WORD.finditer(words):
+        ctx = words[max(0, m.start() - 40):m.end() + 10]
+        if m.group(1) is None:
+            refs.append(ctx)
+            continue
+        pre = words[:m.start()]
+        cuts = [pre.rfind(c) for c in ",;:"] + [mm.start() for mm in re.finditer(r"(?<!\d)\.(?!\s*§)", pre)]
+        clause = pre[max(cuts) + 1:]
+        if re.search(r"\d+(?:/[A-Z])?\.\s*§|\ba §", clause):
+            continue
+        if re.search(r"\baz? $", pre) or re.search(r"következő (?:\(\d+[a-z]?\) |[a-z]{1,2}\) )?$", pre):
+            continue
+        refs.append(ctx)
+    return refs
+
+
+def corr_norm(s):
+    """Line comparison for corroboration: white space normalised and the 2012 issues' Latin-1
+    stand-ins for ő and ű (õ, û) read as those letters."""
+    return norm(s).translate(str.maketrans("õÕûÛ", "őŐűŰ"))
+
+
+def quotes_in(view, dep, span):
+    return sum(1 for i in range(span[0], span[1]) if view[i] == OPEN_Q and dep[i] == 0)
+
+
+def line_at(view, k):
+    a = view.rfind("\n", 0, k) + 1
+    b = view.find("\n", k)
+    return view[a:b if b >= 0 else len(view)]
+
+
 def to_original(ins, k):
     """A character offset of a corrected view in the original view: the inserted spaces before it
     (ins: their sorted offsets in the corrected string) are subtracted."""
@@ -538,10 +836,63 @@ def to_original(ins, k):
 
 
 def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None, annul_words="whole",
-          fid=None, types="registered"):
+          fid=None, types="registered", payload_carrier=False):
     """Ledger to engine events. Returns (events, annotations, extra manifest fields). fid: the
-    base fidelity layer's state (--fidelity), or None."""
+    base fidelity layer's state (--fidelity), or None. payload_carrier: --payload-carrier."""
     views = {}
+    layouts, issues, vlines = {}, {}, {}
+
+    def load_view(vf):
+        if vf not in views:
+            if fid is None:
+                views[vf] = open(vf, encoding="utf-8", newline="").read()
+            else:
+                pdf = os.path.join(fid["pdf_dir"], os.path.basename(os.path.dirname(vf)) + ".pdf")
+                fixed, fev = fid["detect"](vf, pdf)
+                views[vf] = fixed.decode("utf-8")
+                raw = open(vf, "rb").read()
+                # inserted spaces as character offsets of the corrected string
+                fid["ins"][vf] = [len(raw[:o].decode("utf-8")) + k
+                                  for k, o in enumerate(fev["map"]["inserted_at"])]
+                fid["views"][vf] = fev
+        return views[vf]
+
+    def extent_of(o, lid, point=False):
+        """The carrier provision's located extent, corroborated by the ledger's recorded carrier
+        line (where.issue_line in issue_text): that line's words occur as a line of the view, and
+        every such line lies inside the extent."""
+        inst = o["instrument"]
+        if inst not in idx or "file" not in idx[inst]:
+            return {"error": "no view"}
+        vf = os.path.join(vdir, idx[inst]["file"])
+        view = load_view(vf)
+        if vf not in layouts:
+            layouts[vf] = view_layout(view)
+        ex = dict(carrier_extent(layouts[vf], o["carrier"], point), view=idx[inst]["file"])
+        if "span" not in ex:
+            return ex
+        w = o.get("where") or {}
+        it, il = o.get("issue_text"), w.get("issue_line")
+        if not (it and il and os.path.exists(it)):
+            ex["corroborated"] = False
+            ex["corroboration"] = "no recorded carrier line"
+            return ex
+        if it not in issues:
+            issues[it] = open(it, encoding="utf-8").read().split("\n")
+        rec = corr_norm(issues[it][il - 1]) if 0 < il <= len(issues[it]) else ""
+        if vf not in vlines:
+            offs, k = [], 0
+            for ln in view.split("\n"):
+                offs.append((k, corr_norm(ln)))
+                k += len(ln) + 1
+            vlines[vf] = offs
+        occ = [k for k, ln in vlines[vf] if rec and ln == rec]
+        first = view.rfind("\n", 0, ex["span"][0]) + 1   # the line the extent starts on ("N. § (1) …")
+        inside = [k for k in occ if first <= k < ex["span"][1]]
+        ex["corroborated"] = bool(occ) and len(inside) == len(occ)
+        ex["corroboration"] = {"issue_line": il, "recorded": rec[:120], "view_lines": len(occ),
+                               "inside_extent": len(inside)}
+        return ex
     det = {}
     for s in L.get("second_order_reaching", []):
         d = DATE.search(s.get("commences") or "")
@@ -592,7 +943,7 @@ def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None, ann
             op = "REPEAL_TEXT"
             words_annul = {"ledger_operation": "ANNUL", "scope": o.get("scope"), "words": o.get("old_text")}
         pre = inst == "TV/2012/86" and "lép hatályba" in (o.get("evidence") or "")
-        new, spans, lab, vrel, pay = None, [], None, None, None
+        new, spans, lab, vrel, pay, cpos = None, [], None, None, None, None
         if op in ("REENACT", "INSERT", "REPLACE_TITLE") or (op == "REPLACE_TEXT" and o.get("new_text_head")):
             head, tail = o.get("new_text_head") or "", o.get("new_text_tail") or ""
             if op == "REPLACE_TEXT" and norm(head) == norm(tail):
@@ -600,24 +951,19 @@ def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None, ann
             else:
                 key = inst
                 vf = os.path.join(vdir, idx[key]["file"]) if key in idx else None
-                if vf and vf not in views:
-                    if fid is None:
-                        views[vf] = open(vf, encoding="utf-8", newline="").read()
-                    else:
-                        pdf = os.path.join(fid["pdf_dir"], os.path.basename(os.path.dirname(vf)) + ".pdf")
-                        fixed, fev = fid["detect"](vf, pdf)
-                        views[vf] = fixed.decode("utf-8")
-                        raw = open(vf, "rb").read()
-                        # inserted spaces as character offsets of the corrected string
-                        fid["ins"][vf] = [len(raw[:o].decode("utf-8")) + k
-                                          for k, o in enumerate(fev["map"]["inserted_at"])]
-                        fid["views"][vf] = fev
+                if vf:
+                    load_view(vf)
                 if vf:
                     vrel = idx[key]["file"]
                     msec = re.match(r"§\s*(\d+(?:/[A-Z])?)", norm(o["mt_unit"]))
                     want = target_of(o["mt_unit"]) if labels == "view" and op in ("REENACT", "INSERT") else None
+                    pext = None
+                    if payload_carrier:
+                        cex = extent_of(o, lid, point=True)
+                        if "span" in cex and cex.get("corroborated"):
+                            pext = cex["span"]
                     new, ev = find_payload(views[vf], head, tail, lex, o.get("evidence"),
-                                           msec.group(1) if msec else None, want)
+                                           msec.group(1) if msec else None, want, pext)
                     if new is None:
                         blockers.append(dict(ev, evidence=dict(ev["evidence"], ledger=lid)))
                         sp = ev["evidence"].get("span")
@@ -630,6 +976,7 @@ def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None, ann
                             (ev if "span" in ev else ev["evidence"])["span_original"] = orig
                             pay = {"view": vf, "span": sp, "span_original": orig}
                     lab = ev.get("label") if new is not None else None
+                    cpos = ev.get("carrier_position") if new is not None else None
                     if lab and fid is not None:
                         # the label was found in the corrected view: its span in the original file
                         cs = lab["char_span"]
@@ -657,6 +1004,8 @@ def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None, ann
                     "commences": com, "determination": prov_time}
             if lab:
                 prov["label_recovered"] = lab
+            if cpos:
+                prov["carrier_position"] = cpos
             if words_annul:
                 prov["annulment_of_words"] = words_annul
             if fid is not None:
@@ -674,16 +1023,40 @@ def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None, ann
                 "certain": not blockers, "blockers": blockers,
                 "provenance": prov})
         side[lid] = {"ledger": lid, "entry": o, "group": f"{inst}#{group}", "spans": spans}
+        if instruction == "provision":
+            side[lid]["extent"] = extent_of(o, lid)
     extra = {}
     if labels == "view":
         extra["labels_recovered"] = recovered
-    if instruction == "independent":
-        extra["grouping"] = regroup(events, side, cont)
+    if payload_carrier:
+        extra["payload_carrier"] = [
+            {"event": e["id"], "carrier": e["provenance"]["carrier"],
+             **({"resolved": e["provenance"]["carrier_position"]} if "carrier_position" in e["provenance"] else {}),
+             **{b["code"]: b["evidence"] for b in e["blockers"] if b["code"] in ("payload_head", "payload_carrier")}}
+            for e in events[1:] if "carrier_position" in e["provenance"] or
+            any(b["code"] in ("payload_head", "payload_carrier") for b in e["blockers"])]
+    if instruction in ("independent", "provision"):
+        cx = None
+        if instruction == "provision":
+            cx = {}
+            for lid, x in side.items():
+                ex = x["extent"]
+                if "span" in ex:
+                    view = views[os.path.join(vdir, ex["view"])]
+                    dep = layouts[os.path.join(vdir, ex["view"])]["depth"]
+                    words = own_words(view, dep, ex["span"])
+                    cx[lid] = dict({k: v for k, v in ex.items()}, own_words=words[:300],
+                                   cross_references=cross_references(words),
+                                   quotations=quotes_in(view, dep, ex["span"]))
+                else:
+                    cx[lid] = ex
+        extra["grouping"] = regroup(events, side, cont, cx)
     return events, annotations, extra
 
 
-def regroup(events, side, cont):
-    """Correction 6 over the built events: rename each event's instruction to its component."""
+def regroup(events, side, cont, cx=None):
+    """Correction 6 (correction 8 with cx: --instruction provision) over the built events: rename
+    each event's instruction to its component."""
     by = {}
     for e in events[1:]:
         lid = e["provenance"]["ledger"]
@@ -698,14 +1071,14 @@ def regroup(events, side, cont):
     name, record = {}, []
     for g, cs in by.items():
         carriers = list(cs)
-        cands = [candidate(c, cs[c], cont) for c in carriers]
+        cands = [candidate(c, cs[c], cont, cx) for c in carriers]
         if len(cands) == 1:
             record.append({"group": g, "decision": "single candidate", "candidates": cands,
                            "components": [[carriers[0]]], "instructions": [g]})
             for x in cs[carriers[0]]:
                 name[x["ledger"]] = g
             continue
-        comps, fails, held = group_independent(cands, cont)
+        comps, fails, held = group_independent(cands, cont, cx is not None)
         inst = g.split("#")[0]
         names = []
         for comp in comps:
@@ -725,7 +1098,8 @@ def regroup(events, side, cont):
                        "pairs_independent": held, "pairs_failing": fails,
                        "failing_by_criterion": {k: sum(k in f["failing"] for f in fails) for k in (
                            "C1_disjoint_effects", "C2_no_shared_designation", "C3_no_shared_payload",
-                           "C4_commencement_established", "C5_complete_instructions")}})
+                           "C4_commencement_established", "C5_complete_instructions")
+                           + (("C6_no_cross_reference",) if cx is not None else ())}})
     for e in events[1:]:
         e["instruction"] = name[e["provenance"]["ledger"]]
     return record
@@ -804,6 +1178,61 @@ def self_test():
     assert comps == [[0, 1], [2]] and held == 2, (comps, fails, held)
     comps, _, _ = group_independent([A, B, cand("§ 5 (3)", "§ 1 (2)", 3)], cont)
     assert comps == [[0, 1, 2]], comps
+    # -- correction 8: carrier provisions located in the view
+    v8 = ("174. § Az Mt. 2. §-a helyébe a következő rendelkezés lép:\n„2. § Más „idézet.”\n"
+          "175. § (1) Az Mt. 163. § (2) bekezdése helyébe a következő rendelkezés lép, a § a következő\n"
+          "(3) bekezdéssel egészül ki:\n„(2) Első.\n(3) Második.”\n"
+          "(2) Az Mt. 228. §-a a következő (5) bekezdéssel egészül ki:\n„(5) Kötbér irányadó.”\n"
+          "(3) Az Mt. 229. §-a a következő (8) bekezdéssel egészül ki:\n„(8) Kötbér irányadó.”\n"
+          "(4) Az (2) bekezdésben foglalt szöveggel egészül ki az Mt. 230. §-a is.\n"
+          "176. § Az Mt.\na) 9. §-ában a „x” szövegrész helyébe a „y”,\nb) 10. §-ában a „z” szövegrész helyébe a „w”\nszöveg lép.\n")
+    lay = view_layout(v8)
+    assert lay["sections"]["174"]["error"] == "quotation open at the end of an extent", lay["sections"]["174"]
+    s175 = lay["sections"]["175"]                                      # recovered after the open quotation
+    assert s175["error"] is None and list(s175["paragraphs"]) == ["1", "2", "3", "4"], s175  # "(3) bekezdéssel": no label
+    e2 = carrier_extent(lay, "§ 175 (2)")
+    assert v8[e2["span"][0]:].startswith("(2) Az Mt. 228.") and v8[e2["span"][1]:].startswith("(3) Az Mt. 229."), e2
+    assert carrier_extent(lay, "§ 174")["error"] == "quotation open at the end of an extent"
+    assert carrier_extent(lay, "§ 175 (9)")["error"] == "paragraph not found"
+    eb = carrier_extent(lay, "176. § b)", point=True)
+    assert eb["level"] == "point" and v8[eb["span"][0]:eb["span"][1]].startswith("b) 10."), eb
+    assert carrier_extent(lay, "176. § b)")["level"] == "section"       # atomicity stays at the section
+    dep = lay["depth"]
+    assert cross_references(own_words(v8, dep, carrier_extent(lay, "§ 175 (1)")["span"])) == []
+    assert cross_references(own_words(v8, dep, e2["span"])) == []
+    assert cross_references(own_words(v8, dep, carrier_extent(lay, "§ 175 (4)")["span"])), "a sibling reference"
+    assert cross_references("Az Mt. 5. §-a e § (1) bekezdése szerint") != []
+    assert cross_references(own_words("[Az (1) bekezdés alkalmazásában] Az Mt. 3. §-a", bytearray(60), [0, 46])) == []
+    t, ev = find_payload(v8, "Kötbér irányadó.", "Kötbér irányadó.", {})
+    assert t is None and ev["code"] == "payload_head", ev                 # ambiguous without the carrier
+    e3 = carrier_extent(lay, "§ 175 (3)")
+    t, ev = find_payload(v8, "Kötbér irányadó.", "Kötbér irányadó.", {}, extent=e3["span"])
+    assert t == "Kötbér irányadó." and ev["carrier_position"]["inside"] == 1 and ev["span"][0] > e3["span"][0], ev
+    t, ev = find_payload(v8, "2. § Más", "Más", {}, extent=e3["span"])
+    assert t is None and ev["code"] == "payload_carrier", ev              # the only occurrence lies elsewhere
+    t, ev = find_payload(v8, "2. § Más", "Más", {})
+    assert t == "2. § Más"                                                # off by default
+
+    def cand8(carrier, unit, n, ext, refs=(), codes=(), spans=()):
+        c = cand(carrier, unit, n, certain=not codes, codes=codes, spans=spans)
+        c["extent"] = dict(ext, corroborated=True, view="v", quotations=1, cross_references=list(refs))
+        c["needs_quotation"] = True
+        return c
+    P = cand8("§ 175 (2)", "§ 1 (1)", 1, e2, spans=[("v", e2["span"][0] + 5, e2["span"][0] + 9)])
+    Q = cand8("§ 175 (3)", "§ 3", 2, e3, codes=["payload_head"])
+    assert failing(P, Q) == ["C3_no_shared_payload"]                    # correction 6 joins them
+    pc = pair_criteria(P, Q, cont, True)
+    assert all(v["holds"] for v in pc.values()), pc                     # disjoint carriers: split
+    assert not pair_criteria(P, cand8("§ 175 (3)", "§ 3", 2, e2, codes=["payload_head"]), cont, True)[
+        "C3_no_shared_payload"]["holds"]                                 # one extent: shared
+    assert not pair_criteria(P, cand8("§ 175 (3)", "§ 3", 2, e3, refs=["az (1) bekezdés"]), cont, True)[
+        "C6_no_cross_reference"]["holds"]
+    Qn = dict(Q, extent={"error": "paragraph not found"})
+    pn = pair_criteria(P, Qn, cont, True)
+    assert not pn["C3_no_shared_payload"]["holds"] and not pn["C6_no_cross_reference"]["holds"]
+    Po = cand8("§ 175 (2)", "§ 1 (1)", 1, e2, spans=[("v", e3["span"][0] + 5, e3["span"][0] + 9)])
+    assert not pair_criteria(Po, Q, cont, True)["C3_no_shared_payload"]["holds"]  # a span outside its carrier
+    assert corr_norm("bekezdése a következõ szöveggel") == "bekezdése a következő szöveggel"
     # -- build: both corrections on a synthetic ledger and view
     with tempfile.TemporaryDirectory() as d:
         os.makedirs(os.path.join(d, "i"))
@@ -891,9 +1320,14 @@ def main():
     ap.add_argument("--lexicon")
     ap.add_argument("--out")
     ap.add_argument("--manifest")
-    ap.add_argument("--instruction", choices=("section", "carrier", "independent"), default="section",
+    ap.add_argument("--instruction", choices=("section", "carrier", "independent", "provision"), default="section",
                     help="atomic group: the carrier section (registered), the carrier unit (a post-hoc "
-                         "variant) or the carrier units whose independence is established (correction 6)")
+                         "variant), the carrier units whose independence is established (correction 6), or "
+                         "correction 6 with the carrier provisions located in the view (correction 8, A3 "
+                         "Phase 2.3): structural no-shared-payload and no cross-reference")
+    ap.add_argument("--payload-carrier", action="store_true",
+                    help="resolve an ambiguous payload head only from the carrier provision's located and "
+                         "corroborated extent; refuse a single occurrence outside it (A3 Phase 2.3)")
     ap.add_argument("--labels", choices=("off", "view"), default="off",
                     help="recover a unit label the ledger's head starts after from the view (correction 5)")
     ap.add_argument("--annul-words", choices=("whole", "text"), default="whole",
@@ -918,8 +1352,8 @@ def main():
         return
     if not (a.ledger and a.index and a.lexicon and a.out and a.manifest):
         ap.error("--ledger, --index, --lexicon, --out and --manifest are required")
-    if a.instruction == "independent" and not a.base:
-        ap.error("--instruction independent needs --base")
+    if a.instruction in ("independent", "provision") and not a.base:
+        ap.error(f"--instruction {a.instruction} needs --base")
     if a.types == "typed" and a.annul_words == "text":
         ap.error("--annul-words text and --types typed are two mappings of one annulment; use one")
     check_table()
@@ -941,7 +1375,7 @@ def main():
         idx[x["key"]] = x
     cont = containers(json.load(open(a.base))["units"]) if a.base else None
     events, annotations, extra = build(L, idx, os.path.dirname(a.index), lex, a.instruction, a.labels, cont,
-                                       a.annul_words, fid, a.types)
+                                       a.annul_words, fid, a.types, a.payload_carrier)
     regime = None
     if a.commencement == "sections":
         import sys
@@ -970,6 +1404,8 @@ def main():
                       "uncertain": sum(not e["certain"] for e in events)}}
     if a.labels != "off":
         man["labels"] = a.labels
+    if a.payload_carrier:
+        man["payload_carrier_flag"] = True
     if regime is not None:
         man["commencement"] = {"mode": "sections", "status": regime["status"], "regime": regime.get("regime"),
                                "reason": regime.get("reason"), "evidence": regime["evidence"]}

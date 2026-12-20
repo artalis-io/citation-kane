@@ -161,7 +161,13 @@
       "inert_trEv_unchanged",
       "precommence_no_resurrection",
       "fcov_keeps_force_open",
-      "held_commence_force_open"
+      "held_commence_force_open",
+      "tryG_append",
+      "tryG_applied_irrel",
+      "estepG_frame_u",
+      "split_preserves_det",
+      "split_held_exact",
+      "split_held_spares"
     ],
     "axiom_free": [
       "oneTable0",

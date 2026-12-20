@@ -1473,25 +1473,21 @@ static bool reads_det(const ap_state *st, const ap_uop *o) {
     return true;
 }
 
-static size_t norm_ws(const char *s, size_t n, char *out) {
-    size_t o = 0;
-    bool sp = false;
-    for (size_t i = 0; i < n; i++) {
-        if (is_ws(s[i])) {
-            sp = o > 0;
-            continue;
-        }
-        if (sp)
-            out[o++] = ' ';
-        sp = false;
-        out[o++] = s[i];
-    }
-    return o;
+/* The context check's comparison (A3 Phase 2.3 cgran; it replaces an unrestricted white-space
+ * normalisation): the words match the start (closing: the end) of the parent's text after its
+ * label up to the layout equivalence of formal/match (`lay_at`) and nothing else. The only white
+ * space outside the comparison is the rendering's trailing terminator, the white space after the
+ * parent's last word; no other white space is removed, collapsed or skipped, on either side. */
+bool cik_ap_ctx_match(const char *t, size_t n, const char *w, size_t wn, bool closing) {
+    if (closing)
+        while (n && is_ws(t[n - 1]))
+            n--;
+    return wn <= n && lay_at(t, closing ? n - wn : 0, w, wn);
 }
 
 /* The context check (C only): the parent's text, after its label, starts with the opening
- * words and ends with the closing words, white space normalised. 1 holds, 0 fails, -1 the
- * parent is uncertain (skipped), -2 out of memory. */
+ * words and ends with the closing words (cik_ap_ctx_match). 1 holds, 0 fails, -1 the parent is
+ * uncertain (skipped), -2 out of memory. */
 static int context_check(const ap_state *st, const ap_uop *o) {
     const ap_event *e = o->e;
     if (!e->has_ctx_open && !e->has_ctx_close)
@@ -1503,8 +1499,7 @@ static int context_check(const ap_state *st, const ap_uop *o) {
     if (!cik_ap_full_det(st, p))
         return -1;
     size_t n = cik_ap_render(st, p, NULL, 0);
-    size_t cap = n + e->ctx_open.n + e->ctx_close.n + 3;
-    char *buf = cik_malloc(st->a, cap * 2);
+    char *buf = cik_malloc(st->a, n + 1);
     if (!buf)
         return -2;
     cik_ap_render(st, p, buf, n);
@@ -1513,25 +1508,12 @@ static int context_check(const ap_state *st, const ap_uop *o) {
     uint8_t kind = pa.n ? pa.s[pa.n - 1].kind : AP_K_ROOT;
     if (!cik_ap_leading_label(kind, buf, n, lab, &used))
         used = 0;
-    char *nt = buf + n;
-    size_t ntn = norm_ws(buf + used, n - used, nt);
     int ok = 1;
-    if (e->has_ctx_open) {
-        char *w = cik_malloc(st->a, e->ctx_open.n + 1);
-        size_t wn = w ? norm_ws(e->ctx_open.p, e->ctx_open.n, w) : 0;
-        ok = w && wn <= ntn && memcmp(nt, w, wn) == 0;
-        if (!w)
-            ok = -2;
-        cik_free(st->a, w);
-    }
-    if (ok == 1 && e->has_ctx_close) {
-        char *w = cik_malloc(st->a, e->ctx_close.n + 1);
-        size_t wn = w ? norm_ws(e->ctx_close.p, e->ctx_close.n, w) : 0;
-        ok = w && wn <= ntn && memcmp(nt + ntn - wn, w, wn) == 0;
-        if (!w)
-            ok = -2;
-        cik_free(st->a, w);
-    }
+    if (e->has_ctx_open && !cik_ap_ctx_match(buf + used, n - used, e->ctx_open.p, e->ctx_open.n, false))
+        ok = 0;
+    if (ok == 1 && e->has_ctx_close &&
+        !cik_ap_ctx_match(buf + used, n - used, e->ctx_close.p, e->ctx_close.n, true))
+        ok = 0;
     cik_free(st->a, buf);
     return ok;
 }
