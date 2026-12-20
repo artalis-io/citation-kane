@@ -59,6 +59,13 @@ read. The classes, in this order:
 - Mode C (the ledger): the ledger's operations are adjudicated facts; the inventory adds no
   evidence. It may only contradict one: a component the inventory reads differently (the
   payload compared without whitespace, so a repair space is no contradiction) is withdrawn.
+- Payload geometry (A3 Phase 2.3a, `--payload-geometry`, modes A and B): `pre_payload_repair`
+  (a payload resting on a space the text repair inserted) is resolved only by an *established*
+  payload of tools/a3_payload_geometry.py for the provision (same view, same span, same text; the
+  recovered payload differs from the view in spaces only). The event then carries the recovered
+  payload (every in-line space set by the PDF's glyph geometry) and keeps the record's text as
+  `provenance.payload_geometry.original_new`. Without an established geometry the hold stays,
+  typed C, with the geometry's reason.
 - An event whose carrier has no class, or whose class has no change, is `unclassified` (held)
   or inert (b, c). A change provision with no matching event becomes a held UNKNOWN event on its
   targets (`inventory_unmatched`): never a silent omission.
@@ -69,6 +76,7 @@ the reference ledger directory, the Phase 2 readers and scores and the Phase 2.1
   tools/mt_mth_inventory.py --mth-view V --mt-view V --out INVENTORY.json
       [--commencement COMMENCEMENT.json]
       [--events IN.jsonl --mode A|B|C --events-out OUT.jsonl --manifest M.json]
+      [--payload-geometry GEOMETRY.json]
 """
 import argparse
 import hashlib
@@ -484,6 +492,25 @@ def postponed_timing(recs, mode="withhold"):
 # ---- events -------------------------------------------------------------------------------
 
 INV_REASONS = {"pre_inv_unresolved", "pre_target_commencement"}
+# resolved only by an established payload geometry (tools/a3_payload_geometry.py, A3 Phase 2.3a)
+GEOM_REASONS = {"pre_payload_repair"}
+
+
+def geometry_entry(geometry, key, pe):
+    """the provision's established payload geometry, or (None, why)"""
+    if not geometry:
+        return None, None
+    g = geometry.get(key)
+    if not g:
+        return None, "no payload geometry for the provision"
+    if not g.get("established"):
+        return None, g.get("why") or "payload geometry not established"
+    if not pe.get("payload") or g.get("original_ws") != pe["payload"]["text"] or \
+            list(g.get("span") or []) != list(pe["payload"]["span"]):
+        return None, "the geometry's payload is not the inventory's (span or text)"
+    if "".join(g["recovered_ws"].split()) != "".join(g["original_ws"].split()):
+        return None, "the recovered payload differs from the view in more than spaces"
+    return g, None
 
 
 def carrier_key(e):
@@ -530,7 +557,8 @@ def segment(payload, targets, want):
     return payload[pos[idx[0]]:pos[idx[-1] + 1]].strip()
 
 
-def annotate(events, inv, mode):
+def annotate(events, inv, mode, geometry=None):
+    """geometry: {provision key: payload entry of tools/a3_payload_geometry.py} (modes A and B)"""
     by_key = {p["key"]: p for p in inv["provisions"]}
     out, log = [], []
     matched = set()
@@ -594,21 +622,28 @@ def annotate(events, inv, mode):
         e["inventory"] = {"class": cls, "provision": key, "evidence": comp}
         missing = [k for k, v in comp.items() if v is None]
         ent.update(cls=cls, missing=missing)
+        g, gwhy = geometry_entry(geometry, key, pe) if mode in ("A", "B") else (None, None)
+        resolvable = INV_REASONS | (GEOM_REASONS if g else set())
         if mode in ("A", "B") and not missing:
-            # the inventory establishes what the record's inventory and timing reasons hold
+            # the inventory establishes what the record's inventory and timing reasons hold; an
+            # established payload geometry establishes the payload a repair space held
             rest, ok = [], True
             for b in e.get("blockers") or []:
                 ev = dict(b.get("evidence") or {})
                 if b["code"].startswith("held:"):
-                    allr = [r for r in ev.get("all") or [] if r not in INV_REASONS]
+                    allr = [r for r in ev.get("all") or [] if r not in resolvable]
                     v = dict(ev.get("verify") or {})
                     if v.get("time") == "unread":
                         v["time"] = "inventory"
                     others = [k for k, x in v.items() if k != "time" and x != "confirmed"]
                     ok &= b["code"] == "held:identity_verified" and not allr and not ev.get("refusal") \
                         and not others
-                    ev.update(all=allr, reasons=[r for r in ev.get("reasons") or [] if r not in INV_REASONS],
+                    ev.update(all=allr, reasons=[r for r in ev.get("reasons") or [] if r not in resolvable],
                               verify=v, resolved_by_inventory=sorted(INV_REASONS & set(b["evidence"].get("all") or [])))
+                    if g and GEOM_REASONS & set(b["evidence"].get("all") or []):
+                        ev["resolved_by_geometry"] = sorted(GEOM_REASONS & set(b["evidence"].get("all") or []))
+                    elif gwhy and GEOM_REASONS & set(allr):
+                        ev["payload_geometry"] = {"why": gwhy, "typed": ["C"]}
                     rest.append(dict(b, evidence=ev))
                 else:
                     ok = False
@@ -618,6 +653,19 @@ def annotate(events, inv, mode):
                 e["blockers"] = []
                 e.setdefault("provenance", {})["inventory_resolution"] = {
                     "provision": key, "resolved": sorted(INV_REASONS), "components": ["op", "target", "payload", "time"]}
+                if g:
+                    # the payload as printed: the view's text with every in-line space set by the
+                    # glyph geometry; the record's text is kept as the pre-repair evidence
+                    e["provenance"]["payload_geometry"] = {
+                        "provision": key, "span": g["span"], "version": geometry.get("_version"),
+                        "geometry_sha256": geometry.get("_sha256"), "original_new": e.get("new"),
+                        "recovered_new": g["recovered_ws"], "changed": e.get("new") != g["recovered_ws"],
+                        "counts": g["counts"], "boundary": g["boundary"],
+                        "pages": sorted({x["page"] for x in g["lines"]}),
+                        "corrections": [d for d in g["decisions"] if d.get("kind") != "repair_confirmed"]}
+                    e["new"] = g["recovered_ws"]
+                    ent["payload_geometry"] = {"changed": e["provenance"]["payload_geometry"]["changed"],
+                                               "counts": g["counts"]}
                 ent["outcome"] = "certain"
             else:
                 e["blockers"] = rest
@@ -679,12 +727,14 @@ def main():
     ap.add_argument("--allow-without-structural", action="store_true",
                     help="annotate A/B events without structural repeals or the guard: measurement only, "
                          "not admissible for production (the § 227 (1) b) counterexample)")
+    ap.add_argument("--payload-geometry", help="tools/a3_payload_geometry.py's output for the Mth. view (modes A "
+                    "and B): an established payload resolves pre_payload_repair and is applied as recovered")
     ap.add_argument("--postponed", choices=("withhold", "pre"), default="withhold",
                     help="changes of sections a commencement instruction postpones: withhold their "
                          "timing (default) or read them as pre-commencement wording changes (only "
                          "with the drivers' --commencement sections)")
     a = ap.parse_args()
-    for p in (a.mth_view, a.mt_view, a.out, a.commencement, a.events, a.events_out, a.manifest):
+    for p in (a.mth_view, a.mt_view, a.out, a.commencement, a.events, a.events_out, a.manifest, a.payload_geometry):
         if p:
             guard(p)
     t = open(a.mth_view, encoding="utf-8").read()
@@ -715,13 +765,21 @@ def main():
             if refusal:
                 sys.exit("mt_mth_inventory: " + refusal)
         events = [json.loads(x) for x in open(a.events, encoding="utf-8") if x.strip()]
-        out, log, unmatched = annotate(events, inv, a.mode)
+        geometry = None
+        if a.payload_geometry:
+            gj = json.load(open(a.payload_geometry, encoding="utf-8"))
+            if gj["inputs"]["view"]["sha256"] != sha(a.mth_view):
+                sys.exit("mt_mth_inventory: the payload geometry was made on another view")
+            geometry = dict(gj["payloads"], _version=gj["version"], _sha256=sha(a.payload_geometry))
+        out, log, unmatched = annotate(events, inv, a.mode, geometry)
         with open(a.events_out, "w", encoding="utf-8") as f:
             for e in out:
                 f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
         man = {"version": "cik-a3-p22-mth-annotate/1", "mode": a.mode,
                "inputs": {"events": {"path": os.path.realpath(a.events), "sha256": sha(a.events)},
-                          "inventory": {"path": os.path.realpath(a.out), "sha256": sha(a.out)}},
+                          "inventory": {"path": os.path.realpath(a.out), "sha256": sha(a.out)}}
+               | ({"payload_geometry": {"path": os.path.realpath(a.payload_geometry),
+                                        "sha256": sha(a.payload_geometry)}} if a.payload_geometry else {}),
                "events": log, "unmatched_provisions": unmatched,
                "output": {"path": os.path.realpath(a.events_out), "sha256": sha(a.events_out),
                           "events": len(out)}}
