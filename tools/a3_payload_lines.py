@@ -14,8 +14,9 @@ line reading only when the flat one is refused, refusing `boundary` when they di
 Evidence rules (never a guess):
 - the payload's characters, white space and the quotation marks „ ” ignored, must occur in the
   view exactly once; several occurrences are narrowed only by the event's own provenance span
-  (mode C: provenance.payload.span, character offsets in the view), and only to exactly one;
-  otherwise no line starts;
+  that contains exactly one of them (mode C: provenance.payload.span, the payload's characters
+  in the view; modes A/B: provenance.issue_span, the amending provision's bytes in the issue,
+  less the instrument's start); otherwise no line starts;
 - a line start is a flat byte that starts a token (after white space, or the payload's first)
   whose view character has only blanks, tabs or an opening quotation mark before it on its line;
 - the payload's first byte is always a line start (it is a unit's start by the instruction).
@@ -62,7 +63,8 @@ def line_start_in_view(view, q):
 
 
 def payload_lines(payload, view, hint=None):
-    """(starts as UTF-8 byte offsets of the flat payload, why) or (None, why)"""
+    """(starts as UTF-8 byte offsets of the flat payload, why) or (None, why); `hint` is a
+    character span of the view that must contain the occurrence when there are several"""
     p, ppos = norm_map(payload)
     if not p:
         return None, "empty"
@@ -74,7 +76,7 @@ def payload_lines(payload, view, hint=None):
         if hint is None:
             return None, "several_no_hint"
         b, e = hint
-        sel = [i for i in occ if vpos[i] < e and vpos[i + len(p) - 1] >= b]
+        sel = [i for i in occ if vpos[i] >= b and vpos[i + len(p) - 1] < e]
         if len(sel) != 1:
             return None, "several"
         occ = sel
@@ -98,12 +100,26 @@ def payload_lines(payload, view, hint=None):
     return starts, why
 
 
-def hint_of(e):
-    """the event's own span of its payload in the view (mode C: provenance.payload.span,
-    character offsets), or None"""
+def byte_span_to_char(text, b, e):
+    """a byte span of text to a character span (None when outside it)"""
+    raw = text.encode("utf-8")
+    if not (0 <= b <= e <= len(raw)):
+        return None
+    return len(raw[:b].decode("utf-8", "ignore")), len(raw[:e].decode("utf-8", "ignore"))
+
+
+def hint_of(e, ent, view):
+    """the event's own span of its payload in the view, as characters: mode C's
+    provenance.payload.span (the payload itself, character offsets); modes A/B's
+    provenance.issue_span (the whole amending provision, bytes of the issue text) less the
+    instrument's start in its issue. Only ever used to choose among several occurrences, and
+    only when it contains exactly one of them."""
     pv = (e.get("provenance") or {}).get("payload") or {}
     if pv.get("span") and pv.get("view"):
         return tuple(pv["span"])
+    sp = (e.get("provenance") or {}).get("issue_span")
+    if sp and ent and ent.get("start") is not None and view is not None:
+        return byte_span_to_char(view, sp[0] - ent["start"], sp[1] - ent["start"])
     return None
 
 
@@ -137,7 +153,8 @@ def run(events_in, index, out, report=None):
         why = "no_view"
         starts = None
         if v is not None:
-            starts, why = payload_lines(e["new"], v, hint_of(e))
+            same = ent is not None and ent.get("file") == fp
+            starts, why = payload_lines(e["new"], v, hint_of(e, ent if same else None, v))
         stats[why] = stats.get(why, 0) + 1
         e = dict(e)
         e.pop("payload_lines", None)
@@ -175,6 +192,9 @@ def self_test():
     st2, why2 = payload_lines(flat, twice, (len(view), len(twice)))
     assert why2 == "hint" and st2 == st, (why2, st2)
     assert payload_lines(flat, twice, (0, len(twice)))[0] is None
+    cut = len(view) + view.index("(2) Koll") + 10
+    assert payload_lines(flat, twice, (cut, len(twice)))[0] is None  # not contained
+    assert byte_span_to_char("ő ab", 3, 5) == (2, 4) and byte_span_to_char("ab", 1, 9) is None
     # every start is 0 or follows white space (the engine's check)
     assert all(s == 0 or b[s - 1:s] in (b" ", b"\t", b"\n") for s in st)
     print("a3_payload_lines: self-test pass")
