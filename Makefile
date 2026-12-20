@@ -238,6 +238,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/qualification_audit_score.py --self-test
 	$(PYTHON) -I tools/mt_ledger_records.py --self-test
 	$(PYTHON) -I tools/test_mth_inventory.py
+	$(PYTHON) -I tools/test_act_inventory.py
 	$(PYTHON) -I tools/mt_p22_held_force_check.py --self-test
 	$(PYTHON) -I tools/mt_p22_precommence_check.py --self-test
 	$(PYTHON) -I tools/mt_p22_silent_recheck.py --self-test

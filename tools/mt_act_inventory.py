@@ -153,6 +153,10 @@ def _seq_points(lo, hi):
     hi is not reached within 40 steps (a digraph or a sub-point prefix stays as written)"""
     m1, m2 = re.match(r"^([a-z]*?)([a-z]{1,3})$", lo), re.match(r"^([a-z]*?)([a-z]{1,3})$", hi)
     if len(lo) == 1 and len(hi) == 1:
+        # a range that passes a letter a digraph may follow (c cs, g gy, n ny, …) is ambiguous: the
+        # list may or may not use the digraph
+        if any(lo <= x < hi for x in "cdglnstz"):
+            return None
         out, cur = [lo], lo
         for _ in range(40):
             if cur == hi:
@@ -698,7 +702,7 @@ def read_list(lst):
             sec = m2.group(1)
             rest = (m2.group("rest") or "").strip()
             cur = {"sec": sec, "par": None}
-            d = _sub(sec, rest, cur)
+            d = _sub(sec, rest, cur) or {"kind": "unread", "text": p, "secs": [sec]}
         if d is None and not m and not m2:
             ms = re.fullmatch(r"(\d+(?:/[A-Z])?)(?:\.)?(?:–(\d+(?:/[A-Z])?))?\.\s*alcím(?:e|ei|a)?", p)
             mc = re.fullmatch(r"([IVXLC]+(?:/[A-Z])?)\.?(?:–([IVXLC]+))?\.\s*[Ff]ejezet(?:e|ei)?", p)
@@ -710,8 +714,19 @@ def read_list(lst):
             elif ma:
                 d = {"kind": "annex", "lo": ma.group(1), "hi": ma.group(2) or ma.group(1)}
             elif cur is not None and re.match(r"^[\(a-z\d]", p):
-                # a continuation of the current section: "(6)–(9) bekezdése", "d) pontja", "47–52. pontja"
-                d = _sub(cur["sec"], p, cur)
+                # a continuation of the current section: "(6)–(9) bekezdése", "d) pontja", "47–52. pontja";
+                # unread, it stays within that section
+                d = _sub(cur["sec"], p, cur) or {"kind": "unread", "text": p, "secs": [cur["sec"]]}
+        if d is None and re.match(r"^(?:Az?|E törvény)\s", p):
+            p = re.sub(r"^(?:Az?|E törvény)\s+", "", p)
+            out_before = len(out)
+            sub = read_list(p)
+            if sub and not any(x["kind"] == "unread" for x in sub):
+                out += sub
+                for b in pending:
+                    out.append({"kind": "unread", "text": b, "secs": None})
+                pending = []
+                continue
         if d is None:
             mm = re.match(r"^(?:.*\be törvény )?(\d+(?:/[A-Z])?)\.\s*§-(?:sal|szal|vel|ével|ával|el|al|mal|nal|tal|zal|ral|lal|gyel|dal|kal) megállapított ", p)
             if mm:
@@ -721,9 +736,7 @@ def read_list(lst):
                     out.append({"kind": "unread", "text": b, "secs": None})
                 pending = []
                 continue
-            secs = re.findall(r"(\d+(?:/[A-Z])?)\.\s*§", p)
-            d = {"kind": "unread", "text": p,
-                 "secs": secs if secs and not re.search(r"alcím|[Ff]ejezet|mellékle", p) else None}
+            d = {"kind": "unread", "text": p, "secs": _secs_named(p)}
         for b in pending:
             if d["kind"] == "sec" and d.get("pt") and all(x.isdigit() for x in d["pt"]) and \
                     _range(b, "num") and d.get("lo") == d.get("hi"):
@@ -743,6 +756,29 @@ def read_list(lst):
     for b in pending:
         out.append({"kind": "unread", "text": b, "secs": None})
     return out
+
+
+def _secs_named(p):
+    """the sections an unread part names, ranges expanded; None when it may name more (a subtitle,
+    chapter or annex, a range that cannot be expanded, or a number that is not a section's)"""
+    if re.search(r"alcím|[Ff]ejezet|mellékle", p):
+        return None
+    secs, rest = [], p
+    for m in re.finditer(r"(\d+(?:/[A-Z])?)\.?\s*(?:§\s*)?–\s*(\d+(?:/[A-Z])?)\.\s*§|(\d+(?:/[A-Z])?)\.\s*§", p):
+        if m.group(3):
+            secs.append(m.group(3))
+        else:
+            a, b = sec_num(m.group(1)), sec_num(m.group(2))
+            if not (a and b) or a[1] or b[1] or b[0] < a[0] or b[0] - a[0] > 300:
+                return None
+            secs += [str(x) for x in range(a[0], b[0] + 1)]
+    if not secs:
+        return None
+    # any other number before a section sign is a section this reading missed
+    left = re.sub(r"(\d+(?:/[A-Z])?)\.?\s*(?:§\s*)?–\s*(\d+(?:/[A-Z])?)\.\s*§|(\d+(?:/[A-Z])?)\.\s*§", " ", p)
+    if re.search(r"\d+\.\s*(?:,|és|–)", left):
+        return None
+    return secs
 
 
 def _sub(sec, rest, cur):
@@ -1312,9 +1348,13 @@ def components(e, op, time, mode):
     if not same_op:
         contra.append("op")
     es, os_ = addr_set(ev_targets(e)), addr_set(op["targets"])
-    comp["target"] = {"addresses": sorted(os_)} if es is not None and es == os_ else None
-    if es is not None and os_ is not None and es != os_:
-        contra.append("target")
+    if es is None or os_ is None:
+        same = json.dumps(ev_targets(e), sort_keys=True) == json.dumps(op["targets"], sort_keys=True)
+        comp["target"] = {"as_written": op["targets"]} if same else None
+    else:
+        comp["target"] = {"addresses": sorted(os_)} if es == os_ else None
+        if es != os_:
+            contra.append("target")
     strip = (lambda s: ws(s).replace(" ", "")) if mode == "C" else ws
     if op["op"] in ("REPEAL", "ANNUL", "REPEAL_TEXT", "ANNUL_TEXT"):
         pay_ok = not ws(e.get("new")) and strip(e.get("old")) == strip(op.get("old"))
@@ -1353,8 +1393,9 @@ def match_instruction(evs, ops):
     pairs, used = {}, set()
     for e in evs:
         es = addr_set(ev_targets(e))
-        cand = [k for k, o in enumerate(ops) if k not in used and o["op"] == e["op"] and es is not None
-                and addr_set(o["targets"]) == es]
+        cand = [k for k, o in enumerate(ops) if k not in used and o["op"] == e["op"] and
+                ((es is not None and addr_set(o["targets"]) == es) or
+                 json.dumps(o["targets"], sort_keys=True) == json.dumps(ev_targets(e), sort_keys=True))]
         if len(cand) == 1:
             pairs[e["id"]] = cand[0]
             used.add(cand[0])
