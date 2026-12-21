@@ -84,22 +84,27 @@ jobs:
           - {name: "A2c.5", args: "--area ingest"}
           - {name: "qualify", args: "--area qualify"}
           - {name: "A2c.6", args: "--area payload --area completeness"}
-          # A3: the proofs, then the C mutants in twelve shards (each mutant re-elaborates the
-          # whole model, ten to fourteen minutes, so one job cannot hold them all; with 54
-          # mutants, eight shards of seven exceeded the 90-minute limit)
+          # A3: the proofs, then the C mutants in sixteen shards (each mutant re-elaborates the
+          # whole model, ten to fourteen minutes before Phase 2.3 and more with its ordering
+          # tables, so one job cannot hold them all; with 54 mutants, eight shards of seven
+          # exceeded the 90-minute limit; with 65 mutants, twelve shards would hold six each)
           - {name: "A3", args: "--area lifecycle --no-mutants"}
-          - {name: "A3 mutants 1/12", args: "--area lifecycle --mutant-shard 1/12"}
-          - {name: "A3 mutants 2/12", args: "--area lifecycle --mutant-shard 2/12"}
-          - {name: "A3 mutants 3/12", args: "--area lifecycle --mutant-shard 3/12"}
-          - {name: "A3 mutants 4/12", args: "--area lifecycle --mutant-shard 4/12"}
-          - {name: "A3 mutants 5/12", args: "--area lifecycle --mutant-shard 5/12"}
-          - {name: "A3 mutants 6/12", args: "--area lifecycle --mutant-shard 6/12"}
-          - {name: "A3 mutants 7/12", args: "--area lifecycle --mutant-shard 7/12"}
-          - {name: "A3 mutants 8/12", args: "--area lifecycle --mutant-shard 8/12"}
-          - {name: "A3 mutants 9/12", args: "--area lifecycle --mutant-shard 9/12"}
-          - {name: "A3 mutants 10/12", args: "--area lifecycle --mutant-shard 10/12"}
-          - {name: "A3 mutants 11/12", args: "--area lifecycle --mutant-shard 11/12"}
-          - {name: "A3 mutants 12/12", args: "--area lifecycle --mutant-shard 12/12"}
+          - {name: "A3 mutants 1/16", args: "--area lifecycle --mutant-shard 1/16"}
+          - {name: "A3 mutants 2/16", args: "--area lifecycle --mutant-shard 2/16"}
+          - {name: "A3 mutants 3/16", args: "--area lifecycle --mutant-shard 3/16"}
+          - {name: "A3 mutants 4/16", args: "--area lifecycle --mutant-shard 4/16"}
+          - {name: "A3 mutants 5/16", args: "--area lifecycle --mutant-shard 5/16"}
+          - {name: "A3 mutants 6/16", args: "--area lifecycle --mutant-shard 6/16"}
+          - {name: "A3 mutants 7/16", args: "--area lifecycle --mutant-shard 7/16"}
+          - {name: "A3 mutants 8/16", args: "--area lifecycle --mutant-shard 8/16"}
+          - {name: "A3 mutants 9/16", args: "--area lifecycle --mutant-shard 9/16"}
+          - {name: "A3 mutants 10/16", args: "--area lifecycle --mutant-shard 10/16"}
+          - {name: "A3 mutants 11/16", args: "--area lifecycle --mutant-shard 11/16"}
+          - {name: "A3 mutants 12/16", args: "--area lifecycle --mutant-shard 12/16"}
+          - {name: "A3 mutants 13/16", args: "--area lifecycle --mutant-shard 13/16"}
+          - {name: "A3 mutants 14/16", args: "--area lifecycle --mutant-shard 14/16"}
+          - {name: "A3 mutants 15/16", args: "--area lifecycle --mutant-shard 15/16"}
+          - {name: "A3 mutants 16/16", args: "--area lifecycle --mutant-shard 16/16"}
           # A3 Phase 2.3: layout-equivalent occurrence matching (its proofs, then its twelve C
           # mutants in four shards: each mutant re-elaborates the tables)
           - {name: "match", args: "--area match --no-mutants"}
