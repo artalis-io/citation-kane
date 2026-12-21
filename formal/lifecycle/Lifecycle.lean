@@ -18,7 +18,11 @@ the reference semantics of the experimental reconstruction engine
   `estepG` the engine's step, which tracks for every unit whether it is
   determined, whether its existence (lifecycle and title) is, its blockers
   and its resolved intervals; `run`/`runO` all events by a date, block by
-  block (one date and phase), with the commutation check.
+  block (one date and phase). Within a block the order key decides nothing
+  (A3 Phase 2.3): `adm` gives the admissible orders of the block's
+  instructions (every order, or those respecting the precedences `aft` the
+  driver established), `canon` the one applied, and `mergeU` keeps a unit
+  determined only when every admissible order determines it the same.
 * Structural ownership (notes of 2026-12-18, design § 11). A split is its
   fragments in document order, each with its possible owners (`Frag`); a
   unit's own text and full text under a resolution (`ownText`, `fullText`);
@@ -29,6 +33,22 @@ the reference semantics of the experimental reconstruction engine
   - `frame`: an operation changes only its target's subtree (and so, by an
     insertion, its parent's set of children);
   - `order_independent`: a permutation of the events gives the same run;
+  - same-day ordering (A3 Phase 2.3): `adm_exact` (the admissible orders
+    are exactly the permutations of the block respecting every stated
+    precedence, or all of them when none does; `perms_mem`, `adm_resp`,
+    `canon_mem`), `consensus_accepted` and `consensus_value` (a block
+    determines a unit exactly when every admissible order determines it with
+    one value, and that is its value; `stepBlock_det`, `stepBlock_ex`,
+    `stepBlock_wd` per dimension), `uncertainty_preserved` and
+    `existence_preserved` (two admissible orders that disagree leave the unit
+    undetermined), `confluent_unit` and `pair_consensus` (commuting
+    instructions may be applied in either order; two incomparable ones are
+    accepted only when both orders agree), `precedence_applied` (a single
+    admissible order, an established precedence, is applied whatever the
+    key), `block_order_free` (the order in which a block's groups are
+    presented never changes what it determines nor a determined value), and
+    `uncertainty_sound` over every admissible order of every block
+    (`Completes`, `mergeU_sound`);
   - `atomic_union`: the applied events are a union of whole instructions;
   - `precondition_exact`: an instruction is applied only when every
     precondition holds in the state just before its operation, refused
@@ -110,7 +130,8 @@ the reference semantics of the experimental reconstruction engine
     covered), `end_idempotent` (no resurrection);
   - witnesses by `decide`: resolution, the existence counterexample of the
     model notes, every refusal code, atomicity, pre-commencement, a
-    same-date conflict, an unresolved time, locality, ownership (disputed
+    same-date conflict, a same-day order with and without an established
+    precedence (`witness_order`), an unresolved time, locality, ownership (disputed
     and established words, with and without events), one per operation type
     (`witness_scope`), typed operations on a disputed chain
     (`witness_scope_owner`), content recovery and its refusal, typed
@@ -118,7 +139,12 @@ the reference semantics of the experimental reconstruction engine
     (`witness_membership`), historical membership (`witness_hist`).
 * Correspondence: rows exported by driver.c from the real C (`decide`, no
   axioms), each with every unit's typed status and completeness count:
-  1,375 over hand-made bases (`oneTable0`-`twoTable4`), 285 typed rows
+  1,375 over hand-made bases (`oneTable0`-`twoTable4`), 825 same-day
+  ordering rows (`ordTable0`: every pair of 15 templates from one
+  instrument; `ordTable1`: from two instruments with the precedence "the
+  second follows the first" against the order key; `ordTable2`: triples of
+  five templates with no precedence, one precedence, and a contradictory
+  one), 285 typed rows
   (`typTable0`: every pair of 15 templates, the first held with a
   content-only doubt; `typTable1`: two content-only holds, a resolution, a
   third hold and a second resolution, read on two dates), 840 over the
@@ -1963,24 +1989,24 @@ theorem mergeU_sound (rs : List Eng) (C : Eng) c d (c1 : St) (r : Eng) (hr : r �
   · rw [mergeU_det] at ha
     simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at ha
     have hd := ha.2 r hr
-    simp only [disD, ha.1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at hd
+    simp only [disD, ha.1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq, and_assoc] at hd
     rw [mergeU_v, ← hd.2]; exact hR a hd.1
   · rw [mergeU_ex] at ha
     simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at ha
     have hd := ha.2 r hr
-    simp only [disX, ha.1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at hd
+    simp only [disX, ha.1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq, and_assoc] at hd
     rw [mergeU_v]
-    have h := hX a hd.1.1
-    exact ⟨h.1.trans hd.1.2, h.2.trans hd.2⟩
+    have h := hX a hd.1
+    exact ⟨h.1.trans hd.2.1, h.2.trans hd.2.2⟩
   · rw [mergeU_sticky] at ha
     rw [mergeU_det, mergeU_ex, (hI a ha).1, (hI a ha).2]; simp
   · rw [mergeU_wd] at ha
     simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at ha
     have hd := ha.2 r hr
-    simp only [disW, ha.1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at hd
+    simp only [disW, ha.1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq, and_assoc] at hd
     rw [mergeU_v]
-    have h := hW a hd.1.1.1
-    exact ⟨h.1.trans hd.1.1.2, h.2.1.trans hd.1.2, h.2.2.trans hd.2⟩
+    have h := hW a hd.1
+    exact ⟨h.1.trans hd.2.1, h.2.1.trans hd.2.2.1, h.2.2.trans hd.2.2.2⟩
   · rw [mergeU_sticky] at ha
     rw [mergeU_wd, hIW.1 a ha]; simp
   · rw [mergeU_fcov] at ha
@@ -3236,7 +3262,7 @@ theorem stepBlock_det (U : List Addr) (E : Eng) (b : List (List Event)) (a : Add
   constructor
   · intro ⟨h1, h2⟩ o ho
     have := h2 o ho
-    simp only [disD, h1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at this
+    simp only [disD, h1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq, and_assoc] at this
     exact this
   · intro h
     have hc := (h (canon b) (canon_mem b)).1
@@ -3253,8 +3279,8 @@ theorem stepBlock_ex (U : List Addr) (E : Eng) (b : List (List Event)) (a : Addr
   constructor
   · intro ⟨h1, h2⟩ o ho
     have := h2 o ho
-    simp only [disX, h1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at this
-    exact ⟨this.1.1, this.1.2, this.2⟩
+    simp only [disX, h1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq, and_assoc] at this
+    exact ⟨this.1, this.2.1, this.2.2⟩
   · intro h
     have hc := (h (canon b) (canon_mem b)).1
     refine ⟨hc, fun o ho => ?_⟩
@@ -3270,8 +3296,8 @@ theorem stepBlock_wd (U : List Addr) (E : Eng) (b : List (List Event)) (a : Addr
   constructor
   · intro ⟨h1, h2⟩ o ho
     have := h2 o ho
-    simp only [disW, h1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at this
-    exact ⟨this.1.1.1, this.1.1.2, this.1.2, this.2⟩
+    simp only [disW, h1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq, and_assoc] at this
+    exact ⟨this.1, this.2.1, this.2.2.1, this.2.2.2⟩
   · intro h
     have hc := (h (canon b) (canon_mem b)).1
     refine ⟨hc, fun o ho => ?_⟩
@@ -3312,8 +3338,8 @@ theorem adm_flip (k : Nat) (b : List (List Event)) :
     simp [Function.comp_def, resp_flip]
   unfold adm
   rw [hf, perms_map]
-  simp only [List.isEmpty_map]
-  split <;> rfl
+  generalize (perms b).filter resp = L
+  cases L <;> simp
 
 theorem pick_map {α β : Type} (f : α → β) (p : α → Bool) (p' : β → Bool) (hp : ∀ x, p' (f x) = p x) :
     ∀ l : List α, pick p' (l.map f) = (pick p l).map (fun q => (f q.1, q.2.map f))
@@ -4682,7 +4708,7 @@ theorem mergeU_IX (rs : List Eng) (C : Eng) c d (hI : Inv C) (hD : DX C) (hr : �
     simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at ha ⊢
     refine ⟨hD a ha.1, fun r hrr => ?_⟩
     have hd := ha.2 r hrr
-    simp only [disD, ha.1, Bool.true_and, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq] at hd
+    simp only [disD, ha.1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq, and_assoc] at hd
     simp [disX, hr r hrr a hd.1, hd.2]
 
 theorem fold_IX (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng), Inv E → DX E →

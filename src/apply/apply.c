@@ -1888,8 +1888,10 @@ static bool touches_under(const ap_state *st, const ap_event *e, const ap_event 
     }
     if (e->has_anchor && ev_covers(h, &e->anchor))
         return true;
-    /* a container end's members, or h's: the units both cover */
-    if (container_end(st, e) != SIZE_MAX || container_end(st, h) != SIZE_MAX)
+    /* an operation on a container (an end, a title, held or not) covers its members, or h's:
+     * the units both cover (A3 Phase 2.3: not only ends; a held title change of a subtitle makes
+     * its members uncertain and so interacts with any operation on them) */
+    if (container_target(st, e) != SIZE_MAX || container_target(st, h) != SIZE_MAX)
         for (size_t i = 0; i < st->n; i++)
             if (st_covers(st, e, &st->node[i].addr) && st_covers(st, h, &st->node[i].addr))
                 return true;
