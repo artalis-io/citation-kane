@@ -164,4 +164,76 @@ def checkSplit (xs : List Nat) : Bool :=
 
 def checkSplitRow (s : String) : Bool := checkSplit (nums s)
 
+/-! ## Date context (A3 Phase 2.3)
+
+A numbered point's label ("1.") after a month name is an ordinal day when it does not start a
+line ("2012. július 1. napján", "november 1. és"): never a label. At a line start after a month
+that ends the line before it may be a day or a numbered point: the split abstains. In the
+corpus's gazette views a month followed on the same line by "N." occurs 54,511 times, all dates;
+after a line break 1,481 times, numbered points among them. Month names: lower case, or with a
+capital first letter. -/
+
+def monthsLower : List Lab :=
+  [[106, 97, 110, 117, 195, 161, 114],
+   [102, 101, 98, 114, 117, 195, 161, 114],
+   [109, 195, 161, 114, 99, 105, 117, 115],
+   [195, 161, 112, 114, 105, 108, 105, 115],
+   [109, 195, 161, 106, 117, 115],
+   [106, 195, 186, 110, 105, 117, 115],
+   [106, 195, 186, 108, 105, 117, 115],
+   [97, 117, 103, 117, 115, 122, 116, 117, 115],
+   [115, 122, 101, 112, 116, 101, 109, 98, 101, 114],
+   [111, 107, 116, 195, 179, 98, 101, 114],
+   [110, 111, 118, 101, 109, 98, 101, 114],
+   [100, 101, 99, 101, 109, 98, 101, 114]]
+
+def monthsCap : List Lab :=
+  [[74, 97, 110, 117, 195, 161, 114],
+   [70, 101, 98, 114, 117, 195, 161, 114],
+   [77, 195, 161, 114, 99, 105, 117, 115],
+   [195, 129, 112, 114, 105, 108, 105, 115],
+   [77, 195, 161, 106, 117, 115],
+   [74, 195, 186, 110, 105, 117, 115],
+   [74, 195, 186, 108, 105, 117, 115],
+   [65, 117, 103, 117, 115, 122, 116, 117, 115],
+   [83, 122, 101, 112, 116, 101, 109, 98, 101, 114],
+   [79, 107, 116, 195, 179, 98, 101, 114],
+   [78, 111, 118, 101, 109, 98, 101, 114],
+   [68, 101, 99, 101, 109, 98, 101, 114]]
+
+def isMonth (w : Lab) : Bool := monthsLower.contains w || monthsCap.contains w
+
+inductive DateCtx where
+  | none | day | ambiguous
+deriving DecidableEq, Repr
+
+def dateN : DateCtx → Nat
+  | .none => 0 | .day => 1 | .ambiguous => 2
+
+/-- The date context of a numbered label whose preceding word is `w`. -/
+def dateCtx (w : Lab) (lineStart : Bool) : DateCtx :=
+  if !isMonth w then .none else if lineStart then .ambiguous else .day
+
+/-- A numbered label is a label candidate only outside date context. -/
+def labelAllowed (w : Lab) (lineStart : Bool) : Bool := dateCtx w lineStart == .none
+
+def checkDate (xs : List Nat) : Bool :=
+  match labAt xs with
+  | some (w, [line, res]) => dateN (dateCtx w (line == 1)) == res
+  | _ => false
+
+def checkDateRow (s : String) : Bool := checkDate (nums s)
+
+/-- The split cases: 0, 1 a day after a month on the same line (no numbered point), 2 a label at
+a line start after a month (abstain: refused), 3 numbered points without a month (two). -/
+def checkDateSplit (xs : List Nat) : Bool :=
+  match xs with
+  | [k, st, c] =>
+    if k == 0 || k == 1 then st == 0 && c == 0
+    else if k == 2 then st != 0 && c == 0
+    else st == 0 && c == 2
+  | _ => false
+
+def checkDateSplitRow (s : String) : Bool := checkDateSplit (nums s)
+
 end CikStructure

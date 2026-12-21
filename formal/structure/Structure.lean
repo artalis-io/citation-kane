@@ -121,4 +121,21 @@ theorem splitTable : splitRows.all checkSplitRow = true := by decide
 
 theorem pbTable : pbRows.all checkSplitRow = true := by decide
 
+/-- **A label candidate preceded by a month name on its line is never a label** (an ordinal
+day: "július 1. napján", "november 1. és"). -/
+theorem date_never_label (w : Lab) (h : isMonth w = true) : labelAllowed w false = false := by
+  simp [labelAllowed, dateCtx, h]
+
+/-- At a line start after a month the split abstains (refused, never a guess). -/
+theorem date_line_abstains (w : Lab) (h : isMonth w = true) : dateCtx w true = .ambiguous := by
+  simp [dateCtx, h]
+
+/-- Without a month name before it nothing changes. -/
+theorem date_other_unchanged (w : Lab) (l : Bool) (h : isMonth w = false) : labelAllowed w l = true := by
+  simp [labelAllowed, dateCtx, h]
+
+theorem dateTable : dateRows.all checkDateRow = true := by decide
+
+theorem dateSplitTable : dateSplitRows.all checkDateSplitRow = true := by decide
+
 end CikStructure

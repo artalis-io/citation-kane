@@ -1621,7 +1621,7 @@ static void test_payload_lines(void) {
     /* the readings disagree: the flat one takes "1." inside a line for a numbered point, the
      * layout has no unit there: refused `boundary`, never one reading chosen */
     {
-        const char *pay = "1. § (1) Az első november 1. és más. (2) A második.";
+        const char *pay = "1. § (1) Az első, lásd 1. Kiadás. (2) A második.";
         ap_event *e = ev(AP_OP_REENACT, "§ 1", NULL, pay, 21000101, 1);
         const char *at[] = {"(1) Az", "(2) A m"};
         e->lines = line_mask(pay, at, 2);
@@ -1641,6 +1641,41 @@ static void test_payload_lines(void) {
                "readings agree");
         cik_ap_state_free(&st);
         reset();
+    }
+    /* date context: an ordinal day after a month name on the same line is never a label
+     * (the p22 phantoms § 298 (1) 1. and § 102 (1) 1.); at a line start after a month that
+     * ends the line before, the split abstains */
+    {
+        const char *d1 = "(1) E törvény 2012. július 1. napján lép hatályba.";
+        cik_ap_split(&A, AP_K_PARAGRAPH, d1, strlen(d1), &sp);
+        EXPECT(sp.status == AP_SPLIT_OK && sp.n == 1, "a day after a month: no point (%zu)", sp.n);
+        cik_ap_split_free(&A, &sp);
+        const char *d2 = "(1) Munkaszüneti nap: Április 1., november 1. és december 25.";
+        cik_ap_split(&A, AP_K_PARAGRAPH, d2, strlen(d2), &sp);
+        EXPECT(sp.status == AP_SPLIT_OK && sp.n == 1, "capitalised months: no point");
+        cik_ap_split_free(&A, &sp);
+        const char *d3 = "(1) A határidő 2015. május\n1. A kérelmet\n2. A döntést";
+        cik_ap_split(&A, AP_K_PARAGRAPH, d3, strlen(d3), &sp);
+        EXPECT(sp.status == AP_SPLIT_AMBIGUOUS, "a label at a line start after a month: abstain");
+        cik_ap_split_free(&A, &sp);
+        const char *d4 = "(1) A határidő a következő\n1. A kérelmet\n2. A döntést";
+        cik_ap_split(&A, AP_K_PARAGRAPH, d4, strlen(d4), &sp);
+        EXPECT(sp.status == AP_SPLIT_OK && sp.n == 3, "numbered points without a month");
+        cik_ap_split_free(&A, &sp);
+        const char *d5 = "1. § (1) Az első 2012. július 1. napján. (2) A második.";
+        ap_event *e = ev(AP_OP_REENACT, "§ 1", NULL, d5, 21000101, 1);
+        const char *at[] = {"(1) Az", "(2) A m"};
+        e->lines = line_mask(d5, at, 2);
+        run(&st, 21001231);
+        EXPECT(U(&st, "§ 1 (2)")->det && events[0].lines_choice == AP_LC_FLAT,
+               "a date in the payload: the flat and line readings agree");
+        cik_ap_state_free(&st);
+        reset();
+        EXPECT(cik_ap_date_context("május 1.", 7, false) == AP_DATE_DAY &&
+                   cik_ap_date_context("május\n1.", 7, true) == AP_DATE_AMBIGUOUS &&
+                   cik_ap_date_context("pont 1.", 5, false) == AP_DATE_NONE &&
+                   cik_ap_date_context("május, 1.", 8, false) == AP_DATE_NONE,
+               "date context");
     }
     /* the combination itself */
     EXPECT(cik_ap_lines_combine(false, false, true, false) == AP_LC_FLAT &&

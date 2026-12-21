@@ -34,7 +34,12 @@
       "succTable7",
       "combTable",
       "splitTable",
-      "pbTable"
+      "pbTable",
+      "date_never_label",
+      "date_line_abstains",
+      "date_other_unchanged",
+      "dateTable",
+      "dateSplitTable"
     ],
     "axiom_free": [
       "gap_letter",
@@ -51,7 +56,9 @@
       "succTable7",
       "combTable",
       "splitTable",
-      "pbTable"
+      "pbTable",
+      "dateTable",
+      "dateSplitTable"
     ],
     "c_mutants": [
       {
@@ -102,6 +109,27 @@
         "from": "    if (ls)\n        return ls[p] != 0;\n    if (!lines)",
         "to": "    if (!lines)",
         "theorem": "pbTable"
+      },
+      {
+        "name": "month-context-dropped",
+        "file": "src/apply/split.c",
+        "from": "    if (!t || !word_before(t, p, &b, &e) || !month_word(t, b, e))\n        return AP_DATE_NONE;",
+        "to": "    (void)b;\n    (void)e;\n    (void)line_start;\n    if (t)\n        return AP_DATE_NONE;",
+        "theorem": "dateTable"
+      },
+      {
+        "name": "date-line-start-not-abstaining",
+        "file": "src/apply/split.c",
+        "from": "    return line_start ? AP_DATE_AMBIGUOUS : AP_DATE_DAY;",
+        "to": "    return AP_DATE_DAY;",
+        "theorem": "dateTable"
+      },
+      {
+        "name": "date-context-ignored-by-split",
+        "file": "src/apply/split.c",
+        "from": "            if (dc == AP_DATE_DAY)\n                continue; /* an ordinal day after a month name, never a label */\n            if (dc == AP_DATE_AMBIGUOUS) {\n                refuse(",
+        "to": "            if (0)\n                continue;\n            if (dc == AP_DATE_AMBIGUOUS) {\n                refuse(",
+        "theorem": "dateSplitTable"
       }
     ]
   }

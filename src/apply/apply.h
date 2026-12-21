@@ -175,6 +175,13 @@ bool cik_ap_seq_gap(const char *a, const char *b);
 /* The splitter's successor relation (labels of one sequence; keep: the bytes of a point's prefix
  * a subpoint's labels carry); with `gap`, also the label-sequence gap. */
 bool cik_ap_successor(const char *a, const char *b, size_t keep, bool gap);
+
+/* Date context of a numbered point's label at byte p (formal/structure): the word before it is
+ * a month name. AP_DATE_DAY when the label does not start a line (an ordinal day: never a
+ * label), AP_DATE_AMBIGUOUS when it starts one (the split abstains), else AP_DATE_NONE. */
+enum { AP_DATE_NONE = 0, AP_DATE_DAY = 1, AP_DATE_AMBIGUOUS = 2 };
+
+int cik_ap_date_context(const char *t, size_t p, bool line_start);
 /* The accounting check alone: every byte of [0, n) in exactly one span of s. */
 bool cik_ap_split_accounts(const ap_split *s, size_t n, size_t *bad);
 /* The label the text starts with for a unit of the kind ("9" for "9. § …", "2a" for
