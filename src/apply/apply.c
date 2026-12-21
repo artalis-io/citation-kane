@@ -417,6 +417,194 @@ static bool is_ws(char c) {
     return c == ' ' || c == '\n' || c == '\t' || c == '\r';
 }
 
+/* ---- layout-equivalent occurrences (formal/match/MatchDefs.lean) ------------------------- */
+
+static bool ascii_letter(unsigned b) {
+    return (b >= 65 && b <= 90) || (b >= 97 && b <= 122);
+}
+
+static bool digit_b(unsigned b) {
+    return b >= 48 && b <= 57;
+}
+
+static bool cont_b(unsigned b) {
+    return b >= 0x80 && b < 0xC0;
+}
+
+static bool latin_lead(unsigned b) {
+    return b == 0xC3 || b == 0xC4 || b == 0xC5;
+}
+
+/* The character ending w[0, k) is a letter (the model's letterL on the reversed prefix). */
+static bool letter_l(const unsigned char *w, size_t k) {
+    if (!k)
+        return false;
+    unsigned b = w[k - 1];
+    if (b < 0x80)
+        return ascii_letter(b);
+    return cont_b(b) && k >= 2 && latin_lead(w[k - 2]);
+}
+
+/* ... a character after which a line break stands for an inter-word space (safeL). */
+static bool safe_l(const unsigned char *w, size_t k) {
+    if (!k)
+        return false;
+    unsigned b = w[k - 1];
+    if (letter_l(w, k) || digit_b(b))
+        return true;
+    if (b < 0x80)
+        return b == '.' || b == ',' || b == ';' || b == ':' || b == ')' || b == ']' || b == '?' ||
+               b == '!' || b == '%';
+    return (b == 0xA7 && k >= 2 && w[k - 2] == 0xC2) ||
+           ((b == 0x9D || b == 0x99) && k >= 3 && w[k - 2] == 0x80 && w[k - 3] == 0xE2);
+}
+
+/* The character starting w[0, n) is a letter (letterR). */
+static bool letter_r(const unsigned char *w, size_t n) {
+    if (!n)
+        return false;
+    if (w[0] < 0x80)
+        return ascii_letter(w[0]);
+    return latin_lead(w[0]) && n >= 2 && cont_b(w[1]);
+}
+
+/* ... a character before which a line break stands for an inter-word space (safeR). */
+static bool safe_r(const unsigned char *w, size_t n) {
+    if (!n)
+        return false;
+    unsigned b = w[0];
+    if (letter_r(w, n) || digit_b(b) || b == '(' || b == '[')
+        return true;
+    return (b == 0xC2 && n >= 2 && w[1] == 0xA7) ||
+           (b == 0xE2 && n >= 3 && w[1] == 0x80 && (w[2] == 0x9E || w[2] == 0x9C));
+}
+
+/* Byte k of w[0, n) in the canonical form: a rule-1 line break is a space (canonAt). */
+static unsigned char lay_byte(const unsigned char *w, size_t n, size_t k) {
+    unsigned char c = w[k];
+    if (c == '\n' && safe_l(w, k) && safe_r(w + k + 1, n - k - 1))
+        return ' ';
+    return c;
+}
+
+/* t[p, p + on) is layout-equivalent to old (layAt; the caller has p + on <= n). */
+static bool lay_at(const char *t, size_t p, const char *old, size_t on) {
+    const unsigned char *w = (const unsigned char *)t + p, *o = (const unsigned char *)old;
+    for (size_t k = 0; k < on; k++)
+        if (lay_byte(w, on, k) != lay_byte(o, on, k))
+            return false;
+    return true;
+}
+
+void cik_ap_occ(const char *t, size_t n, const char *old, size_t on, ap_occ *r) {
+    memset(r, 0, sizeof *r);
+    if (!on || !t)
+        return;
+    size_t last = SIZE_MAX;
+    for (size_t p = 0; p + on <= n; p++) {
+        if (memcmp(t + p, old, on) == 0)
+            r->ex_pos++;
+        if (lay_at(t, p, old, on)) {
+            if (last != SIZE_MAX && p < last + on)
+                r->overlap = true;
+            last = p;
+            r->eq_pos++;
+        }
+    }
+    r->ex = count_in(t, n, old, on);
+}
+
+bool cik_ap_occ_layout(const ap_occ *r) {
+    return r->eq_pos != r->ex_pos;
+}
+
+bool cik_ap_occ_ok(const ap_occ *r, bool all) {
+    if (cik_ap_occ_layout(r))
+        return all ? r->eq_pos >= 1 && !r->overlap : r->eq_pos == 1;
+    return all ? r->ex >= 1 : r->ex == 1;
+}
+
+size_t cik_ap_occ_starts(const char *t, size_t n, const char *old, size_t on, bool layout,
+                         size_t *out, size_t cap) {
+    size_t c = 0;
+    if (!on || !t)
+        return 0;
+    for (size_t p = 0; p + on <= n;) {
+        bool m = layout ? lay_at(t, p, old, on) : memcmp(t + p, old, on) == 0;
+        if (m) {
+            if (c < cap)
+                out[c] = p;
+            c++;
+        }
+        p += m && !layout ? on : 1;
+    }
+    return c;
+}
+
+/* A hyphen at p, a line break after it, letters on both sides (softAt). */
+static bool soft_at(const unsigned char *s, size_t n, size_t p) {
+    return p + 1 < n && s[p] == '-' && s[p + 1] == '\n' && letter_l(s, p) &&
+           letter_r(s + p + 2, n - p - 2);
+}
+
+static bool in_ev(const size_t *ev, size_t nev, size_t p) {
+    for (size_t k = 0; k < nev; k++)
+        if (ev[k] == p)
+            return true;
+    return false;
+}
+
+size_t cik_ap_unwrap(const char *t, size_t n, const size_t *ev, size_t nev, char *out,
+                     size_t *map) {
+    const unsigned char *s = (const unsigned char *)t;
+    size_t o = 0;
+    for (size_t i = 0; i < n; i++) {
+        bool rm = (in_ev(ev, nev, i) && soft_at(s, n, i)) ||
+                  (i > 0 && in_ev(ev, nev, i - 1) && soft_at(s, n, i - 1));
+        if (rm)
+            continue;
+        out[o] = t[i];
+        map[o++] = i;
+    }
+    return o;
+}
+
+/* Replaces every layout-equivalent occurrence in [b, e) of buf (non-overlapping: the
+ * precondition refused overlaps), as replace_in does the byte-exact ones. */
+static bool replace_lay(const cik_alloc *a, ap_buf *buf, size_t b, size_t e, const ap_buf *old,
+                        const ap_buf *new_) {
+    size_t c = cik_ap_occ_starts(buf->p ? buf->p + b : "", e - b, old->p, old->n, true, NULL, 0);
+    if (c == 0)
+        return true;
+    size_t grow_by = new_->n > old->n ? (new_->n - old->n) : 0, extra;
+    if (cik_mul_overflow(c, grow_by, &extra) || buf->n + extra > AP_TEXT_MAX)
+        return false;
+    size_t cap = buf->n + extra;
+    char *out = cap ? cik_malloc(a, cap) : NULL;
+    if (cap && !out)
+        return false;
+    memcpy(out, buf->p, b);
+    size_t o = b;
+    for (size_t p = b; p < e;) {
+        if (p + old->n <= e && lay_at(buf->p, p, old->p, old->n)) {
+            if (new_->n)
+                memcpy(out + o, new_->p, new_->n);
+            o += new_->n;
+            p += old->n;
+        } else
+            out[o++] = buf->p[p++];
+    }
+    if (buf->n > e)
+        memcpy(out + o, buf->p + e, buf->n - e);
+    o += buf->n - e;
+    cik_free(a, buf->p);
+    buf->p = o ? out : NULL;
+    if (!o)
+        cik_free(a, out);
+    buf->n = o;
+    return true;
+}
+
 /* The n-th sentence (1-based) of t[b, e): ends at ". " or ".\n" before an upper-case letter,
  * unless the word before the full stop is a number or a short capitalised abbreviation
  * ("Mt.", "Ptk."). */
@@ -1092,15 +1280,26 @@ static void journal_free(ap_state *st, ap_journal *j) {
 
 /* ---- preconditions: the model's preOp, with scopes and context --------------------------- */
 
-static size_t total_whole(const ap_state *st, const ap_addr *t, const ap_buf *old) {
-    size_t c = 0;
+static void occ_add(ap_occ *s, const char *t, size_t n, const ap_buf *old) {
+    ap_occ x;
+    cik_ap_occ(t, n, old->p, old->n, &x);
+    s->ex += x.ex;
+    s->ex_pos += x.ex_pos;
+    s->eq_pos += x.eq_pos;
+    s->overlap |= x.overlap;
+}
+
+/* The occurrences in the live units of t's subtree, own texts and closing words (an occurrence
+ * never spans two of them). */
+static void total_whole(const ap_state *st, const ap_addr *t, const ap_buf *old, ap_occ *r) {
+    memset(r, 0, sizeof *r);
     for (size_t i = 0; i < st->n; i++) {
         const ap_node *u = &st->node[i];
-        if (cik_ap_prefix(t, &u->addr) && live(u->life))
-            c += count_in(u->text.p, u->text.n, old->p, old->n) +
-                 count_in(u->close.p, u->close.n, old->p, old->n);
+        if (cik_ap_prefix(t, &u->addr) && live(u->life)) {
+            occ_add(r, u->text.p, u->text.n, old);
+            occ_add(r, u->close.p, u->close.n, old);
+        }
     }
-    return c;
 }
 
 /* The region a scoped text operation searches in the target (not the whole subtree). */
@@ -1142,20 +1341,47 @@ static bool scope_region(const ap_node *u, const ap_event *e, const ap_buf **buf
     }
 }
 
+/* The event's occurrences in its target u: the subtree, or the scope's region (false when the
+ * scope has no region). */
+static bool occ_of(const ap_state *st, const ap_node *u, const ap_event *e, ap_occ *r) {
+    if (e->scope == AP_SCOPE_WHOLE) {
+        total_whole(st, &u->addr, &e->old, r);
+        return true;
+    }
+    const ap_buf *buf;
+    size_t b, en;
+    if (!scope_region(u, e, &buf, &b, &en))
+        return false;
+    cik_ap_occ(buf->p ? buf->p + b : "", en - b, e->old.p, e->old.n, r);
+    return true;
+}
+
+static void laylog_push(const cik_alloc *a, ap_laylog *lg, const ap_event *e, const ap_addr *t,
+                        const ap_occ *r, bool ok) {
+    if (!grow(a, (void **)&lg->r, &lg->cap, lg->n + 1, sizeof *lg->r, SIZE_MAX / sizeof *lg->r)) {
+        lg->oom = true;
+        return;
+    }
+    lg->r[lg->n++] = (ap_layrec){e->id, *t, *r, e->all, ok};
+}
+
+void cik_ap_laylog_free(const cik_alloc *a, ap_laylog *lg) {
+    if (!lg)
+        return;
+    cik_free(a, lg->r);
+    memset(lg, 0, sizeof *lg);
+}
+
 static bool occ_ok(const ap_state *st, const ap_node *u, const ap_event *e) {
     if (e->old.n == 0)
         return false;
-    size_t c;
-    if (e->scope == AP_SCOPE_WHOLE)
-        c = total_whole(st, &u->addr, &e->old);
-    else {
-        const ap_buf *buf;
-        size_t b, en;
-        if (!scope_region(u, e, &buf, &b, &en))
-            return false;
-        c = count_in(buf->p ? buf->p + b : "", en - b, e->old.p, e->old.n);
-    }
-    return e->all ? c >= 1 : c == 1;
+    ap_occ r;
+    if (!occ_of(st, u, e, &r))
+        return false;
+    bool ok = cik_ap_occ_ok(&r, e->all);
+    if (st->laylog && r.eq_pos != r.ex_pos)
+        laylog_push(st->a, st->laylog, e, &u->addr, &r, ok);
+    return ok;
 }
 
 static int pre_uop(const ap_state *st, const ap_uop *o) {
@@ -1399,6 +1625,13 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
     if (thas && !buf_set(a, &ttitle, tn->title.p, tn->title.n))
         return false;
     bool ok = true;
+    /* a text operation matches up to the layout equivalence when some occurrence exists only so
+     * (decided once, on the state the precondition read) */
+    bool layout = false;
+    if (cik_ap_op_class(e->op) == AP_CL_TEXT && tn && e->old.n) {
+        ap_occ r;
+        layout = occ_of(st, tn, e, &r) && cik_ap_occ_layout(&r);
+    }
     /* a container's end reaches its established members (design § 13) */
     size_t cend = container_end(st, e);
     for (size_t i = 0; i < st->n && ok; i++) {
@@ -1447,20 +1680,26 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
             const ap_buf *nw = e->op == AP_OP_REPLACE_TEXT ? &e->new_ : &none;
             if (e->scope == AP_SCOPE_WHOLE) {
                 if (live(u->life)) {
-                    text_chg = count_in(u->text.p, u->text.n, e->old.p, e->old.n) +
-                                   count_in(u->close.p, u->close.n, e->old.p, e->old.n) >
+                    text_chg = cik_ap_occ_starts(u->text.p, u->text.n, e->old.p, e->old.n, layout,
+                                                 NULL, 0) +
+                                   cik_ap_occ_starts(u->close.p, u->close.n, e->old.p, e->old.n,
+                                                     layout, NULL, 0) >
                                0;
-                    ok = replace_in(a, &u->text, 0, u->text.n, &e->old, nw) &&
-                         replace_in(a, &u->close, 0, u->close.n, &e->old, nw);
+                    ok = layout ? replace_lay(a, &u->text, 0, u->text.n, &e->old, nw) &&
+                                      replace_lay(a, &u->close, 0, u->close.n, &e->old, nw)
+                                : replace_in(a, &u->text, 0, u->text.n, &e->old, nw) &&
+                                      replace_in(a, &u->close, 0, u->close.n, &e->old, nw);
                 }
             } else if (is_target) {
                 const ap_buf *rb;
                 size_t b, en;
                 if (scope_region(u, e, &rb, &b, &en)) {
-                    text_chg = count_in(rb->p ? rb->p + b : "", en - b, e->old.p, e->old.n) > 0;
+                    text_chg = cik_ap_occ_starts(rb->p ? rb->p + b : "", en - b, e->old.p, e->old.n,
+                                                 layout, NULL, 0) > 0;
                     title_chg = text_chg && rb == &u->title;
                     text_chg = text_chg && !title_chg;
-                    ok = replace_in(a, (ap_buf *)rb, b, en, &e->old, nw);
+                    ok = layout ? replace_lay(a, (ap_buf *)rb, b, en, &e->old, nw)
+                                : replace_in(a, (ap_buf *)rb, b, en, &e->old, nw);
                 }
             }
             break;
@@ -1484,7 +1723,9 @@ static bool apply_uop(ap_state *st, ap_journal *j, const ap_uop *o, uint32_t d) 
             break;
         }
         if (ok && (u->life != life0 || text_chg || title_chg))
-            ok = push_chg(a, u, (ap_chg){e->id, d, e->op, life0, u->life, text_chg, title_chg});
+            ok = push_chg(a, u,
+                          (ap_chg){e->id, d, e->op, life0, u->life, text_chg, title_chg,
+                                   layout && (text_chg || title_chg)});
         if (!ok)
             break;
         /* aApply: an overwrite determines the unit when the payload establishes its own

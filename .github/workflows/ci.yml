@@ -80,7 +80,7 @@ jobs:
       max-parallel: 4
       matrix:
         areas:
-          - {name: "A2c", args: "--skip ingest --skip qualify --skip payload --skip completeness --skip lifecycle"}
+          - {name: "A2c", args: "--skip ingest --skip qualify --skip payload --skip completeness --skip lifecycle --skip match"}
           - {name: "A2c.5", args: "--area ingest"}
           - {name: "qualify", args: "--area qualify"}
           - {name: "A2c.6", args: "--area payload --area completeness"}
@@ -100,6 +100,13 @@ jobs:
           - {name: "A3 mutants 10/12", args: "--area lifecycle --mutant-shard 10/12"}
           - {name: "A3 mutants 11/12", args: "--area lifecycle --mutant-shard 11/12"}
           - {name: "A3 mutants 12/12", args: "--area lifecycle --mutant-shard 12/12"}
+          # A3 Phase 2.3: layout-equivalent occurrence matching (its proofs, then its twelve C
+          # mutants in four shards: each mutant re-elaborates the tables)
+          - {name: "match", args: "--area match --no-mutants"}
+          - {name: "match mutants 1/4", args: "--area match --mutant-shard 1/4"}
+          - {name: "match mutants 2/4", args: "--area match --mutant-shard 2/4"}
+          - {name: "match mutants 3/4", args: "--area match --mutant-shard 3/4"}
+          - {name: "match mutants 4/4", args: "--area match --mutant-shard 4/4"}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Fetch the pinned CBMC and Lean
