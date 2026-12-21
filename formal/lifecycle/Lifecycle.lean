@@ -5633,7 +5633,7 @@ theorem replace_history (U : List Addr) (s : St) (es : List Event) (e : Event) (
 
 namespace WR
 open WM
-def rpl (pay : List PE) (d : Option Nat) : Event := ⟨1, 1, .reenact 1 pay, S1, false, d, 1, 1, 1, true, false⟩
+def rpl (pay : List PE) (d : Option Nat) : Event := ⟨1, 1, .reenact 1 pay, S1, false, d, 1, 1, 1, true, false, []⟩
 def payOne : List PE := [⟨[], [], some [9], none⟩, ⟨X1, [10], none, none⟩]
 def payBoth : List PE := [⟨[], [], some [9], none⟩, ⟨X1, [10], none, none⟩, ⟨X2, [11], none, none⟩]
 end WR
