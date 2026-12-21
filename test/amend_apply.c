@@ -851,7 +851,9 @@ static ap_event *load_events(const cik_alloc *a, const char *path, size_t *count
                 die("%s", "out of memory");
             for (size_t k = 0; k < af->n; k++) {
                 const jv *x = &af->items[k];
-                const char *bi = x->t == J_STR ? x->s : x->t == J_OBJ ? jstr(x, "instruction") : NULL;
+                const char *bi = x->t == J_STR   ? x->s
+                                 : x->t == J_OBJ ? jstr(x, "instruction")
+                                                 : NULL;
                 if (!bi)
                     die("event %s: an \"after\" entry names no instruction", mt[i].id);
                 char bk[1024];

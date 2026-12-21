@@ -2003,6 +2003,7 @@ static bool node_title_eq(const ap_node *u, const ap_node *v) {
 #define AP_DIS_W 4u
 #define AP_DIS_B 8u /* any difference in determination or value: the blockers are added */
 static bool node_same(const ap_node *u, const ap_node *v);
+
 static unsigned node_dis(const ap_node *r, const ap_node *x) {
     unsigned f = node_same(r, x) ? 0 : AP_DIS_B;
     if (x->det && !(r->det && node_val_eq(r, x)))
@@ -2025,8 +2026,8 @@ static bool run_order(const ap_state *s0, const ap_sched *sc, const size_t *ord,
     if (cik_ap_state_clone(s0, out) != CIK_OK)
         return false;
     for (size_t k = 0; k < n; k++)
-        if (!step_group(out, sc->ev + sc->gstart[ord[k]], sc->gstart[ord[k] + 1] - sc->gstart[ord[k]],
-                        d))
+        if (!step_group(out, sc->ev + sc->gstart[ord[k]],
+                        sc->gstart[ord[k] + 1] - sc->gstart[ord[k]], d))
             return false;
     return true;
 }
@@ -2132,8 +2133,8 @@ static bool step_block(ap_state *st, const ap_sched *sc, size_t g0, size_t g1) {
             }
     }
     for (size_t k = 0; k < ng && ok; k++)
-        ok = step_group(st, sc->ev + sc->gstart[ord[k]], sc->gstart[ord[k] + 1] - sc->gstart[ord[k]],
-                        d);
+        ok = step_group(st, sc->ev + sc->gstart[ord[k]],
+                        sc->gstart[ord[k] + 1] - sc->gstart[ord[k]], d);
     if (ok) {
         dis = cik_calloc(st->a, st->n ? st->n : 1, sizeof *dis);
         ok = dis != NULL;
@@ -2179,7 +2180,8 @@ static bool step_block(ap_state *st, const ap_sched *sc, size_t g0, size_t g1) {
             for (size_t e = sc->gstart[ord[k]]; e < sc->gstart[ord[k] + 1] && !c; e++)
                 c = ev_covers(sc->ev[e], &u->addr);
             if (c)
-                ok = add_blk(st->a, u, (ap_blk){AP_B_CONFLICT, 0, sc->ev[sc->gstart[ord[k]]]->id, 0});
+                ok = add_blk(st->a, u,
+                             (ap_blk){AP_B_CONFLICT, 0, sc->ev[sc->gstart[ord[k]]]->id, 0});
         }
         if (u->det && (dis[q] & AP_DIS_D))
             u->since = d;

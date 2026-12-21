@@ -57,7 +57,7 @@ typedef struct {
                      on its date only (A3 Phase 2.2) */
     unsigned nex; /* op 7: the exceptions */
     L_addr ex[3];
-    unsigned inv, iev; /* the inventory's class and evidence bits (A3 Phase 2.2; 0: none) */
+    unsigned inv, iev;     /* the inventory's class and evidence bits (A3 Phase 2.2; 0: none) */
     unsigned naft, aft[3]; /* the instructions it must follow on its date (A3 Phase 2.3) */
 } L_ev;
 
