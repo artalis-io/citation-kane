@@ -3,7 +3,7 @@
 Status: **experimental development result.** Dated 2026-12-21. Branch `fix/a3-p23-order` from
 `feat/a3-p23` at 4f4f45f. No registered output, ledger, scorer, threshold or earlier run
 directory is changed; no evaluation truth was opened; no ledger reaches modes A or B. Data:
-`~/artalis.io/data/citation-kane/eval/a3/p23/order/` (§ 9). Hand inspection:
+`~/artalis.io/data/citation-kane/eval/a3/p23/order/` (§ 10). Hand inspection:
 `inspected.jsonl` (4 deliberate lines, § 128 family and two corroborating carriers, plus 28
 incidental lines for payload snippets shown in an event listing).
 
@@ -116,22 +116,66 @@ Re-proved for the new `stepBlock`: `atomic_union`, `uncertainty_monotone` (`step
 triples of four templates: no precedence, one, contradictory), events now carry `aft` in every table row; the
 random differential draws precedences.
 
-RESULTS_LEAN
+**Checks** (`tools/formal.py --area lifecycle --no-mutants`, local, under the shared lock):
+Defs, Data and `Lifecycle.lean` pass (every listed theorem; `ordTable0`-`ordTable2` and
+`witness_order` axiom-free); `lean --run`: **100,000 random cases, 0 disagreements** (with random
+precedences and multi-instruction, same-instrument blocks: the C's component enumeration agrees
+with the model's whole-block enumeration). Mutants are run in CI's 12 shards; a local `#eval`
+pre-check of every table under every one of the 59 C mutants found each new mutant failing its
+named table (below) and no old mutant regressing.
 
 ## 4. C changes
 
-`src/apply/apply.c` (ordering layer only: `step_block` and helpers; occurrence matching and
-structure untouched), `src/apply/apply.h` (`ap_event.after`), `test/amend_apply.c` (`after`),
+`src/apply/apply.c` (ordering layer only: `step_block` and its helpers, and `touches_under`,
+the interaction relation the components use, which now treats any operation on a container as
+covering its members; occurrence matching and structure untouched), `src/apply/apply.h` (`ap_event.after`), `test/amend_apply.c` (`after`),
 `test/test_apply.c` (`test_order`: § 128 shape with and without precedence, same-instrument
 non-commuting pair, contradictory precedence), `formal/lifecycle/driver.c`.
 
 ## 5. Mutants
 
-RESULTS_MUTANTS
+| Mutant (one-line C edit) | Fails | rows (pre-check) |
+| --- | --- | ---: |
+| same-instrument-order-trusted (the instrument's provision order taken as evidence) | `ordTable0` | 68 |
+| instrument-rank-tie-break (the lower instrument number first) | `twoTable0` | 68 |
+| promulgation-tie-break (the earlier promulgation first) | `ordTable1` | 177 |
+| non-confluent-accepted (disagreeing orders ignored) | `twoTable0` | 68 |
+| precedence-dropped (`after` ignored) | `ordTable1` | 177 |
+| precedence-reversed (the closure read backwards) | `ordTable1` | 68 |
+| canonical-order-from-key (precedence ignored for the applied order) | `ordTable1` | 177 |
+| triples-not-enumerated (components above two instructions not enumerated) | `ordTable2` | 121 |
+| same-date-order-ignored (kept from Phase 2: the key's tie-breaks dropped) | `twoTable0` | 177 |
+
+The Phase 2 mutant `conflict-check-removed` targeted code that no longer exists and is replaced
+by `non-confluent-accepted`. CI's shard runs are the authoritative rejection (§ 9).
 
 ## 6. Controls
 
-RESULTS_CONTROLS
+All on the final runs (tree 5bc17db; `controls/`):
+
+| Control | A | B | C |
+| --- | --- | --- | --- |
+| conservation (`a3_conservation.py check`) | **0 unaccounted**; applied 230, held 109, inert 2, supplementary 1, superseded 1; instructions 324 covered + 1 inert (= p22int) | the same | – |
+| pre-commencement (`mt_p22_precommence_check.py`) | 215 changes, 4 resurrections, 0 violations | the same | 278, 3, 0 |
+| held force (`mt_p22_held_force_check.py`) | 47 held events, 7,366 unit-dates, 7,324 undetermined, 42 settled later, **0 violations** | the same | 4, 123, 123, 0, 0 |
+| commencement boundary vs p22int (`mt_p22_commencement_check.py`) | 0 violations, 0 lifecycle changes; 96 wording unit-dates differ = the § 128 family (exit 1 by design on any wording change) | the same | 0; 72 |
+| silent omissions (`mt_p22_silent_recheck.py`, p22int's 473 registered items as in p23/mth) | **465 effect present, 8 superseded, 0 absent** (= p22int) | the same | no items |
+| **permutation test** (`mt_p23_order.py permute`: shuffled lines, one promulgation day for every dated event, instruments renamed at random, carrier positions redrawn; 8 seeds) | **0 differences** in any determined value at any of the 48 dates, ordering engine with and without rules | the same | the same |
+| positive controls | `test_order` (C), `witness_order` (Lean), the tool's self-test (R1 edge, its content direction against the key, no edge on a divided unit or two text changes, R2 match and non-match, permutation invariance) | | |
+
+**A latent defect found by the permutation test (Phase 2.2 engine, reported, not a wrong value
+in any registered run).** The Phase 2.2 engine (p22-int build) fails the same test on
+`p22int-noconsensus-A`: 80 differences in 2 seeds, all § 56 and § 56 (2) at 10 dates from
+2014-03-15. On that day TV/2013/252 holds a title change of subtitle 5 (the conservative
+container rule makes its members, § 10 (1) among them, uncertain) and amends § 10 (1) and
+§ 56 (2) in one instruction. Same instrument, so the old check never compared them, and the
+old `interact` saw container members only for container ends. In key order the held change
+comes first: the instruction is refused `uncertain_input` and § 56 (2) stays undetermined
+(conservative); with the tie-breaks permuted it is applied first and § 56 (2) is determined.
+Determination depended on the instrument's provision order. The first version of this branch
+had the same gap (found by the same test); `interact` now treats any operation on a container
+(not only an end) as covering its members. Under the consensus § 56 (2) is undetermined in
+every order, as in p22int, so the census does not move.
 
 ## 7. Census against p22int (all 48 dates)
 
@@ -165,9 +209,22 @@ the registered measure.
 - The `applied` list of a conflicting block is the canonical order's; only determined values
   are order-free.
 - `block_order_free` is per block; across blocks the permutation test (§ 6) checks that no
-  determined value changes.
+  determined value changes (it found and now guards the container case above).
+- The C's interaction relation (`interact`) is the engine's argued over-approximation of the
+  model's frame; an under-approximation is an order dependence the tables, the random
+  differential and the permutation test look for but cannot exclude in general.
+- CI mutant shards run the whole main file per mutant; the added tables and the enumeration make
+  it slower (local: 3,681 s under contention), so shard time is close to its limit (§ 9).
 
-## 9. Data
+## 9. Commits and CI
+
+Engine of every final run: tree 5bc17db, built at local commit 8ac08df, which was re-signed unchanged as fb2e0fa (same tree) before the push; this receipt and later commits change no
+engine source (`git diff fb2e0fa -- src test/amend_apply.c` is empty). Pre-push checks on the
+head: `make check`, `make lint`, `make abi-check`, `make abbrev-check`, `make CC=gcc-14
+BUILD=build/gcc14`, all exit 0. A commit cannot carry its own CI run; run ids and results are
+in the report to the coordinator.
+
+## 10. Data
 
 `runs/` (12 configurations: `order-{A,B,C}` main; `order-noconsensus-*` plain; `order-noedge-*`
 and `order-noedge-noconsensus-*` the engine without rules; each with `order.json` and
