@@ -28,6 +28,9 @@ import os
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (docs/a3/mt-p23-cfg.md)
+
 LIVE = ("awaiting", "in_force")
 
 
@@ -111,6 +114,7 @@ def main():
     a = ap.parse_args()
     if a.self_test:
         sys.exit(0 if self_test() else 1)
+    a3_engine_config.guard_runs("mt_p22_precommence_check", *a.run)
     out = [check(r) for r in a.run]
     for r in out:
         print(os.path.basename(r["run"].rstrip("/")), json.dumps({k: (len(v) if isinstance(v, (list, dict)) else v)

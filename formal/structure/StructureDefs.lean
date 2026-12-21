@@ -236,4 +236,33 @@ def checkDateSplit (xs : List Nat) : Bool :=
 
 def checkDateSplitRow (s : String) : Bool := checkDateSplit (nums s)
 
+/-! ## Configuration (A3 Phase 2.3, docs/a3/mt-p23-cfg.md)
+
+Line evidence requires the date context. Without it the flat reading takes an ordinal day for a
+numbered point, the line reading does not, and `combine` refuses payloads the flat reading alone
+applied. The engine refuses the configuration as a whole (no run), never a payload at a time. -/
+
+inductive CfgStatus where
+  | ok | linesWithoutDate
+deriving DecidableEq, Repr
+
+def cfgN : CfgStatus → Nat
+  | .ok => 0 | .linesWithoutDate => 1
+
+/-- The rule (`cik_ap_config_check`). -/
+def cfgCheck (lines date : Bool) : CfgStatus :=
+  if lines && !date then .linesWithoutDate else .ok
+
+/-- A payload's reading under a configuration: `none` when the configuration is refused (the
+run does not start), else the combination of the flat and line readings. -/
+def readCfg (lines date flat linesOk same : Bool) : Option Choice :=
+  if cfgCheck lines date == .ok then some (combine lines flat linesOk same) else none
+
+def checkCfg (xs : List Nat) : Bool :=
+  match xs with
+  | [l, d, r] => cfgN (cfgCheck (l == 1) (d == 1)) == r
+  | _ => false
+
+def checkCfgRow (s : String) : Bool := checkCfg (nums s)
+
 end CikStructure

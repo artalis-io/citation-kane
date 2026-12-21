@@ -31,6 +31,11 @@ Hungarian alphabetical order, so a list's labels never repeat and a reading is u
 `witness_gap`, and the correspondence tables exported from the C: `succTable0`-`succTable7` (every pair of
 the vocabulary, with and without line evidence), `combTable` (all 16 inputs), `splitTable` and
 `pbTable` (line starts given to the splitter and to the payload boundaries).
+
+Configuration (docs/a3/mt-p23-cfg.md): line evidence requires the date context
+(`cfg_lines_need_date`, `cfg_refuses_iff`, `cfg_without_lines`, `read_lines_only_with_date`,
+`read_refused_whole`, `read_valid_unchanged`); by `decide`, `cfgTable` (`cik_ap_config_check` on
+all four inputs) and `probeTable` (the build's date-context probe).
 -/
 
 theorem no_gap_single_line (a b : Lab) (k : Nat) : succ a b k false = base a b k := by
@@ -137,5 +142,40 @@ theorem date_other_unchanged (w : Lab) (l : Bool) (h : isMonth w = false) : labe
 theorem dateTable : dateRows.all checkDateRow = true := by decide
 
 theorem dateSplitTable : dateSplitRows.all checkDateSplitRow = true := by decide
+
+/-! ### Configuration (docs/a3/mt-p23-cfg.md): line evidence requires the date context -/
+
+/-- **An accepted configuration with line evidence has the date context.** -/
+theorem cfg_lines_need_date (l d : Bool) (h : cfgCheck l d = .ok) (hl : l = true) : d = true := by
+  subst hl; cases d <;> simp_all [cfgCheck]
+
+/-- The configuration is refused exactly for line evidence without the date context. -/
+theorem cfg_refuses_iff (l d : Bool) : cfgCheck l d = .linesWithoutDate ↔ (l = true ∧ d = false) := by
+  cases l <;> cases d <;> simp [cfgCheck]
+
+/-- Without line evidence the date context is free (the p22 engine and the date-off scratch
+builds stay admissible). -/
+theorem cfg_without_lines (d : Bool) : cfgCheck false d = .ok := by
+  simp [cfgCheck]
+
+/-- The line reading is used only under the date context. -/
+theorem read_lines_only_with_date (l d f lo s : Bool) (h : readCfg l d f lo s = some .lines) : d = true := by
+  cases l <;> cases d <;> cases f <;> cases lo <;> cases s <;> simp_all [readCfg, cfgCheck, combine]
+
+/-- A refused configuration reads nothing: no payload is refused or applied one at a time. -/
+theorem read_refused_whole (f lo s : Bool) : readCfg true false f lo s = none := by
+  simp [readCfg, cfgCheck]
+
+/-- Under a valid configuration the reading is `combine`'s, unchanged. -/
+theorem read_valid_unchanged (l d f lo s : Bool) (h : cfgCheck l d = .ok) :
+    readCfg l d f lo s = some (combine l f lo s) := by
+  simp [readCfg, h]
+
+/-- The rule on all four inputs, exported from `cik_ap_config_check`. -/
+theorem cfgTable : cfgRows.all checkCfgRow = true := by decide
+
+/-- This build's probe finds the date context (`cik_ap_date_context_effective`; its paragraph is
+`dateSplitRows`' first case). -/
+theorem probeTable : probeRows = ["1"] := by decide
 
 end CikStructure

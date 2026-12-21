@@ -39,7 +39,15 @@
       "date_line_abstains",
       "date_other_unchanged",
       "dateTable",
-      "dateSplitTable"
+      "dateSplitTable",
+      "cfg_lines_need_date",
+      "cfg_refuses_iff",
+      "cfg_without_lines",
+      "read_lines_only_with_date",
+      "read_refused_whole",
+      "read_valid_unchanged",
+      "cfgTable",
+      "probeTable"
     ],
     "axiom_free": [
       "gap_letter",
@@ -58,7 +66,9 @@
       "splitTable",
       "pbTable",
       "dateTable",
-      "dateSplitTable"
+      "dateSplitTable",
+      "cfgTable",
+      "probeTable"
     ],
     "c_mutants": [
       {
@@ -130,6 +140,27 @@
         "from": "            if (dc == AP_DATE_DAY)\n                continue; /* an ordinal day after a month name, never a label */\n            if (dc == AP_DATE_AMBIGUOUS) {\n                refuse(",
         "to": "            if (0)\n                continue;\n            if (dc == AP_DATE_AMBIGUOUS) {\n                refuse(",
         "theorem": "dateSplitTable"
+      },
+      {
+        "name": "config-lines-without-date-accepted",
+        "file": "src/apply/apply.c",
+        "from": "    return line_evidence && !date_context ? AP_CFG_LINES_WITHOUT_DATE : AP_CFG_OK;",
+        "to": "    (void)line_evidence;\n    (void)date_context;\n    return AP_CFG_OK;",
+        "theorem": "cfgTable"
+      },
+      {
+        "name": "config-date-context-ignored",
+        "file": "src/apply/apply.c",
+        "from": "    return line_evidence && !date_context ? AP_CFG_LINES_WITHOUT_DATE : AP_CFG_OK;",
+        "to": "    (void)date_context;\n    return line_evidence ? AP_CFG_LINES_WITHOUT_DATE : AP_CFG_OK;",
+        "theorem": "cfgTable"
+      },
+      {
+        "name": "probe-ignores-split",
+        "file": "src/apply/split.c",
+        "from": "    *out = split_ok && pb_ok;",
+        "to": "    *out = !split_ok && pb_ok;",
+        "theorem": "probeTable"
       }
     ]
   }

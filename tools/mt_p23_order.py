@@ -47,6 +47,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (docs/a3/mt-p23-cfg.md)
+
 FORBIDDEN = ("/phase2/readers", "/phase2/score", "/p21/eval", "/eval-dev", "/eval-final", "/p23/heldout",
              "/p23/eval")
 DATA = os.path.expanduser("~/artalis.io/data/citation-kane")
@@ -538,8 +541,18 @@ def main(argv):
         events = jlines(a.events)
         dates = [x.strip() for x in open(a.dates, encoding="utf-8") if x.strip()]
         res = {}
+        try:  # the reference is a witness of the engine's configuration (docs/a3/mt-p23-cfg.md)
+            ref_cfg = a3_engine_config.check_witness(a.states, events=a.events,
+                                                     engine=a3_engine_config.engine_config(a.engine))
+        except (a3_engine_config.ConfigRefused, a3_engine_config.WitnessRefused) as e:
+            a3_engine_config.refuse(e, "mt_p23_order")
         for seed in a.seed or [1]:
             pd = run_engine(a.engine, a.base, permuted(events, seed), dates, os.path.join(tmp, f"s{seed}"))
+            if ref_cfg is not None:
+                try:
+                    a3_engine_config.check_witness(pd, expect={k: ref_cfg[k] for k in ("date_context", "line_evidence")})
+                except (a3_engine_config.ConfigRefused, a3_engine_config.WitnessRefused) as e:
+                    a3_engine_config.refuse(e, "mt_p23_order")
             d = compare_states(a.states, pd)
             res[seed] = {"differences": len(d), "first": d[:20]}
         out = {"version": "cik-a3-p23-order-permute/1", "events": a.events, "reference": a.states, "seeds": res}
@@ -548,6 +561,11 @@ def main(argv):
         print(json.dumps({k: v["differences"] for k, v in res.items()}))
         return 1 if any(v["differences"] for v in res.values()) else 0
     if a.cmd == "census":
+        try:  # runs of other configurations are compared, never runs of an invalid one
+            for s in (a.run, a.ref):
+                a3_engine_config.check_witness(s)
+        except (a3_engine_config.ConfigRefused, a3_engine_config.WitnessRefused) as e:
+            a3_engine_config.refuse(e, "mt_p23_order")
         c = census(a.run, a.ref)
         if a.out:
             jdump(c, a.out)

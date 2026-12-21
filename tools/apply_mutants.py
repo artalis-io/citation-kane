@@ -270,6 +270,13 @@ MUTANTS = [  # (name, file, text, replacement)
     ("a held change of a container does not cover its members", "src/apply/apply.c",
      "    return container_end(st, e) != SIZE_MAX ? m != 0 : m == 1;",
      "    return container_end(st, e) != SIZE_MAX ? m != 0 : false;"),
+    # configuration: line evidence requires the date context (A3 Phase 2.3, docs/a3/mt-p23-cfg.md;
+    # the scratch-build boundary is tools/a3_engine_config.py --scratch-control)
+    ("line evidence without the date context accepted", "src/apply/apply.c",
+     "    return line_evidence && !date_context ? AP_CFG_LINES_WITHOUT_DATE : AP_CFG_OK;",
+     "    return AP_CFG_OK;"),
+    ("configuration not recorded by prepare", "src/apply/apply.c",
+     "    st->cfg = cfg;\n", ""),
 ]
 
 

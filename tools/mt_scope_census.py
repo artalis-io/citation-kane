@@ -56,6 +56,9 @@ import re
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (docs/a3/mt-p23-cfg.md)
+
 CLASS = {"REENACT": "structure", "INSERT": "structure", "REPEAL": "end", "ANNUL": "end",
          "COMMENCE": "commence", "REPLACE_TEXT": "text", "REPEAL_TEXT": "text",
          "ANNUL_TEXT": "text", "REPLACE_TITLE": "title", "UNKNOWN": "none"}
@@ -879,6 +882,10 @@ def main():
         sys.exit(0 if self_test() else 1)
     if not (a.events and a.states and a.out):
         ap.error("--events, --states and --out are required")
+    try:  # the run's configuration record (docs/a3/mt-p23-cfg.md)
+        a3_engine_config.check_witness(a.states, events=a.events)
+    except (a3_engine_config.ConfigRefused, a3_engine_config.WitnessRefused) as e:
+        a3_engine_config.refuse(e, "mt_scope_census")
     evs, dates, st, applied, changes = load_run(a.events, a.states, a.applied)
     base = json.load(open(a.base)) if a.base else None
     ledger = json.load(open(a.ledger)) if a.ledger else None

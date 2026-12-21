@@ -254,6 +254,44 @@ typedef enum {
 
 ap_lines_choice cik_ap_lines_combine(bool have_lines, bool flat_ok, bool lines_ok, bool same);
 
+/* ---- configuration (A3 Phase 2.3, docs/a3/mt-p23-cfg.md) ---------------------------------
+ *
+ * Line evidence requires the date context. Without the date context the flat reading takes an
+ * ordinal day ("július 1.") for a numbered point and the line reading does not; the readings
+ * disagree and the payload is refused (AP_R_BOUNDARY), although the flat reading alone applied
+ * it (the integration's increments 2.3b and 2.3c: § 298 (1)-(3), § 102 (1)).
+ *
+ * The date context is not an option of this engine: the splitter always applies it, so no
+ * caller can ask for line evidence without it. Line evidence is given per event (ap_event.lines).
+ * A build whose splitter does not apply the date context (a scratch copy edited for a
+ * leave-one-out measurement) is found by a probe, and cik_ap_prepare refuses its events when
+ * any carries line evidence: CIK_ERROR_INVALID_ARGUMENT, with the state's cfg.status set to
+ * AP_CFG_LINES_WITHOUT_DATE, before anything is split or added. Formal/structure: `cfgCheck`. */
+typedef enum {
+    AP_CFG_OK = 0,
+    AP_CFG_LINES_WITHOUT_DATE = 1 /* line evidence given, the date context not applied */
+} ap_cfg_status;
+
+/* The version of the configuration record amend-apply writes with its states
+ * (DIR/engine-config.json) and prints for --engine-config. */
+#define AP_CONFIG_RECORD "cik-ap-config/1"
+
+typedef struct {
+    size_t struct_size; /* sizeof(ap_config), set by the caller */
+    bool date_context;  /* this build's splitter applies the date context (the probe) */
+    bool line_evidence; /* some event carries line evidence */
+    uint8_t status;     /* ap_cfg_status of the two */
+} ap_config;
+
+/* The rule: AP_CFG_LINES_WITHOUT_DATE exactly when line evidence is given without the date
+ * context. */
+ap_cfg_status cik_ap_config_check(bool line_evidence, bool date_context);
+/* The probe: *out is true when this build's splitter and payload boundaries read an ordinal
+ * day after a month as no label (the paragraph "(1) E törvény 2012. július 1. napján lép
+ * hatályba." splits without a point "1.", and the point payload "1. A határidő 2012. július 1.
+ * napján jár le." holds one unit). Errors only for memory. */
+cik_status cik_ap_date_context_effective(const cik_alloc *a, bool *out);
+
 /* ---- the engine -------------------------------------------------------------------------- */
 
 typedef enum { AP_ABSENT = 0, AP_AWAITING, AP_IN_FORCE, AP_REPEALED, AP_NEVER } ap_life;
@@ -560,6 +598,7 @@ typedef struct {
     size_t nbase;      /* the base's units: node[0..nbase), in document order (cik_ap_prepare) */
     ap_laylog *laylog; /* the caller's, or NULL: occurrence checks whose byte-exact and
                           layout-equivalent counts differ (never copied by cik_ap_state_clone) */
+    ap_config cfg;     /* the configuration of the events prepared so far (cik_ap_prepare) */
 } ap_state;
 
 /* A state from a base: units in document order, each with its address, text, closing text,
@@ -609,8 +648,15 @@ bool cik_ap_base_container(const ap_state *st, const ap_addr *x, uint8_t kind, a
  * (new_) into units of its targets' kind (unless top is already set; a subtitle's into the
  * subtitle and its sections), records the base's extent (nbase) on the first call, and adds to the
  * state's universe every address the events can read or create (targets, their ancestors, anchors,
- * payload units), absent. */
+ * payload units), absent.
+ * First it records the configuration in st->cfg (cik_ap_config_of; line evidence stays
+ * recorded across calls) and refuses an invalid one (AP_CFG_LINES_WITHOUT_DATE):
+ * CIK_ERROR_INVALID_ARGUMENT, nothing prepared. */
 cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n);
+/* The configuration of a run of ev[0, n) on this build into *out (out->struct_size at least
+ * sizeof(ap_config), else CIK_ERROR_INVALID_ARGUMENT). Errors only for arguments and memory; an
+ * invalid configuration is reported in out->status. */
+cik_status cik_ap_config_of(const cik_alloc *a, const ap_event *ev, size_t n, ap_config *out);
 void cik_ap_event_free(const cik_alloc *a, ap_event *e);
 /* A copy of a state (the commutation check uses it). */
 cik_status cik_ap_state_clone(const ap_state *st, ap_state *out);
