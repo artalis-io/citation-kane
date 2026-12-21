@@ -4827,7 +4827,7 @@ membership), named by the payload (placed by the instrument's own words), or it 
 replacement with a copy that marks it uncertain. -/
 theorem replace_parent (lay : Lay) (U : List Addr) (es : List Event) (e : Event) (l : Nat)
     (pay : List PE) (x : Addr) (h : e.op = .reenact l pay) (hc : isCont e.target = true)
-    (hp : compoundPay pay = true) (hU : x ∈ U) (h1 : x.length = 1) :
+    (hp : compoundPay pay = true) :
     memI lay e.target x = some true ∨ memI lay e.target x = some false ∨
     x ∉ possD lay U es e ∨ payNames pay x = true ∨
     (∃ e' ∈ trEv lay U es e, e'.target = nest lay U x ∧ unplaced e'.op = true) := by
@@ -4848,7 +4848,7 @@ theorem replace_atomic (U : List Addr) (s : St) (g : List Event) :
     (∃ s', applyAll U s g = some s' ∧ cstepG U s g = s') ∨
       (applyAll U s g = none ∧ cstepG U s g = s) := by
   unfold cstepG
-  cases applyAll U s g <;> simp
+  cases h : applyAll U s g <;> simp
 
 /-- **Earlier membership stays recoverable**: the replacement is no event of any run before its
 date, so every earlier state (and the membership read from the layout, which no event changes)
@@ -4856,7 +4856,7 @@ is the one without it; its translation by the layout ignores events after its da
 (`hist_later_trEv`). -/
 theorem replace_history (U : List Addr) (s : St) (es : List Event) (e : Event) (t : Nat)
     (h : t < date e) : run U s (e :: es) t = run U s es t := by
-  have hd : decide (date e ≤ t) = false := by simp; omega
+  have hd : ¬ date e ≤ t := by omega
   simp [run, runFrom, schedule, List.filter_cons, hd]
 
 namespace WR

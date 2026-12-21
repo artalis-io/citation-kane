@@ -24,7 +24,14 @@
       "combine_both_refused",
       "succ_increasing",
       "witness_gap",
-      "succTable",
+      "succTable0",
+      "succTable1",
+      "succTable2",
+      "succTable3",
+      "succTable4",
+      "succTable5",
+      "succTable6",
+      "succTable7",
       "combTable",
       "splitTable",
       "pbTable"
@@ -34,7 +41,14 @@
       "combine_agree",
       "succ_increasing",
       "witness_gap",
-      "succTable",
+      "succTable0",
+      "succTable1",
+      "succTable2",
+      "succTable3",
+      "succTable4",
+      "succTable5",
+      "succTable6",
+      "succTable7",
       "combTable",
       "splitTable",
       "pbTable"
@@ -45,21 +59,21 @@
         "file": "src/apply/split.c",
         "from": "    if (gap && cik_ap_seq_gap(a, b))\n        return true;",
         "to": "    if (cik_ap_seq_gap(a, b))\n        return true;",
-        "theorem": "succTable"
+        "theorem": "succTable3"
       },
       {
         "name": "gap-any-letter",
         "file": "src/apply/split.c",
         "from": "           ((a[0] == 'p' && b[0] == 'r') || (a[0] == 'v' && b[0] == 'x'));",
         "to": "           b[0] == a[0] + 2;",
-        "theorem": "succTable"
+        "theorem": "succTable3"
       },
       {
         "name": "gap-not-taken",
         "file": "src/apply/split.c",
         "from": "    if (gap && cik_ap_seq_gap(a, b))\n        return true;",
         "to": "    if (0)\n        return true;",
-        "theorem": "succTable"
+        "theorem": "succTable3"
       },
       {
         "name": "disagreement-accepted",

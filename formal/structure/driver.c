@@ -41,15 +41,28 @@ static void sep(void) {
     first = 0;
 }
 
+/* The succ rows in NCHUNK lists (one `decide` each keeps Lean's memory bounded). */
+#define NCHUNK 8
+
 static void succ_rows(void) {
-    printf("\ndef succRows : List String := [");
-    first = 1;
+    unsigned row = 0, chunk = 0, total = 0;
+    for (size_t i = 0; i < NV; i++)
+        for (size_t j = 0; j < NV; j++)
+            total += (i >= NV - NSUB && j >= NV - NSUB) ? 4u : 2u;
+    unsigned per = (total + NCHUNK - 1) / NCHUNK;
     for (size_t i = 0; i < NV; i++)
         for (size_t j = 0; j < NV; j++)
             for (unsigned keep = 0; keep < 2; keep++) {
                 if (keep && (i < NV - NSUB || j < NV - NSUB))
                     continue;
                 for (unsigned gap = 0; gap < 2; gap++) {
+                    if (row % per == 0) {
+                        if (row)
+                            printf("]\n");
+                        printf("\ndef succRows%u : List String := [", chunk++);
+                        first = 1;
+                    }
+                    row++;
                     sep();
                     lab(vocab[i]);
                     putchar(' ');

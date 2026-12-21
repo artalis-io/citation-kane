@@ -28,7 +28,7 @@ Proved for every input, with at most `propext` and `Quot.sound`:
 
 By `decide`, no axioms: `succ_increasing` (every successor on the vocabulary rises in the
 Hungarian alphabetical order, so a list's labels never repeat and a reading is unique),
-`witness_gap`, and the correspondence tables exported from the C: `succTable` (every pair of
+`witness_gap`, and the correspondence tables exported from the C: `succTable0`-`succTable7` (every pair of
 the vocabulary, with and without line evidence), `combTable` (all 16 inputs), `splitTable` and
 `pbTable` (line starts given to the splitter and to the payload boundaries).
 -/
@@ -98,7 +98,22 @@ theorem witness_gap :
     succ [49, 53] [49, 55] 0 true = false := by
   decide
 
-theorem succTable : succRows.all checkSuccRow = true := by decide
+set_option maxRecDepth 100000 in
+theorem succTable0 : succRows0.all checkSuccRow = true := by decide
+set_option maxRecDepth 100000 in
+theorem succTable1 : succRows1.all checkSuccRow = true := by decide
+set_option maxRecDepth 100000 in
+theorem succTable2 : succRows2.all checkSuccRow = true := by decide
+set_option maxRecDepth 100000 in
+theorem succTable3 : succRows3.all checkSuccRow = true := by decide
+set_option maxRecDepth 100000 in
+theorem succTable4 : succRows4.all checkSuccRow = true := by decide
+set_option maxRecDepth 100000 in
+theorem succTable5 : succRows5.all checkSuccRow = true := by decide
+set_option maxRecDepth 100000 in
+theorem succTable6 : succRows6.all checkSuccRow = true := by decide
+set_option maxRecDepth 100000 in
+theorem succTable7 : succRows7.all checkSuccRow = true := by decide
 
 theorem combTable : combRows.all checkCombRow = true := by decide
 
