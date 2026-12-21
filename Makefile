@@ -241,6 +241,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/a3_pdf_glyphs.py --self-test
 	$(PYTHON) -I tools/a3_payload_geometry.py --self-test
 	$(PYTHON) -I tools/payload_geometry_mutants.py
+	$(PYTHON) -I tools/test_act_inventory.py
 	$(PYTHON) -I tools/mt_p22_held_force_check.py --self-test
 	$(PYTHON) -I tools/mt_p22_precommence_check.py --self-test
 	$(PYTHON) -I tools/mt_p22_silent_recheck.py --self-test

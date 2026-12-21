@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""Self-test of tools/mt_act_inventory.py (A3 Phase 2.3, `inv`): the formula and designation
+grammar, payload segmentation, the commencement reader, the four-component annotation (resolution,
+instruction completeness, contradiction, unmatched operations, mode C) and the conditional
+commencement evidence (admission, abstention). Short texts in the gazette's forms; the
+determination quotes the wording of MK 2022/94 (H/2022/ME/30). No corpus file is read. Python
+standard library only."""
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("ai", os.path.join(HERE, "mt_act_inventory.py"))
+ai = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ai)
+
+fails = 0
+
+
+def check(cond, what):
+    global fails
+    if not cond:
+        fails += 1
+        print("test_act_inventory: FAIL:", what)
+
+
+MT = "A munka törvénykönyvéről szóló 2012. évi I. törvény (a továbbiakban: Mt.)"
+ACT = f"""2024. évi XC. törvény
+egyes törvények módosításáról
+1. A munka törvénykönyvéről szóló 2012. évi I. törvény módosítása
+1. § (1) {MT} 22. § (6) bekezdése helyébe a következő rendelkezés lép, és a § a következő (7) bekezdéssel egészül ki:
+„(6) Hat.
+a) első,
+b) második.
+(7) Hét.”
+(2) Az Mt. 5. alcímének címe helyébe a következő cím lép:
+„5. A személyiségi jogok védelme”
+(3) Az Mt. 294. § (1) bekezdése a következő k) ponttal egészül ki:
+(E törvény alkalmazásában)
+„k) gyermek: aki”
+2. §\t\t
+Az Mt.
+a) 12. § (1) bekezdésében a „régi” szövegrész helyébe az „új” szöveg,
+b) 13. §-ában a „másik” szövegrész helyébe a „harmadik”
+szöveg
+lép.
+3. §\t\t
+Hatályát veszti az Mt.
+a) 197. § (2) és (3) bekezdése,
+b) 213. § d) pontjában a „vagy” szövegrész.
+4. §\t\t
+Az Mt. 99. § (3) bekezdésének első mondatában a „x” szövegrész helyébe az „y” szöveg lép.
+5. §\t\t
+Az Mt. 10. §-a szerint kell alkalmazni a munkaszerződést.
+6. §\t\t
+Az Mt. a 44. §-t követően a következő 44/A. §-sal egészül ki:
+„44/A. § Új szakasz.”
+2. Záró rendelkezések
+7. § (1) Ez a törvény – a (2) és (3) bekezdésben foglalt kivétellel – a kihirdetését követő napon lép hatályba.
+(2) Az 1. § (1) bekezdése, a 2. § a) pontja és a 6. § 2025. január 1-jén lép hatályba.
+(3) A 3. § 2025. július 1-jén lép hatályba.
+"""
+PROM = "2024-12-20"
+
+
+def test_grammar():
+    v = ai.ST._TextView(ACT)
+    v.decision, v.date = False, PROM
+    rows, ab, regime, subs = ai.inventory_view(v, "TV/2024/90", PROM, False)
+    by = {r["key"]: r for r in rows}
+    check(ab.get("Mt.") == "TV/2012/1", "the abbreviation is read")
+    r = by.get("§ 1 (1)")
+    check(r and r["class"] == "amendment" and [o["op"] for o in r["ops"]] == ["REENACT", "INSERT"],
+          "re-enactment and insertion in one formula")
+    check(r and r["ops"][0]["targets"] == ["§ 22 (6)"] and r["ops"][1]["targets"] == ["§ 22 (7)"], "targets of F1+F2")
+    check(r and r["ops"][0]["payload"].startswith("(6) Hat.") and r["ops"][0]["payload"].endswith("b) második.")
+          and r["ops"][1]["payload"] == "(7) Hét.", "the payload segmented by the units' labels at line starts")
+    check(r and r["time"] == {"kind": "absolute", "date": "2025-01-01", "how": "exception"}, "time from an exception")
+    r = by.get("§ 1 (2)")
+    check(r and r["ops"][0]["op"] == "REPLACE_TITLE" and r["ops"][0]["targets"] == ["alcim:5"] and
+          r["ops"][0]["payload"] == "5. A személyiségi jogok védelme", "a subtitle's title")
+    check(r and r["time"]["kind"] == "relative" and r["time"]["date"] == "2024-12-21", "the day after promulgation")
+    r = by.get("§ 1 (3)")
+    check(r and r["ops"][0]["targets"] == ["§ 294 (1) k)"] and r["ops"][0]["context"]["opening"] == "E törvény alkalmazásában",
+          "an insertion with its opening words")
+    r = by.get("§ 2 a)")
+    check(r and r["ops"][0] == dict(r["ops"][0], op="REPLACE_TEXT", targets=["§ 12 (1)"], old="régi", payload="új"),
+          "a list item with the verb in the last item")
+    check(r and r["time"]["date"] == "2025-01-01", "a point named by an exception")
+    r = by.get("§ 2 b)")
+    check(r and r["ops"][0]["targets"] == ["§ 13"] and r["time"]["date"] == "2024-12-21", "the general time for another point")
+    r = by.get("§ 3 a)")
+    check(r and r["class"] == "repeal" and r["ops"][0]["op"] == "REPEAL" and r["ops"][0]["targets"] == ["§ 197 (2)", "§ 197 (3)"],
+          "a unit repeal")
+    r = by.get("§ 3 b)")
+    check(r and r["ops"][0]["op"] == "REPEAL_TEXT" and r["ops"][0]["old"] == "vagy", "a repeal of words")
+    check(r and r["time"]["date"] == "2025-07-01", "a section-level exception covers its points")
+    r = by.get("§ 4")
+    check(r and r["class"] == "unclassified" and "designation" in r["uncertainty"]["code"],
+          "a sentence-level designation is not read: unclassified")
+    r = by.get("§ 5")
+    check(r and r["class"] == "transitional", "applicability language without a formula: transitional")
+    r = by.get("§ 6")
+    check(r and r["ops"][0]["targets"] == ["§ 44/A"] and r["ops"][0]["op"] == "INSERT", "an inserted section by position")
+
+
+def test_parts():
+    check(ai.expand({"from": "§ 99 (3a)", "to": "§ 99 (3c)"}) == {"§ 99 (3a)", "§ 99 (3b)", "§ 99 (3c)"}, "lettered range")
+    check(ai.expand({"from": "§ 295 (1) h)", "to": "§ 295 (1) i)"}) == {"§ 295 (1) h)", "§ 295 (1) i)"}, "point range")
+    check(ai.expand({"from": "§ 1 (1) c)", "to": "§ 1 (1) d)"}) is None,
+          "a point range a digraph may fall in (c) cs) d)) is not expanded")
+    check(ai.segment_payload("(3) A.\n(3a) B.\n(3b) C.", [["§ 1 (3)"], ["§ 1 (3a)", "§ 1 (3b)"]]) == ["(3) A.\n", "(3a) B.\n(3b) C."],
+          "segments")
+    check(ai.segment_payload("(3) A (4) bekezdés.\n(5) B.", [["§ 1 (3)"], ["§ 1 (4)"]]) is None, "a label not at a line start")
+    check(ai.read_when("2014. március 15-én", "2014-01-01") == ("absolute", "2014-03-15"), "a date")
+    check(ai.read_when("a kihirdetését követő 8. napon", "2013-11-22") == ("relative", "2013-11-30"), "the 8th day")
+    check(ai.read_when("az e törvény kihirdetését követő második hónap első napján", "2013-06-20") == ("relative", "2013-08-01"),
+          "the first day of the second month")
+    check(ai.read_when("a 27/2021. (I. 29.) Korm. rendelet szerinti veszélyhelyzet megszűnésekor", "x")[0] == "conditional",
+          "a conditional commencement")
+    lst = ai.read_list("Az 1–30. §, a 31. § (1) és (3)−(5) bekezdése, a 72. § 1., 3. pontjai, a 3–11. alcím és az 1. melléklet")
+    kinds = [(d["kind"], d.get("lo"), d.get("hi")) for d in lst]
+    check(("sec", "1", "30") in kinds and ("sub", "3", "11") in kinds and ("annex", "1", "1") in kinds and
+          not any(k == "unread" for k, _, _ in kinds), "an exception list")
+    d31 = [d for d in lst if d["kind"] == "sec" and d["lo"] == "31"]
+    check(sorted(sum((d["par"] for d in d31), [])) == ["1", "3", "4", "5"], "paragraphs continued after a section")
+
+    def cov(sec, par):
+        r = [ai.covers(d, sec, par, None, "2") for d in lst]
+        return None if None in r else any(r)
+    check(cov("31", "4") is True and cov("31", "2") is False and cov("31", None) is None and cov("17", None) is True,
+          "granularity: a paragraph list against a whole section is undecided")
+    check(ai.read_list("1–30. § és a választás napja")[-1]["secs"] is None, "an unread part naming no section: undecided")
+    check(ai._secs_named("a 10–12. § a választás napján") == ["10", "11", "12"], "an unread part's range is expanded")
+    u = ai.read_list("a 34. §-sal megállapított Eht. 149/A. §-át megelőző alcíme")
+    check(u[0]["kind"] == "unread" and u[0]["secs"] == ["34"], "another act's text set by an own section: that section only")
+    check(ai.covers({"kind": "unread", "secs": None}, "5", None, None) is None, "an unread part without sections: undecided")
+    # an exception paragraph named by the general clause but not read: the regime is not read
+    v = ai.ST._TextView("1. § Az Mt. 1. §-a helyébe a következő rendelkezés lép:\n„1. § X.”\n"
+                        "2. § (1) Ez a törvény – a (2) bekezdésben foglalt kivétellel – a kihirdetését követő napon lép hatályba.\n"
+                        "(2) Az 1. § a választás napján lép hatályba.\n")
+    reg = ai.commencement(v, "2020-01-01", {})
+    check(ai.time_for(reg, "1", None, None, None, None)[0] is None, "an exception whose time is not read covers its section")
+    check(ai.time_for(reg, "3", None, None, None, None)[1] == "2020-01-02", "other sections keep the general time")
+    v = ai.ST._TextView("2. § (1) Ez a törvény – a (2)–(3) bekezdésben foglalt kivétellel – 2020. január 1-jén lép hatályba.\n"
+                        "(2) Az 1. § 2020. július 1-jén lép hatályba.\n")
+    check(ai.commencement(v, "2019-12-01", {})["status"] != "read", "a named exception paragraph missing: not read")
+
+
+def ev(eid, ins, carrier, op, targets, new, eff="2025-01-01", certain=False, reasons=("pre_inv_missing",), old=None,
+       ctx=None, verify=None, refusal=None, code="held:identity_verified"):
+    e = {"id": eid, "instruction": ins, "instrument": "TV/2024/90", "op": op, "targets": targets, "new": new, "old": old,
+         "pre_commencement": False, "effective": eff, "certain": certain, "context": ctx,
+         "provenance": {"record": eid, "carrier": "TV/2024/90 " + carrier}, "position": [1, 0], "promulgated": PROM,
+         "blockers": []}
+    if not certain:
+        e["blockers"] = [{"code": code, "evidence": {
+            "all": list(reasons), "reasons": list(reasons), "refusal": refusal or [],
+            "verify": verify or {"address": "confirmed", "carrier": "confirmed", "instrument": "confirmed",
+                                 "operation": "confirmed", "time": "confirmed"}}}]
+    return e
+
+
+def inventory():
+    v = ai.ST._TextView(ACT)
+    v.decision, v.date = False, PROM
+    rows, ab, regime, subs = ai.inventory_view(v, "TV/2024/90", PROM, False)
+    return {"inventory": [{"instrument": "TV/2024/90", "file": "x", "promulgated": PROM, "decision": False,
+                           "commencement": regime, "renumbering": False, "provisions": rows}]}
+
+
+def test_annotate():
+    inv = inventory()
+    # a complete instruction held by the pipeline's own inventory: both events certain
+    a = ev("a", "i1", "§ 1 (1)", "REENACT", ["§ 22 (6)"], "(6) Hat. a) első, b) második.",
+           reasons=("pre_instruction", "pre_inv_missing", "pre_inv_surplus"))
+    b = ev("b", "i1", "§ 1 (1)", "INSERT", ["§ 22 (7)"], "(7) Hét.", reasons=("pre_instruction", "pre_inv_missing"))
+    out, log, um = ai.annotate([a, b], inv, "A")
+    by = {e["id"]: e for e in out}
+    check(by["a"]["certain"] and by["b"]["certain"] and by["a"]["inventory"]["class"] == "amendment" and
+          all(by["a"]["inventory"]["evidence"].values()), "a complete instruction with all four components: certain")
+    # one sibling's payload differs: neither is resolved, the differing one is held by contradiction
+    b2 = dict(b, new="(7) Más.")
+    out, log, um = ai.annotate([a, b2], inv, "A")
+    by = {e["id"]: e for e in out}
+    check(not by["a"]["certain"] and not by["b"]["certain"] and any(x["code"] == "inventory" for x in by["b"]["blockers"]),
+          "a sibling's payload contradicted: the instruction stays held")
+    # one sibling missing: the instruction is incomplete, the other stays held, the operation is an UNKNOWN
+    out, log, um = ai.annotate([a], inv, "A")
+    by = {e["id"]: e for e in out}
+    check(not by["a"]["certain"] and len(um) == 1 and any(e["op"] == "UNKNOWN" and e["targets"] == ["§ 22 (7)"] for e in out),
+          "an operation read with no event: incomplete, a held UNKNOWN on its target")
+    # time differs: contradiction, held
+    c = ev("c", "i2", "§ 1 (2)", "REPLACE_TITLE", ["alcim:5"], "5. A személyiségi jogok védelme", eff="2024-12-21",
+           reasons=("pre_inv_unresolved",))
+    out, _, _ = ai.annotate([c], inv, "A")
+    check(out[0]["certain"], "a title replacement with all four: certain")
+    out, _, _ = ai.annotate([dict(c, effective="2025-02-01")], inv, "A")
+    check(not out[0]["certain"] and out[0]["blockers"][-1]["evidence"]["contradicted"] == ["time"], "another date: held (T)")
+    # a refusal, an unconfirmed verdict or another reason is never resolved
+    out, _, _ = ai.annotate([dict(c, blockers=[{"code": "held:refused", "evidence": {"all": ["no_witness"], "refusal": ["x"]}}])],
+                            inv, "A")
+    check(not out[0]["certain"], "a refused event is not resolved")
+    out, _, _ = ai.annotate([ev("c", "i2", "§ 1 (2)", "REPLACE_TITLE", ["alcim:5"], "5. A személyiségi jogok védelme",
+                                eff="2024-12-21", reasons=("pre_inv_unresolved", "pre_payload_join"))], inv, "A")
+    check(not out[0]["certain"], "another integrity reason is not resolved")
+    out, _, _ = ai.annotate([ev("c", "i2", "§ 1 (2)", "REPLACE_TITLE", ["alcim:5"], "5. A személyiségi jogok védelme",
+                                eff="2024-12-21", reasons=("pre_inv_unresolved",),
+                                verify={"address": "unread", "time": "confirmed"})], inv, "A")
+    check(not out[0]["certain"], "an unread address is not resolved")
+    # pre_instruction is not resolved when the instrument renumbers Mt. units
+    inv2 = json.loads(json.dumps(inv))
+    inv2["inventory"][0]["renumbering"] = True
+    out, _, _ = ai.annotate([a, b], inv2, "A")
+    check(not any(e["certain"] for e in out), "renumbering: instruction atomicity is not resolved")
+    # a certain event: unread grammar leaves it, a contradiction holds it
+    d = ev("d", "i3", "§ 4", "REPLACE_TEXT", ["§ 99 (3)"], "y", old="x", certain=True)
+    out, log, _ = ai.annotate([d], inv, "A")
+    check(out[0]["certain"] and log[0]["outcome"] == "as given", "a certain event the grammar cannot read: as given")
+    e = ev("e", "i4", "§ 2 a)", "REPLACE_TEXT", ["§ 12 (1)"], "más", old="régi", certain=True)
+    out, log, _ = ai.annotate([e], inv, "A")
+    check(not out[0]["certain"] and log[0]["outcome"] == "held (contradiction)", "a certain event contradicted: held")
+    # a record against a transitional class: held, never inert
+    f = ev("f", "i5", "§ 5", "REENACT", ["§ 10"], "10. § X.", certain=True)
+    out, log, _ = ai.annotate([f], inv, "A")
+    check(not out[0]["certain"] and not out[0].get("inert") and out[0]["inventory"]["class"] == "unclassified",
+          "a record against a transitional class: held, not inert")
+    # unit repeal extracted as one event per unit
+    g1 = ev("g1", "i6", "§ 3 a)", "REPEAL", ["§ 197 (2)"], None, eff="2025-07-01", reasons=("pre_inv_unresolved",))
+    g2 = ev("g2", "i6", "§ 3 a)", "REPEAL", ["§ 197 (3)"], None, eff="2025-07-01", reasons=("pre_inv_unresolved",))
+    out, log, um = ai.annotate([g1, g2], inv, "A")
+    check(all(e["certain"] for e in out) and not um and out[0]["inventory"]["class"] == "repeal",
+          "a repeal of two units as two events: certain, repeal class")
+    # mode C: contradiction only, no event added, nothing resolved
+    out, log, um = ai.annotate([dict(a, id="ledger:1", certain=True, blockers=[], provenance={"carrier": "§ 1 (1)"})], inv, "C")
+    check(len(out) == 1 and out[0]["certain"], "C: a ledger operation the inventory agrees with; no UNKNOWN added")
+    out, log, um = ai.annotate([dict(b, id="ledger:2", new="(7)Hét.", certain=True, blockers=[], context=None,
+                                     provenance={"carrier": "§ 1 (1)"})], inv, "C")
+    check(out[0]["certain"], "C: a space is no contradiction, and no context stated is none")
+    out, log, um = ai.annotate([dict(b, id="ledger:3", new="(7) Nyolc.", certain=True, blockers=[], context=None,
+                                     provenance={"carrier": "§ 1 (1)"})], inv, "C")
+    check(not out[0]["certain"], "C: other words are a contradiction")
+
+
+DET = """A miniszterelnök 30/2022. (VI. 7.) ME határozata
+a veszélyhelyzettel összefüggő egyes szabályozási kérdésekről szóló 2021. évi CXXX. törvény
+egyes rendelkezései, valamint a veszélyhelyzet megszűnésével összefüggő szabályozási kérdésekről szóló
+2022. évi V. törvény hatálybalépéséről
+A jogalkotásról szóló 2010. évi CXXX. törvény 11. §-a alapján, a veszélyhelyzettel összefüggő egyes szabályozási kérdésekről szóló
+2021. évi CXXX. törvény 104. § (6) bekezdése, valamint a veszélyhelyzet megszűnésével összefüggő szabályozási kérdésekről
+szóló 2022. évi V. törvény 118. § (5) bekezdése szerinti jogkörömben eljárva a következő határozatot hozom:
+Megállapítottam, hogy a veszélyhelyzet kihirdetéséről és a veszélyhelyzeti intézkedések hatálybalépéséről szóló
+27/2021. (I. 29.) Korm. rendelet szerinti veszélyhelyzet megszűnésének időpontja mint hatálybalépési feltétel
+2022. június 1. napján következett be, ezáltal
+a) a veszélyhelyzettel összefüggő egyes szabályozási kérdésekről szóló 2021. évi CXXX. törvény 3–11. alcíme,
+16. alcíme, 39–41. alcíme, 79. §-a és 1. melléklete, valamint
+b) a veszélyhelyzet megszűnésével összefüggő szabályozási kérdésekről szóló 2022. évi V. törvény
+hatálybalépésének naptári napja 2022. június 1., azaz kettőezerhuszonkettő június első napja.
+"""
+
+
+def test_evidence():
+    d = ai.read_determination(DET)
+    check(d and d["date"] == "2022-06-01" and d["condition_instrument"] == "27/2021. (I. 29.) Korm. rendelet",
+          "the determination's date and condition")
+    check(d and [a["act"] for a in d["acts"]] == ["TV/2021/130", "TV/2022/5"] and d["acts"][1]["scope"] == "act",
+          "per act: units, the whole act")
+    check(d and {(x["act"], x["provision"]) for x in d["delegations"]} ==
+          {("TV/2021/130", "104. § (6) bekezdése"), ("TV/2022/5", "118. § (5) bekezdése")}, "the delegations it cites")
+    check(ai.read_determination(DET.replace("2022. június 1., azaz", "2022. június 2., azaz")) is None,
+          "two different dates in the determination: not read")
+    units = d["acts"][0]["units"]
+    row = {"act": "TV/2021/130", "subtitles": {"74": "39", "64": "29", "80": "41"}, "determination_scope": "units",
+           "determination_units": units, "delegation_cited": "104. § (6) bekezdése",
+           "conditional_provisions": [{"scope": "units", "text": "(4) …", "units": ai.read_list(
+               "3–11. alcím, a 29. alcím, a 64. §, a 39–41. alcím, a 79. §")}]}
+    evd = {"determinations": [{"instrument": "H/2022/ME/30", "file": "f", "view_sha256": "s",
+                               "fact": {"date": "2022-06-01"}, "corroboration": {"agrees": True}, "acts": [row]}]}
+    dt, prov = ai.evidence_time(evd, "TV/2021/130", "74")
+    check(dt == "2022-06-01" and prov["subtitle"] == "39", "a section in a subtitle both list: the date")
+    dt, prov = ai.evidence_time(evd, "TV/2021/130", "64")
+    check(dt is None and "ambiguous" in prov["why"], "the act's provision lists it, the determination does not: abstain")
+    dt, prov = ai.evidence_time(evd, "TV/2021/130", "200")
+    check(dt is None, "a section neither lists: no time")
+    gen = {"act": "TV/2022/5", "subtitles": {"64": "33", "19": "8"}, "determination_scope": "act",
+           "determination_units": None, "delegation_cited": "118. § (5) bekezdése",
+           "conditional_provisions": [{"scope": "act_general", "text": "(1) …", "except_from": "2", "except_to": "4"}]}
+    evd2 = {"determinations": [dict(evd["determinations"][0], acts=[gen])]}
+    exc = [{"designations": ai.read_list("A 19. § és a 41. alcím")}]
+    check(ai.evidence_time(evd2, "TV/2022/5", "64", exc)[0] == "2022-06-01", "the general conditional clause")
+    check(ai.evidence_time(evd2, "TV/2022/5", "19", exc)[0] is None, "a section excepted from it: no date")
+    check(ai.evidence_time(evd2, "TV/2022/5", "64", None)[0] is None, "exceptions not read: no date")
+    # the event: the evidence sets the date only
+    inv = {"inventory": [{"instrument": "TV/2022/5", "file": "x", "promulgated": "2022-05-26", "decision": False,
+                          "commencement": {"exceptions": exc}, "renumbering": False, "provisions": []}]}
+    e = ev("h", "i9", "§ 64", "REENACT", ["§ 298 (5)"], "(5) X.", eff=None, code="held:refused",
+           reasons=("no_witness", "pre_time"))
+    e["instrument"] = "TV/2022/5"
+    e["provenance"]["carrier"] = "TV/2022/5 § 64"
+    out, log, _ = ai.annotate([e], inv, "A", evd2, use_inventory=False)
+    check(out[0]["effective"] == "2022-06-01" and not out[0]["certain"] and
+          out[0]["provenance"]["time_evidence"]["determination"] == "H/2022/ME/30",
+          "the evidence dates a held event and resolves nothing else")
+
+
+def test_admissibility():
+    fx = json.load(open(os.path.join(os.path.dirname(HERE), "test", "fixtures", "a3-p22-inventory-chapter.json"),
+                        encoding="utf-8"))
+    check(fx["cases"][0]["unit"] == "§ 227 (1) b)", "the counterexample fixture")
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "driver.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"version": "x"}, f)
+        check(ai.structural_refusal(p) is not None and ai.structural_refusal(None) is not None,
+              "without structural repeals or the guard: refused")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"guard": {"instructions": 1}}, f)
+        check(ai.structural_refusal(p) is None, "with the guard: admissible")
+    try:
+        ai.guard("/x/eval/a3/mt-ledger/consolidated/l.json")
+        check(False, "the ledger is refused")
+    except SystemExit:
+        pass
+    try:
+        ai.guard("/x/eval/a3/p23/heldout/s.json")
+        check(False, "the held-out sample is refused")
+    except SystemExit:
+        pass
+
+
+def main():
+    test_grammar()
+    test_parts()
+    test_annotate()
+    test_evidence()
+    test_admissibility()
+    if fails:
+        sys.exit(1)
+    print("test_act_inventory: passed")
+
+
+if __name__ == "__main__":
+    main()
