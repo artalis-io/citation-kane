@@ -108,6 +108,12 @@ the reference semantics of the experimental reconstruction engine
     subordinate structure, nothing else), `struct_end_unknown` (unknown
     membership: the container and every possible member refused and
     covered), `end_idempotent` (no resurrection);
+  - instruction granularity (A3 Phase 2.3, docs/a3/mt-p23-cgran.md): an
+    instruction `g ++ h` presented as two instructions `g` and `h` loses no
+    determination and changes no determined value (`split_preserves_det`,
+    from `tryG_append`, `tryG_applied_irrel` and `estepG_frame_u`); a held
+    part marks exactly its targets' subtrees (`split_held_exact`) and, under
+    disjoint effects, never its sibling's (`split_held_spares`);
   - witnesses by `decide`: resolution, the existence counterexample of the
     model notes, every refusal code, atomicity, pre-commencement, a
     same-date conflict, an unresolved time, locality, ownership (disputed
@@ -145,7 +151,8 @@ the reference semantics of the experimental reconstruction engine
 * Not modelled (the C's, tested by test/test_apply.c): text scopes other
   than the whole subtree (opening and closing words, a sentence, a title),
   target ranges and lists, the structural splitter beyond the ownership
-  shapes, the context check (and its typed refusal), the evidence rule that
+  shapes, the context check (and its typed refusal; its comparison is the
+  layout equivalence of formal/match, `cik_ap_ctx_match`), the evidence rule that
   sets `co` (`cik_ap_content_only`). `fullDet`'s soundness after events is
   argued (design § 11, note 8), proved at the split only.
 -/
@@ -5713,5 +5720,244 @@ theorem held_commence_force_open (U : List Addr) (d : Nat) (E : Eng) (g : List E
   unfold estepG
   simp only [hu, hfo, ite_true, Bool.false_eq_true, ite_false]
   split <;> simp [markK, hcov, hk]
+
+/-! ## Instruction granularity (A3 Phase 2.3, workstream `cgran`, docs/a3/mt-p23-cgran.md)
+
+The engine applies each instruction (a group of the schedule) atomically. A
+driver may present one amending section's operations as one instruction
+`g ++ h` or, where the instrument establishes that the parts are independent
+(separate carrier provisions, separate quoted payloads, no shared closing
+formula or cross-reference, disjoint effects), as two instructions `g` and
+`h`. The engine's semantics are unchanged; these theorems bound what the
+finer granularity can change:
+- `tryG_append`: the trial of `g ++ h` is the trial of `g`, then of `h`;
+- `split_preserves_det`: every unit the grouped instruction leaves
+  determined is left with the same value, existence, wording and blockers
+  by the split (`g`, then `h`), for every certainty of their events: a finer
+  granularity loses no determination and changes no determined value;
+- `split_held_exact`: a held part marks exactly the units in its targets'
+  subtrees (its dependants) and leaves every other unit as it was;
+- `split_held_spares`: under disjoint effects (no target of one is the
+  same as, an ancestor of or a descendant of a target of the other) a held
+  `h` leaves every unit in `g`'s targets' subtrees as `g`'s step left it.
+What the split may determine beyond the grouped instruction is exactly
+`g`'s effect where `h` alone fails or is held: sound only when `g` and `h`
+are different instructions in the instrument, the driver's evidence. -/
+
+theorem tryG_append (U : List Addr) d : ∀ (g h : List Event) (E : Eng),
+    tryG U d E (g ++ h) = match tryG U d E g with
+      | .ok E' => tryG U d E' h
+      | .refused ev r => .refused ev r
+      | .input ev => .input ev
+  | [], h, E => by simp [tryG]
+  | e :: es, h, E => by
+    simp only [List.cons_append, tryG]
+    split
+    · rfl
+    · split
+      · rfl
+      · exact tryG_append U d es h _
+
+/-- The engine's trial reads nothing of the applied list. -/
+theorem tryG_applied_irrel (U : List Addr) d : ∀ (g : List Event) (E : Eng) (l : List Nat),
+    tryG U d { E with applied := l } g = match tryG U d E g with
+      | .ok E' => .ok { E' with applied := l }
+      | .refused ev r => .refused ev r
+      | .input ev => .input ev
+  | [], E, l => by simp [tryG]
+  | e :: es, E, l => by
+    have hr : ready U { E with applied := l } e = ready U E e := rfl
+    have hv : vals { E with applied := l } = vals E := rfl
+    have ha : aApply { E with applied := l } e d = { aApply E e d with applied := l } := rfl
+    simp only [tryG, hr, hv, ha]
+    split
+    · rfl
+    · split
+      · rfl
+      · exact tryG_applied_irrel U d es _ l
+
+theorem gUnc_append (g h : List Event) : gUnc (g ++ h) = (gUnc g || gUnc h) := by
+  simp [gUnc, List.any_append]
+
+theorem targets_append (g h : List Event) : targets (g ++ h) = targets g ++ targets h := by
+  simp [targets]
+
+/-- Every step changes only units in its targets' subtrees (held and
+refused steps included); a step of date-only commencements only its scope. -/
+theorem estepG_frame_u (U : List Addr) d (E : Eng) (g : List Event) (a : Addr)
+    (ha : covers (targets g) a = false) : (estepG U d E g).u a = E.u a := by
+  unfold estepG
+  split
+  · split
+    · have : fScope g a = false := by
+        cases hf : fScope g a
+        · rfl
+        · rw [fScope_covers g a hf] at ha; cases ha
+      simp [markF, this]
+    · split <;> simp [markK, ha]
+  · split
+    · rename_i E' h; exact (tryG_frame U d g E E' h).2 a ha
+    · simp [markK, ha]
+    · simp [markU, ha]
+
+theorem estepG_frameF (U : List Addr) d (E : Eng) (g : List Event) (a : Addr)
+    (hf : foG g = true) (ha : fScope g a = false) : (estepG U d E g).u a = E.u a := by
+  have hu : gUnc g = true := by
+    simp only [foG, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, List.all_eq_true] at hf
+    obtain ⟨hne, hall⟩ := hf
+    obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil g hne
+    have := hall e he
+    simp only [foEv, Bool.and_eq_true] at this
+    simp only [gUnc, List.any_eq_true]
+    exact ⟨e, he, by simp [uncertainE, this.2]⟩
+  simp [estepG, hu, hf, markF, ha]
+
+theorem foG_append (g h : List Event) (hf : foG (g ++ h) = true) :
+    (g = [] ∨ foG g = true) ∧ (h = [] ∨ foG h = true) := by
+  simp only [foG, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, List.all_append,
+    List.append_ne_nil_of_left_ne_nil] at hf
+  refine ⟨?_, ?_⟩
+  · cases g with
+    | nil => exact Or.inl rfl
+    | cons x xs => right; simp only [foG, Bool.and_eq_true]; exact ⟨by simp, hf.2.1⟩
+  · cases h with
+    | nil => exact Or.inl rfl
+    | cons x xs => right; simp only [foG, Bool.and_eq_true]; exact ⟨by simp, hf.2.2⟩
+
+theorem fScope_append (g h : List Event) (a : Addr) : fScope (g ++ h) a = (fScope g a || fScope h a) := by
+  simp [fScope, List.any_append]
+
+theorem estepG_nil (U : List Addr) d (E : Eng) : (estepG U d E []).u = E.u := by
+  simp [estepG, gUnc, tryG]
+
+/-- **Granularity preserves determination**: a unit the grouped instruction
+`g ++ h` leaves determined, the split (`g`, then `h`) leaves identical. -/
+theorem split_preserves_det (U : List Addr) d (E : Eng) (g h : List Event) (a : Addr)
+    (hdet : ((estepG U d E (g ++ h)).u a).det = true) :
+    (estepG U d (estepG U d E g) h).u a = (estepG U d E (g ++ h)).u a := by
+  -- outside the grouped instruction's reach, every step is the identity
+  have outside : covers (targets (g ++ h)) a = false →
+      (estepG U d (estepG U d E g) h).u a = (estepG U d E (g ++ h)).u a := by
+    intro hc
+    rw [targets_append, covers_append, Bool.or_eq_false_iff] at hc
+    rw [estepG_frame_u U d _ h a hc.2, estepG_frame_u U d E g a hc.1, estepG_frame_u U d E (g ++ h) a
+      (by rw [targets_append, covers_append, hc.1, hc.2]; rfl)]
+  cases hu : gUnc (g ++ h)
+  · -- every event certain and dated
+    rw [gUnc_append, Bool.or_eq_false_iff] at hu
+    cases ht : tryG U d E g with
+    | ok E1 =>
+      cases ht2 : tryG U d E1 h with
+      | ok E2 =>
+        have hg : estepG U d E g = { E1 with applied := E1.applied ++ g.map (·.id) } := by
+          simp [estepG, hu.1, ht]
+        have hgh : tryG U d E (g ++ h) = .ok E2 := by rw [tryG_append, ht]; exact ht2
+        have h2 : tryG U d { E1 with applied := E1.applied ++ g.map (·.id) } h =
+            .ok { E2 with applied := E1.applied ++ g.map (·.id) } := by
+          rw [tryG_applied_irrel, ht2]
+        have hu' : gUnc (g ++ h) = false := by rw [gUnc_append, hu.1, hu.2]; rfl
+        rw [hg]
+        simp only [estepG, hu.2, hu', h2, hgh, Bool.false_eq_true, ite_false]
+      | refused ev r =>
+        have hgh : tryG U d E (g ++ h) = .refused ev r := by rw [tryG_append, ht]; exact ht2
+        by_cases hc : covers (targets (g ++ h)) a = true
+        · exfalso
+          have : ((estepG U d E (g ++ h)).u a).det = false := by
+            simp [estepG, gUnc_append, hu.1, hu.2, hgh, markK, hc]
+          rw [this] at hdet; cases hdet
+        · exact outside (by simpa using hc)
+      | input ev =>
+        have hgh : tryG U d E (g ++ h) = .input ev := by rw [tryG_append, ht]; exact ht2
+        by_cases hc : covers (targets (g ++ h)) a = true
+        · exfalso
+          have : ((estepG U d E (g ++ h)).u a).det = false := by
+            simp [estepG, gUnc_append, hu.1, hu.2, hgh, markU, hc]
+          rw [this] at hdet; cases hdet
+        · exact outside (by simpa using hc)
+    | refused ev r =>
+      have hgh : tryG U d E (g ++ h) = .refused ev r := by rw [tryG_append, ht]
+      by_cases hc : covers (targets (g ++ h)) a = true
+      · exfalso
+        have : ((estepG U d E (g ++ h)).u a).det = false := by
+          simp [estepG, gUnc_append, hu.1, hu.2, hgh, markK, hc]
+        rw [this] at hdet; cases hdet
+      · exact outside (by simpa using hc)
+    | input ev =>
+      have hgh : tryG U d E (g ++ h) = .input ev := by rw [tryG_append, ht]
+      by_cases hc : covers (targets (g ++ h)) a = true
+      · exfalso
+        have : ((estepG U d E (g ++ h)).u a).det = false := by
+          simp [estepG, gUnc_append, hu.1, hu.2, hgh, markU, hc]
+        rw [this] at hdet; cases hdet
+      · exact outside (by simpa using hc)
+  · -- some event held or of unresolved time: the grouped step marks its reach
+    cases hf : foG (g ++ h)
+    · by_cases hc : covers (targets (g ++ h)) a = true
+      · exfalso
+        have : ((estepG U d E (g ++ h)).u a).det = false := by
+          simp only [estepG, hu, hf, ite_true, Bool.false_eq_true, ite_false]
+          split <;> simp [markK, hc]
+        rw [this] at hdet; cases hdet
+      · exact outside (by simpa using hc)
+    · -- date-only commencements: the grouped step marks its scope
+      by_cases hs : fScope (g ++ h) a = true
+      · exfalso
+        have : ((estepG U d E (g ++ h)).u a).det = false := by
+          simp [estepG, hu, hf, markF, hs]
+        rw [this] at hdet; cases hdet
+      · have hs' : fScope (g ++ h) a = false := by simpa using hs
+        rw [fScope_append, Bool.or_eq_false_iff] at hs'
+        obtain ⟨fg, fh⟩ := foG_append g h hf
+        have e1 : (estepG U d E g).u a = E.u a := by
+          rcases fg with rfl | fg
+          · rw [estepG_nil]
+          · exact estepG_frameF U d E g a fg hs'.1
+        have e2 : ∀ E', (estepG U d E' h).u a = E'.u a := by
+          intro E'
+          rcases fh with rfl | fh
+          · rw [estepG_nil]
+          · exact estepG_frameF U d E' h a fh hs'.2
+        rw [e2, e1, estepG_frameF U d E (g ++ h) a hf (by rw [fScope_append, hs'.1, hs'.2]; rfl)]
+
+/-- **A held part holds exactly its dependants**: a held (not date-only)
+instruction marks every unit in its targets' subtrees undetermined and leaves
+every other unit unchanged. -/
+theorem split_held_exact (U : List Addr) d (E : Eng) (h : List Event) (a : Addr)
+    (hu : gUnc h = true) (hf : foG h = false) :
+    (covers (targets h) a = true → ((estepG U d E h).u a).det = false) ∧
+      (covers (targets h) a = false → (estepG U d E h).u a = E.u a) := by
+  refine ⟨fun hc => ?_, fun hc => estepG_frame_u U d E h a hc⟩
+  simp only [estepG, hu, hf, ite_true, Bool.false_eq_true, ite_false]
+  split <;> simp [markK, hc]
+
+theorem isPre_comparable : ∀ (x y a : Addr), isPre x a = true → isPre y a = true →
+    isPre x y = true ∨ isPre y x = true
+  | [], _, _, _, _ => Or.inl (by simp [isPre])
+  | _ :: _, [], _, _, _ => Or.inr (by simp [isPre])
+  | x :: xs, y :: ys, [], hx, _ => by simp [isPre] at hx
+  | x :: xs, y :: ys, z :: zs, hx, hy => by
+    simp only [isPre, Bool.and_eq_true, beq_iff_eq] at hx hy ⊢
+    rcases isPre_comparable xs ys zs hx.2 hy.2 with h | h
+    · exact Or.inl ⟨hx.1.trans hy.1.symm, h⟩
+    · exact Or.inr ⟨hy.1.trans hx.1.symm, h⟩
+
+/-- **Disjoint effects keep a held part away from its sibling**: when no
+target of `h` is the same as, an ancestor of or a descendant of a target of
+`g`, `h`'s step (held or not) leaves every unit of `g`'s targets' subtrees
+as `g`'s step left it. -/
+theorem split_held_spares (U : List Addr) d (E : Eng) (g h : List Event) (a : Addr)
+    (hdisj : ∀ t ∈ targets g, ∀ t' ∈ targets h, isPre t t' = false ∧ isPre t' t = false)
+    (ha : covers (targets g) a = true) :
+    (estepG U d (estepG U d E g) h).u a = (estepG U d E g).u a := by
+  apply estepG_frame_u
+  cases hc : covers (targets h) a
+  · rfl
+  · exfalso
+    simp only [covers, List.any_eq_true] at ha hc
+    obtain ⟨t, ht, hta⟩ := ha
+    obtain ⟨t', ht', hta'⟩ := hc
+    rcases isPre_comparable t t' a hta hta' with h1 | h1
+    · rw [(hdisj t ht t' ht').1] at h1; cases h1
+    · rw [(hdisj t ht t' ht').2] at h1; cases h1
 
 end CikLifecycle

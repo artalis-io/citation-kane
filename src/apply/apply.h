@@ -351,6 +351,9 @@ typedef struct {
 void cik_ap_occ(const char *t, size_t n, const char *old, size_t on, ap_occ *r);
 /* Some occurrence exists only up to the layout equivalence. */
 bool cik_ap_occ_layout(const ap_occ *r);
+/* The context check's comparison: w[0, wn) matches the start of t[0, n) (closing: its end, after
+ * the trailing white space) up to the layout equivalence, with no other white-space tolerance. */
+bool cik_ap_ctx_match(const char *t, size_t n, const char *w, size_t wn, bool closing);
 /* The precondition: byte-exact as before (exactly one, or at least one for every occurrence)
  * when every occurrence is byte-exact; otherwise a single-occurrence operation needs exactly one
  * admissible occurrence and an every-occurrence operation at least one, none overlapping. */
