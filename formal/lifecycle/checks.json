@@ -229,7 +229,6 @@
       "invHistTable",
       "pfixTable",
       "pfixBadTable",
-      "mutant_unknown_refutes",
       "mutant_greedy_conflict",
       "mutant_max_coverage",
       "mutant_majority"
