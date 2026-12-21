@@ -10,7 +10,8 @@ Each directory of formal/ is an area (formal/README.md) with:
   and harnesses stand for. A changed file fails the run until someone
   reviews the area against the new code and runs --review;
 - checks.json: its CBMC checks (`cbmc`: a function of harness.c and its loop
-  bound), and optionally its Lean model (`lean`: the driver that exports
+  bound, optionally a longer time limit `timeout` in seconds), and optionally
+  its Lean model (`lean`: the driver that exports
   tables from the real C functions, with the library sources it links (`sources`),
   the data file it writes, the main file,
   the theorems it must prove, those that must use no axioms at all, and C
@@ -113,7 +114,8 @@ def run_cbmc(area, check, a):
     cmd = ["cbmc", str(FORMAL / area / "harness.c"), "--function", check["function"],
            "-I", str(ROOT / "include"), "-D", 'CIK_VERSION_STRING="formal"',
            "-D", "CIK_CBMC_NO_BUILTIN", "--unwind", str(check["unwind"]), *CBMC_FLAGS]
-    code, out, secs, peak = capped(cmd, a.rss_mb, a.timeout)
+    # a check may carry its own longer time limit (`timeout`, seconds); never a shorter one
+    code, out, secs, peak = capped(cmd, a.rss_mb, max(a.timeout, check.get("timeout", 0)))
     ok = code == 0 and "VERIFICATION SUCCESSFUL" in out
     summary = next((l.strip() for l in out.splitlines() if " of " in l and "failed" in l), "")
     info = out if code is None else f"{secs:.1f} s, peak {peak} MB, {summary}"

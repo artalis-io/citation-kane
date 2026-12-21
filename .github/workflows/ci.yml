@@ -80,7 +80,7 @@ jobs:
       max-parallel: 4
       matrix:
         areas:
-          - {name: "A2c", args: "--skip ingest --skip qualify --skip payload --skip completeness --skip lifecycle --skip match"}
+          - {name: "A2c", args: "--skip ingest --skip qualify --skip payload --skip completeness --skip lifecycle --skip match --skip structure"}
           - {name: "A2c.5", args: "--area ingest"}
           - {name: "qualify", args: "--area qualify"}
           - {name: "A2c.6", args: "--area payload --area completeness"}
@@ -107,6 +107,11 @@ jobs:
           - {name: "match mutants 2/4", args: "--area match --mutant-shard 2/4"}
           - {name: "match mutants 3/4", args: "--area match --mutant-shard 3/4"}
           - {name: "match mutants 4/4", args: "--area match --mutant-shard 4/4"}
+          # A3 Phase 2.3: the structural splitter (label gap, line evidence, date context): its proofs,
+          # then its ten C mutants in two shards (moved out of the A2c job, which runs up to 112 minutes)
+          - {name: "structure", args: "--area structure --no-mutants"}
+          - {name: "structure mutants 1/2", args: "--area structure --mutant-shard 1/2"}
+          - {name: "structure mutants 2/2", args: "--area structure --mutant-shard 2/2"}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Fetch the pinned CBMC and Lean

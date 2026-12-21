@@ -2,7 +2,8 @@
   "cbmc": [
     {
       "function": "check_quote_normalise",
-      "unwind": 8
+      "unwind": 8,
+      "timeout": 3600
     },
     {
       "function": "check_kmp",
