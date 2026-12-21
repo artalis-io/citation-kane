@@ -167,7 +167,16 @@
       "estepG_frame_u",
       "split_preserves_det",
       "split_held_exact",
-      "split_held_spares"
+      "split_held_spares",
+      "memTable2",
+      "replace_effect",
+      "replace_neighbours",
+      "replace_exact",
+      "replace_unknown",
+      "replace_parent",
+      "replace_atomic",
+      "replace_history",
+      "witness_replace"
     ],
     "axiom_free": [
       "oneTable0",
@@ -215,7 +224,9 @@
       "witness_inventory_commence",
       "memTable1",
       "witness_hist",
-      "invHistTable"
+      "invHistTable",
+      "memTable2",
+      "witness_replace"
     ],
     "c_mutants": [
       {
@@ -602,6 +613,27 @@
         "from": "    if (text_op(e))\n        return true;\n    if (e->op != AP_OP_REENACT",
         "to": "    if (text_op(e) || e->op == AP_OP_COMMENCE)\n        return true;\n    if (e->op != AP_OP_REENACT",
         "theorem": "comTable0"
+      },
+      {
+        "name": "replacement-omitted-member-kept",
+        "file": "src/apply/apply.c",
+        "from": "                u->life = end_life(u->life); /* a member the replacement omits */",
+        "to": "                ;",
+        "theorem": "memTable2"
+      },
+      {
+        "name": "replacement-membership-unchecked",
+        "file": "src/apply/apply.c",
+        "from": "        if (member_ix(st, ci, i) != 1)\n            return AP_R_MEMBERSHIP;",
+        "to": "",
+        "theorem": "memTable2"
+      },
+      {
+        "name": "replacement-refused-as-before",
+        "file": "src/apply/apply.c",
+        "from": "    if (cnt == e->nsec)\n        return PRE_OK;",
+        "to": "    if (cnt != e->nsec)\n        return AP_R_COMPOUND;",
+        "theorem": "memTable2"
       }
     ]
   }

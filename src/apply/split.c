@@ -552,6 +552,48 @@ size_t cik_ap_leading_label(uint8_t kind, const char *t, size_t n, char *label, 
     return le - lb;
 }
 
+/* ---- date context (A3 Phase 2.3, formal/structure) --------------------------------------- */
+
+static const char *const months[] = {"janu\xC3\xA1r",  "febru\xC3\xA1r", "m\xC3\xA1rcius",
+                                     "\xC3\xA1prilis", "m\xC3\xA1jus",   "j\xC3\xBAnius",
+                                     "j\xC3\xBAlius",  "augusztus",      "szeptember",
+                                     "okt\303\263ber", "november",       "december"};
+
+/* The word [b, e) is a month name, its first letter in either case ("július", "Július",
+ * "április", "Április"). */
+static bool month_word(const char *t, size_t b, size_t e) {
+    for (size_t k = 0; k < sizeof months / sizeof months[0]; k++) {
+        const char *m = months[k];
+        size_t l = strlen(m);
+        if (e - b != l)
+            continue;
+        if (!memcmp(t + b, m, l))
+            return true;
+        if (is_lower(m[0]) && t[b] == m[0] - 'a' + 'A' && !memcmp(t + b + 1, m + 1, l - 1))
+            return true;
+        /* Á (C3 81) for á (C3 A1) */
+        if (l >= 2 && (unsigned char)m[0] == 0xC3 && (unsigned char)m[1] == 0xA1 &&
+            (unsigned char)t[b] == 0xC3 && (unsigned char)t[b + 1] == 0x81 &&
+            !memcmp(t + b + 2, m + 2, l - 2))
+            return true;
+    }
+    return false;
+}
+
+/* A numbered point's label at p in date context: the word before it is a month name, so the
+ * numeral may be an ordinal day ("július 1. napján", "november 1. és", "május 1.,"). Returns
+ * AP_DATE_NONE (no month before), AP_DATE_DAY (the label does not start a line: a day, never a
+ * label) or AP_DATE_AMBIGUOUS (it starts a line after a month that ends the line before: a day
+ * or a numbered point; the split abstains). In the corpus's gazette views a month name followed
+ * on the same line by "N." occurs 54,511 times, every case read a date; after a line break
+ * 1,481 times, real numbered points among them. */
+int cik_ap_date_context(const char *t, size_t p, bool line_start) {
+    size_t b, e;
+    if (!t || !word_before(t, p, &b, &e) || !month_word(t, b, e))
+        return AP_DATE_NONE;
+    return line_start ? AP_DATE_AMBIGUOUS : AP_DATE_DAY;
+}
+
 /* ---- sequences --------------------------------------------------------------------------- */
 
 static const char *const hu_next[][3] = {
@@ -561,9 +603,31 @@ static const char *const hu_next[][3] = {
     {"ny", "o", ""},  {"s", "sz", "t"}, {"sz", "t", ""},  {"t", "ty", "u"},   {"ty", "u", ""},
     {"z", "zs", ""},  {"zs", "", ""}};
 
+/* The label-sequence gap (A3 Phase 2.3, formal/structure): a list of lettered points may omit
+ * q or w, the two letters a recognised drafting convention skips (in the corpus's gazette views
+ * a line "p)" is followed by "r)" in 2.1% of lists and "v)" by "x)" in 5.3%, against at most
+ * 0.7% for any other letter, nearly all lists whose items run on without a missing one). Only
+ * "p" -> "r" and "v" -> "x", only for the letter after a point's prefix, and only where the
+ * labels are read at line starts (cik_ap_seq_gap); never in single-line text. */
+bool cik_ap_seq_gap(const char *a, const char *b) {
+    return a && b && a[0] && !a[1] && b[0] && !b[1] &&
+           ((a[0] == 'p' && b[0] == 'r') || (a[0] == 'v' && b[0] == 'x'));
+}
+
 /* Is b a successor of a among labels of one sequence? Letters: the next letter (or digraph);
- * numbers: n+1, or n with a later suffix. A subpoint's labels carry the point's letter. */
+ * numbers: n+1, or n with a later suffix. A subpoint's labels carry the point's letter. With
+ * `gap` (labels read at line starts) also the label-sequence gap (cik_ap_seq_gap). */
+static bool successor_gap(const char *a, const char *b, size_t keep, bool gap);
+
 static bool successor(const char *a, const char *b, size_t keep) {
+    return successor_gap(a, b, keep, false);
+}
+
+bool cik_ap_successor(const char *a, const char *b, size_t keep, bool gap) {
+    return a && b && successor_gap(a, b, keep, gap);
+}
+
+static bool successor_gap(const char *a, const char *b, size_t keep, bool gap) {
     size_t la = strlen(a), lb = strlen(b);
     if (is_digit(a[0])) {
         if (!is_digit(b[0]))
@@ -588,6 +652,8 @@ static bool successor(const char *a, const char *b, size_t keep) {
         if (!strcmp(a, hu_next[k][0]))
             return (hu_next[k][1][0] && !strcmp(b, hu_next[k][1])) ||
                    (hu_next[k][2][0] && !strcmp(b, hu_next[k][2]));
+    if (gap && cik_ap_seq_gap(a, b))
+        return true;
     return la == 1 && lb == 1 && b[0] == a[0] + 1 && is_lower(b[0]);
 }
 
@@ -597,8 +663,12 @@ typedef struct {
     const cik_alloc *a;
     const char *t;
     size_t n;
-    uint8_t *quoted; /* inside „…” */
-    bool lines;      /* labels start lines */
+    uint8_t *quoted;   /* inside „…” */
+    bool lines;        /* labels start lines (the text's own line breaks, or `ls`) */
+    const uint8_t *ls; /* the line starts the caller gives (A3 Phase 2.3: a flat payload's
+                          gazette layout), or NULL: the text's own line breaks */
+    bool own_lines;    /* the text has line breaks of its own: the ownership evidence reads
+                          them; `ls` never changes it (A3 Phase 2.3) */
     ap_split *out;
 } sp_ctx;
 
@@ -667,6 +737,8 @@ static bool boundary(const sp_ctx *x, size_t p, size_t first) {
         return true;
     if (p == 0)
         return true;
+    if (x->ls)
+        return x->ls[p] != 0;
     if (x->lines) {
         size_t q = p;
         while (q > 0 && (x->t[q - 1] == ' ' || x->t[q - 1] == '\t'))
@@ -722,6 +794,15 @@ static size_t find_children(sp_ctx *x, uint8_t kind, bool numbered, size_t from,
         size_t lb, le, te;
         if (!child_at(x, kind, numbered, p, from, &lb, &le, &te) || te > e)
             continue;
+        if (numbered && p != from) {
+            int dc = cik_ap_date_context(x->t, p, x->lines);
+            if (dc == AP_DATE_DAY)
+                continue; /* an ordinal day after a month name, never a label */
+            if (dc == AP_DATE_AMBIGUOUS) {
+                refuse(x, AP_SPLIT_AMBIGUOUS, p, "a numbered label at a line start after a month");
+                return 0;
+            }
+        }
         char lab[AP_LABEL_MAX];
         label_of(x, lb, le, lab);
         bool take;
@@ -730,7 +811,7 @@ static size_t find_children(sp_ctx *x, uint8_t kind, bool numbered, size_t from,
         else if (m == 0)
             take = !strcmp(lab, first);
         else
-            take = successor(prev, lab, keep);
+            take = successor_gap(prev, lab, keep, x->lines);
         if (take) {
             at[m] = p;
             memcpy(labels[m], lab, sizeof labels[m]);
@@ -1185,7 +1266,7 @@ static bool push_frag(sp_ctx *x, const ap_frag *f) {
 static size_t frag_start(const sp_ctx *x, const ap_piece *L, size_t *brk) {
     size_t b = L->text.b, e = L->text.e;
     *brk = e;
-    if (x->lines) {
+    if (x->own_lines) {
         for (size_t q = b; q < e; q++)
             if (x->t[q] == '\n') {
                 for (size_t r = q + 1; r < e; r++)
@@ -1264,7 +1345,7 @@ static bool own_pass(sp_ctx *x) {
         size_t fb = frag_start(x, L, &brk);
         f.span.b = f.span.e = le;
         if (fb >= le) {
-            f.evidence = x->lines ? AP_OWN_ONE_LINE : AP_OWN_ONE_WORD;
+            f.evidence = x->own_lines ? AP_OWN_ONE_LINE : AP_OWN_ONE_WORD;
             ok = push_frag(x, &f);
             continue;
         }
@@ -1275,7 +1356,7 @@ static bool own_pass(sp_ctx *x) {
             continue;
         }
         bool block = false;
-        if (x->lines) {
+        if (x->own_lines) {
             size_t ls = brk;
             while (ls > 0 && x->t[ls - 1] != '\n')
                 ls--;
@@ -1455,6 +1536,11 @@ static uint8_t *quote_mask(const cik_alloc *a, const char *t, size_t n) {
 
 cik_status cik_ap_split(const cik_alloc *a, uint8_t kind, const char *text, size_t n,
                         ap_split *out) {
+    return cik_ap_split_lines(a, kind, text, n, NULL, out);
+}
+
+cik_status cik_ap_split_lines(const cik_alloc *a, uint8_t kind, const char *text, size_t n,
+                              const uint8_t *ls, ap_split *out) {
     memset(out, 0, sizeof *out);
     if (!a || (!text && n))
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: split: no text");
@@ -1465,7 +1551,9 @@ cik_status cik_ap_split(const cik_alloc *a, uint8_t kind, const char *text, size
     x.t = text ? text : "";
     x.n = n;
     x.out = out;
-    x.lines = memchr(x.t, '\n', n) != NULL;
+    x.own_lines = memchr(x.t, '\n', n) != NULL;
+    x.ls = kind == AP_K_ROOT ? NULL : ls;
+    x.lines = x.own_lines || x.ls != NULL;
     x.quoted = quote_mask(a, x.t, n);
     if (!x.quoted)
         return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: split: out of memory");
@@ -1567,10 +1655,13 @@ static bool pb_label_at(const char *t, size_t n, size_t p, uint8_t kind, bool nu
     return ok && *le > *lb && *le - *lb < AP_LABEL_MAX;
 }
 
-/* May a unit start at p? A line start (multi-line), after white space (single line). */
-static bool pb_position(const char *t, bool lines, size_t p) {
+/* May a unit start at p? A line start (multi-line, or ls[p] when the caller gives the line
+ * starts), after white space (single line). */
+static bool pb_position(const char *t, bool lines, const uint8_t *ls, size_t p) {
     if (p == 0)
         return true;
+    if (ls)
+        return ls[p] != 0;
     if (!lines)
         return is_ws(t[p - 1]);
     size_t q = p;
@@ -1582,6 +1673,13 @@ static bool pb_position(const char *t, bool lines, size_t p) {
 cik_status cik_ap_payload_bounds(const cik_alloc *a, uint8_t kind, const char *t, size_t n,
                                  ap_pb_mode mode, const char *const *expect, size_t k,
                                  const char *range_to, size_t from, ap_bounds *out) {
+    return cik_ap_payload_bounds_lines(a, kind, t, n, NULL, mode, expect, k, range_to, from, out);
+}
+
+cik_status cik_ap_payload_bounds_lines(const cik_alloc *a, uint8_t kind, const char *t, size_t n,
+                                       const uint8_t *ls, ap_pb_mode mode,
+                                       const char *const *expect, size_t k, const char *range_to,
+                                       size_t from, ap_bounds *out) {
     memset(out, 0, sizeof *out);
     if (!a || (!t && n) || (mode == AP_PB_LIST && (!expect || k == 0)) ||
         (mode == AP_PB_RANGE && !range_to))
@@ -1593,7 +1691,7 @@ cik_status cik_ap_payload_bounds(const cik_alloc *a, uint8_t kind, const char *t
     uint8_t *quoted = quote_mask(a, t, n);
     if (!quoted)
         return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: out of memory");
-    bool lines = memchr(t, '\n', n) != NULL;
+    bool lines = memchr(t, '\n', n) != NULL || ls != NULL;
     bool numbered = false;
     size_t keep = 0, p = from;
     if (mode != AP_PB_CHAIN) {
@@ -1614,9 +1712,19 @@ cik_status cik_ap_payload_bounds(const cik_alloc *a, uint8_t kind, const char *t
     }
     for (; p < n; p++) {
         size_t lb, le, te;
-        if (quoted[p] || !pb_position(t, lines, p) ||
+        if (quoted[p] || !pb_position(t, lines, ls, p) ||
             !pb_label_at(t, n, p, kind, numbered, &lb, &le, &te))
             continue;
+        if (numbered) {
+            int dc = cik_ap_date_context(t, p, lines);
+            if (dc == AP_DATE_DAY)
+                continue; /* an ordinal day after a month name, never a label */
+            if (dc == AP_DATE_AMBIGUOUS) {
+                pb_refuse(out, AP_PB_AMBIGUOUS, p,
+                          "a numbered label at a line start after a month");
+                goto done;
+            }
+        }
         char lab[AP_LABEL_MAX];
         memcpy(lab, t + lb, le - lb);
         lab[le - lb] = '\0';
@@ -1639,9 +1747,9 @@ cik_status cik_ap_payload_bounds(const cik_alloc *a, uint8_t kind, const char *t
         if (mode == AP_PB_LIST)
             next = out->n < k && !strcmp(lab, expect[out->n]);
         else if (mode == AP_PB_RANGE)
-            next = successor(prev, lab, keep) && cik_ap_label_cmp(lab, range_to) <= 0;
+            next = successor_gap(prev, lab, keep, lines) && cik_ap_label_cmp(lab, range_to) <= 0;
         else
-            next = !prev || successor(prev, lab, 0);
+            next = !prev || successor_gap(prev, lab, 0, lines);
         if (next) {
             if (!pb_push(out, p, lab))
                 goto done;

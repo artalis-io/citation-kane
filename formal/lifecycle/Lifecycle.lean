@@ -4658,7 +4658,7 @@ theorem hist_later_irrelevant (lay : Lay) (U : List Addr) (es : List Event) (e f
 theorem hist_later_trEv (lay : Lay) (U : List Addr) (es : List Event) (e f : Event) (d : Nat)
     (he : e.eff = some d) (hf : d < date f) :
     trEv lay U (f :: es) e = trEv lay U es e := by
-  simp only [trEv, hist_later_irrelevant lay U es e f d he hf]
+  simp only [trEv, possR, hist_later_irrelevant lay U es e f d he hf]
 
 /-- **Membership is historical (before the date included):** a unit of
 unestablished membership created by an event that takes effect by the end's
@@ -4769,6 +4769,128 @@ theorem witness_hist :
       [(.unplacedEnd false, nest lay U C1), (.unplacedEnd false, nest lay U X5)] ∧
     (trEv lay U [ins X5 5 3] (rep C1 (some 2))).map (fun e => (e.op, e.target)) =
       [(.repeal, nest lay U C1)] := by
+  decide
+
+/-! ## Membership-changing replacement (A3 Phase 2.3, docs/a3/mt-p23-struct.md)
+
+A subtitle re-enacted with a payload that holds some of the sections it heads (TV/2021/130
+§ 74: the Mt.'s subtitle 87 with § 196 only; § 197 omitted). Under the layout the subtitle's
+subtree holds its established members, so the model's re-enactment (`effOp`) replaces the
+heading, gives each member the payload holds its payload value and ends each member it omits,
+with its subordinate structure; nothing outside the subtree changes. A possible member the
+payload does not name refuses the replacement (`membership`, with copies: never guessed). The
+`rep` rows (`memRows2`) run the C's compound (src/apply/apply.c, `compound_heads`: the omitted
+heads end with the instruction) on the `mem` base: the full and the reduced payload, held, of
+unresolved time, with a possible member (omitted, or with the payload naming every head), a
+member inserted after the replacement, in one instruction with a refused operation, a later
+change of the omitted section, and an omitted section already repealed. -/
+
+theorem memTable2 : memRows2.all checkMemRow = true := by decide
+
+/-- **Effect of the replacement**: inside the replaced unit's subtree, a unit the payload does
+not hold ends (an omitted member and its subordinate structure); outside it, every unit keeps
+its value (neighbouring sections keep their ownership). -/
+theorem replace_effect (s : St) (e : Event) (l : Nat) (pay : List PE) (h : e.op = .reenact l pay)
+    (a : Addr) :
+    (isPre e.target a = false → effOp s e a = s a) ∧
+    (isPre e.target a = true → payAt pay (a.drop e.target.length) = none → effOp s e a = endV (s a)) := by
+  refine ⟨fun hp => frame s e a hp, fun hp hn => ?_⟩
+  simp [effOp, h, hp, hn]
+
+/-- **Neighbours keep their ownership**: a unit not nested under the replaced container (a
+section of another subtitle or chapter, or a non-member) is unchanged. -/
+theorem replace_neighbours (lay : Lay) (U : List Addr) (s : St) (e : Event) (c a : Addr)
+    (ht : e.target = nest lay U c) (hn : isPre (nest lay U c) (nest lay U a) = false) :
+    effOp s e (nest lay U a) = s (nest lay U a) := by
+  rw [← ht] at hn; exact frame s e _ hn
+
+/-- **Exact application**: with no omitted possible member, the replacement is one event on
+the nested container. -/
+theorem replace_exact (lay : Lay) (U : List Addr) (es : List Event) (e : Event) (l : Nat)
+    (pay : List PE) (h : e.op = .reenact l pay) (hR : possR lay U es e pay = []) :
+    trEv lay U es e = [{ e with target := nest lay U e.target }] := by
+  simp [trEv, h, hR]
+
+/-- **Unknown membership ⇒ uncertainty**: an omitted possible member refuses the replacement:
+the container and every such unit get an `unplacedEnd` copy, refused `membership` with no
+effect (`membership_refused`), so all of them are marked uncertain. -/
+theorem replace_unknown (lay : Lay) (U : List Addr) (es : List Event) (e : Event) (l : Nat)
+    (pay : List PE) (x : Addr) (h : e.op = .reenact l pay) (hc : isCont e.target = true)
+    (hp : compoundPay pay = true) (hx : x ∈ possR lay U es e pay) :
+    (∃ e' ∈ trEv lay U es e, e'.target = nest lay U e.target ∧ unplaced e'.op = true) ∧
+    (∃ e' ∈ trEv lay U es e, e'.target = nest lay U x ∧ unplaced e'.op = true) := by
+  have hne : (possR lay U es e pay).isEmpty = false := by
+    cases hh : possR lay U es e pay with
+    | nil => rw [hh] at hx; simp at hx
+    | cons _ _ => rfl
+  simp only [trEv, h, hc, hp, hne, Bool.not_false, Bool.and_self, ite_true]
+  exact ⟨⟨_, List.mem_cons_self, rfl, rfl⟩,
+    ⟨_, List.mem_cons_of_mem _ (List.mem_map_of_mem hx), rfl, rfl⟩⟩
+
+/-- **Every affected section has a structural parent or explicit uncertainty**: for a
+replacement of a container, each top-level unit is an established member (nested under it),
+established outside it, unable to exist at the replacement's date (never a member: historical
+membership), named by the payload (placed by the instrument's own words), or it refuses the
+replacement with a copy that marks it uncertain. -/
+theorem replace_parent (lay : Lay) (U : List Addr) (es : List Event) (e : Event) (l : Nat)
+    (pay : List PE) (x : Addr) (h : e.op = .reenact l pay) (hc : isCont e.target = true)
+    (hp : compoundPay pay = true) :
+    memI lay e.target x = some true ∨ memI lay e.target x = some false ∨
+    x ∉ possD lay U es e ∨ payNames pay x = true ∨
+    (∃ e' ∈ trEv lay U es e, e'.target = nest lay U x ∧ unplaced e'.op = true) := by
+  cases hm : memI lay e.target x with
+  | some b => cases b <;> simp
+  | none =>
+    by_cases hd : x ∈ possD lay U es e
+    · cases hn : payNames pay x
+      · have hx : x ∈ possR lay U es e pay := by
+          unfold possR; simp only [List.mem_filter]; exact ⟨hd, by simp [hn]⟩
+        exact Or.inr (Or.inr (Or.inr (Or.inr (replace_unknown lay U es e l pay x h hc hp hx).2)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+    · exact Or.inr (Or.inr (Or.inl hd))
+
+/-- **Atomic**: an instruction (the replacement with every other operation of its
+instruction) applies whole or leaves the state as it was. -/
+theorem replace_atomic (U : List Addr) (s : St) (g : List Event) :
+    (∃ s', applyAll U s g = some s' ∧ cstepG U s g = s') ∨
+      (applyAll U s g = none ∧ cstepG U s g = s) := by
+  unfold cstepG
+  cases h : applyAll U s g <;> simp
+
+/-- **Earlier membership stays recoverable**: the replacement is no event of any run before its
+date, so every earlier state (and the membership read from the layout, which no event changes)
+is the one without it; its translation by the layout ignores events after its date
+(`hist_later_trEv`). -/
+theorem replace_history (U : List Addr) (s : St) (es : List Event) (e : Event) (t : Nat)
+    (h : t < date e) : run U s (e :: es) t = run U s es t := by
+  have hd : ¬ date e ≤ t := by omega
+  simp [run, runFrom, schedule, List.filter_cons, hd]
+
+namespace WR
+open WM
+def rpl (pay : List PE) (d : Option Nat) : Event := ⟨1, 1, .reenact 1 pay, S1, false, d, 1, 1, 1, true, false⟩
+def payOne : List PE := [⟨[], [], some [9], none⟩, ⟨X1, [10], none, none⟩]
+def payBoth : List PE := [⟨[], [], some [9], none⟩, ⟨X1, [10], none, none⟩, ⟨X2, [11], none, none⟩]
+end WR
+
+open WM WH WR in
+/-- Non-vacuity of the replacement: subtitle 1 nests §§ 1 and 2, not § 4 or § 6; the reduced
+payload holds § 1 and omits § 2 (which ends); with no possible member it is one event on the
+nested subtitle; § 3 inserted before it is an omitted possible member (refused, with copies),
+also when the payload names every head; § 3 inserted after it never was a member. -/
+theorem witness_replace :
+    isPre (nest lay U S1) (nest lay U X1) = true ∧ isPre (nest lay U S1) (nest lay U X2) = true ∧
+    isPre (nest lay U S1) (nest lay U X4) = false ∧ isPre (nest lay U S1) (nest lay U X6) = false ∧
+    payAt payOne ((nest lay U X2).drop (nest lay U S1).length) = none ∧
+    payAt payOne ((nest lay U X1).drop (nest lay U S1).length) = some ([10], none) ∧
+    possR lay U [] (rpl payOne (some 2)) payOne = [] ∧
+    (trEv lay U [] (rpl payOne (some 2))).map (fun e => (e.op, e.target)) =
+      [(.reenact 1 payOne, nest lay U S1)] ∧
+    possR lay U [ins X3 3 2] (rpl payOne (some 3)) payOne = [X3] ∧
+    possR lay U [ins X3 3 2] (rpl payBoth (some 3)) payBoth = [X3] ∧
+    (trEv lay U [ins X3 3 2] (rpl payOne (some 3))).map (fun e => (e.op, e.target)) =
+      [(.unplacedEnd false, nest lay U S1), (.unplacedEnd false, nest lay U X3)] ∧
+    possR lay U [ins X3 3 3] (rpl payOne (some 2)) payOne = [] := by
   decide
 
 open W in
