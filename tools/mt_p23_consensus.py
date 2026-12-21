@@ -65,6 +65,24 @@ FORBIDDEN = P22.FORBIDDEN + ("/p22/eval-final", "/p23/heldout", "/p23/eval")
 G_FULL = ("state", "determined", "existence_determined", "text", "wording_determined", "in_force",
           "in_force_determined")
 G_OWN = ("own_determined", "own_text", "title")
+LIVE = ("in_force", "awaiting")
+
+
+def kept(p, u):
+    """a replay keeps what the plain run determined. `text` is the full text (own words, live
+    descendants, closing words) only for a live unit; a dead unit's `text` is its own piece, a
+    value only when its own text is determined: a repealed possible owner of disputed closing
+    words prints its words without them (e.g. § 227 (3), § 80 (3) after their repeal), and
+    reading that as a value is a comparison error, not a replay's"""
+    if p["determined"]:
+        if not u.get("determined") or u.get("state") != p["state"]:
+            return False
+        if (p["state"] in LIVE or p["own_determined"]) and u.get("text") != p["text"]:
+            return False
+    if p["own_determined"] and (u.get("own_text"), u.get("title"), u.get("own_determined")) != \
+            (p["own_text"], p["title"], True):
+        return False
+    return True
 
 
 def guard(path):
@@ -333,13 +351,23 @@ def _checks():
     ok &= verdict_of("op", r_ref, r_ref) == "refuted" and verdict_of("op", r_ref, r_fit) == "unknown"
     ok &= verdict_of("op", r_ref, None) == "unknown" and verdict_of("op", r_fit, None) == "fits"
     ok &= verdict_of("op", {"applied_any": [], "refused": {"op": ["uncertain_input"]}}, r_ref) == "unknown"
+    # kept (regression, own-A 2026-12-21): a repealed possible owner whose own text is
+    # undetermined prints its own piece as `text`; a replay that gives it the closing words
+    # keeps every value; a live determined unit's full text must be kept
+    dead = {"determined": True, "own_determined": False, "state": "repealed", "text": "(3) A ",
+            "own_text": None, "title": None}
+    ok &= kept(dead, dict(dead, own_determined=True, text="(3) A zaro", own_text="(3) A zaro"))
+    ok &= not kept(dead, dict(dead, state="in_force"))
+    live = dict(dead, state="in_force", text="(3) A b) x zaro")
+    ok &= not kept(live, dict(live, text="(3) A b) x"))
+    ok &= not kept(dict(dead, own_determined=True, own_text="(3) A "), dict(dead, own_determined=True, own_text="(3) A z", text="(3) A z"))
     return bool(ok)
 
 
 def main_self_test():
     g = globals()
     ok = _checks()
-    keep = {k: g[k] for k in ("survives", "narrow", "agree", "decide_unit", "tokens_of", "verdict_of")}
+    keep = {k: g[k] for k in ("survives", "narrow", "agree", "decide_unit", "tokens_of", "verdict_of", "kept")}
 
     def greedy(S, verdicts):
         cur = list(S)
@@ -357,6 +385,8 @@ def main_self_test():
         "first-interpretation": ("agree", lambda vs: vs[0] if vs else None),
         "own-text-of-a-possible-owner": ("decide_unit", own_chain),
         "whole-span-only": ("tokens_of", lambda w: [w] if w else None),
+        "kept-reads-dead-own-piece": ("kept", lambda p, u: P22.kept(p, u)),
+        "kept-ignores-live-text": ("kept", lambda p, u: not p["determined"] or (u.get("determined") and u.get("state") == p["state"])),
         "refuted-without-probe": ("verdict_of", lambda op, r, p: "fits" if op in r["applied_any"] else
                                   ("refuted" if "occurrence" in r["refused"].get(op, []) else "unknown")),
     }
@@ -432,7 +462,7 @@ def main():
     for (cid, it), R in runs.items():
         for d in dates:
             for ad, u in R["diff"][d].items():
-                if ad in plain[d] and not P22.kept(plain[d][ad], u):
+                if ad in plain[d] and not kept(plain[d][ad], u):
                     report["violations"].append({"component": cid, "interpretation": list(it), "date": d, "unit": ad})
     # characterisations and their verdicts; probes for occurrence refusals
     chars = {}
