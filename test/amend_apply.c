@@ -609,6 +609,11 @@ static uint32_t reason_bit(const char *name) {
 static void blocker_doubt(const jv *b, ap_doubt *d) {
     memset(d, 0, sizeof *d);
     const char *code = jstr(b, "code");
+    /* a ledger payload the primary evidence contradicts (tools/mt_ledger_primary.py) is held at
+     * operation level, never content only: the contradiction may concern the unit's structure
+     * (a missing paragraph), not only its words */
+    if (code && !strcmp(code, "payload_contradicted"))
+        return;
     if (code && (!strcmp(code, "payload_join") || !strcmp(code, "payload_head"))) {
         d->payload_blocker = true;
         return;

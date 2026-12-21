@@ -93,6 +93,13 @@ only when exactly one occurrence, with its tail, lies inside the carrier provisi
 corroborated extent (a point's own extent for a point carrier); a single occurrence outside the
 extent is refused (`payload_carrier`). Recorded in the event's provenance (`carrier_position`).
 
+`--primary STREAM=EVENTS` (A3 Phase 2.3, docs/a3/mt-p23-l128.md; repeatable, off by default): the
+consistency check of tools/mt_ledger_primary.py against the primary evidence, modes A's and B's
+pre-engine events. Every payload event the primary evidence contradicts is refused: it becomes
+uncertain with the blocker `payload_contradicted`, naming the ledger entry and the counterpart.
+The manifest records the inputs, the summary and every refusal (`primary_check`); missing or
+malformed primary evidence stops the driver.
+
 **Base fidelity (Phase 2.1 correction 4, off by default).** With `--fidelity WORDLEX`, each
 view a payload is read from is first corrected by `tools/mt_base_fidelity.py` (a space is
 inserted only where the PDF's word geometry and the lexicons agree; `--lexicon` is the frozen
@@ -114,6 +121,7 @@ event records its conversion in `provenance.conversion`.
   tools/mt_ledger_records.py --ledger L --index INDEX --lexicon LEX --out EVENTS.jsonl --manifest M.json
       [--labels view] [--instruction section|carrier|independent|provision --base BASE.json] [--payload-carrier]
       [--fidelity WORDLEX --fidelity-log LOG.json [--pdf-dir DIR]] [--types registered|typed]
+      [--primary STREAM=EVENTS ...]
   tools/mt_ledger_records.py --self-test
 """
 import argparse
@@ -1054,6 +1062,22 @@ def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None, ann
     return events, annotations, extra
 
 
+def primary_check(events, specs):
+    """--primary: refuse the ledger payloads the primary evidence contradicts (in place). Returns the
+    manifest's record: inputs, summary and the refused events with their evidence."""
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import mt_ledger_primary as lp
+    pri, inputs = lp.load_primaries(specs)
+    res = lp.check(events, pri)
+    refused = lp.refuse(events, res)
+    summ = lp.summary(events, res)
+    return {"tool": "tools/mt_ledger_primary.py", "code": lp.CODE, "inputs": inputs,
+            "summary": {k: v for k, v in summ.items() if k != "per_event"},
+            "refused": [{"event": e["id"], "evidence": e["blockers"][-1]["evidence"]}
+                        for e in events if e["id"] in refused]}
+
+
 def regroup(events, side, cont, cx=None):
     """Correction 6 (correction 8 with cx: --instruction provision) over the built events: rename
     each event's instruction to its component."""
@@ -1309,6 +1333,30 @@ def self_test():
     assert [e["op"] for e in ev[1:]] == ["ANNUL_TEXT", "ANNUL", "UNKNOWN"], ev
     assert ev[3]["certain"] is False and ev[3]["blockers"][0]["code"] == "conversion_refused", ev[3]
     assert ev[1]["provenance"]["conversion"]["type"] == "ANNUL_TEXT"
+    # --primary: a payload the primary evidence contradicts is refused, a consistent one kept
+    with tempfile.TemporaryDirectory() as td:
+        pe = os.path.join(td, "a.jsonl")
+        with open(pe, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"id": "a1", "op": "REENACT", "instrument": "TV/2018/117", "targets": ["§ 128"],
+                                "new": "128. § (1) Egy. (2) Kettő.", "old": None, "certain": True,
+                                "provenance": {"carrier": "TV/2018/117 § 95"}}, ensure_ascii=False) + "\n")
+        evs = [{"id": "ledger:203", "op": "REENACT", "instrument": "TV/2018/117", "target": "§ 128",
+                "new": "128. § (1) Egy.", "old": None, "certain": True, "blockers": [],
+                "provenance": {"ledger": "ledger:203", "carrier": "95. §"}},
+               {"id": "ledger:204", "op": "REENACT", "instrument": "TV/2018/117", "target": "§ 128",
+                "new": "128. § (1) Egy. (2) Kettő.", "old": None, "certain": True, "blockers": [],
+                "provenance": {"ledger": "ledger:204", "carrier": "95. §"}}]
+        pc = primary_check(evs, ["A=" + pe])
+        assert [r["event"] for r in pc["refused"]] == ["ledger:203"], pc
+        assert evs[0]["certain"] is False and evs[0]["blockers"][0]["code"] == "payload_contradicted"
+        assert evs[1]["certain"] is True and evs[1]["blockers"] == []
+        for bad in (["A=" + os.path.join(td, "missing.jsonl")], ["A" + pe]):
+            try:
+                primary_check(evs, bad)
+            except SystemExit:
+                pass
+            else:
+                raise AssertionError(f"primary_check accepted {bad}")
     print("mt_ledger_records: self-test passed")
 
 
@@ -1346,6 +1394,9 @@ def main():
                          "as the gazette's commencement clauses say (A3 Phase 2.2, tools/mt_commencement.py; "
                          "the candidates are this run's events on 298. §, the regime is read from the views)")
     ap.add_argument("--pdf-dir", default=os.path.expanduser("~/artalis.io/data/citation-kane/mk/pdf"))
+    ap.add_argument("--primary", action="append", default=[], metavar="STREAM=EVENTS",
+                    help="refuse every ledger payload the primary evidence (mode A/B pre-engine events) "
+                         "contradicts (tools/mt_ledger_primary.py; A3 Phase 2.3)")
     a = ap.parse_args()
     if a.self_test:
         self_test()
@@ -1389,6 +1440,7 @@ def main():
                               "targets": ts, "new": e.get("new"), "promulgated": e.get("promulgated")})
         regime = mt_commencement.read(a.index, cands)
         events = mt_commencement.events(regime, idx["TV/2012/1"]["date"]) + events[1:]
+    pcheck = primary_check(events, a.primary) if a.primary else None
     with open(a.out, "w", encoding="utf-8") as f:
         for e in events:
             f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
@@ -1406,6 +1458,8 @@ def main():
         man["labels"] = a.labels
     if a.payload_carrier:
         man["payload_carrier_flag"] = True
+    if pcheck is not None:
+        man["primary_check"] = pcheck
     if regime is not None:
         man["commencement"] = {"mode": "sections", "status": regime["status"], "regime": regime.get("regime"),
                                "reason": regime.get("reason"), "evidence": regime["evidence"]}
