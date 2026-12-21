@@ -71,6 +71,25 @@ earlier membership is read back at every earlier date. A payload section the sub
 head still refuses `compound`; a possible member the payload names is placed by the instrument's
 own words (C only, not modelled).
 
+### 1.4 Date context (coordinator decision of 2026-12-21; a general correctness fix)
+
+The first runs showed the flat splitter taking an ordinal day for a numbered point ("2012.
+július 1. napján", "november 1. és december 25–26."): p22int reports phantom units
+**§ 298 (1) 1.** and **§ 102 (1) 1.** (A, B, C). The disagreement rule (kept) refused those
+payloads. The root cause is fixed in the splitter (`cik_ap_date_context`, Lean `dateCtx`): a
+numbered label whose preceding word is a month name (lower case or capitalised) is **never a
+label when it does not start a line**; at a line start after a month that ends the line before,
+the split **abstains** (refused, `ambiguous`); otherwise nothing changes. Evidence (all gazette
+views): a month name followed on the same line by "N." occurs 54,511 times; the 401 cases
+followed by a capitalised word were read by hand by their continuation (the 25 most frequent
+continuations, about 370 cases, and the rest sampled): every one a date (tables of dates,
+deadlines, "Május 1. tér"), none a numbered point. After a line break the pattern occurs 1,481
+times and includes real numbered points ("2015. május–június / 2. A Honvédelmi …", numbered
+tables): ambiguous, hence the abstention. Effect on the Mt.: the base splits byte-identically;
+of all A and C payloads exactly the three that were refused `boundary` change (TV/2012/86 § 85
+(47), TV/2017/13 § 4, TV/2026/72 § 3; ledger:045, :164, :381): their flat and line readings now
+agree and they apply.
+
 ## 2. Lean (semantics first)
 
 **formal/lifecycle** (the model already nests a container's members under it, so its
@@ -93,11 +112,16 @@ repealed). C mutants: `replacement-omitted-member-kept`, `replacement-membership
 combination, line starts on a list), `Structure.lean`: `no_gap_single_line`, `gap_monotone`,
 `gap_only_qw`, `seqGap_skips`, `gap_letter`, `combine_flat_unchanged`, `combine_lines_only`,
 `combine_no_override`, `combine_disagree`, `combine_agree`, `combine_both_refused`;
-by `decide` (axiom-free): `succ_increasing`, `witness_gap`, `succTable` (5,364 successor rows
-from `cik_ap_successor`), `combTable` (16), `splitTable`, `pbTable` (line starts given to the
-splitter and to the payload boundaries). C mutants: gap without line evidence, gap for any
-letter, gap not taken, disagreement accepted, lines override flat, split and payload line starts
-ignored.
+`date_never_label` (a label candidate preceded by a month name on its line is never a label),
+`date_line_abstains`, `date_other_unchanged`; by `decide` (axiom-free): `succ_increasing`,
+`witness_gap`, `succTable0`-`succTable7` (5,364 successor rows from `cik_ap_successor`),
+`combTable` (16), `splitTable`, `pbTable` (line starts given to the splitter and to the payload
+boundaries), `dateTable` (48 rows of `cik_ap_date_context`: the months lower and capitalised,
+other words, with and without a line start), `dateSplitTable` (the splitter on a day after a
+month, a label at a line start after a month, numbered points without one). C mutants (10): gap
+without line evidence, gap for any letter, gap not taken, disagreement accepted, lines override
+flat, split and payload line starts ignored, month context dropped, line start not abstaining,
+date context ignored by the split.
 
 Formal runs and their results are in § 6.
 
@@ -109,7 +133,7 @@ src/apply/split.c, apply.c, apply.h; test/amend_apply.c (`payload_lines` input, 
 untouched, provenance, earlier date, atomicity, an omitted head of unestablished membership
 refused), `test_payload_lines` (gap with and without lines, given line starts, ownership
 unchanged, engine: read, disagreement refused, agreement unchanged, the combination).
-tools/apply_mutants.py: 10 new mutants; **96/96 rejected**.
+tools/apply_mutants.py: 12 new mutants; **98/98 rejected**. Date-context tests in `test_payload_lines`.
 
 ## 4. Runs and census (vs p22int, all 48 dates)
 
@@ -117,28 +141,27 @@ Configurations (`runs/p23struct_runs.py`): `struct-plain-M` (p22int-noconsensus 
 engine, line evidence), `struct-M` (+ consensus), `struct-nolines-plain-M` (engine only),
 `struct-nostruct-plain-A` (not admissible: Mth. inventory without structural repeals/guard).
 
-| Census vs p22int | to determined (units / at 2026-12-31) | to undetermined (units / final) | determined value changed | appeared / disappeared (final) |
+| Census vs p22int | to determined (units / at 2026-12-31) | to undetermined | determined value changed | appeared / disappeared (final) |
 | --- | ---: | ---: | ---: | --- |
-| A (= B) | 17 / 17 | 8 / 5 | **0** | 5 / 8 |
-| C | 60 / 57 | 10 / 7 | **0** | 5 / 8 |
-| nolines A, B | 0 | 0 | 0 | 0 (byte-identical states) |
-| nolines C | 16 / 16 | 0 | 0 | 0 (subtitle 87: the replacement alone) |
+| A (= B) | 17 / 17 | **0** | **0** | 5 / 2 |
+| C | 60 / 57 | **0** | **0** | 5 / 2 |
+| nolines A, B | 0 | 0 | 0 | 0 / 2 (the phantoms only) |
+| nolines C | 16 / 16 | 0 | 0 | 0 / 2 (subtitle 87; the phantoms) |
 
 **Newly determined (2026-12-31).** A, B: § 104, § 104 (1), (2), (2) a)–c), e), (3)–(5);
 § 28, § 28 (1)–(6). C: those of § 104, subtitle 87 with § 196 (1)–(5) and § 197 (1)–(5)
 (§ 197 determined repealed from 2022-06-01), § 135 (1)–(3) with their points, § 213, § 213 b),
-§ 295 (4), § 55, § 55 (1) b), c).
+§ 295 (4), § 55, § 55 (1) b), c). **Collateral: none.**
 
-**Newly undetermined (collateral), all line-evidence disagreements that expose a silent
-structural defect of p22int:** the flat reading took a date's day ("2012. július 1. napján",
-"november 1. és december 25–26.") for a numbered point, so p22int reports a phantom unit
-**§ 298 (1) 1.** (A, B, C, 46 dates, existence determined, in force) and **§ 102 (1) 1.** (A, B,
-C, 29 dates). The gazette layout has no unit there; the readings disagree, so the payloads
-(TV/2012/86 § 85 (47) → § 298; TV/2017/13 § 4 and TV/2026/72 § 3 → § 102 (1)) are now refused
-`boundary`: § 102, § 102 (1), § 298 (1), (2), (3) (C also (7), (8)) become undetermined, the
-phantoms and § 298 (2) a)–d), (4), (6) are no longer in the state (their parents are
-undetermined). § 135 (2) r), s), § 28 (7)–(9) now exist as nodes (absent at 2026-12-31 in A;
-r), s) in force in C).
+**The only determined-structure change: correction of a p22 silent defect** (the phantom
+units). In A, B and C alike: **§ 298 (1) 1.** disappears at all 46 grid dates from 2012-07-01
+to 2026-12-31 and **§ 102 (1) 1.** at all 29 grid dates from 2017-03-24 to 2026-12-31 (in
+p22int: existence determined, in force, text undetermined); their parents' own text becomes
+determined at the same unit-dates (§ 298 (1): 46, § 102 (1): 29; `own_determined` false →
+true; the own text is the paragraph's words including the day, "… 2012. július 1. napján lép
+hatályba."); no full text, state or lifecycle changes. Every unit-date is listed in
+`controls/phantom-removal.json` and the census files. § 135 (2) r), s), § 28 (7)–(9) now exist
+as nodes (absent at 2026-12-31 in A; r), s) in force in C).
 
 **Unsafe recovery: none.** The check flags 42 unit-dates in C (§ 213 b), § 55 (1) b), c): a
 REPEAL_TEXT of words before the date); each operation's words are absent from the determined
@@ -157,8 +180,8 @@ the Mt. only).
 
 | | p22int registered | struct registered | fixed denominator |
 | --- | --- | --- | --- |
-| A (= B) | 60.39% (308/510) | **62.28% (317/509)** | 62.35% (318/510) |
-| C | 60.62% (311/513) | **67.06% (338/504)** | 67.64% (347/513) |
+| A (= B) | 60.39% (308/510) | **63.06% (321/509)** | 63.14% (322/510) |
+| C | 60.62% (311/513) | **68.25% (344/504)** | 68.81% (353/513) |
 
 Recovered against W5's projection (units of the 202 whose sufficient sets contain the root):
 
@@ -184,8 +207,8 @@ Newly exposed downstream blockers:
   it would apply. In C (ledger date) it applies.
 - C § 28: ledger:120 now reads, but its instruction group stays held (ledger:110/114).
 
-A/C exclusivity (changed, 2026-12-31): p22 A-only 52, C-only 55 → struct 55, 76. Common census
-(W5's method, struct-A vs struct-C): **262** common units, 2,893 unit-dates compared, **0 value
+A/C exclusivity (changed, 2026-12-31): p22 A-only 52, C-only 55 → struct 55, 78. Common census
+(W5's method, struct-A vs struct-C): **266** common units, 2,941 unit-dates compared, **0 value
 disagreements**, 27 history-only (p22: 256, 2,826, 0, 27).
 
 ## 6. Controls
@@ -194,27 +217,26 @@ Outputs: `controls/` (data dir); scripts `p23struct_controls.py`, `p23struct_rec
 
 | Control | A (= B) | C |
 | --- | --- | --- |
-| conservation (`a3_conservation.py check`) | **0 unaccounted**; applied 230, held 109, inert 2, supplementary 1, superseded 1; instructions 324 covered + 1 inert | – (mode C not covered by the tool) |
-| pre-commencement (`mt_p22_precommence_check.py`) | 202 changes, 4 exits checked, **0 violations** | 265, 3, **0** |
+| conservation (`a3_conservation.py check`) | **0 unaccounted**; applied 233, held 106, inert 2, supplementary 1, superseded 1; instructions 324 covered + 1 inert | – (mode C not covered by the tool) |
+| pre-commencement (`mt_p22_precommence_check.py`) | 214 changes, 4 exits checked, **0 violations** | 277, 3, **0** |
 | held force (`mt_p22_held_force_check.py`) | 47 held events, 7,366 unit-dates, 7,324 undetermined, 42 settled later, **0 violations** | 4, 123, 123, 0, **0** |
 | commencement boundary (`mt_p22_commencement_check.py`, plain runs with boundary snapshots) | 42 boundary dates, **0 violations** | 41, **0** |
-| silent omissions (`mt_p22_silent_recheck.py`, the 473 items of p22int's final runs taken from `p22/runs-final/regress/silent-recheck.json`; the score file not opened) | 463 effect present, 8 superseded, **2 effect absent: ledger:045 (Mth. § 85 (47) → § 298) at 2012-07-01 and 2013-07-31, the unit undetermined** (the payload refused `boundary`, § 4): typed uncertainty, not a silent omission | no items |
+| silent omissions (`mt_p22_silent_recheck.py`, the 473 items of p22int's final runs taken from `p22/runs-final/regress/silent-recheck.json`; the score file not opened) | **465 effect present, 8 superseded, 0 absent** | no items |
 | unsafe recovery | 0 | 0 (42 flags explained, § 4) |
 | § 227 (1) b) | repealed in struct-A; in force in the inadmissible nostruct run | – |
-| 256-common census | 262 common, 0 value disagreements | |
-| apply mutants (`tools/apply_mutants.py`) | 96/96 rejected (10 new) | |
-| formal/structure (`tools/formal.py --area structure`, local, with mutants) | pass; 7/7 C mutants rejected; tables axiom-free | |
-| formal/lifecycle (`--no-mutants`, local) | pass: Lifecycle.lean 2,096 s, axioms, 100,000-case differential 0 disagreements; the 58 mutants (3 new) run in CI's 12 shards | |
+| 256-common census | 266 common, 0 value disagreements | |
+| apply mutants (`tools/apply_mutants.py`) | 98/98 rejected (12 new) | |
+| formal/structure (`tools/formal.py --area structure`, local, with mutants) | pass; 10/10 C mutants rejected; tables axiom-free | |
+| formal/lifecycle (`--no-mutants`, local, at f089ead; the date fix leaves its exported table byte-identical) | pass: Lifecycle.lean 2,096 s, axioms, 100,000-case differential 0 disagreements; the 58 mutants (3 new) run in CI's 12 shards | |
 
 CI: see the final report (run ids are recorded there).
 
 ## 7. Known limits
 
-- The disagreement rule refuses; it does not repair. The phantom units of p22int are no longer
-  asserted, but § 298 and § 102 (1) are undetermined. Adopting the line reading when both read
-  (it is the gazette's layout) would recover them and remove the phantoms: a decision for the
-  coordinator (it would be a determined-value change of § 298 (1) and § 102 (1), explained by the
-  defect).
+- The disagreement rule refuses (coordinator decision: kept); the date-context fix removes the
+  only disagreements found. A future disagreement is refused, never resolved by the layout.
+- A numbered point at a line start after a line ending in a month name is refused (abstention);
+  none occurs in the Mt.'s base or payloads.
 - Payloads without a unique view occurrence (1 in A/B, 1 in C) get no line evidence.
 - The gap admits only q and w; other skips stay refused.
 - A possible member named by a replacement's payload is applied by the C on the instrument's
