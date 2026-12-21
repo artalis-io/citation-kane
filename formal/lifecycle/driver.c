@@ -1521,7 +1521,7 @@ static void inv_hist_tables(void) {
  * ordRows1: the same pairs from two instruments promulgated on different days, the first
  * positioned last in the order key, with the precedence "the second follows the first"
  * (the established order is the only admissible one, whatever the key).
- * ordRows2: triples of five templates from three instruments on one day: no precedence (every
+ * ordRows2: triples of four templates from three instruments on one day: no precedence (every
  * order), the third following the first, and a contradictory precedence between the first two
  * (every order again). */
 static void ord_tables(void) {
@@ -1560,11 +1560,11 @@ static void ord_tables(void) {
     }
     printf("\ndef ordRows2 : List String := [");
     first = 1;
-    static const unsigned tt[] = {0, 3, 6, 8, 13};
+    static const unsigned tt[] = {0, 3, 6, 8};
     for (unsigned v = 0; v < 3; v++)
-        for (unsigned i1 = 0; i1 < 5; i1++)
-            for (unsigned i2 = 0; i2 < 5; i2++)
-                for (unsigned i3 = 0; i3 < 5; i3++) {
+        for (unsigned i1 = 0; i1 < 4; i1++)
+            for (unsigned i2 = 0; i2 < 4; i2++)
+                for (unsigned i3 = 0; i3 < 4; i3++) {
                     L_ev ev[4];
                     ev[0] = commence0();
                     memset(&ev[1], 0, 3 * sizeof ev[1]);

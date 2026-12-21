@@ -112,8 +112,8 @@ over any admissible order of each block. New theorems (all in `checks.json`):
 Re-proved for the new `stepBlock`: `atomic_union`, `uncertainty_monotone` (`stepBlock_weak` via
 `canon_flip`, `adm_flip`), history preservation, `run_IX`, `completes_exists`,
 `run_scope_attributed`. Correspondence: `ordTable0` (225 pairs from one instrument), `ordTable1`
-(225 pairs with the precedence against the key, different promulgation days), `ordTable2` (375
-triples: no precedence, one, contradictory), events now carry `aft` in every table row; the
+(225 pairs with the precedence against the key, different promulgation days), `ordTable2` (192
+triples of four templates: no precedence, one, contradictory), events now carry `aft` in every table row; the
 random differential draws precedences.
 
 RESULTS_LEAN

@@ -2165,8 +2165,9 @@ static bool step_block(ap_state *st, const ap_sched *sc, size_t g0, size_t g1) {
     }
     for (size_t q = 0; q < st->n && ok; q++)
         any |= dis[q] != 0;
-    /* the units an order changes: their blockers name the groups whose targets cover them (all
-     * of the block's when none does), in canonical order */
+    /* the units an order changes: their blockers name the groups that cover them (their
+     * targets' subtrees, with a container's members: the model's nested layout), all of the
+     * block's when none does, in canonical order */
     for (size_t q = 0; q < st->n && ok && any; q++) {
         if (!dis[q])
             continue;
@@ -2174,11 +2175,11 @@ static bool step_block(ap_state *st, const ap_sched *sc, size_t g0, size_t g1) {
         bool cov = false;
         for (size_t k = 0; k < ng && !cov; k++)
             for (size_t e = sc->gstart[ord[k]]; e < sc->gstart[ord[k] + 1] && !cov; e++)
-                cov = ev_covers(sc->ev[e], &u->addr);
+                cov = st_covers(&s0, sc->ev[e], &u->addr);
         for (size_t k = 0; k < ng && ok; k++) {
             bool c = !cov;
             for (size_t e = sc->gstart[ord[k]]; e < sc->gstart[ord[k] + 1] && !c; e++)
-                c = ev_covers(sc->ev[e], &u->addr);
+                c = st_covers(&s0, sc->ev[e], &u->addr);
             if (c)
                 ok = add_blk(st->a, u,
                              (ap_blk){AP_B_CONFLICT, 0, sc->ev[sc->gstart[ord[k]]]->id, 0});

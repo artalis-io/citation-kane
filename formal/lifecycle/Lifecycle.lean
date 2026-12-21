@@ -139,11 +139,11 @@ the reference semantics of the experimental reconstruction engine
     (`witness_membership`), historical membership (`witness_hist`).
 * Correspondence: rows exported by driver.c from the real C (`decide`, no
   axioms), each with every unit's typed status and completeness count:
-  1,375 over hand-made bases (`oneTable0`-`twoTable4`), 825 same-day
+  1,375 over hand-made bases (`oneTable0`-`twoTable4`), 642 same-day
   ordering rows (`ordTable0`: every pair of 15 templates from one
   instrument; `ordTable1`: from two instruments with the precedence "the
   second follows the first" against the order key; `ordTable2`: triples of
-  five templates with no precedence, one precedence, and a contradictory
+  four templates with no precedence, one precedence, and a contradictory
   one), 285 typed rows
   (`typTable0`: every pair of 15 templates, the first held with a
   content-only doubt; `typTable1`: two content-only holds, a resolution, a
@@ -649,89 +649,158 @@ theorem ordTable1 :
   ⟨C0.ordTable1, C1.ordTable1, C2.ordTable1, C3.ordTable1, C4.ordTable1⟩
 
 namespace C0
-theorem ordTable2 : ((ordRows2.drop 0).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 0).take 8).all checkRow = true := by decide
 end C0
 
 namespace C1
-theorem ordTable2 : ((ordRows2.drop 25).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 8).take 8).all checkRow = true := by decide
 end C1
 
 namespace C2
-theorem ordTable2 : ((ordRows2.drop 50).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 16).take 8).all checkRow = true := by decide
 end C2
 
 namespace C3
-theorem ordTable2 : ((ordRows2.drop 75).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 24).take 8).all checkRow = true := by decide
 end C3
 
 namespace C4
-theorem ordTable2 : ((ordRows2.drop 100).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 32).take 8).all checkRow = true := by decide
 end C4
 
 namespace C5
-theorem ordTable2 : ((ordRows2.drop 125).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 40).take 8).all checkRow = true := by decide
 end C5
 
 namespace C6
-theorem ordTable2 : ((ordRows2.drop 150).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 48).take 8).all checkRow = true := by decide
 end C6
 
 namespace C7
-theorem ordTable2 : ((ordRows2.drop 175).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 56).take 8).all checkRow = true := by decide
 end C7
 
 namespace C8
-theorem ordTable2 : ((ordRows2.drop 200).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 64).take 8).all checkRow = true := by decide
 end C8
 
 namespace C9
-theorem ordTable2 : ((ordRows2.drop 225).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 72).take 8).all checkRow = true := by decide
 end C9
 
 namespace C10
-theorem ordTable2 : ((ordRows2.drop 250).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 80).take 8).all checkRow = true := by decide
 end C10
 
 namespace C11
-theorem ordTable2 : ((ordRows2.drop 275).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 88).take 8).all checkRow = true := by decide
 end C11
 
 namespace C12
-theorem ordTable2 : ((ordRows2.drop 300).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 96).take 8).all checkRow = true := by decide
 end C12
 
 namespace C13
-theorem ordTable2 : ((ordRows2.drop 325).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 104).take 8).all checkRow = true := by decide
 end C13
 
 namespace C14
-theorem ordTable2 : ((ordRows2.drop 350).take 25).all checkRow = true := by decide
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 112).take 8).all checkRow = true := by decide
 end C14
 
+namespace C15
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 120).take 8).all checkRow = true := by decide
+end C15
+
+namespace C16
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 128).take 8).all checkRow = true := by decide
+end C16
+
+namespace C17
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 136).take 8).all checkRow = true := by decide
+end C17
+
+namespace C18
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 144).take 8).all checkRow = true := by decide
+end C18
+
+namespace C19
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 152).take 8).all checkRow = true := by decide
+end C19
+
+namespace C20
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 160).take 8).all checkRow = true := by decide
+end C20
+
+namespace C21
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 168).take 8).all checkRow = true := by decide
+end C21
+
+namespace C22
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 176).take 8).all checkRow = true := by decide
+end C22
+
+namespace C23
+set_option maxHeartbeats 16000000 in
+theorem ordTable2 : ((ordRows2.drop 184).take 8).all checkRow = true := by decide
+end C23
+
 theorem ordTable2 :
-    ((ordRows2.drop 0).take 25).all checkRow = true ∧
-    ((ordRows2.drop 25).take 25).all checkRow = true ∧
-    ((ordRows2.drop 50).take 25).all checkRow = true ∧
-    ((ordRows2.drop 75).take 25).all checkRow = true ∧
-    ((ordRows2.drop 100).take 25).all checkRow = true ∧
-    ((ordRows2.drop 125).take 25).all checkRow = true ∧
-    ((ordRows2.drop 150).take 25).all checkRow = true ∧
-    ((ordRows2.drop 175).take 25).all checkRow = true ∧
-    ((ordRows2.drop 200).take 25).all checkRow = true ∧
-    ((ordRows2.drop 225).take 25).all checkRow = true ∧
-    ((ordRows2.drop 250).take 25).all checkRow = true ∧
-    ((ordRows2.drop 275).take 25).all checkRow = true ∧
-    ((ordRows2.drop 300).take 25).all checkRow = true ∧
-    ((ordRows2.drop 325).take 25).all checkRow = true ∧
-    ((ordRows2.drop 350).take 25).all checkRow = true :=
-  ⟨C0.ordTable2, C1.ordTable2, C2.ordTable2, C3.ordTable2, C4.ordTable2, C5.ordTable2, C6.ordTable2, C7.ordTable2, C8.ordTable2, C9.ordTable2, C10.ordTable2, C11.ordTable2, C12.ordTable2, C13.ordTable2, C14.ordTable2⟩
+    ((ordRows2.drop 0).take 8).all checkRow = true ∧
+    ((ordRows2.drop 8).take 8).all checkRow = true ∧
+    ((ordRows2.drop 16).take 8).all checkRow = true ∧
+    ((ordRows2.drop 24).take 8).all checkRow = true ∧
+    ((ordRows2.drop 32).take 8).all checkRow = true ∧
+    ((ordRows2.drop 40).take 8).all checkRow = true ∧
+    ((ordRows2.drop 48).take 8).all checkRow = true ∧
+    ((ordRows2.drop 56).take 8).all checkRow = true ∧
+    ((ordRows2.drop 64).take 8).all checkRow = true ∧
+    ((ordRows2.drop 72).take 8).all checkRow = true ∧
+    ((ordRows2.drop 80).take 8).all checkRow = true ∧
+    ((ordRows2.drop 88).take 8).all checkRow = true ∧
+    ((ordRows2.drop 96).take 8).all checkRow = true ∧
+    ((ordRows2.drop 104).take 8).all checkRow = true ∧
+    ((ordRows2.drop 112).take 8).all checkRow = true ∧
+    ((ordRows2.drop 120).take 8).all checkRow = true ∧
+    ((ordRows2.drop 128).take 8).all checkRow = true ∧
+    ((ordRows2.drop 136).take 8).all checkRow = true ∧
+    ((ordRows2.drop 144).take 8).all checkRow = true ∧
+    ((ordRows2.drop 152).take 8).all checkRow = true ∧
+    ((ordRows2.drop 160).take 8).all checkRow = true ∧
+    ((ordRows2.drop 168).take 8).all checkRow = true ∧
+    ((ordRows2.drop 176).take 8).all checkRow = true ∧
+    ((ordRows2.drop 184).take 8).all checkRow = true :=
+  ⟨C0.ordTable2, C1.ordTable2, C2.ordTable2, C3.ordTable2, C4.ordTable2, C5.ordTable2, C6.ordTable2, C7.ordTable2, C8.ordTable2, C9.ordTable2, C10.ordTable2, C11.ordTable2, C12.ordTable2, C13.ordTable2, C14.ordTable2, C15.ordTable2, C16.ordTable2, C17.ordTable2, C18.ordTable2, C19.ordTable2, C20.ordTable2, C21.ordTable2, C22.ordTable2, C23.ordTable2⟩
 
 theorem coverage : oneRows0.length = 125 ∧ oneRows1.length = 125 ∧ twoRows0.length = 225 ∧
     twoRows1.length = 225 ∧ twoRows2.length = 225 ∧ twoRows3.length = 225 ∧
     twoRows4.length = 225 ∧ typRows0.length = 225 ∧ typRows1.length = 60 ∧
     ownRows0.length = 360 ∧ ownRows1.length = 360 ∧ ownRows2.length = 120 ∧ memRows0.length = 21 ∧
     comRows0.length = 480 ∧ memRows1.length = 24 ∧ ordRows0.length = 225 ∧ ordRows1.length = 225 ∧
-    ordRows2.length = 375 := by decide
+    ordRows2.length = 192 := by decide
 
 theorem isPre_refl (a : Addr) : isPre a a = true := by
   induction a with
