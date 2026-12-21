@@ -152,6 +152,46 @@ def main():
     check(lg["e7"]["missing"] == ["target"], "an unread target: held (E)")
     check(unmatched == ["4 (3)", "4 (5)"] and any(e["id"].endswith(":4 (3)") and e["op"] == "UNKNOWN" and not e["certain"]
                                          for e in out), "a change without an event: a held UNKNOWN event")
+    # payload geometry (A3 Phase 2.3a): an established geometry resolves pre_payload_repair only
+    pl = R["4 (2)"]["evidence"]["payload"]
+    geo_ok = {"span": pl["span"], "established": True, "original_ws": pl["text"], "recovered_ws": pl["text"],
+              "counts": {"repair_confirmed": 1}, "boundary": {}, "lines": [{"page": 3}],
+              "decisions": [{"kind": "repair_confirmed"}, {"kind": "missing_space", "page": 3}]}
+
+    def e2():
+        return ev("e2", "4 (2)", "REENACT", [{"from": "§ 205", "to": "§ 206"}],
+                  "205. § Első szakasz. 206. § Második szakasz.",
+                  reasons=["pre_target_commencement", "pre_inv_unresolved", "pre_payload_repair"])
+    geo = {"4 (2)": dict(geo_ok), "_version": "t", "_sha256": "0"}
+    o, _, _ = inv.annotate([e2()], inventory, "A", geo)
+    check(o[0]["certain"] and o[0]["provenance"]["payload_geometry"]["provision"] == "4 (2)" and
+          o[0]["provenance"]["payload_geometry"]["changed"] is False,
+          "geometry: an established payload resolves the repair reason")
+    geo["4 (2)"] = dict(geo_ok, recovered_ws="205. § Első szakasz. 206. § Második sza kasz.")
+    o, _, _ = inv.annotate([e2()], inventory, "A", geo)
+    check(o[0]["certain"] and o[0]["new"] == "205. § Első szakasz. 206. § Második sza kasz." and
+          o[0]["provenance"]["payload_geometry"]["original_new"] == "205. § Első szakasz. 206. § Második szakasz." and
+          o[0]["provenance"]["payload_geometry"]["corrections"] == [{"kind": "missing_space", "page": 3}],
+          "geometry: the recovered payload is applied, the record's text kept as evidence")
+    geo["4 (2)"] = dict(geo_ok, established=False, why="page 3: gap 0.070 em")
+    o, _, _ = inv.annotate([e2()], inventory, "A", geo)
+    ev2 = o[0]["blockers"][0]["evidence"]
+    check(not o[0]["certain"] and ev2["all"] == ["pre_payload_repair"] and
+          ev2["payload_geometry"] == {"why": "page 3: gap 0.070 em", "typed": ["C"]},
+          "geometry: an abstention keeps the hold, typed C")
+    geo["4 (2)"] = dict(geo_ok, recovered_ws="205. § Első szakasz. 206. § Második Szakasz.")
+    o, _, _ = inv.annotate([e2()], inventory, "A", geo)
+    check(not o[0]["certain"], "geometry: a recovered text differing in more than spaces is refused")
+    geo["4 (2)"] = dict(geo_ok, span=[0, 1])
+    o, _, _ = inv.annotate([e2()], inventory, "A", geo)
+    check(not o[0]["certain"], "geometry: another span is not the inventory's payload")
+    o, _, _ = inv.annotate([e2()], inventory, "A", {"_version": "t", "_sha256": "0"})
+    check(not o[0]["certain"] and o[0]["blockers"][0]["evidence"]["payload_geometry"]["typed"] == ["C"],
+          "geometry: a provision without geometry stays held")
+    o, _, _ = inv.annotate([ev("e1", "4 (1)", "REENACT", ["§ 46 (1) e)"], "e) a szabadság mértékéről, valamint")],
+                           inventory, "A", {"_version": "t", "_sha256": "0"})
+    check(o[0]["certain"] and "payload_geometry" not in o[0]["provenance"],
+          "geometry: an event without a repair reason is unchanged")
     # mode C: the inventory only contradicts
     c1 = dict(ev("c1", "4 (2)", "REENACT", ["§ 206"], "206. § Második szakasz."), certain=True, blockers=[])
     c2 = dict(ev("c2", "4 (2)", "REENACT", ["§ 206"], "206. § Más."), certain=True, blockers=[])
