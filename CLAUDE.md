@@ -7,20 +7,15 @@ Start by checking the working tree and current branch. Preserve existing work.
 Inspect the actual header and build rules before editing. Keep changes focused
 and report the behaviour, validation and remaining limits.
 
-## Where the project stands (2026-12-13)
+## Where the project stands
 
-- Milestones C0–C5 are done and 0.1.0 is the first release: the scanner
-  (instruments, units, abbreviations, short titles, self-references,
-  carrying) and the check API. C6 (Hull integration) happens in Hull;
-  version 2 is the amending-provision parser (design § 12, decision 4).
-- Renamed from Cite Swayze on 2026-12-13: prefix `cik_`/`CIK_`, header
-  `cik.h`, `libcik`, `cik-scan`. Dated receipts keep the old name and are
-  never rewritten.
-- The gold sets pass every 0.1.0 gate with no wrong confident answers
-  (`make gates`). Any change that makes `wrong_confident` non-zero is a
-  regression, whatever else it improves.
-- There are no verdicts against real law yet: no clean dated source of
-  consolidated texts exists. The check API is tested on a synthetic fixture.
+Not here: this file is read on whatever branch a session starts on, and a
+dated summary goes stale. Before any work, follow "Recovering the project
+state" in [AGENTS.md](AGENTS.md#recovering-the-project-state). It starts from
+`docs/STATUS.md` on `origin/main`.
+
+Standing rules: any change that makes `wrong_confident` non-zero is a
+regression, whatever else it improves; never open sealed evaluation material.
 
 ## Rules
 

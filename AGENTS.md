@@ -22,6 +22,31 @@ cautious one: when the text does not settle a question, the library says
 `main` is the integration branch. Use focused feature branches and require CI
 before merging.
 
+## Recovering the project state
+
+Development runs on long-lived branches, often with several sessions at
+once, so no single branch's documents describe the project. Before any work:
+
+1. `git fetch --all --prune`.
+2. Read `docs/STATUS.md` from `origin/main` (`git show origin/main:docs/STATUS.md`),
+   whatever branch you are on. It names the active milestone, the canonical
+   integration branch, the qualification status and the pending decisions.
+3. Inspect the integration branch's current head (not the head the status
+   recorded) and its latest receipt, then `git worktree list` and every
+   workstream branch.
+4. Check outstanding work: commits not yet pushed (`git status -sb` in each
+   worktree), signatures (`git log --format='%h %G? %s'`) and CI
+   (`gh run list`).
+5. Identify concurrent sessions before touching a worktree: recent commits,
+   recently modified files in the worktree and its data directory, and
+   running sessions. Never take over another session's worktree or
+   unpushed commits; preserve them.
+6. Resume from the latest verified state. Never open sealed evaluation
+   material (the status names it) to do so.
+
+Where the status and the branches disagree, the branches and CI win: report
+the difference and update `docs/STATUS.md` by pull request.
+
 ## Architecture and naming
 
 | Path | Responsibility |
