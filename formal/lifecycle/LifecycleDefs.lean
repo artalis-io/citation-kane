@@ -210,6 +210,8 @@ structure Event where
   pos : Nat
   certain : Bool
   co : Bool           -- held with a content-only doubt (correction 7: the driver's evidence rule)
+  aft : List Nat      -- the instructions this one must follow on its date (A3 Phase 2.3: an
+                      -- established precedence, the driver's evidence; never the order key)
 deriving DecidableEq, Repr
 
 /-! ## The order key (design § 3, with the phase of the model notes) -/
@@ -657,10 +659,99 @@ def bDate (b : List (List Event)) : Nat := match b with | g :: _ => gDate g | []
 def markPairs (d : Nat) (E : Eng) (ps : List (List Event × List Event)) : Eng :=
   ps.foldl (fun E p => markU E (targets p.1 ++ targets p.2) [.conflict (gId p.1), .conflict (gId p.2)] d) E
 
+/-! ## The admissible orders of a block (A3 Phase 2.3)
+
+The groups of a block (one date and phase) carry no order of their own: the
+order key's promulgation, instrument and position are never evidence of the
+order in which same-day instructions take effect. An order of the block is
+admissible when it respects every precedence the events state (`aft`: an
+instruction a group must follow, established by the driver with its
+provenance); when no order respects them all (contradictory precedence),
+every order is. The engine applies one admissible order (`canon`) and keeps a
+unit's value, lifecycle or wording determined only when every admissible order
+gives the same (`mergeU`): incomparable instructions that commute may be
+applied in either order, a consensus of every admissible order is accepted,
+and where admissible orders differ the uncertainty is kept, with the block's
+groups as blockers (`conflict`). -/
+
+/-- A group's instruction. -/
+def gIns (g : List Event) : Nat := match g with | e :: _ => e.instr | [] => 0
+
+/-- `g` names `h`'s (other) instruction as one it must follow. -/
+def req (g h : List Event) : Bool := gIns g != gIns h && g.any (fun e => e.aft.contains (gIns h))
+
+/-- No group comes before one it must follow. -/
+def resp : List (List Event) → Bool
+  | [] => true
+  | g :: gs => gs.all (fun h => !req g h) && resp gs
+
+/-- `x` inserted at every place of a list (first in front). -/
+def insAll {α : Type} (x : α) : List α → List (List α)
+  | [] => [[x]]
+  | y :: ys => (x :: y :: ys) :: (insAll x ys).map (y :: ·)
+
+/-- Every order of a list (the list itself first). -/
+def perms {α : Type} : List α → List (List α)
+  | [] => [[]]
+  | x :: xs => (perms xs).flatMap (insAll x)
+
+/-- The admissible orders of a block. -/
+def adm (b : List (List Event)) : List (List (List Event)) :=
+  if ((perms b).filter resp).isEmpty then perms b else (perms b).filter resp
+
+/-- The first element satisfying `p`, and the others in order. -/
+def pick {α : Type} (p : α → Bool) : List α → Option (α × List α)
+  | [] => none
+  | x :: xs => if p x then some (x, xs) else (pick p xs).map (fun q => (q.1, x :: q.2))
+
+/-- Repeatedly the first remaining group that follows no other remaining one;
+when none does, the rest as they stand. -/
+def topo : Nat → List (List Event) → List (List Event)
+  | 0, l => l
+  | n + 1, l => match pick (fun g => l.all (fun h => !req g h)) l with
+    | some q => q.1 :: topo n q.2
+    | none => l
+
+/-- The order the engine applies: `topo` when it is admissible, otherwise the
+first admissible order (the block itself when the precedence is contradictory). -/
+def canon (b : List (List Event)) : List (List Event) :=
+  if resp (topo b.length b) then topo b.length b else (adm b).headD b
+
+/-- A block's groups in one order, from `E`. -/
+def runB (U : List Addr) (d : Nat) (E : Eng) (o : List (List Event)) : Eng := o.foldl (stepN U d) E
+
+/-- Two reports with one determination and value. -/
+def sameAU (x y : AU) : Bool := x.det == y.det && x.ex == y.ex && x.wd == y.wd && x.v == y.v
+
+/-- An order's unit `r` against the canonical unit `x`: its determined value,
+its determined lifecycle and title, its determined wording. -/
+def disD (r x : AU) : Bool := x.det && !(r.det && r.v == x.v)
+def disX (r x : AU) : Bool := x.ex && !(r.ex && r.v.life == x.v.life && r.v.title == x.v.title)
+def disW (r x : AU) : Bool :=
+  x.wd && !(r.wd && r.v.text == x.v.text && r.v.title == x.v.title && live r.v.life == live x.v.life)
+
+/-- The blockers of a unit admissible orders differ on: the groups whose
+targets cover it (all of the block's when none does), in the applied order. -/
+def cBlk (c : List (List Event)) (a : Addr) : List Blk :=
+  (if (c.filter (fun g => covers (targets g) a)).isEmpty then c
+   else c.filter (fun g => covers (targets g) a)).map (fun g => Blk.conflict (gId g))
+
+/-- The consensus of the runs `rs` (every admissible order) on the canonical
+run `C`: a unit keeps a determined dimension only when every run determines it
+the same. -/
+def mergeU (rs : List Eng) (C : Eng) (c : List (List Event)) (d : Nat) : Eng :=
+  { C with u := fun a =>
+      let x := C.u a
+      if rs.any (fun r => !sameAU (r.u a) x) then
+        { x with det := x.det && !rs.any (fun r => disD (r.u a) x),
+                 ex := x.ex && !rs.any (fun r => disX (r.u a) x),
+                 wd := x.wd && !rs.any (fun r => disW (r.u a) x),
+                 blk := (cBlk c a).foldl addB x.blk,
+                 since := if x.det && rs.any (fun r => disD (r.u a) x) then d else x.since }
+      else x }
+
 def stepBlock (U : List Addr) (E : Eng) (b : List (List Event)) : Eng :=
-  let d := bDate b
-  let E' := b.foldl (stepN U d) E
-  norm U (markPairs d E' (conflicts U d E b))
+  norm U (mergeU ((adm b).map (runB U (bDate b) E)) (runB U (bDate b) E (canon b)) (canon b) (bDate b))
 
 /-- Maximal runs of groups with one date and phase. -/
 def blockGo : List (List Event) → List (List (List Event)) → List (List (List Event))
@@ -1015,9 +1106,10 @@ def event (xs : List Nat) : Option (Event × List Nat) := do
   let (o, r) ← op r
   let (t, r) ← addr r
   let (w, r) ← takeN 8 r
+  let (af, r) ← nList r
   match v, w with
   | [id, ins], [pr, hasEff, ef, pm, it, ps, ce, co] =>
-    pure (⟨id, ins, o, t, pr == 1, if hasEff == 1 then some ef else none, pm, it, ps, ce == 1, co == 1⟩, r)
+    pure (⟨id, ins, o, t, pr == 1, if hasEff == 1 then some ef else none, pm, it, ps, ce == 1, co == 1, af⟩, r)
   | _, _ => none
 
 def unitEntry (xs : List Nat) : Option ((Addr × UV) × List Nat) := do

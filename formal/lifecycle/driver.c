@@ -57,7 +57,8 @@ typedef struct {
                      on its date only (A3 Phase 2.2) */
     unsigned nex; /* op 7: the exceptions */
     L_addr ex[3];
-    unsigned inv, iev; /* the inventory's class and evidence bits (A3 Phase 2.2; 0: none) */
+    unsigned inv, iev;     /* the inventory's class and evidence bits (A3 Phase 2.2; 0: none) */
+    unsigned naft, aft[3]; /* the instructions it must follow on its date (A3 Phase 2.3) */
 } L_ev;
 
 typedef struct {
@@ -516,6 +517,7 @@ static void n_ev(const L_ev *e) {
     N(e->pos);
     N(e->certain ? 1 : 0);
     N(e->co ? 1 : 0);
+    n_list(e->aft, e->naft);
     if (inv_mode) {
         N(e->inv);
         N(e->iev);
@@ -797,6 +799,12 @@ static void run_case_on(ap_state *st, const L_unit *base, size_t nb, const L_sha
         }
         c->inv = (uint8_t)e->inv;
         c->inv_ev = (uint8_t)e->iev;
+        if (e->naft) { /* the model's `aft`: instructions are the C's groups */
+            c->after = calloc(e->naft, sizeof *c->after);
+            for (unsigned k = 0; k < e->naft; k++)
+                c->after[k] = e->aft[k];
+            c->nafter = e->naft;
+        }
         c->nt = 1;
         c->t = calloc(1, sizeof *c->t);
         c->t[0].from = c->t[0].to = to_c(&e->target);
@@ -1570,6 +1578,86 @@ static void inv_hist_tables(void) {
     printf("]\n");
 }
 
+/* ---- the ord rows: same-day ordering (A3 Phase 2.3) ------------------------------------- */
+
+/* ordRows0: every pair of the pair templates on one day from one instrument, two instructions
+ * (an instrument's own provision order is no evidence of the order of application).
+ * ordRows1: the same pairs from two instruments promulgated on different days, the first
+ * positioned last in the order key, with the precedence "the second follows the first"
+ * (the established order is the only admissible one, whatever the key).
+ * ordRows2: triples of four templates from three instruments on one day: no precedence (every
+ * order), the third following the first, and a contradictory precedence between the first two
+ * (every order again). */
+static void ord_tables(void) {
+    static const unsigned pt[] = {0, 1, 3, 4, 5, 6, 8, 9, 11, 12, 13, 15, 17, 18, 20};
+    const unsigned np = sizeof pt / sizeof pt[0];
+    L_unit base[5];
+    size_t nb = base_of(0, base);
+    for (unsigned c = 0; c < 2; c++) {
+        printf("\ndef ordRows%u : List String := [", c);
+        first = 1;
+        for (unsigned i1 = 0; i1 < np; i1++)
+            for (unsigned i2 = 0; i2 < np; i2++) {
+                L_ev ev[3];
+                ev[0] = commence0();
+                memset(&ev[1], 0, 2 * sizeof ev[1]);
+                tmpl(pt[i1], &ev[1]);
+                tmpl(pt[i2], &ev[2]);
+                for (unsigned j = 1; j < 3; j++) {
+                    ev[j].certain = 1;
+                    ev[j].has_eff = 1;
+                    ev[j].eff = 2;
+                    ev[j].prom = c == 0 ? 1 : j;
+                    ev[j].pos = j;
+                    ev[j].inst = c == 0 ? 1 : 3 - j;
+                    ev[j].instr = j;
+                }
+                if (c == 1) {
+                    ev[1].prom = 2; /* the first promulgated later and ranked later */
+                    ev[2].prom = 1;
+                    ev[2].naft = 1;
+                    ev[2].aft[0] = 1;
+                }
+                row(base, nb, ev, 3, 3);
+            }
+        printf("]\n");
+    }
+    printf("\ndef ordRows2 : List String := [");
+    first = 1;
+    static const unsigned tt[] = {0, 3, 6, 8};
+    for (unsigned v = 0; v < 3; v++)
+        for (unsigned i1 = 0; i1 < 4; i1++)
+            for (unsigned i2 = 0; i2 < 4; i2++)
+                for (unsigned i3 = 0; i3 < 4; i3++) {
+                    L_ev ev[4];
+                    ev[0] = commence0();
+                    memset(&ev[1], 0, 3 * sizeof ev[1]);
+                    tmpl(tt[i1], &ev[1]);
+                    tmpl(tt[i2], &ev[2]);
+                    tmpl(tt[i3], &ev[3]);
+                    for (unsigned j = 1; j < 4; j++) {
+                        ev[j].certain = 1;
+                        ev[j].has_eff = 1;
+                        ev[j].eff = 2;
+                        ev[j].prom = 1;
+                        ev[j].pos = j;
+                        ev[j].inst = 4 - j;
+                        ev[j].instr = j;
+                    }
+                    if (v == 1) {
+                        ev[3].naft = 1;
+                        ev[3].aft[0] = 1;
+                    } else if (v == 2) {
+                        ev[1].naft = 1;
+                        ev[1].aft[0] = 2;
+                        ev[2].naft = 1;
+                        ev[2].aft[0] = 1;
+                    }
+                    row(base, nb, ev, 4, 3);
+                }
+    printf("]\n");
+}
+
 /* ---- the typed rows (correction 7) ------------------------------------------------------- */
 
 /* typRows0: every pair of the pair templates, the first held with a content-only doubt, the
@@ -1886,6 +1974,7 @@ static void table(void) {
             }
         printf("]\n");
     }
+    ord_tables();
     typ_tables();
     com_tables();
     own_tables();
@@ -2056,6 +2145,11 @@ static void random_cases(unsigned n) {
                 e->pre = ev[ne - 1].pre;
             } else
                 e->instr = 10 + (unsigned)ne;
+            /* sometimes a precedence on an earlier instruction (A3 Phase 2.3) */
+            if (ne > 1 && rnd(3) == 0) {
+                e->naft = 1;
+                e->aft[0] = 10 + rnd((unsigned)ne);
+            }
             ne++;
         }
         nkitems = rnd(3);

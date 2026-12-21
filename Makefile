@@ -227,6 +227,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/mt_p22_consensus.py --self-test
 	$(PYTHON) -I tools/a3_structural.py --self-test
 	$(PYTHON) -I tools/a3_conservation.py --self-test --engine $(BUILD)/amend-apply$(EXE)
+	$(PYTHON) -I tools/mt_p23_order.py --self-test --engine $(BUILD)/amend-apply$(EXE)
 	$(PYTHON) -I tools/a3_conservation.py --guard-tests --engine $(BUILD)/amend-apply$(EXE)
 	$(PYTHON) -I tools/a3_structural_regression.py --check-fixture test/fixtures/a3-structural-regression.json
 	$(PYTHON) -I tools/a3_partial_regression.py --check-fixture test/fixtures/a3-partial-regression.json

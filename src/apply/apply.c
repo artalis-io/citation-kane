@@ -2155,8 +2155,10 @@ static bool touches_under(const ap_state *st, const ap_event *e, const ap_event 
     }
     if (e->has_anchor && ev_covers(h, &e->anchor))
         return true;
-    /* a container end's members, or h's: the units both cover */
-    if (container_end(st, e) != SIZE_MAX || container_end(st, h) != SIZE_MAX)
+    /* an operation on a container (an end, a title, held or not) covers its members, or h's:
+     * the units both cover (A3 Phase 2.3: not only ends; a held title change of a subtitle makes
+     * its members uncertain and so interacts with any operation on them) */
+    if (container_target(st, e) != SIZE_MAX || container_target(st, h) != SIZE_MAX)
         for (size_t i = 0; i < st->n; i++)
             if (st_covers(st, e, &st->node[i].addr) && st_covers(st, h, &st->node[i].addr))
                 return true;
@@ -2185,88 +2187,284 @@ typedef struct {
     size_t ng;
 } ap_sched;
 
-static bool commutes(const ap_state *s0, const ap_sched *sc, size_t gi, size_t gj, uint32_t d,
-                     bool *res) {
-    ap_state x, y;
-    *res = false;
-    if (cik_ap_state_clone(s0, &x) != CIK_OK)
-        return false;
-    if (cik_ap_state_clone(s0, &y) != CIK_OK) {
-        cik_ap_state_free(&x);
-        return false;
-    }
-    const ap_event *const *g = sc->ev + sc->gstart[gi];
-    size_t ng = sc->gstart[gi + 1] - sc->gstart[gi];
-    const ap_event *const *h = sc->ev + sc->gstart[gj];
-    size_t nh = sc->gstart[gj + 1] - sc->gstart[gj];
-    bool ok = step_group(&x, g, ng, d) && step_group(&x, h, nh, d) && step_group(&y, h, nh, d) &&
-              step_group(&y, g, ng, d);
-    if (ok) {
-        bool same = true;
-        for (size_t i = 0; i < x.n && same; i++) {
-            const ap_node *u = &x.node[i], *v = &y.node[i];
-            bool cov = false;
-            for (size_t k = 0; k < ng && !cov; k++)
-                cov = st_covers(s0, g[k], &u->addr);
-            for (size_t k = 0; k < nh && !cov; k++)
-                cov = st_covers(s0, h[k], &u->addr);
-            if (!cov)
+/* ---- the admissible orders of one day's instructions (A3 Phase 2.3) ----------------------
+ *
+ * The instructions of a block (one date and phase) carry no order of their own: the order key
+ * (promulgation, instrument rank, position, input index) is never evidence. An order is
+ * admissible when it respects every precedence the events state ("after": an instruction this
+ * one must follow, established with its provenance by the driver); when none respects them all
+ * (contradictory precedence) every order is admissible. The block applies one admissible order,
+ * the canonical one (the model's `canon`: the first instruction in key order that follows no
+ * remaining one, repeatedly), and a unit keeps a determined value, lifecycle or wording only
+ * when every admissible order gives it the same (the model's `mergeU`). Instructions that do
+ * not interact commute (`frame`), so the C enumerates the orders of each component of the
+ * interaction relation on its own, from the state before the block; a component of more than
+ * AP_ORDER_MAX instructions is not enumerated and every unit its instructions cover becomes
+ * uncertain. */
+
+#define AP_ORDER_MAX 7
+
+/* Does group i name group j's (other) instruction as one it must follow (the model's `req`)? */
+static bool grp_req(const ap_sched *sc, size_t i, size_t j) {
+    uint32_t gj = sc->ev[sc->gstart[j]]->group;
+    if (sc->ev[sc->gstart[i]]->group == gj)
+        return false; /* an instruction never follows itself */
+    for (size_t k = sc->gstart[i]; k < sc->gstart[i + 1]; k++)
+        for (uint32_t q = 0; q < sc->ev[k]->nafter; q++)
+            if (sc->ev[k]->after[q] == gj)
+                return true;
+    return false;
+}
+
+/* The block's groups g0.. in the order ord (n of them) respect every precedence (`resp`)? */
+static bool ord_resp(const ap_sched *sc, const size_t *ord, size_t n) {
+    for (size_t p = 0; p < n; p++)
+        for (size_t q = p + 1; q < n; q++)
+            if (grp_req(sc, ord[p], ord[q]))
+                return false;
+    return true;
+}
+
+/* The model's `topo`: repeatedly the first remaining group (in key order) that follows no other
+ * remaining one; when none, the rest in key order. */
+static void ord_topo(const ap_sched *sc, size_t g0, size_t n, size_t *ord, bool *used) {
+    size_t k = 0;
+    for (size_t i = 0; i < n; i++)
+        used[i] = false;
+    for (; k < n; k++) {
+        size_t pick = SIZE_MAX;
+        for (size_t i = 0; i < n && pick == SIZE_MAX; i++) {
+            if (used[i])
                 continue;
-            same = u->det && v->det && u->life == v->life && buf_eq(&u->text, &v->text) &&
-                   buf_eq(&u->close, &v->close) && u->has_title == v->has_title &&
-                   buf_eq(&u->title, &v->title);
+            bool free = true;
+            for (size_t j = 0; j < n && free; j++)
+                if (!used[j] && j != i && grp_req(sc, g0 + i, g0 + j))
+                    free = false;
+            if (free)
+                pick = i;
         }
-        *res = same;
+        if (pick == SIZE_MAX)
+            break;
+        used[pick] = true;
+        ord[k] = g0 + pick;
     }
-    cik_ap_state_free(&x);
-    cik_ap_state_free(&y);
+    for (size_t i = 0; i < n && k < n; i++)
+        if (!used[i])
+            ord[k++] = g0 + i;
+}
+
+static bool node_val_eq(const ap_node *u, const ap_node *v) {
+    return u->life == v->life && buf_eq(&u->text, &v->text) && buf_eq(&u->close, &v->close) &&
+           u->has_title == v->has_title && (!u->has_title || buf_eq(&u->title, &v->title));
+}
+
+static bool node_title_eq(const ap_node *u, const ap_node *v) {
+    return u->has_title == v->has_title && (!u->has_title || buf_eq(&u->title, &v->title));
+}
+
+/* The disagreement of an order's unit r with the canonical unit x, by dimension (`mergeU`):
+ * D its value determined, X its lifecycle and title, W its wording; B any difference at all
+ * (the unit then names the block's groups as blockers, even where nothing determined is lost). */
+#define AP_DIS_D 1u
+#define AP_DIS_X 2u
+#define AP_DIS_W 4u
+#define AP_DIS_B 8u /* any difference in determination or value: the blockers are added */
+static bool node_same(const ap_node *u, const ap_node *v);
+
+static unsigned node_dis(const ap_node *r, const ap_node *x) {
+    unsigned f = node_same(r, x) ? 0 : AP_DIS_B;
+    if (x->det && !(r->det && node_val_eq(r, x)))
+        f |= AP_DIS_D;
+    if (x->ex && !(r->ex && r->life == x->life && node_title_eq(r, x)))
+        f |= AP_DIS_X;
+    if (x->wd && !(r->wd && buf_eq(&r->text, &x->text) && buf_eq(&r->close, &x->close) &&
+                   node_title_eq(r, x) && live(r->life) == live(x->life)))
+        f |= AP_DIS_W;
+    return f;
+}
+
+static bool node_same(const ap_node *u, const ap_node *v) {
+    return u->det == v->det && u->ex == v->ex && u->wd == v->wd && node_val_eq(u, v);
+}
+
+/* Runs the groups ord[0..n) on a copy of s0 into *out. */
+static bool run_order(const ap_state *s0, const ap_sched *sc, const size_t *ord, size_t n,
+                      uint32_t d, ap_state *out) {
+    if (cik_ap_state_clone(s0, out) != CIK_OK)
+        return false;
+    for (size_t k = 0; k < n; k++)
+        if (!step_group(out, sc->ev + sc->gstart[ord[k]],
+                        sc->gstart[ord[k] + 1] - sc->gstart[ord[k]], d))
+            return false;
+    return true;
+}
+
+/* The component's orders: every permutation of its m groups (in canonical order cm) that
+ * respects the block's precedence (its transitive closure `before`, ng x ng over block
+ * indices; NULL: contradictory precedence, every order) is run from s0 and compared with the
+ * component's canonical run; dis[q] collects the dimensions in which node q disagrees with the
+ * canonical state st. */
+static bool comp_orders(const ap_state *s0, const ap_state *st, const ap_sched *sc, size_t g0,
+                        const size_t *cm, size_t m, const bool *before, size_t ng, uint32_t d,
+                        unsigned *dis) {
+    ap_state kc;
+    if (!run_order(s0, sc, cm, m, d, &kc)) {
+        cik_ap_state_free(&kc);
+        return false;
+    }
+    size_t perm[AP_ORDER_MAX], idx[AP_ORDER_MAX], c[AP_ORDER_MAX];
+    for (size_t i = 0; i < m; i++) {
+        idx[i] = i;
+        c[i] = 0;
+    }
+    bool ok = true;
+    /* Heap's algorithm over idx; the identity (the canonical order) is skipped */
+    size_t i = 1;
+    while (ok && i < m) {
+        if (c[i] < i) {
+            size_t a = i % 2 ? c[i] : 0, t = idx[a];
+            idx[a] = idx[i];
+            idx[i] = t;
+            c[i]++;
+            i = 1;
+            bool adm = true;
+            for (size_t p = 0; p < m && adm && before; p++)
+                for (size_t q = p + 1; q < m && adm; q++)
+                    if (before[(cm[idx[p]] - g0) * ng + (cm[idx[q]] - g0)])
+                        adm = false; /* the earlier one must follow the later one */
+            if (!adm)
+                continue;
+            for (size_t p = 0; p < m; p++)
+                perm[p] = cm[idx[p]];
+            ap_state r;
+            ok = run_order(s0, sc, perm, m, d, &r);
+            for (size_t q = 0; ok && q < r.n && q < kc.n && q < st->n; q++)
+                if (!node_same(&r.node[q], &kc.node[q]))
+                    dis[q] |= node_dis(&r.node[q], &st->node[q]);
+            cik_ap_state_free(&r);
+        } else {
+            c[i] = 0;
+            i++;
+        }
+    }
+    cik_ap_state_free(&kc);
     return ok;
 }
 
 static bool step_block(ap_state *st, const ap_sched *sc, size_t g0, size_t g1) {
     uint32_t d = ev_date(sc->ev[sc->gstart[g0]]);
-    /* the pairs to check: different instruments that interact */
-    size_t npairs = 0;
-    for (size_t i = g0; i < g1; i++)
-        for (size_t j = i + 1; j < g1; j++) {
-            const ap_event *const *g = sc->ev + sc->gstart[i], *const *h = sc->ev + sc->gstart[j];
-            if (g[0]->inst != h[0]->inst && interact(st, g, sc->gstart[i + 1] - sc->gstart[i], h,
-                                                     sc->gstart[j + 1] - sc->gstart[j]))
-                npairs++;
-        }
+    size_t ng = g1 - g0;
+    if (ng == 1)
+        return step_group(st, sc->ev + sc->gstart[g0], sc->gstart[g0 + 1] - sc->gstart[g0], d);
+    size_t *ord = cik_calloc(st->a, ng, sizeof *ord);
+    size_t *comp = cik_calloc(st->a, ng, sizeof *comp);
+    size_t *cm = cik_calloc(st->a, ng, sizeof *cm);
+    bool *used = cik_calloc(st->a, ng, sizeof *used);
+    bool *before = cik_calloc(st->a, ng * ng, sizeof *before);
+    unsigned *dis = NULL;
     ap_state s0;
-    bool have0 = false;
-    if (npairs) {
-        if (cik_ap_state_clone(st, &s0) != CIK_OK)
-            return false;
-        have0 = true;
-    }
-    bool ok = true;
-    for (size_t i = g0; i < g1 && ok; i++)
-        ok = step_group(st, sc->ev + sc->gstart[i], sc->gstart[i + 1] - sc->gstart[i], d);
-    for (size_t i = g0; i < g1 && ok && npairs; i++)
-        for (size_t j = i + 1; j < g1 && ok; j++) {
-            const ap_event *const *g = sc->ev + sc->gstart[i], *const *h = sc->ev + sc->gstart[j];
-            size_t ng = sc->gstart[i + 1] - sc->gstart[i], nh = sc->gstart[j + 1] - sc->gstart[j];
-            if (g[0]->inst == h[0]->inst || !interact(&s0, g, ng, h, nh))
-                continue;
-            bool c;
-            ok = commutes(&s0, sc, i, j, d, &c);
-            if (ok && !c) {
-                ap_blk bs[2] = {{AP_B_CONFLICT, 0, g[0]->id, 0}, {AP_B_CONFLICT, 0, h[0]->id, 0}};
-                for (size_t q = 0; q < st->n && ok; q++) {
-                    bool cov = false;
-                    for (size_t k = 0; k < ng && !cov; k++)
-                        cov = st_covers(st, g[k], &st->node[q].addr);
-                    for (size_t k = 0; k < nh && !cov; k++)
-                        cov = st_covers(st, h[k], &st->node[q].addr);
-                    if (cov)
-                        ok = mark_node(st->a, &st->node[q], bs, 2, d, false);
-                }
+    bool have0 = false, ok = ord && comp && cm && used && before;
+    if (ok) {
+        /* the canonical order: topo when it respects the precedence, else key order */
+        ord_topo(sc, g0, ng, ord, used);
+        bool cyc = !ord_resp(sc, ord, ng);
+        if (cyc)
+            for (size_t i = 0; i < ng; i++)
+                ord[i] = g0 + i;
+        /* the precedence's transitive closure: before[i][j], i must follow j */
+        for (size_t i = 0; i < ng; i++)
+            for (size_t j = 0; j < ng; j++)
+                before[i * ng + j] = !cyc && i != j && grp_req(sc, g0 + i, g0 + j);
+        for (size_t k = 0; k < ng; k++)
+            for (size_t i = 0; i < ng; i++)
+                for (size_t j = 0; j < ng; j++)
+                    if (before[i * ng + k] && before[k * ng + j])
+                        before[i * ng + j] = true;
+        ok = cik_ap_state_clone(st, &s0) == CIK_OK;
+        have0 = ok;
+        /* the interaction components (union by component label) */
+        for (size_t i = 0; i < ng && ok; i++)
+            comp[i] = i;
+        for (size_t i = 0; i < ng && ok; i++)
+            for (size_t j = i + 1; j < ng; j++) {
+                const ap_event *const *g = sc->ev + sc->gstart[g0 + i];
+                const ap_event *const *h = sc->ev + sc->gstart[g0 + j];
+                if (comp[i] == comp[j] ||
+                    !interact(&s0, g, sc->gstart[g0 + i + 1] - sc->gstart[g0 + i], h,
+                              sc->gstart[g0 + j + 1] - sc->gstart[g0 + j]))
+                    continue;
+                size_t from = comp[j], to = comp[i];
+                for (size_t k = 0; k < ng; k++)
+                    if (comp[k] == from)
+                        comp[k] = to;
             }
+    }
+    for (size_t k = 0; k < ng && ok; k++)
+        ok = step_group(st, sc->ev + sc->gstart[ord[k]],
+                        sc->gstart[ord[k] + 1] - sc->gstart[ord[k]], d);
+    if (ok) {
+        dis = cik_calloc(st->a, st->n ? st->n : 1, sizeof *dis);
+        ok = dis != NULL;
+    }
+    bool any = false;
+    for (size_t lab = 0; lab < ng && ok; lab++) {
+        size_t m = 0;
+        for (size_t k = 0; k < ng; k++) /* the component, in canonical order */
+            if (comp[ord[k] - g0] == lab)
+                cm[m++] = ord[k];
+        if (m < 2)
+            continue;
+        if (m <= AP_ORDER_MAX) {
+            ok = comp_orders(&s0, st, sc, g0, cm, m, before, ng, d, dis);
+        } else {
+            /* not enumerated: every unit the component covers is uncertain */
+            for (size_t q = 0; q < st->n; q++)
+                for (size_t k = 0; k < m; k++) {
+                    const ap_event *const *g = sc->ev + sc->gstart[cm[k]];
+                    size_t gn = sc->gstart[cm[k] + 1] - sc->gstart[cm[k]];
+                    for (size_t e = 0; e < gn; e++)
+                        if (st_covers(&s0, g[e], &st->node[q].addr))
+                            dis[q] |= AP_DIS_B | (st->node[q].det ? AP_DIS_D : 0) |
+                                      (st->node[q].ex ? AP_DIS_X : 0) |
+                                      (st->node[q].wd ? AP_DIS_W : 0);
+                }
         }
+    }
+    for (size_t q = 0; q < st->n && ok; q++)
+        any |= dis[q] != 0;
+    /* the units an order changes: their blockers name the groups that cover them (their
+     * targets' subtrees, with a container's members: the model's nested layout), all of the
+     * block's when none does, in canonical order */
+    for (size_t q = 0; q < st->n && ok && any; q++) {
+        if (!dis[q])
+            continue;
+        ap_node *u = &st->node[q];
+        bool cov = false;
+        for (size_t k = 0; k < ng && !cov; k++)
+            for (size_t e = sc->gstart[ord[k]]; e < sc->gstart[ord[k] + 1] && !cov; e++)
+                cov = st_covers(&s0, sc->ev[e], &u->addr);
+        for (size_t k = 0; k < ng && ok; k++) {
+            bool c = !cov;
+            for (size_t e = sc->gstart[ord[k]]; e < sc->gstart[ord[k] + 1] && !c; e++)
+                c = st_covers(&s0, sc->ev[e], &u->addr);
+            if (c)
+                ok = add_blk(st->a, u,
+                             (ap_blk){AP_B_CONFLICT, 0, sc->ev[sc->gstart[ord[k]]]->id, 0});
+        }
+        if (u->det && (dis[q] & AP_DIS_D))
+            u->since = d;
+        u->det = u->det && !(dis[q] & AP_DIS_D);
+        u->ex = u->ex && !(dis[q] & AP_DIS_X);
+        u->wd = u->wd && !(dis[q] & AP_DIS_W);
+    }
     if (have0)
         cik_ap_state_free(&s0);
+    cik_free(st->a, dis);
+    cik_free(st->a, ord);
+    cik_free(st->a, comp);
+    cik_free(st->a, cm);
+    cik_free(st->a, used);
+    cik_free(st->a, before);
     return ok;
 }
 
@@ -2319,6 +2517,7 @@ void cik_ap_event_free(const cik_alloc *a, ap_event *e) {
         return;
     cik_free(a, e->t);
     cik_free(a, e->except);
+    cik_free(a, e->after);
     buf_free(a, &e->old);
     buf_free(a, &e->new_);
     buf_free(a, &e->ctx_open);

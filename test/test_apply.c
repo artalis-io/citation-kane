@@ -1315,6 +1315,54 @@ static void test_conflict(void) {
     reset();
 }
 
+/* Same-day order (A3 Phase 2.3): the order key decides nothing; an established precedence does. */
+static void test_order(void) {
+    ap_state st;
+    /* the shape of Mt. § 128 on 2020-01-01: the undivided § 2 re-enacted with (1) and (2) by one
+     * instrument, supplemented with (3) the same day by another, ranked first in the key */
+    ev(AP_OP_REENACT, "§ 2", NULL, "2. § (1) Az első. (2) A második.", 21000101, 2);
+    ev(AP_OP_INSERT, "§ 2 (3)", NULL, "(3) A harmadik.", 21000101, 1);
+    run(&st, 21001231);
+    EXPECT(!U(&st, "§ 2 (3)")->det && has_blk(U(&st, "§ 2 (3)"), AP_B_CONFLICT, -1) &&
+               U(&st, "§ 2 (1)")->det && U(&st, "§ 2")->det,
+           "same day, no precedence: (3) uncertain, § 2 and (1) determined");
+    cik_ap_state_free(&st);
+    reset();
+    ev(AP_OP_REENACT, "§ 2", NULL, "2. § (1) Az első. (2) A második.", 21000101, 2);
+    ap_event *s = ev(AP_OP_INSERT, "§ 2 (3)", NULL, "(3) A harmadik.", 21000101, 1);
+    s->after = cik_calloc(&A, 1, sizeof *s->after);
+    s->after[0] = 100; /* the re-enactment's group */
+    s->nafter = 1;
+    run(&st, 21001231);
+    EXPECT(U(&st, "§ 2 (3)")->det && U(&st, "§ 2 (3)")->life == AP_IN_FORCE &&
+               text_is(&st, U(&st, "§ 2 (3)"), "(3) A harmadik."),
+           "same day, the supplement follows the division: (3) determined in force");
+    cik_ap_state_free(&st);
+    reset();
+    /* one instrument, two instructions that do not commute: its provision order is no evidence */
+    ev(AP_OP_REPLACE_TEXT, "§ 3", "harmadik", "negyedik", 21000101, 1);
+    ev(AP_OP_REPLACE_TEXT, "§ 3", "harmadik", "ötödik", 21000101, 1);
+    run(&st, 21001231);
+    EXPECT(!U(&st, "§ 3")->det && has_blk(U(&st, "§ 3"), AP_B_CONFLICT, -1),
+           "one instrument, non-commuting instructions: uncertain");
+    cik_ap_state_free(&st);
+    reset();
+    /* a contradictory precedence admits every order */
+    ap_event *x = ev(AP_OP_REPLACE_TEXT, "§ 3", "harmadik", "negyedik", 21000101, 1);
+    ap_event *y = ev(AP_OP_REPLACE_TEXT, "§ 3", "harmadik", "ötödik", 21000101, 2);
+    x->after = cik_calloc(&A, 1, sizeof *x->after);
+    x->after[0] = 101;
+    x->nafter = 1;
+    y->after = cik_calloc(&A, 1, sizeof *y->after);
+    y->after[0] = 100;
+    y->nafter = 1;
+    run(&st, 21001231);
+    EXPECT(!U(&st, "§ 3")->det && has_blk(U(&st, "§ 3"), AP_B_CONFLICT, -1),
+           "a contradictory precedence: every order, uncertain");
+    cik_ap_state_free(&st);
+    reset();
+}
+
 /* ---- payload boundaries: unit starts and references (design § 10) ------------------------ */
 
 static ap_bounds BD;
@@ -2376,6 +2424,7 @@ int main(void) {
     test_ctx_match();
     test_types();
     test_conflict();
+    test_order();
     test_payload_bounds();
     test_compound();
     test_payload_lines();
