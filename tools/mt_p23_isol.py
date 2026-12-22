@@ -38,7 +38,7 @@ eligible when every one of its operations is applied at its date, else held, wit
 targets. Any difference between expected and observed is a mismatch.
 
   mt_p23_isol.py inject --engine E --base BASE.json --events EVENTS.jsonl --mode A|B|C
-      [--driver DRIVER.json (C)] [--census CENSUS.json (A, B: points_apart)] [--group G ...]
+      [--driver DRIVER.json (C)] [--group G ...]
       [--variant asrun|atomic|alt ...] [--alt EVENTS.jsonl] [--faults payload,target,ambiguous,intro]
       --out OUT.json [--jobs N] [--tmp DIR]
   mt_p23_isol.py --self-test --engine E
@@ -102,24 +102,33 @@ def population_c(events, driver):
     return out
 
 
-def population_ab(events, census):
-    """Modes A and B: every paragraph (or section without paragraphs) whose points the run gives as
-    separate instructions (the grp census' `points_apart`): its parts are those instructions, and they
-    share one formula unit."""
-    byins = collections.defaultdict(list)
+def population_ab(events):
+    """Modes A and B: every paragraph (or section without paragraphs) whose points (lettered or
+    numbered) the run gives as separate instructions: its parts are those instructions, and they share
+    one formula unit."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import mt_ledger_records as R
+    units = collections.OrderedDict()
     for e in events:
-        byins[e["instruction"]].append(e["id"])
+        car = (e.get("provenance") or {}).get("carrier")
+        inst = e.get("instrument") or ""
+        if not car or e["op"] in ("COMMENCE", "UNKNOWN") or not car.startswith(inst + " "):
+            continue
+        c = R.norm(car[len(inst) + 1:])
+        m = R.CARRIER.match(c)
+        if not m or (m.group(4) is None and not re.match(r"\s*\d{1,2}\.(?!\s*§)", c[m.end():])):
+            continue
+        u = units.setdefault(f"{inst} {R.carrier_unit(c)}", collections.OrderedDict())
+        x = u.setdefault(e["instruction"], {"carriers": set(), "events": []})
+        x["carriers"].add(car)
+        x["events"].append(e["id"])
     out = []
-    for p in census["points_apart"]:
-        parts, seen = [], set()
-        for x in p["instructions"]:
-            if x["instruction"] in seen:
-                continue
-            seen.add(x["instruction"])
-            cars = sorted({y["carrier"] for y in p["instructions"] if y["instruction"] == x["instruction"]})
-            parts.append({"part": " + ".join(cars), "instruction": x["instruction"],
-                          "events": byins.get(x["instruction"], []), "unit": p["paragraph"]})
-        out.append({"group": p["paragraph"], "decision": "points apart", "parts": parts})
+    for unit, ins in units.items():
+        if len(ins) < 2:
+            continue
+        parts = [{"part": " + ".join(sorted(x["carriers"])), "instruction": k, "events": x["events"], "unit": unit}
+                 for k, x in ins.items()]
+        out.append({"group": unit, "decision": "points apart", "parts": parts})
     return out
 
 
@@ -697,11 +706,14 @@ def self_test(engine):
                 {"carrier": "§ 2", "instruction_unit": "§ 2", "ledger": ["a"]}]}]}
         pc = population_c(events, drv)
         assert [g["group"] for g in pc] == ["G"] and pc[0]["parts"][1]["events"] == ["r4"]
-        cen = {"points_apart": [{"paragraph": "X § 1", "instructions": [
-            {"instruction": "TV/2013/252#§ 175 (3)", "carrier": "X § 1 a)"},
-            {"instruction": "TV/2013/252#§ 175 (4)", "carrier": "X § 1 b)"}]}]}
-        pa = population_ab(events, cen)
-        assert [p["events"] for p in pa[0]["parts"]] == [["t3"], ["r4"]] and pa[0]["parts"][0]["unit"] == "X § 1"
+        pe = copy.deepcopy(events)
+        for e, car in zip(pe[1:], ("§ 175 (3)", "§ 175 (4)", "§ 175 (34) a)", "§ 175 (34) b)", "§ 176 1.")):
+            e["provenance"]["carrier"] = "TV/2013/252 " + car
+            e["instruction"] = "v#" + e["id"]
+        pe.append(dict(pe[-1], id="e", instruction="v#e", provenance={"carrier": "TV/2013/252 § 176 2."}))
+        pa = population_ab(pe)
+        assert [(g["group"], [p["events"] for p in g["parts"]]) for g in pa] == [
+            ("TV/2013/252 § 175 (34)", [["a"], ["b"]]), ("TV/2013/252 § 176", [["d"], ["e"]])], pa
         # regroup (modes A and B, correction 10): independent points apart, subpoints of one point joined
         d = os.path.join(tmp, "rg")
         os.makedirs(os.path.join(d, "i"))
@@ -749,7 +761,6 @@ def main():
     ap.add_argument("--events")
     ap.add_argument("--mode", choices=["A", "B", "C"])
     ap.add_argument("--driver")
-    ap.add_argument("--census")
     ap.add_argument("--group", action="append", default=[])
     ap.add_argument("--variant", action="append", default=[])
     ap.add_argument("--alt")
@@ -799,8 +810,7 @@ def main():
         with open(a.driver, encoding="utf-8") as f:
             groups = population_c(events, json.load(f))
     else:
-        with open(a.census, encoding="utf-8") as f:
-            groups = population_ab(events, json.load(f))
+        groups = population_ab(events)
     if a.group:
         groups = [g for g in groups if g["group"] in a.group]
     alt = {e["id"]: e["instruction"] for e in jl(a.alt)} if a.alt else None
@@ -809,7 +819,7 @@ def main():
     m = inject(a.engine, a.base, events, groups, a.variant or ["asrun", "atomic"], a.faults.split(","), alt,
                a.jobs, a.tmp, cont)
     rep = {"version": "cik-a3-p23-isol-faults/1", "mode": a.mode, "inputs": {
-        "engine": a.engine, "base": a.base, "events": a.events, "driver": a.driver, "census": a.census, "alt": a.alt},
+        "engine": a.engine, "base": a.base, "events": a.events, "driver": a.driver, "alt": a.alt},
         "faults": a.faults.split(","), "summary": summary(m), "matrix": m}
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(rep, f, ensure_ascii=False, indent=1)
