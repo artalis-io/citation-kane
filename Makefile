@@ -69,7 +69,7 @@ LINK = $(PROGRAM_LDFLAGS) $(LDFLAGS)
 TESTS = $(BUILD)/test_scan$(EXE) $(BUILD)/test_check$(EXE) $(BUILD)/test_threads$(EXE) \
         $(BUILD)/test_segment$(EXE) $(BUILD)/segment-dump$(EXE) $(BUILD)/amend-dump$(EXE) $(BUILD)/verify-dump$(EXE) $(BUILD)/quote-dump$(EXE) $(BUILD)/test_quote$(EXE) $(BUILD)/test_accept$(EXE) $(BUILD)/test_amend$(EXE) $(BUILD)/test_addr$(EXE) $(BUILD)/test_verify$(EXE) $(BUILD)/test_qualify$(EXE) $(BUILD)/test_integrity$(EXE) \
         $(BUILD)/test_ingest$(EXE) $(BUILD)/test_isolation$(EXE) $(BUILD)/ingest-dump$(EXE) \
-        $(BUILD)/amend-apply$(EXE) $(BUILD)/test_apply$(EXE)
+        $(BUILD)/amend-apply$(EXE) $(BUILD)/test_apply$(EXE) $(BUILD)/iorder-perm$(EXE)
 
 .PHONY: all check gates score gold gold-check abbrev-table abbrev-check abi-check structural-regression partial-regression install \
         uninstall install-check lint format sanitize thread-sanitize fuzz-smoke fuzz formal-check \
@@ -129,6 +129,11 @@ $(BUILD)/amend-dump$(EXE): test/amend_dump.c $(STATIC)
 
 # A3 Phase 2: the experimental reconstruction engine's driver (internal header; not installed).
 $(BUILD)/amend-apply$(EXE): test/amend_apply.c $(STATIC)
+	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
+
+# A3 Phase 2.3 (perm): the exhaustive ordering harness (includes the engine and the driver's
+# loaders; a development tool, not part of libcik).
+$(BUILD)/iorder-perm$(EXE): test/iorder_perm.c test/amend_apply.c src/apply/apply.c $(STATIC)
 	$(PROGRAM) $< $(STATIC) $(LINK) -o $@
 
 $(BUILD)/test_apply$(EXE): test/test_apply.c $(STATIC)
@@ -255,6 +260,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/mt_p23_ws_census.py --self-test
 	$(PYTHON) -I tools/mt_p23_cgran.py --self-test
 	$(PYTHON) -I tools/a3_payload_lines.py --self-test
+	$(PYTHON) -I tools/iorder_perm.py --self-test --engine $(BUILD)/iorder-perm$(EXE)
 
 SCORE_SETS = $(BUILD)/gold/synthetic.jsonl $(BUILD)/gold/edge_cases.jsonl test/gold/mk_sample.jsonl
 SCORE_LEVEL ?= full
