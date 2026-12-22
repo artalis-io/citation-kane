@@ -251,6 +251,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/mt_p23_cgran.py --self-test
 	$(PYTHON) -I tools/a3_payload_lines.py --self-test
 	$(PYTHON) -I tools/mt_p23_cal_sample.py --self-test
+	$(PYTHON) -I tools/mt_p23_exposure.py --self-test
 
 SCORE_SETS = $(BUILD)/gold/synthetic.jsonl $(BUILD)/gold/edge_cases.jsonl test/gold/mk_sample.jsonl
 SCORE_LEVEL ?= full

@@ -513,3 +513,17 @@ it governs. It adds:
 - the reading-budget gate on `draw`.
 
 It registers the amended tool's digest and keeps the seed commitment.
+
+## 16. Amendment 2 and planning report (2026-12-22, before the draw)
+
+Appended, not edited. [mt-p23-cal-amendment-2.md](mt-p23-cal-amendment-2.md) records:
+- the project lead's decisions on amendment 1;
+- the seedless planning run (per issue and stratum; `eval/a3/p23/cal/plan/plan-strata.json`);
+- the general mechanism for incomplete inspection logs (`tools/mt_p23_exposure.py`, used first for
+  the § 99 log);
+- exclusion E7 (pages of the A2c.6 re-adjudication instruments);
+- the rule that a stratum's unused capacity never transfers to another;
+- the statistical account (clustering and multiple decisions).
+
+The draw stays sealed. Scope, caps, budget and the admissibility criterion await the final
+registration.
