@@ -497,3 +497,19 @@ The receipt names which P4 roots lie in admissible issues; it applies nothing.
 5. **Readers.** Two readers per item, for up to about 3,400 items if every frame fills its caps.
    Is the reading budget acceptable, or should the caps be lowered **before** the draw (never
    after)?
+
+## 15. Amendment 1 (2026-12-22, before the draw)
+
+Appended, not edited: §§ 1–14 above stand as registered at 248e90a. **Before the draw,
+[mt-p23-cal-amendment-1.md](mt-p23-cal-amendment-1.md) amends them.** That note answers the
+open questions (§ 14) with the project lead's default decisions. Where it differs from §§ 1–14,
+it governs. It adds:
+- exclusion E6 (pages A2c.6 auditors saw);
+- layout strata within an issue, with per-stratum calibration and refusal;
+- the structural-corroboration rule for applying a layout decision;
+- the mandatory geometry-disabled comparison;
+- the qualification receipt required before the cumulative engine uses any geometry-derived
+  decision;
+- the reading-budget gate on `draw`.
+
+It registers the amended tool's digest and keeps the seed commitment.

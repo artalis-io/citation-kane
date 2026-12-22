@@ -29,7 +29,22 @@ any line that the Phase 2.2 typography calibration used. A boundary is a pair of
   have fitted on L, so L ended by a hard break and M starts a new block.
 F together with H or I is a conflict: no decision. Nothing else decides.
 
+**Amendment 1** (docs/a3/mt-p23-cal-amendment-1.md, before the draw):
+- E6: every page an A2c.6 audit packet names (records, instruments, matching, third reader) is
+  excluded; only the packets' `pdf`, `pdf_pages` and `instrument` fields are read, and their page
+  set must hash to A2C6_PAGES_SHA256;
+- layout strata within an issue, from structure only (host instrument kind and annex, column
+  count, page geometry); sampling, the hanging indent, admissibility and the frame-defect rule are
+  per (issue, stratum), and a stratum whose sample cannot meet any signal's minima is refused
+  unread;
+- the score reports a geometry-disabled comparison (H only, and no layout) beside every verdict;
+- `resolve` is the application rule: a layout decision counts only with agreeing independent
+  structural corroboration; any conflict leaves the line uncertain with a typed blocker;
+- `draw` refuses until the project lead's budget (BUDGET) is registered; `plan` reports frame
+  sizes per stratum without the seed.
+
 **Commands.**
+  mt_p23_cal_sample.py plan  --data DATA --out DIR
   mt_p23_cal_sample.py draw  --data DATA --seed-file F --out DIR
   mt_p23_cal_sample.py score --data DATA --seed-file F --dir DIR --reading R1 --reading R2 [--reading R3]
   mt_p23_cal_sample.py --self-test
@@ -47,7 +62,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-VERSION = "cik-a3-p23-cal/1"
+VERSION = "cik-a3-p23-cal/2"
 SEED_SHA256 = "e3f74cf182d5155f7143d60108cb6d6c4ec06a83270e74a4fd217f961a849a56"
 
 # Population: the issues of the amending Acts behind the P4-payload-lines roots (W5 graph.json).
@@ -71,8 +86,13 @@ SAME_X = 0.5
 LOOKAHEAD = 60
 MAX_QUOTE_LINES = 600
 PER_QUOTE_CAP = 4
-CAPS = {"cal": {"W-item": 60, "W-para": 20, "O": 30, "B": 60},
-        "held": {"W-item": 60, "W-para": 30, "O": 40, "B": 80}}
+# Amendment 1: caps per (issue, stratum), proposed; they bind only once BUDGET is registered.
+CAPS = {"cal": {"W-item": 40, "W-para": 10, "O": 15, "B": 40},
+        "held": {"W-item": 50, "W-para": 15, "O": 25, "B": 70}}
+# The project lead's reading budget: None until registered by a later signed amendment, as
+# {"scope": "target" | "all", "max_items": N}. `draw` refuses while it is None.
+BUDGET = None
+SCOPES = ("target", "all")
 MIN = {"h_cal_witem": 30,
        "F": {"cal_cont": 30, "held_cont": 59, "held_correct": 5},
        "H": {"cal_b": 30, "held_b": 59, "held_correct": 5},
@@ -80,6 +100,10 @@ MIN = {"h_cal_witem": 30,
 FRAME_DEFECT_MAX = 0.10
 CLASSES = ("W-item", "W-para", "O", "B")
 CONT = ("W-item", "W-para", "O")
+
+# E6 (amendment 1): SHA-256 of the canonical page set {issue: [page, ...]} that the A2c.6 audit
+# packets name (a2c6_pages).
+A2C6_PAGES_SHA256 = "370df5a4e24d75bcb6f39356a6fc8cbce9ead43c0f9d3612a24f4626a1d8cf9e"
 
 SEALED = ("eval/a3/p23/heldout", "/njt/", "phase2/readers", "phase2/scores", "p21/eval", "eval-dev")
 
@@ -90,6 +114,15 @@ SECTION = re.compile(r"^(\d+(?:/[A-Z])?)\.\s*§")
 LINE = re.compile(r'<line xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)" yMax="([0-9.]+)">(.*?)</line>', re.S)
 WORDC = re.compile(r'<word xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)" yMax="([0-9.]+)">(.*?)</word>', re.S)
 PAGEW = re.compile(r'^\s*width="([0-9.]+)"')
+PAGEH = re.compile(r'^\s*width="[0-9.]+"\s+height="([0-9.]+)"')
+# instrument headings outside quotations (amendment 1, strata): the heading ends its line (the
+# title follows on the next), or its last word wraps to the next line
+HEAD_ACT = re.compile(r"^(\d{4})\.\s*évi\s+([IVXLCDM]+)\.\s*törvény\s*$")
+HEAD_OTHER = re.compile(r"^Az?\s.{0,120}?\d+/\d{4}\.\s*\([IVX]+\.\s*\d{1,2}\.\)\s.{0,80}?"
+                        r"\b(rendelete|határozata|utasítása|végzése|közleménye)\s*$")
+HEAD_ANNEX = re.compile(r"^(?:\d+\.\s*)?(?:számú\s+)?melléklet\b", re.I)
+OTHER_KIND = {"rendelete": "decree", "határozata": "resolution", "utasítása": "other",
+              "végzése": "other", "közleménye": "other"}
 MT = re.compile(r"munka\s*törvénykönyv|2012\.\s*évi\s+I\.\s*törvény|(?<![\w.])Mt\.(?!\w)", re.I)
 CARRIER_SEC = (re.compile(r"§\s*(\d+(?:/[A-Z])?)"), re.compile(r"(\d+(?:/[A-Z])?)\.\s*§"))
 HYPHENS = ("-", "­", "‐")
@@ -138,10 +171,12 @@ def parse_bbox(html):
     for pno, page in enumerate(html.split("<page ")[1:], 1):
         m = PAGEW.match(page)
         pw = float(m.group(1)) if m else 596.0
+        m = PAGEH.match(page)
+        ph = float(m.group(1)) if m else 0.0
         for lm in LINE.finditer(page):
             words = [(float(w.group(1)), float(w.group(3)), fold(w.group(5))) for w in WORDC.finditer(lm.group(5))]
             x0, y0, x1, y1 = (float(lm.group(k)) for k in (1, 2, 3, 4))
-            res.append({"page": pno, "x0": x0, "y": y0, "x1": x1, "y1": y1, "pw": pw,
+            res.append({"page": pno, "x0": x0, "y": y0, "x1": x1, "y1": y1, "pw": pw, "ph": ph,
                         "text": " ".join(w[2] for w in words), "words": words,
                         "col": 0 if x0 < pw / 2 else 1})
     res.sort(key=lambda r: (r["page"], round(r["y"], 1), r["x0"]))
@@ -187,13 +222,27 @@ def first_item(lab):
 
 def annotate(L):
     """quotation id per line (None outside), whether the quotation stays open after it, and the
-    amending-act section segment it belongs to"""
+    amending-act section segment it belongs to; and (amendment 1) the host instrument's kind,
+    whether the line is in an annex, and the host Act's key"""
     depth, qid, nq, seg = 0, None, 0, 0
-    for r in L:
+    kind, annex, inst = "other", False, None
+    nxt, after = [""] * len(L), ""
+    for k in range(len(L) - 1, -1, -1):
+        nxt[k] = after
+        if not furniture(L[k]):
+            after = L[k]["text"]
+    for k, r in enumerate(L):
         if furniture(r):
-            r.update(q=qid if depth > 0 else None, qopen=depth > 0, seg=seg, furn=True)
+            r.update(q=qid if depth > 0 else None, qopen=depth > 0, seg=seg, furn=True, kind=kind, annex=annex, inst=inst)
             continue
         t = r["text"]
+        if depth == 0 and not t.startswith(OPEN_Q):
+            h = heading(t, nxt[k])
+            if h is not None:
+                kind, inst, annex = h[0], h[1], False
+            elif HEAD_ANNEX.match(t):
+                annex = True
+        r.update(kind=kind, annex=annex, inst=inst)
         if depth == 0 and SECTION.match(t):
             seg += 1
         start_in = depth > 0 or t.startswith(OPEN_Q)
@@ -218,6 +267,113 @@ def annotate(L):
         if r["q"] is not None and sizes[r["q"]] > MAX_QUOTE_LINES:
             r["q"] = None
     return L
+
+
+def roman(s):
+    v = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+    n = 0
+    for a, b in zip(s, s[1:] + " "):
+        n += -v[a] if v.get(b, 0) > v[a] else v[a]
+    return n
+
+
+def heading(t, t2):
+    """(kind, Act key or None) if the line, joined with the next, opens an instrument"""
+    m = HEAD_ACT.match(t)
+    if m:
+        return "act", f"TV/{m.group(1)}/{roman(m.group(2))}"
+    for c in (t, t + " " + (t2.split(" ")[0] if t2 else "")):
+        m = HEAD_OTHER.match(c)
+        if m:
+            return OTHER_KIND[m.group(1)], None
+    return None
+
+
+# ---- layout strata (amendment 1; structure only, never the outcome) ------------------------
+
+def page_layout(L):
+    """{page: (columns, geometry class)}: two columns iff at least XR_MIN_LINES lines of at least
+    XR_MIN_WORDS words end left of the page centre and as many start right of it; the geometry
+    class is the page size rounded to whole points"""
+    by = {}
+    for r in L:
+        by.setdefault(r["page"], []).append(r)
+    out = {}
+    for p, rs in by.items():
+        pw, ph = rs[0]["pw"], rs[0]["ph"]
+        full = [r for r in rs if not r["furn"] and len(r["words"]) >= XR_MIN_WORDS]
+        left = sum(1 for r in full if r["x1"] <= pw / 2)
+        right = sum(1 for r in full if r["x0"] >= pw / 2)
+        cols = 2 if left >= XR_MIN_LINES and right >= XR_MIN_LINES else 1
+        out[p] = (cols, f"{round(pw)}x{round(ph)}")
+    return out
+
+
+def stratum_of(r, pl):
+    cols, geom = pl[r["page"]]
+    return f"{r['kind']}{'-annex' if r['annex'] else ''}|{cols}col|{geom}"
+
+
+def target_strata(L, pl, inst, carriers):
+    """the strata of the lines of the segments that carry the issue's P4-payload-lines roots: the
+    segment headed by the carrier's section number inside the root instrument's own Act; returns
+    (strata, carriers not located)"""
+    heads = {}
+    for r in L:
+        if not r["furn"]:
+            m = SECTION.match(r["text"])
+            if m and r["seg"] not in heads and r["q"] is None:
+                heads[r["seg"]] = (m.group(1), r["inst"])
+    out, missing = set(), []
+    for c in carriers:
+        ns = carrier_sections(c)[:1]
+        segs = {s for s, (n, i) in heads.items() if ns and n == ns[0] and i == inst}
+        if not segs:
+            missing.append(c)
+        out |= {stratum_of(r, pl) for r in L if not r["furn"] and r["seg"] in segs}
+    return sorted(out), missing
+
+
+def a2c6_pages(data):
+    """E6: {issue: sorted pages} named by the A2c.6 audit packets, and its digest. Only the
+    `pdf`, `pdf_pages` and `instrument` fields are read."""
+    base = guard(os.path.join(data, "eval", "a2c6", "audit"))
+    pages, inst = {}, {}
+
+    def add(pdf, pr):
+        if not pdf.endswith(".pdf") or len(pr) != 2 or pr[0] > pr[1]:
+            raise Refuse(f"A2c.6 packet with an unreadable page identifier: {pdf} {pr}")
+        s = pages.setdefault(os.path.basename(pdf)[:-4], set())
+        s.update(range(int(pr[0]), int(pr[1]) + 1))
+
+    def files(d, rx):
+        return sorted(os.path.join(base, d, f) for f in os.listdir(os.path.join(base, d)) if re.fullmatch(rx, f))
+    rec = files("records", r"batch-\d+\.json")
+    ins = files("instruments", r"I-\d+\.json")
+    if not rec or not ins:
+        raise Refuse("A2c.6 audit packets missing")
+    for p in rec:
+        for it in json.load(open(p, encoding="utf-8")):
+            add(it["source"]["pdf"], it["source"]["pdf_pages"])
+    for p in ins:
+        o = json.load(open(p, encoding="utf-8"))
+        add(o["pdf"], o["pdf_pages"])
+        inst[o["instrument"]] = o["pdf"]
+    for d, rx in (("matching", r"M-\d+\.json"), ("thirdreader", r"T-\d+\.json")):
+        for p in files(d, rx):
+            o = json.load(open(p, encoding="utf-8"))
+            if o["instrument"] not in inst:
+                raise Refuse(f"{p}: instrument without an instrument packet")
+            add(inst[o["instrument"]], o["pdf_pages"])
+    canon = {k: sorted(v) for k, v in pages.items()}
+    return canon, sha(json.dumps(canon, sort_keys=True, separators=(",", ":")).encode())
+
+
+def a2c6_registered(data):
+    pages, d = a2c6_pages(data)
+    if d != A2C6_PAGES_SHA256:
+        raise Refuse(f"the A2c.6 audit page set differs from its registration: {d}")
+    return pages, d
 
 
 def mt_segments(L, carriers=()):
@@ -346,6 +502,7 @@ def frame(issue, L, excluded_pages, used_keys):
         if r["q"] is not None and not r["furn"]:
             quotes.setdefault(r["q"], []).append(r)
     items = []
+    pl = page_layout(L)
     for qid, Q in sorted(quotes.items()):
         for r in Q:
             r["lab"] = label_of(r["text"])
@@ -385,7 +542,7 @@ def frame(issue, L, excluded_pages, used_keys):
                 if cls in ("W-item", "O"):
                     continue
                 ref = None
-            items.append({"issue": issue, "q": qid, "cls": cls, "page": Lr["page"],
+            items.append({"issue": issue, "q": qid, "cls": cls, "page": Lr["page"], "stratum": stratum_of(Lr, pl),
                           "L": list(key(Lr)), "M": list(key(Mr)),
                           "ref": list(key(Q[ref])) if ref is not None else None,
                           "qfirst": [Q[0]["page"], round(Q[0]["y"], 1)]})
@@ -396,27 +553,61 @@ def split_of(seed, issue, qfirst):
     return "held" if sha(f"{seed}|{issue}|{qfirst[0]}|{qfirst[1]:.1f}".encode())[0] in "01234567" else "cal"
 
 
-def draw_issue(seed, issue, items):
-    """the sample: per split and class a seeded shuffle, at most PER_QUOTE_CAP per quotation and
-    class, up to CAPS"""
+def sized(cnt):
+    """the signals whose count minima (section 8) counts {split: {class: n}} meet, by structural
+    class only; a stratum meeting none is refused unread (amendment 1)"""
+    cont = {sp: cnt[sp]["W-item"] + cnt[sp]["W-para"] + cnt[sp]["O"] for sp in ("cal", "held")}
+    ok = []
+    if cont["cal"] >= MIN["F"]["cal_cont"] and cont["held"] >= MIN["F"]["held_cont"]:
+        ok.append("F")
+    if cnt["cal"]["B"] >= MIN["H"]["cal_b"] and cnt["held"]["B"] >= MIN["H"]["held_b"]:
+        ok.append("H")
+    if (cnt["cal"]["W-item"] >= MIN["h_cal_witem"] and cnt["cal"]["O"] >= MIN["I"]["cal_o"]
+            and cnt["held"]["O"] >= MIN["I"]["held_o"] and cnt["held"]["O"] + cnt["held"]["B"] >= MIN["I"]["held_ob"]):
+        ok.append("I")
+    return ok
+
+
+def upper_bound(items, strata):
+    """seedless bound on the sample: per stratum and class, min(frame, both splits' caps)"""
+    n = 0
+    for st in strata:
+        for c in CLASSES:
+            n += min(sum(1 for it in items if it["stratum"] == st and it["cls"] == c), CAPS["cal"][c] + CAPS["held"][c])
+    return n
+
+
+def draw_issue(seed, issue, items, strata=None, gate=True):
+    """the sample: per stratum, split and class a seeded shuffle, at most PER_QUOTE_CAP per
+    quotation and class, up to CAPS; strata outside `strata` are not drawn, and with `gate` a
+    stratum whose sample meets no signal's minima is refused unread. Returns (sample, refused)."""
     for it in items:
         it["split"] = split_of(seed, issue, it["qfirst"])
-    out = []
-    for sp in ("cal", "held"):
-        for c in CLASSES:
-            pool = sorted((it for it in items if it["split"] == sp and it["cls"] == c),
-                          key=lambda it: (it["L"][0], it["L"][1], it["L"][2], it["M"][1]))
-            random.Random(f"{seed}/{issue}/{sp}/{c}").shuffle(pool)
-            per, took = {}, []
-            for it in pool:
-                if len(took) >= CAPS[sp][c]:
-                    break
-                if per.get(it["q"], 0) >= PER_QUOTE_CAP:
-                    continue
-                per[it["q"]] = per.get(it["q"], 0) + 1
-                took.append(it)
-            out += took
-    return out
+    out, refused = [], {}
+    for st in sorted({it["stratum"] for it in items}):
+        if strata is not None and st not in strata:
+            continue
+        took_st = []
+        for sp in ("cal", "held"):
+            for c in CLASSES:
+                pool = sorted((it for it in items if it["stratum"] == st and it["split"] == sp and it["cls"] == c),
+                              key=lambda it: (it["L"][0], it["L"][1], it["L"][2], it["M"][1]))
+                random.Random(f"{seed}/{issue}/{st}/{sp}/{c}").shuffle(pool)
+                per, took = {}, []
+                for it in pool:
+                    if len(took) >= CAPS[sp][c]:
+                        break
+                    if per.get(it["q"], 0) >= PER_QUOTE_CAP:
+                        continue
+                    per[it["q"]] = per.get(it["q"], 0) + 1
+                    took.append(it)
+                took_st += took
+        cnt = {sp: {c: sum(1 for it in took_st if it["split"] == sp and it["cls"] == c) for c in CLASSES} for sp in ("cal", "held")}
+        if gate and not sized(cnt):
+            refused[st] = {"why": "too few items for any signal", "sample": cnt}
+            continue
+        out += took_st
+    return out, refused
 
 
 # ---- the rule -------------------------------------------------------------------------------
@@ -450,6 +641,51 @@ def decide(sig, admissible):
     if cont and brk:
         return None
     return "cont" if cont else ("break" if brk else None)
+
+
+GEOMETRY = ("I", "F")  # signals read from coordinates; H reads the line-end text only
+CORROBORATION = ("designation", "label-sequence", "section-boundary")
+
+
+def held_decisions(rows, signals_used):
+    """the combined decision on each held-out row with the given signals: counts and decisions"""
+    dec, per = {"cont_ok": 0, "break_ok": 0, "wrong": 0, "none": 0}, []
+    for sp, c, g in rows:
+        if sp != "held":
+            continue
+        d = decide(g, set(signals_used))
+        per.append(d)
+        if d is None:
+            dec["none"] += 1
+        elif (d == "cont") == (c in CONT):
+            dec["cont_ok" if d == "cont" else "break_ok"] += 1
+        else:
+            dec["wrong"] += 1
+    return dec, per
+
+
+def resolve(layout, corroboration, view=None):
+    """the application rule (amendment 1, default 4): typography alone never resolves an ownership
+    dispute. `layout` is the stratum's combined decision ('cont' -> the leaf, 'break' -> the closer,
+    or None); `corroboration` is [(kind, owner)] of independent structural facts, kind in
+    CORROBORATION and owner in ('leaf', 'closer'); `view` is the engine's own view-line decision
+    (owner or None). Returns (owner or None, blocker or None); every conflict keeps uncertainty."""
+    for k, o in corroboration:
+        if k not in CORROBORATION or o not in ("leaf", "closer"):
+            raise Refuse(f"not a structural corroboration: {k} {o}")
+    says = {o for _, o in corroboration}
+    if len(says) > 1:
+        return None, "structure-conflict"
+    if layout is None:
+        return None, "no-layout-decision"
+    owner = "leaf" if layout == "cont" else "closer"
+    if not says:
+        return None, "no-structural-corroboration"
+    if owner not in says:
+        return None, "layout-structure-conflict"
+    if view is not None and view != owner:
+        return None, "layout-view-conflict"
+    return owner, None
 
 
 def hang(witems):
@@ -594,30 +830,33 @@ def exclusion_sources(data):
     return carriers, digests
 
 
-def cmd_draw(a):
-    seed = read_seed(a.seed_file)
-    data = guard(a.data)
-    out = guard(a.out)
-    if os.path.exists(os.path.join(out, "manifest.json")):
-        raise Refuse("a draw already exists here; never re-drawn")
-    os.makedirs(out, exist_ok=True)
+def p4_carriers(data):
+    """{instrument: sorted carriers} of the P4-payload-lines roots in graph.json (both modes)"""
+    g = os.path.join(data, "eval", "a3", "p23", "dep", "graph.json")
+    out = {}
+    for v in json.load(open(g, encoding="utf-8"))["modes"].values():
+        for r in v["roots"].values():
+            if r.get("mech") == "P4-payload-lines" and r.get("instrument") and r.get("carrier"):
+                out.setdefault(r["instrument"], set()).add(r["carrier"])
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def prepare(data, out):
+    """everything the frame needs, without the seed: [(issue, lines, items, meta)], digests"""
     import mt_p22_typography as T
     cache22 = os.path.join(data, "eval", "a3", "p22", "own", "typo", "bbox")
     calp = os.path.join(data, "eval", "a3", "p22", "own", "typo", "calibration.json")
     calibration = json.load(open(calp, encoding="utf-8"))
     carriers, digests = exclusion_sources(data)
     digests[os.path.relpath(calp, data)] = fsha(calp)
+    a2c6, a2c6_sha = a2c6_registered(data)
+    digests["eval/a2c6/audit (page identifiers, E6)"] = a2c6_sha
+    p4 = p4_carriers(data)
     idx = {}
     for ln in open(os.path.join(data, "eval", "a2c6", "devq", "views", "mk", "instruments", "index.jsonl"), encoding="utf-8"):
         r = json.loads(ln)
         idx.setdefault(r["key"], set()).add(r["issue"])
-    tool = os.path.abspath(__file__)
-    man = {"version": VERSION, "seed_sha256": SEED_SHA256, "tool_sha256": fsha(tool),
-           "p22_tool_sha256": fsha(T.__file__), "pdftotext": subprocess.run(["pdftotext", "-v"], capture_output=True, text=True).stderr.splitlines()[0],
-           "params": {k: globals()[k] for k in ("TOL_COL", "HANG_MIN", "HANG_SHARE", "G_FILL", "XR_MIN_WORDS", "XR_MIN_LINES", "XR_PCT",
-                                              "V_PITCH", "SAME_X", "LOOKAHEAD", "MAX_QUOTE_LINES", "PER_QUOTE_CAP", "CAPS", "MIN", "FRAME_DEFECT_MAX")},
-           "exclusion_sources": digests, "issues": {}, "sample": []}
-    sample = []
+    res = []
     for issue in sorted(POPULATION):
         bp, pdf_sha = bbox_for(data, issue, out, cache22)
         html = open(bp, encoding="utf-8").read()
@@ -631,18 +870,91 @@ def cmd_draw(a):
         used_keys = {key(L[i]) for i in used_idx} if p22 is not None else set()
         cs = [c for inst, cc in carriers.items() if issue in idx.get(inst, ()) for c in cc]
         flagged, misses = mt_segments(L, cs)
-        excluded_pages = sorted({r["page"] for r in L if r["seg"] in flagged})
         if not flagged:
             raise Refuse(f"{issue}: no Mt.-directed section detected (the population issue must hold one)")
+        excluded_pages, mt_pages, audit_pages = exclusions(L, flagged, a2c6.get(issue, ()))
+        pl = page_layout(L)
+        tgt, tmiss = target_strata(L, pl, POPULATION[issue], p4.get(POPULATION[issue], []))
         items = frame(issue, L, set(excluded_pages), used_keys)
-        drawn = draw_issue(seed, issue, items)
-        fc = {sp: {c: sum(1 for it in items if it["split"] == sp and it["cls"] == c) for c in CLASSES} for sp in ("cal", "held")}
-        man["issues"][issue] = {"instrument": POPULATION[issue], "pdf_sha256": pdf_sha, "bbox_sha256": fsha(bp),
-                                "lines": len(L), "quotations": len({r["q"] for r in L if r["q"] is not None}),
-                                "mt_segments": len(flagged), "excluded_pages": excluded_pages, "detector_misses": misses,
-                                "p22_lines_excluded": len(used_keys), "p22_counts_reproduced": p22,
-                                "frame": fc, "sample": {sp: {c: sum(1 for it in drawn if it["split"] == sp and it["cls"] == c)
-                                                             for c in CLASSES} for sp in ("cal", "held")}}
+        strata_pages = {}
+        for pg in sorted({r["page"] for r in L}):
+            for st in sorted({stratum_of(r, pl) for r in L if r["page"] == pg and not r["furn"]}):
+                strata_pages.setdefault(st, []).append(pg)
+        meta = {"instrument": POPULATION[issue], "pdf_sha256": pdf_sha, "bbox_sha256": fsha(bp),
+                "lines": len(L), "quotations": len({r["q"] for r in L if r["q"] is not None}),
+                "mt_segments": len(flagged), "excluded_pages": excluded_pages,
+                "excluded_mt_pages": len(mt_pages), "excluded_a2c6_pages": len(audit_pages),
+                "excluded_a2c6_only": len(audit_pages - mt_pages), "detector_misses": misses,
+                "p22_lines_excluded": len(used_keys), "p22_counts_reproduced": p22,
+                "strata_pages": {k: len(v) for k, v in strata_pages.items()},
+                "target_strata": tgt, "target_carriers_not_located": tmiss,
+                "frame_by_stratum": {st: {c: sum(1 for it in items if it["stratum"] == st and it["cls"] == c) for c in CLASSES}
+                                     for st in sorted({it["stratum"] for it in items})}}
+        res.append((issue, L, items, meta))
+    return res, digests
+
+
+def exclusions(L, flagged, audit):
+    """E3/E4 pages (any line of a flagged segment) and E6 pages (named by an A2c.6 packet)"""
+    mt = {r["page"] for r in L if r["seg"] in flagged}
+    au = set(audit) & {r["page"] for r in L}
+    return sorted(mt | au), mt, au
+
+
+def geometry_disabled(adm):
+    """the admissible signals that read no coordinate (default 5's comparison)"""
+    return [x for x in adm if x not in GEOMETRY]
+
+
+def in_scope(meta, scope):
+    return set(meta["target_strata"]) if scope == "target" else set(meta["frame_by_stratum"])
+
+
+def cmd_plan(a):
+    """frame sizes per issue and stratum, and the sample bound under CAPS, without the seed"""
+    data, out = guard(a.data), guard(a.out)
+    os.makedirs(out, exist_ok=True)
+    res, digests = prepare(data, out)
+    plan = {"version": VERSION, "tool_sha256": fsha(os.path.abspath(__file__)), "exclusion_sources": digests,
+            "caps": CAPS, "issues": {}}
+    for issue, _L, items, meta in res:
+        plan["issues"][issue] = dict(meta, bound={sc: upper_bound(items, in_scope(meta, sc)) for sc in SCOPES})
+    plan["bound"] = {sc: sum(v["bound"][sc] for v in plan["issues"].values()) for sc in SCOPES}
+    with open(os.path.join(out, "plan.json"), "w", encoding="utf-8") as f:
+        json.dump(plan, f, ensure_ascii=False, indent=1, sort_keys=True)
+    print(json.dumps(plan["bound"]))
+
+
+def cmd_draw(a):
+    if BUDGET is None or BUDGET.get("scope") not in SCOPES or not isinstance(BUDGET.get("max_items"), int):
+        raise Refuse("the reading budget is not registered (BUDGET): the project lead decides it before the draw")
+    data = guard(a.data)
+    out = guard(a.out)
+    if os.path.exists(os.path.join(out, "manifest.json")):
+        raise Refuse("a draw already exists here; never re-drawn")
+    os.makedirs(out, exist_ok=True)
+    import mt_p22_typography as T
+    res, digests = prepare(data, out)
+    bound = sum(upper_bound(items, in_scope(meta, BUDGET["scope"])) for _i, _L, items, meta in res)
+    if bound > BUDGET["max_items"]:
+        raise Refuse(f"the sample bound {bound} exceeds the registered budget {BUDGET['max_items']}")
+    seed = read_seed(a.seed_file)
+    tool = os.path.abspath(__file__)
+    man = {"version": VERSION, "seed_sha256": SEED_SHA256, "tool_sha256": fsha(tool),
+           "p22_tool_sha256": fsha(T.__file__), "pdftotext": subprocess.run(["pdftotext", "-v"], capture_output=True, text=True).stderr.splitlines()[0],
+           "params": {k: globals()[k] for k in ("TOL_COL", "HANG_MIN", "HANG_SHARE", "G_FILL", "XR_MIN_WORDS", "XR_MIN_LINES", "XR_PCT",
+                                              "V_PITCH", "SAME_X", "LOOKAHEAD", "MAX_QUOTE_LINES", "PER_QUOTE_CAP", "CAPS", "MIN",
+                                              "FRAME_DEFECT_MAX", "BUDGET")},
+           "bound": bound, "exclusion_sources": digests, "issues": {}, "sample": []}
+    sample = []
+    for issue, _L, items, meta in res:
+        drawn, refused = draw_issue(seed, issue, items, in_scope(meta, BUDGET["scope"]))
+        fc = {st: {sp: {c: sum(1 for it in items if it["stratum"] == st and it["split"] == sp and it["cls"] == c) for c in CLASSES}
+                   for sp in ("cal", "held")} for st in meta["frame_by_stratum"]}
+        man["issues"][issue] = dict(meta, frame=fc, strata_refused=refused,
+                                    sample={st: {sp: {c: sum(1 for it in drawn if it["stratum"] == st and it["split"] == sp and it["cls"] == c)
+                                                      for c in CLASSES} for sp in ("cal", "held")}
+                                            for st in sorted({it["stratum"] for it in drawn})})
         sample += drawn
     order = list(range(len(sample)))
     random.Random(f"{seed}/packets").shuffle(order)
@@ -683,58 +995,71 @@ def write_packets(data, out, sample, batch=25):
 
 # ---- score ----------------------------------------------------------------------------------
 
+def score_stratum(its, ki, xr, answers, exposure):
+    """the verdict of one (issue, stratum) from its sampled items"""
+    conf, rej = [], {"unresolved": 0, "invalid": 0, "mt": 0, "class_differs": 0}
+    for it in its:
+        fc = final_class(answers.get(it["id"], []))
+        if fc == "mt":
+            exposure.append({"id": it["id"], "issue": it["issue"], "page": it["page"]})
+        if fc in rej:
+            rej[fc] += 1
+            continue
+        if fc != it["cls"]:
+            rej["class_differs"] += 1
+            continue
+        conf.append(it)
+    defect = (sum(rej.values()) - rej["mt"]) / len(its) if its else 1.0
+    dx = [ki[tuple(it["M"])]["x0"] - ki[tuple(it["ref"])]["x0"] for it in conf
+          if it["split"] == "cal" and it["cls"] == "W-item" and it["ref"]]
+    h, hn, hshare = hang(dx)
+    rows = []
+    for it in conf:
+        Lr, Mr = ki[tuple(it["L"])], ki[tuple(it["M"])]
+        ref = ki[tuple(it["ref"])] if it["ref"] else None
+        rows.append((it["split"], it["cls"], signals(Lr, Mr, ref, h, xr.get((Lr["page"], Lr["col"])))))
+    sig, cnt = verdict_issue(rows, h)
+    adm = sorted(s for s, v in sig.items() if v["admissible"])
+    if defect > FRAME_DEFECT_MAX:
+        adm, why = [], f"frame unreliable: {defect:.1%} of sampled items not confirmed"
+    else:
+        why = None if adm else "no admissible signal"
+    dec, per_all = held_decisions(rows, adm)
+    if dec["wrong"]:
+        adm, why = [], "combined rule wrong on the held-out split"
+    # geometry-disabled comparison (default 5): the same rows with I and F off, and with no layout
+    nogeom = geometry_disabled([x for x in sig if sig[x]["admissible"]])
+    dec_ng, per_ng = held_decisions(rows, nogeom)
+    changed = sum(1 for x, y in zip(per_all, per_ng) if x is not None and y is not None and x != y)
+    added = sum(1 for x, y in zip(per_all, per_ng) if x is not None and y is None)
+    lost = sum(1 for x, y in zip(per_all, per_ng) if x is None and y is not None)
+    comparison = {"geometry_disabled_signals": nogeom, "held_geometry_disabled": dec_ng,
+                  "held_no_layout": {"cont_ok": 0, "break_ok": 0, "wrong": 0, "none": len(per_all)},
+                  "decided_only_with_geometry": added, "decided_only_without_geometry": lost,
+                  "changed_by_geometry": changed}
+    return {"admissible": bool(adm), "signals": adm, "why": why, "h": h, "h_n": hn, "h_share": hshare,
+            "confirmed": cnt, "rejected": rej, "sampled": len(its), "unconfirmed_share": round(defect, 4),
+            "per_signal": sig, "held_combined": dec, "comparison": comparison}
+
+
 def score(man, lines_by_issue, answers):
-    """per-issue verdicts from the manifest, the issues' lines and the readers' answers
-    ({id: [answer, ...]} in reader order)"""
+    """per (issue, stratum) verdicts from the manifest, the issues' lines and the readers'
+    answers ({id: [answer, ...]} in reader order)"""
     res = {"issues": {}, "exposure": []}
     for issue in sorted(man["issues"]):
         L = lines_by_issue[issue]
         ki = {tuple(key(r)): r for r in L}
         xr = margins(L)
         its = [it for it in man["sample"] if it["issue"] == issue]
-        conf, rej = [], {"unresolved": 0, "invalid": 0, "mt": 0, "class_differs": 0}
-        for it in its:
-            fc = final_class(answers.get(it["id"], []))
-            if fc == "mt":
-                res["exposure"].append({"id": it["id"], "issue": issue, "page": it["page"]})
-            if fc in rej:
-                rej[fc] += 1
-                continue
-            if fc != it["cls"]:
-                rej["class_differs"] += 1
-                continue
-            conf.append(it)
-        defect = (sum(rej.values()) - rej["mt"]) / len(its) if its else 1.0
-        dx = [ki[tuple(it["M"])]["x0"] - ki[tuple(it["ref"])]["x0"] for it in conf
-              if it["split"] == "cal" and it["cls"] == "W-item" and it["ref"]]
-        h, hn, hshare = hang(dx)
-        rows = []
-        for it in conf:
-            Lr, Mr = ki[tuple(it["L"])], ki[tuple(it["M"])]
-            ref = ki[tuple(it["ref"])] if it["ref"] else None
-            rows.append((it["split"], it["cls"], signals(Lr, Mr, ref, h, xr.get((Lr["page"], Lr["col"])))))
-        sig, cnt = verdict_issue(rows, h)
-        adm = sorted(s for s, v in sig.items() if v["admissible"])
-        if defect > FRAME_DEFECT_MAX:
-            adm, why = [], f"frame unreliable: {defect:.1%} of sampled items not confirmed"
-        else:
-            why = None if adm else "no admissible signal"
-        dec = {"cont_ok": 0, "break_ok": 0, "wrong": 0, "none": 0}
-        for sp, c, g in rows:
-            if sp != "held":
-                continue
-            d = decide(g, set(adm))
-            if d is None:
-                dec["none"] += 1
-            elif (d == "cont") == (c in CONT):
-                dec["cont_ok" if d == "cont" else "break_ok"] += 1
-            else:
-                dec["wrong"] += 1
-        if dec["wrong"]:
-            adm, why = [], "combined rule wrong on the held-out split"
-        res["issues"][issue] = {"admissible": bool(adm), "signals": adm, "why": why, "h": h, "h_n": hn, "h_share": hshare,
-                                "confirmed": cnt, "rejected": rej, "unconfirmed_share": round(defect, 4),
-                                "per_signal": sig, "held_combined": dec}
+        strata = {}
+        for st in sorted({it["stratum"] for it in its}):
+            strata[st] = score_stratum([it for it in its if it["stratum"] == st], ki, xr, answers, res["exposure"])
+        meta = man["issues"][issue]
+        for st, v in (meta.get("strata_refused") or {}).items():
+            strata[st] = {"admissible": False, "signals": [], "why": v["why"], "sampled": 0}
+        res["issues"][issue] = {"strata": strata, "admissible_strata": sorted(s for s, v in strata.items() if v["admissible"]),
+                                "target_strata": meta.get("target_strata", []),
+                                "admissible": any(v["admissible"] for v in strata.values())}
     return res
 
 
@@ -764,7 +1089,8 @@ def cmd_score(a):
         raise Refuse("verdicts already written")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=1, sort_keys=True)
-    print(json.dumps({i: (v["admissible"], v["signals"], v["why"]) for i, v in res["issues"].items()}, ensure_ascii=False))
+    print(json.dumps({i: {s: (x["admissible"], x["signals"], x["why"]) for s, x in v["strata"].items()}
+                      for i, v in res["issues"].items()}, ensure_ascii=False))
 
 
 # ---- self-test ------------------------------------------------------------------------------
@@ -895,19 +1221,36 @@ def self_test():
     assert abs(cp_upper0(59) - 0.0495) < 1e-3
     # sampling: deterministic, seeded, per-quotation cap, split by quotation
     big = []
-    for q in range(1, 41):
+    for q in range(1, 81):
         for k in range(6):
-            big.append({"issue": "T", "q": q, "cls": "W-item", "page": q, "L": [q, 10.0 * k, 104.9, f"l{k}"],
+            big.append({"issue": "T", "q": q, "cls": "W-item", "page": q, "L": [q, 10.0 * k, 104.9, f"l{k}"], "stratum": "A" if q <= 40 else "B",
                         "M": [q, 10.0 * k + 12, 114.9, f"m{k}"], "ref": None, "qfirst": [q, 10.0]})
-    s1 = draw_issue("seed-a", "T", [dict(x) for x in big])
-    s2 = draw_issue("seed-a", "T", [dict(x) for x in big])
-    s3 = draw_issue("seed-b", "T", [dict(x) for x in big])
+    s1, _ = draw_issue("seed-a", "T", [dict(x) for x in big], gate=False)
+    s2, _ = draw_issue("seed-a", "T", [dict(x) for x in big], gate=False)
+    s3, _ = draw_issue("seed-b", "T", [dict(x) for x in big], gate=False)
     assert [x["L"] for x in s1] == [x["L"] for x in s2] and [x["L"] for x in s1] != [x["L"] for x in s3]
     assert all(sum(1 for x in s1 if x["q"] == q and x["split"] == x2["split"]) <= PER_QUOTE_CAP for x2 in s1 for q in (x2["q"],))
-    assert all(len({x["split"] for x in s1 if x["q"] == q}) <= 1 for q in range(1, 41))
+    assert all(len({x["split"] for x in s1 if x["q"] == q}) <= 1 for q in range(1, 81))
     sp = [split_of("seed-a", "T", [q, 10.0]) for q in range(1, 201)]
     assert 60 <= sp.count("held") <= 140, sp.count("held")
-    assert sum(1 for x in s1 if x["split"] == "cal") <= CAPS["cal"]["W-item"]
+    # caps bind per stratum (amendment 1): each stratum fills its own cap
+    for st in ("A", "B"):
+        n = sum(1 for x in s1 if x["split"] == "cal" and x["stratum"] == st)
+        assert n <= CAPS["cal"]["W-item"] and n >= min(CAPS["cal"]["W-item"], 30), (st, n)
+    sa, _ = draw_issue("seed-a", "T", [dict(x) for x in big], strata={"A"}, gate=False)
+    assert sa and {x["stratum"] for x in sa} == {"A"}
+    # the size gate: W-item alone meets no signal's minima, so every stratum is refused unread
+    sg, ref = draw_issue("seed-a", "T", [dict(x) for x in big])
+    assert sg == [] and set(ref) == {"A", "B"} and ref["A"]["why"].startswith("too few"), ref
+    z = {c: 0 for c in CLASSES}
+    assert sized({"cal": dict(z, **{"W-item": 30}), "held": dict(z, **{"W-item": 59})}) == ["F"]
+    assert sized({"cal": dict(z, **{"W-item": 30}), "held": dict(z, **{"W-item": 58})}) == []
+    assert sized({"cal": dict(z, B=30), "held": dict(z, B=59)}) == ["H"]
+    assert sized({"cal": dict(z, **{"W-item": 30, "O": 10}), "held": dict(z, O=20, B=39)}) == ["I"]
+    assert sized({"cal": dict(z, **{"W-item": 29, "O": 10}), "held": dict(z, O=20, B=39)}) == []
+    assert sized({"cal": dict(z, **{"W-item": 30, "O": 10}), "held": dict(z, **{"W-item": 39, "O": 20, "B": 39})}) == ["F", "I"]
+    assert upper_bound(big, {"A"}) == min(240, CAPS["cal"]["W-item"] + CAPS["held"]["W-item"])
+    assert upper_bound(big, set()) == 0
     # seed commitment and sealed paths
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "seed.txt")
@@ -963,11 +1306,105 @@ def self_test():
         a = {"consecutive": True, "m_label": it["cls"] == "B", "relation": rel}
         ans[it["id"]] = [a, a]
     r = score(man, {"T": L}, ans)
-    assert r["issues"]["T"]["admissible"] is False and r["issues"]["T"]["rejected"]["class_differs"] == 0
-    assert r["issues"]["T"]["confirmed"]["held"]["B"] == 4
+    st = items[0]["stratum"]
+    rs = r["issues"]["T"]["strata"][st]
+    assert r["issues"]["T"]["admissible"] is False and rs["rejected"]["class_differs"] == 0
+    assert rs["confirmed"]["held"]["B"] == 4
+    assert rs["comparison"]["held_no_layout"]["none"] == len(items) and "held_geometry_disabled" in rs["comparison"]
     ans[man["sample"][0]["id"]] = [{"consecutive": False}, {"consecutive": False}]
     r = score(man, {"T": L}, ans)
-    assert r["issues"]["T"]["why"].startswith("frame unreliable")
+    assert r["issues"]["T"]["strata"][st]["why"].startswith("frame unreliable")
+    # verdicts are per stratum: items of one stratum never count in another
+    man2 = {"issues": {"T": {}}, "sample": [dict(it, stratum=("s1" if k % 2 else "s2")) for k, it in enumerate(man["sample"])]}
+    r2 = score(man2, {"T": L}, ans)["issues"]["T"]["strata"]
+    assert {k: v["sampled"] for k, v in r2.items()} == {"s1": len(items) // 2, "s2": len(items) - len(items) // 2}, r2
+    # a stratum refused at the draw stays refused in the score, never admissible
+    man["issues"]["T"] = {"strata_refused": {"x|1col|596x842": {"why": "too few items for any signal"}}}
+    r = score(man, {"T": L}, ans)
+    assert r["issues"]["T"]["strata"]["x|1col|596x842"]["admissible"] is False
+    # strata from structure only: kind of the host instrument, annex, columns, page geometry
+    assert roman("LXXXVI") == 86 and roman("XIV") == 14 and roman("MCMXC") == 1990
+    assert heading("2099. évi XII. törvény", "a valamiről") == ("act", "TV/2099/12")
+    assert heading("A Kormány 12/2099. (I. 5.) Korm.", "rendelete a valamiről") == ("decree", None)
+    assert heading("Az Országgyűlés 3/2099. (II. 1.) OGY határozata", "") == ("resolution", None)
+    assert heading("A Ptk. 9. §-a helyébe lép:", "") is None
+    assert heading("2012. évi I. törvény (a továbbiakban: Mt.) 99. §-a", "") is None
+    assert heading("A Kormány 12/2099. (I. 5.) Korm. rendelete alapján a", "miniszter") is None
+    pg = _page()
+    act = [(89.4, 60.0, _w("2099. évi I. törvény")), (89.4, 72.0, _w("a próbáról"))] + pg
+    two = [(60.0, 100.0 + 12 * k, _w("egy kettő három négy öt hat hét")) for k in range(6)] + \
+          [(320.0, 100.0 + 12 * k, _w("egy kettő három négy öt hat hét")) for k in range(6)]
+    anx = [(89.4, 90.0, _w("1. melléklet a 2099. évi I. törvényhez"))] + _page()[1:]
+    Ls = annotate(parse_bbox(_bbox([act, two, anx])))
+    pls = page_layout(Ls)
+    assert pls[1] == (1, "596x842") and pls[2] == (2, "596x842") and pls[3][0] == 1, pls
+    assert {stratum_of(r, pls) for r in Ls if r["page"] == 1 and not r["furn"]} == {"act|1col|596x842"}
+    assert {stratum_of(r, pls) for r in Ls if r["page"] == 3 and not r["furn"]} == {"act-annex|1col|596x842"}
+    # a heading inside a quotation never changes the host
+    qh = [(89.4, 60.0, _w("2099. évi I. törvény")), (89.4, 72.0, _w("12. § A Ptk. a következő 3. §-sal egészül ki:")),
+          (89.4, 84.0, _w("„3. § A szöveg itt kezdődik és")), (89.4, 96.0, _w("2098. évi V. törvény")), (89.4, 108.0, _w("vége.”"))]
+    Lh = annotate(parse_bbox(_bbox([qh])))
+    assert {r["inst"] for r in Lh if not r["furn"]} == {"TV/2099/1"}, [(r["text"], r["inst"]) for r in Lh]
+    assert in_scope({"target_strata": ["a"], "frame_by_stratum": {"a": {}, "b": {}}}, "target") == {"a"}
+    assert in_scope({"target_strata": ["a"], "frame_by_stratum": {"a": {}, "b": {}}}, "all") == {"a", "b"}
+    fs = frame("S", Ls, set(), set())
+    assert {it["stratum"] for it in fs} == {"act|1col|596x842", "act-annex|1col|596x842"}
+    tg, tm = target_strata(Ls, pls, "TV/2099/1", ["TV/2099/1 § 12 (1)"])
+    # the carrier segment runs from its heading to the next section heading, over pages 1-3
+    assert tg == ["act-annex|1col|596x842", "act|1col|596x842", "act|2col|596x842"] and not tm, (tg, tm)
+    tg, tm = target_strata(Ls, pls, "TV/2099/2", ["TV/2099/2 § 12 (1)"])
+    assert tg == [] and tm == ["TV/2099/2 § 12 (1)"]
+    # E6: pages named by A2c.6 packets are excluded, with the Mt. pages
+    assert exclusions(L, flagged, [2, 99])[0] == [1, 2] and exclusions(L, flagged, [])[0] == [1]
+    assert not frame("T", L, set(exclusions(L, flagged, [2])[0]), set())
+    with tempfile.TemporaryDirectory() as d:
+        b = os.path.join(d, "eval", "a2c6", "audit")
+        for sub in ("records", "instruments", "matching", "thirdreader"):
+            os.makedirs(os.path.join(b, sub))
+        json.dump([{"source": {"pdf": "/x/mk/pdf/2099-001.pdf", "pdf_pages": [3, 5]}}], open(os.path.join(b, "records", "batch-01.json"), "w"))
+        json.dump({"instrument": "TV/2099/1", "pdf": "/x/mk/pdf/2099-002.pdf", "pdf_pages": [7, 7]}, open(os.path.join(b, "instruments", "I-001.json"), "w"))
+        json.dump({"instrument": "TV/2099/1", "pdf_pages": [8, 9]}, open(os.path.join(b, "matching", "M-001.json"), "w"))
+        pgs, dg = a2c6_pages(d)
+        assert pgs == {"2099-001": [3, 4, 5], "2099-002": [7, 8, 9]} and len(dg) == 64, pgs
+        try:
+            a2c6_registered(d)
+            raise AssertionError("an unregistered A2c.6 page set was accepted")
+        except Refuse:
+            pass
+        json.dump({"instrument": "TV/2099/9", "pdf_pages": [1, 1]}, open(os.path.join(b, "thirdreader", "T-001.json"), "w"))
+        try:
+            a2c6_pages(d)
+            raise AssertionError("a third-reader packet without an instrument packet was accepted")
+        except Refuse:
+            pass
+    # default 4: typography alone never resolves; conflicts keep uncertainty
+    assert resolve("break", [("designation", "closer")]) == ("closer", None)
+    assert resolve("cont", [("label-sequence", "leaf")]) == ("leaf", None)
+    assert resolve("break", []) == (None, "no-structural-corroboration")
+    assert resolve(None, [("designation", "closer")]) == (None, "no-layout-decision")
+    assert resolve("cont", [("designation", "closer")]) == (None, "layout-structure-conflict")
+    assert resolve("break", [("designation", "closer"), ("section-boundary", "leaf")]) == (None, "structure-conflict")
+    assert resolve("break", [("designation", "closer")], view="leaf") == (None, "layout-view-conflict")
+    assert resolve("break", [("designation", "closer")], view="closer") == ("closer", None)
+    for badc in ([("typography", "closer")], [("hanging-indent", "leaf")], [("designation", "parent")]):
+        try:
+            resolve("break", badc)
+            raise AssertionError("a non-structural corroboration was accepted")
+        except Refuse:
+            pass
+    # default 5: the comparison drops exactly the coordinate signals
+    assert geometry_disabled(["F", "H", "I"]) == ["H"] and geometry_disabled(["F", "I"]) == []
+    dec, per = held_decisions([("held", "B", {"H": False, "I": False, "F": True}), ("cal", "B", {"H": False, "I": False, "F": True})], ["F"])
+    assert dec == {"cont_ok": 0, "break_ok": 1, "wrong": 0, "none": 0} and per == ["break"]
+    dec, _ = held_decisions([("held", "B", {"H": False, "I": False, "F": True})], geometry_disabled(["F"]))
+    assert dec["none"] == 1
+    # the draw refuses until the lead's budget is registered
+    if BUDGET is None:
+        try:
+            cmd_draw(argparse.Namespace(data="/nonexistent", out="/nonexistent", seed_file="/nonexistent"))
+            raise AssertionError("a draw without a registered budget was accepted")
+        except Refuse:
+            pass
     print("mt_p23_cal_sample self-test: ok")
 
 
@@ -977,6 +1414,9 @@ def main():
         return 0
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
+    pl = sub.add_parser("plan")
+    pl.add_argument("--data", required=True)
+    pl.add_argument("--out", required=True)
     d = sub.add_parser("draw")
     d.add_argument("--data", required=True)
     d.add_argument("--seed-file", required=True)
@@ -988,7 +1428,7 @@ def main():
     s.add_argument("--reading", action="append", required=True)
     a = ap.parse_args()
     try:
-        cmd_draw(a) if a.cmd == "draw" else cmd_score(a)
+        {"plan": cmd_plan, "draw": cmd_draw, "score": cmd_score}[a.cmd](a)
     except Refuse as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2
