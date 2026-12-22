@@ -45,7 +45,14 @@ classes, P-class), `roots.json` (catalogue, worlds, evidence verdicts, costs), `
 run, keyed by its assignment), `summary.md`.
 
   tools/mt_p23_dep.py run --data DATA --engine AMEND_APPLY --out DIR [--jobs N] [--mode A|C ...]
+  tools/mt_p23_dep.py census DATA | differential OUT | tables OUT
   tools/mt_p23_dep.py --self-test
+  (every command takes [--legacy-run REASON])
+
+Every run (the final and plain Phase 2.2 runs) is read through the run validator
+(tools/a3_engine_config.py, docs/a3/mt-p23-guard.md); the world runs are read back through its
+witness check. Under --legacy-run every JSON output and summary line is labelled "legacy, not
+qualified"; outputs so labelled (stages, caches) are refused as inputs without it.
 """
 import argparse
 import collections
@@ -61,6 +68,28 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
+
+_G = None  # the validator's session (main)
+RUNS = {}  # path -> the validated Run
+
+
+def vrun(path, engine=None):
+    """the Run main opened for path"""
+    k = os.path.realpath(path)
+    if k not in RUNS:
+        raise RuntimeError(f"{path}: not opened through the run validator")
+    return RUNS[k]
+
+
+def unlabelled_inputs(obj, what):
+    """refuses a labelled legacy output as an input outside legacy mode"""
+    q = obj.get("qualification") if isinstance(obj, dict) else None
+    if q and not q.get("qualified") and (_G is None or _G.legacy is None):
+        sys.stderr.write(f"mt_p23_dep: run refused (inconsistent): {what} is {a3_engine_config.LEGACY_LABEL}; "
+                         "reading it needs --legacy-run\n")
+        sys.exit(a3_engine_config.EXIT_WITNESS)
+    return obj
 
 FINAL = "2026-12-31"
 CAP = 64
@@ -102,7 +131,7 @@ def jlines(path):
 
 def jdump(obj, path):
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=1, sort_keys=False)
+        json.dump(_G.labelled(obj) if _G else obj, f, ensure_ascii=False, indent=1, sort_keys=False)
         f.write("\n")
 
 
@@ -263,13 +292,15 @@ class Mode:
     def __init__(self, name, final_dir, plain_dir, engine, tmp, view_dir, index, a_events=None):
         import mt_p22_own_breakdown as OB
         self.name, self.engine, self.tmp, self.view_dir = name, engine, tmp, view_dir
-        self.final = OB.Run(guard(final_dir), name)
+        self.final = OB.Run(vrun(guard(final_dir)), name, _G)
         self.plain_dir = guard(plain_dir)
-        self.base = jload(os.path.join(plain_dir, "base.json"))
-        self.events = jlines(os.path.join(plain_dir, "events.jsonl"))
+        P = vrun(plain_dir)
+        self.base = jload(P.file("base.json"))
+        self.events = P.events()
         self.ev = {e["id"]: e for e in self.events}
-        self.payloads = {p["id"]: p for p in jlines(os.path.join(plain_dir, "payloads.jsonl"))}
-        self.plain = {u["address"]: u for u in jlines(os.path.join(plain_dir, "states", FINAL + ".jsonl"))}
+        self.payloads = {p["id"]: p for p in jlines(P.file("payloads.jsonl"))}
+        self.plain = P.state(FINAL)
+        self.cfg = a3_engine_config.engine_config(engine)
         self.index = {x["key"]: x for x in jlines(index)}
         self.a_events = a_events or []
         self.roots = {}
@@ -288,6 +319,7 @@ class Mode:
     def load_cache(self, path):
         if os.path.exists(path):
             for x in jlines(path):
+                unlabelled_inputs(x, path)
                 y = x["res"]
                 y["D"] = {a: tuple(t[:3]) + (tuple(tuple(b) for b in t[3]),) for a, t in y["D"].items()}
                 self.cache[x["key"]] = y
@@ -589,22 +621,24 @@ def run_world(M, assign, keep=None):
     base, events = apply_assign(M, assign)
     d = keep or tempfile.mkdtemp(prefix="cik-p23dep-", dir=M.tmp)
     try:
-        os.makedirs(os.path.join(d, "states"), exist_ok=True)
-        bp, ep = os.path.join(d, "base.json"), os.path.join(d, "events.jsonl")
+        L = a3_engine_config.layout(d)
+        os.makedirs(L.states, exist_ok=True)
+        bp, ep = os.path.join(d, "base.json"), L.events
         with open(bp, "w", encoding="utf-8") as f:
             json.dump(base, f, ensure_ascii=False)
         with open(ep, "w", encoding="utf-8") as f:
             for e in events:
                 f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
-        r = subprocess.run([M.engine, "--base", bp, "--events", ep, "--out", os.path.join(d, "states"),
+        r = subprocess.run([M.engine, "--base", bp, "--events", ep, "--out", L.states,
                             "--date", FINAL, "--payloads", os.path.join(d, "payloads.jsonl")], capture_output=True)
         if r.returncode:
             raise RuntimeError(r.stderr.decode("utf-8", "replace")[-2000:])
+        W = _G.open_states(L.states, ep, engine=M.cfg, unsealed=True)
         S = {}
         viol = []
         refused = {}
-        applied = set(json.load(open(os.path.join(d, "states", FINAL + ".applied.json"), encoding="utf-8")))
-        for u in map(json.loads, open(os.path.join(d, "states", FINAL + ".jsonl"), encoding="utf-8")):
+        applied = set(W.applied(FINAL))
+        for u in W.units(FINAL):
             bl = tuple(sorted({(b["code"], b.get("event") or b.get("top") or "", b.get("refusal") or "")
                                for b in u["blockers"]}))
             S[u["address"]] = (u["state"], u["determined"], u["own_determined"], bl)
@@ -626,7 +660,7 @@ def run_world(M, assign, keep=None):
     with M.lock:
         M.cache[k] = res
         if M.cache_file:
-            M.cache_file.write(json.dumps({"key": k, "assign": assign, "res": res}, ensure_ascii=False) + "\n")
+            M.cache_file.write(_G.dumps({"key": k, "assign": assign, "res": res}, ensure_ascii=False) + "\n")
             M.cache_file.flush()
     return res
 
@@ -732,7 +766,7 @@ def setup(name, a, a_events):
     views = os.path.join(a.data, "eval/a2c6/devq/views/mk/instruments")
     M = Mode(name, f"{rf}/p22int-{name}", f"{rf}/p22int-noconsensus-{name}", a.engine, a.tmp, views,
              views + "/index.jsonl", a_events=a_events)
-    fs = {u["address"]: u for u in jlines(f"{rf}/p22int-{name}/states/{FINAL}.jsonl")}
+    fs = vrun(f"{rf}/p22int-{name}").state(FINAL)
     pop, _ = population(a.data, fs)
     und = sorted(u for u, x in pop.items() if x["changed"] and x["status"] == "undet")
     M.units = und
@@ -1032,7 +1066,7 @@ def payload_layout(M, r):
     try:
         ev2 = dict(e, new=t, certain=True, blockers=[])
         os.makedirs(os.path.join(d, "s"))
-        ep = os.path.join(d, "events.jsonl")
+        ep = a3_engine_config.layout(d).events
         with open(ep, "w", encoding="utf-8") as f:
             for x in M.events:
                 f.write(json.dumps(ev2 if x["id"] == e["id"] else x, ensure_ascii=False, sort_keys=True) + "\n")
@@ -1040,8 +1074,10 @@ def payload_layout(M, r):
         with open(bp, "w", encoding="utf-8") as f:
             json.dump(M.base, f, ensure_ascii=False)
         pp = os.path.join(d, "p.jsonl")
-        subprocess.run([M.engine, "--base", bp, "--events", ep, "--out", os.path.join(d, "s"), "--date", FINAL,
-                        "--payloads", pp], capture_output=True)
+        r = subprocess.run([M.engine, "--base", bp, "--events", ep, "--out", os.path.join(d, "s"), "--date", FINAL,
+                            "--payloads", pp], capture_output=True)
+        if r.returncode == 0:  # the payloads of a run the witness check accepts
+            _G.open_states(os.path.join(d, "s"), ep, engine=M.cfg, unsealed=True)
         P = {x["id"]: x for x in jlines(pp)}
         p = P.get(e["id"])
         if not p or p.get("refusal"):
@@ -1217,7 +1253,7 @@ def exclusive(data, stages, pops):
     """item 7: popcompare's mode-exclusive determinations, each with the losing side's cause"""
     pc = jload(os.path.join(data, "eval/a3/p23/pre/popcompare.json"))
     rf = os.path.join(data, "eval/a3/p22/runs-final")
-    st = {m: {u["address"]: u for u in jlines(f"{rf}/p22int-{m}/states/{FINAL}.jsonl")} for m in "AC"}
+    st = {m: vrun(f"{rf}/p22int-{m}").state(FINAL) for m in "AC"}
     out = {}
 
     def cause(m, u):
@@ -1257,8 +1293,8 @@ def census_ac(data):
     from mt_phase2_samples import MAIN
     rf = os.path.join(data, "eval/a3/p22/runs-final")
     pc = jload(os.path.join(data, "eval/a3/p23/pre/popcompare.json"))
-    popA, _ = population(data, {u["address"]: u for u in jlines(f"{rf}/p22int-A/states/{FINAL}.jsonl")})
-    popC, _ = population(data, {u["address"]: u for u in jlines(f"{rf}/p22int-C/states/{FINAL}.jsonl")})
+    popA, _ = population(data, vrun(f"{rf}/p22int-A").state(FINAL))
+    popC, _ = population(data, vrun(f"{rf}/p22int-C").state(FINAL))
     common = sorted(u for u in popA if popA[u]["changed"] and popA[u]["status"] == "det" and popC[u]["status"] == "det")
 
     def w(x):
@@ -1269,8 +1305,8 @@ def census_ac(data):
                       and S[x]["state"] not in DEAD) if a.startswith("§") else None
     rows, dates_compared = [], collections.Counter()
     for d in MAIN:
-        SA = {u["address"]: u for u in jlines(f"{rf}/p22int-A/states/{d}.jsonl")}
-        SC_ = {u["address"]: u for u in jlines(f"{rf}/p22int-C/states/{d}.jsonl")}
+        SA = vrun(f"{rf}/p22int-A").state(d)
+        SC_ = vrun(f"{rf}/p22int-C").state(d)
         for unit in common:
             a = unit.split("#")[0]
             x, y = SA.get(a), SC_.get(a)
@@ -1340,9 +1376,9 @@ def differential(data, stages):
     by its causal mechanism on the losing side, with evidence"""
     rf = os.path.join(data, "eval/a3/p22/runs-final")
     pc = jload(os.path.join(data, "eval/a3/p23/pre/popcompare.json"))
-    ev = {m: jlines(f"{rf}/p22int-{m}/events.jsonl") for m in "AC"}
+    ev = {m: vrun(f"{rf}/p22int-{m}").events() for m in "AC"}
     evid = {m: {e["id"]: e for e in ev[m]} for m in "AC"}
-    stt = {m: {u["address"]: u for u in jlines(f"{rf}/p22int-{m}/states/{FINAL}.jsonl")} for m in "AC"}
+    stt = {m: vrun(f"{rf}/p22int-{m}").state(FINAL) for m in "AC"}
 
     def acting(m, a):
         return {e["id"]: e for e in ev[m] if e["op"] != "COMMENCE" and any(covers(t, a) for t in ev_targets(e))
@@ -1532,7 +1568,7 @@ def tables(out):
         p = os.path.join(out, f"analysis-{m}.json")
         if not os.path.exists(p):
             continue
-        an, st = jload(p), jload(os.path.join(out, f"stage-{m}.json"))
+        an, st = unlabelled_inputs(jload(p), p), unlabelled_inputs(jload(os.path.join(out, f"stage-{m}.json")), m)
         roots, att, suff = st["roots"], st["att"], st["suff"]
         pop = an["population"]
         L += [f"## Mode {m}", "", f"Population: {pop['determined']}/{pop['units']} determined, {pop['undetermined']} undetermined.", ""]
@@ -1602,10 +1638,29 @@ def tables(out):
             L.append("")
     jdump(graph, os.path.join(out, "graph.json"))
     with open(os.path.join(out, "summary.md"), "w", encoding="utf-8") as f:
-        f.write("\n".join(L) + "\n")
+        f.write(_G.text("\n".join(L) + "\n") if _G else "\n".join(L) + "\n")
+
+
+def open_runs(G, data, names, engine=None):
+    """opens (validates) the Phase 2.2 final runs this tool reads"""
+    rf = os.path.join(data, "eval/a3/p22/runs-final")
+    for n in names:
+        p = os.path.realpath(guard(f"{rf}/{n}"))
+        RUNS[p] = G.open(p, engine=engine if "noconsensus" in n else None)
 
 
 def main(argv):
+    global _G
+    pre = argparse.ArgumentParser(add_help=False)
+    a3_engine_config.add_legacy_argument(pre)
+    la, argv = pre.parse_known_args(argv)
+    _G = a3_engine_config.guard("mt_p23_dep", la)
+    if argv and argv[0] in ("census", "differential"):
+        data = argv[1] if argv[0] == "census" else os.path.realpath(os.path.join(argv[1], "../../../../.."))
+        open_runs(_G, data, ["p22int-A", "p22int-C"])
+        _G.ready()
+    elif argv and argv[0] == "tables":
+        _G.ready()
     if argv and argv[0] == "census":
         r = census_ac(argv[1])
         jdump(r, os.path.join(argv[1], "eval/a3/p23/dep/work/census-ac.json"))
@@ -1613,7 +1668,7 @@ def main(argv):
         return
     if argv and argv[0] == "differential":
         out = argv[1]
-        stages = {m: jload(os.path.join(out, f"stage-{m}.json")) for m in "AC"}
+        stages = {m: unlabelled_inputs(jload(os.path.join(out, f"stage-{m}.json")), m) for m in "AC"}
         r = differential(os.path.realpath(os.path.join(out, "../../../../..")), stages)
         jdump(r, os.path.join(out, "differential.json"))
         print(json.dumps({k: v for k, v in r.items() if not k.startswith("P22_only_") or k.endswith(("_primary", "_automatic", "_verdict"))}, ensure_ascii=False))
@@ -1631,14 +1686,18 @@ def main(argv):
     ap.add_argument("--mode", action="append", default=[])
     a = ap.parse_args(argv)
     guard(a.out)
+    modes = a.mode or ["A", "C"]
+    open_runs(_G, a.data, sorted({"p22int-A", "p22int-C"} | {f"p22int-{m}" for m in modes}
+                                 | {f"p22int-noconsensus-{m}" for m in modes}), engine=a.engine)
+    _G.ready()
     os.makedirs(a.out, exist_ok=True)
     a.tmp = a.tmp or tempfile.mkdtemp(prefix="cik-p23dep-")
     os.makedirs(a.tmp, exist_ok=True)
     rf = os.path.join(a.data, "eval/a3/p22/runs-final")
-    a_events = jlines(f"{rf}/p22int-A/events.jsonl")
+    a_events = vrun(f"{rf}/p22int-A").events()
     pool = cf.ThreadPoolExecutor(a.jobs)
     report = {}
-    for name in a.mode or ["A", "C"]:
+    for name in modes:
         M, pop, att = setup(name, a, a_events)
         M.load_cache(os.path.join(a.out, f"cache-{name}.jsonl"))
         rob = Robust(M, pool)
@@ -1658,7 +1717,7 @@ def main(argv):
         jdump({"units": M.units, "pop": pop}, os.path.join(a.out, f"population-{name}.json"))
     pool.shutdown()
     if set(report) == {"A", "C"}:
-        stages = {m: jload(os.path.join(a.out, f"stage-{m}.json")) for m in "AC"}
+        stages = {m: unlabelled_inputs(jload(os.path.join(a.out, f"stage-{m}.json")), m) for m in "AC"}
         pops = {m: jload(os.path.join(a.out, f"population-{m}.json")) for m in "AC"}
         jdump(exclusive(a.data, stages, pops), os.path.join(a.out, "exclusive.json"))
         jdump(differential(a.data, stages), os.path.join(a.out, "differential.json"))

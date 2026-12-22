@@ -49,6 +49,7 @@ import unicodedata
 sys.path.insert(0, os.path.dirname(__file__))
 from mt_phase2_samples import SEED, U_ALLOC  # noqa: E402
 from mt_phase2_score import ancestry, containers  # noqa: E402
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
 
 STATES = ("correct", "wrong", "uncertain")
 NAMES = {("wrong", "correct"): "repair", ("wrong", "uncertain"): "containment",
@@ -76,8 +77,16 @@ def main():
     ap.add_argument("--phase2", required=True)
     ap.add_argument("--runs", nargs="+", required=True)
     ap.add_argument("--out", required=True)
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     P = a.phase2
+    G = a3_engine_config.guard("mt_p21_eval", a)
+    opened = {}
+    for r in a.runs:
+        d = r.split("=")[1]
+        d = d if os.path.isabs(d) else os.path.join(P, d)
+        opened[d] = G.open(d)
+    G.ready()
     key = json.load(open(os.path.join(P, "readers", "key.json")))
     S = json.load(open(os.path.join(P, "samples", "samples.json")))
     base = json.load(open(os.path.join(P, "base", "mt-base.json")))
@@ -111,8 +120,8 @@ def main():
 
     def state(rdir, d):
         if (rdir, d) not in cache:
-            f = os.path.join(rdir, "states", d + ".jsonl")
-            cache[(rdir, d)] = {u["address"]: u for u in map(json.loads, open(f))} if os.path.exists(f) else None
+            run = opened[rdir]
+            cache[(rdir, d)] = run.state(d) if run.has_state(d) else None
         return cache[(rdir, d)]
 
     def judge(rdir, k):
@@ -175,7 +184,7 @@ def main():
                 dd = sum(1 for u in st.values() if u["state"] not in ("repealed", "absent", "never_commenced")
                          and u["determined"])
                 R["determination_" + d] = {"live_units": n, "determined": dd, "share": round(dd / n, 4) if n else None}
-        cf = glob.glob(os.path.join(rdir, "census*.json"))
+        cf = opened[rdir].glob("census*.json")
         if cf:
             c = json.load(open(cf[0]))
             R["census"] = c.get("summary") or {k: v for k, v in c.items() if isinstance(v, (int, float, dict))}
@@ -194,7 +203,7 @@ def main():
     rep["completeness"] = {"conditional_from": {"2019/100": "2020-01-01", "2022/1": "2022-06-01",
                                                 "2026/120": FINAL, "2026/142": FINAL},
                            "note": "local determination is relative to the available corpus; unchanged by any correction"}
-    json.dump(rep, open(a.out, "w"), ensure_ascii=False, indent=1)
+    G.dump(rep, a.out, ensure_ascii=False, indent=1)
     for n, R in rep["runs"].items():
         t = R.get("transitions_U", {})
         print(n, "U changed:", {k: R["U_changed"][k] for k in ("determined", "wrong", "hajek", "upper95")},

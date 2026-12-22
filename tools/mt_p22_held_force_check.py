@@ -54,20 +54,19 @@ def date_of(e):
     return e.get("effective") or e.get("promulgated")
 
 
-def check(run):
-    evs = [json.loads(x) for x in open(os.path.join(run, "events.jsonl"), encoding="utf-8")]
+def check(run, R):
+    """run: the run as named; R: the Run the validator accepted (a3_engine_config)"""
+    evs = R.events()
     held = [e for e in evs if e["op"] in LIFE_OPS and (not e.get("certain") or not e.get("effective"))
             and (e.get("inventory") or {}).get("class") not in ("transitional", "reference")]
     certain = [e for e in evs if e["op"] in LIFE_OPS and e.get("certain") and e.get("effective")]
-    sd = os.path.join(run, "states")
-    dates = sorted(f[:-6] for f in os.listdir(sd) if f.endswith(".jsonl") and not f.endswith(".changes.jsonl"))
-    applied = {d: set(json.load(open(os.path.join(sd, d + ".applied.json")))) if
-               os.path.exists(os.path.join(sd, d + ".applied.json")) else set() for d in dates}
+    dates = R.state_dates()
+    applied = {d: set(R.applied(d)) if R.has_state(d, "applied") else set() for d in dates}
     res = {"run": run, "held_events": len(held), "unit_dates": 0, "undetermined": 0, "settled_later": 0,
            "violations": []}
     states = {}
     for d in dates:
-        states[d] = {u["address"]: u for u in map(json.loads, open(os.path.join(sd, d + ".jsonl"), encoding="utf-8"))}
+        states[d] = R.state(d)
     for e in held:
         d0 = date_of(e)
         if not d0:
@@ -93,21 +92,20 @@ def check(run):
 
 def self_test():
     with tempfile.TemporaryDirectory() as d:
-        os.makedirs(os.path.join(d, "states"))
+        G = a3_engine_config.guard("mt_p22_held_force_check self-test", a3_engine_config.fixture_args())
         evs = [{"id": "h", "op": "COMMENCE", "target": "§ 2", "certain": False, "effective": "2020-01-02"},
                {"id": "x", "op": "COMMENCE", "target": "§ 3", "certain": True, "effective": "2020-01-02"}]
-        open(os.path.join(d, "events.jsonl"), "w").write("".join(json.dumps(e) + "\n" for e in evs))
 
-        def write(day, lines):
-            open(os.path.join(d, "states", day + ".jsonl"), "w").write("".join(json.dumps(x) + "\n" for x in lines))
-            json.dump(["x"], open(os.path.join(d, "states", day + ".applied.json"), "w"))
+        def mk(name, d2):
+            r = a3_engine_config.make_run(os.path.join(d, name), events=evs, units={
+                "2020-01-01": [dict(x, in_force_determined=True) for x in good], "2020-01-02": d2},
+                applied={"2020-01-01": ["x"], "2020-01-02": ["x"]})
+            return r, G.open(r)
         good = [{"address": "§ 2", "in_force_determined": False}, {"address": "§ 2 (1)", "in_force_determined": False},
                 {"address": "§ 3", "in_force_determined": True}]
-        write("2020-01-01", [dict(x, in_force_determined=True) for x in good])
-        write("2020-01-02", good)
-        ok = check(d)["violations"] == [] and check(d)["undetermined"] == 2
-        write("2020-01-02", [good[0], dict(good[1], in_force_determined=True), good[2]])
-        r = check(d)
+        r1 = mk("r1", good)
+        ok = check(*r1)["violations"] == [] and check(*r1)["undetermined"] == 2
+        r = check(*mk("r2", [good[0], dict(good[1], in_force_determined=True), good[2]]))
         ok &= len(r["violations"]) == 1 and r["violations"][0]["address"] == "§ 2 (1)"
     print("mt_p22_held_force_check self-test:", "passed" if ok else "FAILED")
     return ok
@@ -118,16 +116,19 @@ def main():
     ap.add_argument("--run", action="append", default=[])
     ap.add_argument("--out")
     ap.add_argument("--self-test", action="store_true")
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     if a.self_test:
         sys.exit(0 if self_test() else 1)
-    a3_engine_config.guard_runs("mt_p22_held_force_check", *a.run)
-    out = [check(r) for r in a.run]
+    G = a3_engine_config.guard("mt_p22_held_force_check", a)
+    runs = [(r, G.open(r)) for r in a.run]
+    G.ready()
+    out = [check(r, R) for r, R in runs]
     for r in out:
         print(os.path.basename(r["run"].rstrip("/")), json.dumps({k: (len(v) if isinstance(v, list) else v)
                                                                  for k, v in r.items() if k != "run"}))
     if a.out:
-        json.dump(out, open(a.out, "w"), indent=1)
+        G.dump(out, a.out, indent=1)
     sys.exit(1 if any(r["violations"] for r in out) else 0)
 
 

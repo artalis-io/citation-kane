@@ -31,6 +31,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
 AUTO, LEDGER, CENSUS, APPLY = ("tools/mt_reconstruct_auto.py", "tools/mt_ledger_records.py",
                                "tools/mt_scope_census.py", "src/apply/apply.c")
 
@@ -99,12 +101,12 @@ def paths(ev):
         "mt_view": ev / "a2c6/devq/views/mk/instruments/2012-002/01.txt",
         "base": ev / "a3/phase2/base/mt-base.json",
         "dates": ev / "a3/phase2/dates.txt",
-        "registered_C": ev / "a3/phase2/modes/C/events.jsonl",
+        "registered_C": Path(a3_engine_config.layout(str(ev / "a3/phase2/modes/C")).events),
     }
 
 
 def driver(tree, mode, p, out, typed=True):
-    ev = out / "events.jsonl"
+    ev = Path(a3_engine_config.layout(str(out)).events)
     if mode == "C":
         cmd = [sys.executable, "-I", str(tree / LEDGER), "--ledger", str(p["ledger"]), "--index", str(p["index"]),
                "--lexicon", str(p["lexicon"])]
@@ -126,7 +128,7 @@ def engine(tree, cc, out):
 
 
 def census(tree, exe, events, mode, p, out):
-    st = out / "states"
+    st = Path(a3_engine_config.layout(str(out)).states)
     r = run([str(exe), "--base", str(p["base"]), "--events", str(events), "--out", str(st),
              "--dates", str(p["dates"])])
     if r.returncode:
@@ -146,8 +148,13 @@ def main():
     ap.add_argument("--eval", required=True, help="the eval data directory (Phase 2 inputs)")
     ap.add_argument("--cc", default=os.environ.get("CC", "cc"))
     ap.add_argument("--only")
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     p = paths(Path(os.path.expanduser(a.eval)))
+    # the registered mode C events are a run's: read through the run validator
+    G = a3_engine_config.guard("mt_scope_mutants", a)
+    p["registered_C"] = Path(G.open_events(str(p["registered_C"])).events_path)
+    G.ready()
     results, bad = [], 0
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)

@@ -65,7 +65,6 @@ Python standard library only.
 """
 import argparse
 import bisect
-import glob
 import hashlib
 import json
 import os
@@ -351,13 +350,14 @@ ABBR_RE = re.compile(r"(?<![\w.])(?:A|Az|a|az)\s+([A-ZÁÉÍÓÖŐÚÜŰ][\w\-]*
 # ---- the run ----------------------------------------------------------------------------------
 
 class Run:
-    """A reconstruction run: the driver's events and manifest, the engine's states."""
+    """A reconstruction run: the driver's events and manifest, the engine's states (v: the Run the
+    run validator accepted, tools/a3_engine_config.py)."""
 
-    def __init__(self, d):
-        self.dir = d
-        self.events = [json.loads(line) for line in open(os.path.join(d, "events.jsonl"), encoding="utf-8")]
-        man = os.path.join(d, "driver.json")
-        self.driver = json.load(open(man)) if os.path.exists(man) else {}
+    def __init__(self, v):
+        self.v = v
+        self.dir = v.path
+        self.events = v.events()
+        self.driver = v.json("driver.json") if v.has_file("driver.json") else {}
         self.by_record, self.guard_by_span, self.by_id = {}, {}, {}
         for e in self.events:
             self.by_id[e["id"]] = e
@@ -368,18 +368,16 @@ class Run:
                 if b["code"] in ("completeness_unextracted", "completeness_partial"):
                     ev = b["evidence"]
                     self.guard_by_span[(ev["file"], tuple(ev["span"]))] = e
-        sd = os.path.join(d, "states")
-        self.dates = sorted(os.path.basename(p)[:-len(".applied.json")] for p in glob.glob(os.path.join(sd, "*.applied.json")))
+        self.dates = v.dates()
         self.applied = {}
         for dt in self.dates:
-            self.applied[dt] = set(json.load(open(os.path.join(sd, dt + ".applied.json"))))
+            self.applied[dt] = set(v.applied(dt))
         self._states = {}
 
     def state(self, dt):
         if dt not in self._states:
             units = {}
-            for line in open(os.path.join(self.dir, "states", dt + ".jsonl"), encoding="utf-8"):
-                u = json.loads(line)
+            for u in self.v.units(dt):
                 units[u["address"]] = u
             self._states[dt] = units
         return self._states[dt]
@@ -686,8 +684,7 @@ def cmd_check(a):
     h0 = sha(rec)
     s0 = sha(guard_path(a.supplement)) if a.supplement else None
     corpus = Corpus(a.index)
-    a3_engine_config.guard_runs("a3_conservation", a.run)
-    run = Run(a.run)
+    run = Run(a.vrun)
     rows, insrows, partial, excluded = check(rec, a.supplement, corpus, run, a.strict_partial)
     if sha(rec) != h0 or (a.supplement and sha(a.supplement) != s0):
         sys.exit("conservation: a frozen records file changed while it was read")
@@ -696,15 +693,14 @@ def cmd_check(a):
            "inputs": {"records": {"path": rec, "sha256": h0},
                       **({"supplement": {"path": os.path.realpath(a.supplement), "sha256": s0}} if a.supplement else {}),
                       "index": {"path": corpus.index, "sha256": sha(corpus.index)},
-                      "events": {"path": os.path.join(os.path.realpath(a.run), "events.jsonl"),
-                                 "sha256": sha(os.path.join(a.run, "events.jsonl"))},
+                      "events": {"path": run.v.events_path, "sha256": sha(run.v.events_path)},
                       "tool": {"path": os.path.abspath(__file__), "sha256": sha(os.path.abspath(__file__))}},
            "summary": summ, "partial": partial,
            "unaccounted": [r for r in rows + insrows if r["fate"] == "unaccounted"],
            "relevance_unresolved": [r for r in rows if r["fate"] == "relevance_unresolved"],
            "irrelevant": [r for r in rows if r["fate"] == "irrelevant"],
            "rows": [r for r in rows if r["fate"] not in ("irrelevant", "relevance_unresolved")], "instructions": insrows}
-    json.dump(out, open(a.out, "w"), indent=1, ensure_ascii=False)
+    a.G.dump(out, a.out, indent=1, ensure_ascii=False)
     print(json.dumps({"mode": a.mode, "run": a.run, "unaccounted": summ["unaccounted"],
                       "relevance_unresolved": summ["relevance_unresolved"],
                       "table": summ["by_class_stage_fate"]}, ensure_ascii=False))
@@ -860,7 +856,8 @@ class Synth:
         """The driver and the engine on the synthetic corpus: a run directory."""
         self.flush()
         d = os.path.join(self.root, name)
-        os.makedirs(os.path.join(d, "states"))
+        L = a3_engine_config.layout(d)
+        os.makedirs(L.states)
         base = os.path.join(self.root, "base.txt")
         if not os.path.exists(base):
             with open(base, "w", encoding="utf-8", newline="") as fh:
@@ -873,19 +870,21 @@ class Synth:
         sup = ["--supplement", os.path.join(self.root, "supplement.jsonl")] if self.supplement and "--supplement" in flags else []
         cmd = [sys.executable, "-I", os.path.join(HERE, "mt_reconstruct_auto.py"), "--records",
                os.path.join(self.root, "records.jsonl"), "--index", os.path.join(self.vdir, "index.jsonl"),
-               "--mt-view", os.path.join(self.vdir, "2012-002/01.txt"), "--out", os.path.join(d, "events.jsonl"),
+               "--mt-view", os.path.join(self.vdir, "2012-002/01.txt"), "--out", L.events,
                "--manifest", os.path.join(d, "driver.json"), "--types", "typed"] + sup + \
               [x for x in flags if x != "--supplement"]
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
-        subprocess.run([engine, "--base", bj, "--events", os.path.join(d, "events.jsonl"), "--out",
-                        os.path.join(d, "states"), "--dates", os.path.join(self.root, "dates.txt")],
+        subprocess.run([engine, "--base", bj, "--events", L.events, "--out",
+                        L.states, "--dates", os.path.join(self.root, "dates.txt")],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return d
+        # the synthetic run, read back through the validator's witness check
+        return a3_engine_config.guard("a3_conservation self-test", a3_engine_config.fixture_args()).open_states(
+            L.states, L.events, engine=a3_engine_config.engine_config(engine), unsealed=True)
 
     def check(self, d, strict=False):
         corpus = Corpus(os.path.join(self.vdir, "index.jsonl"))
         sup = os.path.join(self.root, "supplement.jsonl") if self.supplement else None
-        rows, insrows, partial, excluded = check(os.path.join(self.root, "records.jsonl"), sup, corpus, Run(d), strict)
+        rows, insrows, partial, excluded = check(os.path.join(self.root, "records.jsonl"), sup, corpus, Run(d), strict)  # d: a Run
         return rows, insrows, partial, excluded
 
 
@@ -1027,9 +1026,9 @@ def guard_tests(engine):
                  level="structurally_verified", carrier="(f)")
         s.flush()
         d = s.run(engine, "guard", ["--guard"])
-        man = json.load(open(os.path.join(d, "driver.json")))
+        man = d.json("driver.json")
         census = {(r["instrument"], r["provision"]): r for r in man["guard"]["census"]}
-        evs = {e["id"]: e for e in (json.loads(x) for x in open(os.path.join(d, "events.jsonl"), encoding="utf-8"))}
+        evs = {e["id"]: e for e in d.events()}
         guard_ev = {e["blockers"][0]["evidence"]["provision"]: e for e in evs.values()
                     if e["blockers"] and e["blockers"][0]["code"].startswith("completeness")}
         run = Run(d)
@@ -1056,7 +1055,7 @@ def guard_tests(engine):
         # (c) flagged: the pipeline's inventory reports the missing obligation
         s.records[1]["inventory"] = {"missing": 1, "obligations": 2, "result": 3, "surplus": 0, "why": 0}
         d2 = s.run(engine, "guard-partial", ["--guard", "--guard-partial"])
-        evs2 = [json.loads(x) for x in open(os.path.join(d2, "events.jsonl"), encoding="utf-8")]
+        evs2 = d2.events()
         res["c_partial_flagged_with_guard_partial"] = any(
             e["blockers"] and e["blockers"][0]["code"] == "completeness_partial" and
             e["blockers"][0]["evidence"]["provision"] == "s:3" for e in evs2)
@@ -1099,12 +1098,16 @@ def main():
     c.add_argument("--mode", required=True, choices=("A", "B"))
     c.add_argument("--out", required=True)
     c.add_argument("--strict-partial", action="store_true")
+    a3_engine_config.add_legacy_argument(c)
     s = sub.add_parser("scan")
     s.add_argument("--index", required=True)
     s.add_argument("--census", required=True)
     s.add_argument("--out", required=True)
     a = ap.parse_args()
     if a.cmd == "check":
+        a.G = a3_engine_config.guard("a3_conservation", a)
+        a.vrun = a.G.open(a.run)
+        a.G.ready()
         sys.exit(cmd_check(a))
     cmd_scan(a)
 

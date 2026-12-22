@@ -1062,13 +1062,14 @@ def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None, ann
     return events, annotations, extra
 
 
-def primary_check(events, specs):
+def primary_check(events, specs, G):
     """--primary: refuse the ledger payloads the primary evidence contradicts (in place). Returns the
-    manifest's record: inputs, summary and the refused events with their evidence."""
+    manifest's record: inputs, summary and the refused events with their evidence. The primary
+    evidence is runs' events, read through the run validator (G, tools/a3_engine_config.py)."""
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import mt_ledger_primary as lp
-    pri, inputs = lp.load_primaries(specs)
+    pri, inputs = lp.load_primaries(specs, G)
     res = lp.check(events, pri)
     refused = lp.refuse(events, res)
     summ = lp.summary(events, res)
@@ -1335,24 +1336,27 @@ def self_test():
     assert ev[1]["provenance"]["conversion"]["type"] == "ANNUL_TEXT"
     # --primary: a payload the primary evidence contradicts is refused, a consistent one kept
     with tempfile.TemporaryDirectory() as td:
-        pe = os.path.join(td, "a.jsonl")
-        with open(pe, "w", encoding="utf-8") as f:
-            f.write(json.dumps({"id": "a1", "op": "REENACT", "instrument": "TV/2018/117", "targets": ["§ 128"],
-                                "new": "128. § (1) Egy. (2) Kettő.", "old": None, "certain": True,
-                                "provenance": {"carrier": "TV/2018/117 § 95"}}, ensure_ascii=False) + "\n")
+        import a3_engine_config
+        G = a3_engine_config.guard("mt_ledger_records self-test", a3_engine_config.fixture_args())
+        pr = a3_engine_config.make_run(os.path.join(td, "a"), events=[
+            {"id": "a1", "op": "REENACT", "instrument": "TV/2018/117", "targets": ["§ 128"],
+             "new": "128. § (1) Egy. (2) Kettő.", "old": None, "certain": True,
+             "provenance": {"carrier": "TV/2018/117 § 95"}}])
+        pe = G.open(pr).events_path
         evs = [{"id": "ledger:203", "op": "REENACT", "instrument": "TV/2018/117", "target": "§ 128",
                 "new": "128. § (1) Egy.", "old": None, "certain": True, "blockers": [],
                 "provenance": {"ledger": "ledger:203", "carrier": "95. §"}},
                {"id": "ledger:204", "op": "REENACT", "instrument": "TV/2018/117", "target": "§ 128",
                 "new": "128. § (1) Egy. (2) Kettő.", "old": None, "certain": True, "blockers": [],
                 "provenance": {"ledger": "ledger:204", "carrier": "95. §"}}]
-        pc = primary_check(evs, ["A=" + pe])
+        pc = primary_check(evs, ["A=" + pe], G)
         assert [r["event"] for r in pc["refused"]] == ["ledger:203"], pc
         assert evs[0]["certain"] is False and evs[0]["blockers"][0]["code"] == "payload_contradicted"
         assert evs[1]["certain"] is True and evs[1]["blockers"] == []
-        for bad in (["A=" + os.path.join(td, "missing.jsonl")], ["A" + pe]):
+        nr = a3_engine_config.make_run(os.path.join(td, "n"), variant="no-configuration")
+        for bad in (["A=" + os.path.join(td, "missing.jsonl")], ["A" + pe], ["A=" + a3_engine_config.layout(nr).events]):
             try:
-                primary_check(evs, bad)
+                primary_check(evs, bad, G)
             except SystemExit:
                 pass
             else:
@@ -1397,10 +1401,19 @@ def main():
     ap.add_argument("--primary", action="append", default=[], metavar="STREAM=EVENTS",
                     help="refuse every ledger payload the primary evidence (mode A/B pre-engine events) "
                          "contradicts (tools/mt_ledger_primary.py; A3 Phase 2.3)")
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import a3_engine_config
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     if a.self_test:
         self_test()
         return
+    # the primary evidence is runs' events: validated before anything is read (docs/a3/mt-p23-guard.md)
+    a.G = a3_engine_config.guard("mt_ledger_records", a)
+    for s in a.primary:
+        a.G.open_events(s.split("=", 1)[-1])
+    a.G.ready()
     if not (a.ledger and a.index and a.lexicon and a.out and a.manifest):
         ap.error("--ledger, --index, --lexicon, --out and --manifest are required")
     if a.instruction in ("independent", "provision") and not a.base:
@@ -1440,7 +1453,11 @@ def main():
                               "targets": ts, "new": e.get("new"), "promulgated": e.get("promulgated")})
         regime = mt_commencement.read(a.index, cands)
         events = mt_commencement.events(regime, idx["TV/2012/1"]["date"]) + events[1:]
-    pcheck = primary_check(events, a.primary) if a.primary else None
+    pcheck = primary_check(events, a.primary, a.G) if a.primary else None
+    if pcheck is not None and not a.G.qualified:  # legacy primary evidence: the run built is marked
+        pcheck["qualification"] = a.G.qualification()
+        a.G.dump({"label": a3_engine_config.LEGACY_LABEL, "tool": "mt_ledger_records"},
+                 os.path.join(os.path.dirname(os.path.abspath(a.out)), a3_engine_config.LEGACY_MARK))
     with open(a.out, "w", encoding="utf-8") as f:
         for e in events:
             f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
@@ -1477,7 +1494,7 @@ def main():
                                           "corrections": len(e["corrections"]),
                                           "unconfirmed": len(e["unconfirmed"])}
                                      for vf, e in sorted(fid["views"].items())}}
-    json.dump(man, open(a.manifest, "w"), indent=1, ensure_ascii=False)
+    json.dump(a.G.labelled(man), open(a.manifest, "w"), indent=1, ensure_ascii=False)
     print(json.dumps(man["output"]))
 
 

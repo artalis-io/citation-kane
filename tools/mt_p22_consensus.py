@@ -44,6 +44,13 @@ configuration record must be valid (line evidence only with the date context), o
 equal to the replaying engine's; every replay's record must equal it. Otherwise the tool refuses
 before replaying (exit 3: lines without the date context; exit 4: missing or mismatched record).
 The output states carry the plain run's record.
+
+**Run validation** (docs/a3/mt-p23-guard.md): the plain run is read only through the run validator
+(tools/a3_engine_config.py): a sealed run whose configuration is present, consistent and current,
+made by this engine binary (exit 3, 4 or 5 otherwise). Under --legacy-run REASON a refused plain
+run is admitted for historical reproduction: the output then carries no configuration record but a
+legacy marker, which every validator refuses, and consensus.json is labelled "legacy, not
+qualified".
 """
 import argparse
 import collections
@@ -187,7 +194,8 @@ def value(line):
 def run_engine(engine, base, events, dates, plain, cfg=None):
     """an engine run on a base, kept as its difference from the plain run: ({date: {address:
     line}} for the lines whose value differs, the applied events at the last date, event ->
-    refusal codes at the last date, the applied events by date)"""
+    refusal codes at the last date, the applied events by date). cfg: (G, the plain run's record),
+    every replay is read back through the validator's witness check."""
     d = tempfile.mkdtemp(prefix="cik-p22c-")
     try:
         bp = os.path.join(d, "base.json")
@@ -196,26 +204,25 @@ def run_engine(engine, base, events, dates, plain, cfg=None):
                             "--dates", dates], capture_output=True)
         if r.returncode:
             raise RuntimeError(r.stderr.decode("utf-8", "replace"))
-        if cfg is not None:  # each replay is configured as the witness was
-            a3_engine_config.check_witness(os.path.join(d, "s"), expect={
-                k: cfg[k] for k in ("date_context", "line_evidence")})
+        G, rec = cfg
+        # each replay is configured as the witness was
+        R = G.open_states(os.path.join(d, "s"), events, expect=None if rec is None else {
+            k: rec[k] for k in ("date_context", "line_evidence")}, unsealed=True)
         diff, last = {}, None
-        for x in sorted(os.listdir(os.path.join(d, "s"))):
-            if x.endswith(".jsonl") and not x.endswith(".changes.jsonl"):
-                dt = x[:-6]
-                P = plain[dt]
-                dd = {}
-                for u in map(json.loads, open(os.path.join(d, "s", x), encoding="utf-8")):
-                    q = P.get(u["address"])
-                    if q is None or value(q) != value(u):
-                        dd[u["address"]] = u
-                    if dt == max(plain):
-                        last = last if last is not None else collections.defaultdict(set)
-                        for b in u["blockers"]:
-                            if b["code"] == "refused":
-                                last[b["event"]].add(b["refusal"])
-                diff[dt] = dd
-        by_date = {dt: json.load(open(os.path.join(d, "s", dt + ".applied.json"))) for dt in plain}
+        for dt in R.state_dates():
+            P = plain[dt]
+            dd = {}
+            for u in R.units(dt):
+                q = P.get(u["address"])
+                if q is None or value(q) != value(u):
+                    dd[u["address"]] = u
+                if dt == max(plain):
+                    last = last if last is not None else collections.defaultdict(set)
+                    for b in u["blockers"]:
+                        if b["code"] == "refused":
+                            last[b["event"]].add(b["refusal"])
+            diff[dt] = dd
+        by_date = {dt: R.applied(dt) for dt in plain}
         return diff, set(by_date[max(plain)]), dict(last or {}), by_date
     finally:
         shutil.rmtree(d)
@@ -337,20 +344,19 @@ def main():
     ap.add_argument("--index")
     ap.add_argument("--without", action="append", default=[], choices=CONSTRAINTS)
     ap.add_argument("--jobs", type=int, default=4)
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     for p in (a.run, a.engine, a.dates, a.out):
         guard(p)
-    base = json.load(open(os.path.join(a.run, "base.json")))
-    evp = os.path.join(a.run, "events.jsonl")
-    try:
-        cfg = a3_engine_config.check_witness(os.path.join(a.run, "states"), events=evp,
-                                             engine=a3_engine_config.engine_config(a.engine))
-    except (a3_engine_config.ConfigRefused, a3_engine_config.WitnessRefused) as e:
-        a3_engine_config.refuse(e, "mt_p22_consensus")
-    events = {e["id"]: e for e in map(json.loads, open(evp, encoding="utf-8"))}
+    G = a3_engine_config.guard("mt_p22_consensus", a)
+    PR = G.open(a.run, engine=a.engine)
+    G.ready()
+    cfg = (G, PR.record)
+    base = PR.json("base.json")
+    evp = PR.events_path
+    events = {e["id"]: e for e in PR.events()}
     dates = [x.strip() for x in open(a.dates) if x.strip()]
-    plain = {d: {u["address"]: u for u in map(json.loads, open(os.path.join(a.run, "states", d + ".jsonl"), encoding="utf-8"))}
-             for d in dates}
+    plain = {d: PR.state(d) for d in dates}
     comps = components(base)
     typo = None
     if a.calibration:
@@ -363,12 +369,9 @@ def main():
         for it in c["interpretations"]:
             jobs[(c["id"], it)] = ex.submit(run_engine, a.engine, resolve(base, [(c, it)]), evp, a.dates, plain,
                                             cfg)
-    try:
-        runs = {k: f.result() for k, f in jobs.items()}
-    except (a3_engine_config.ConfigRefused, a3_engine_config.WitnessRefused) as e:
-        a3_engine_config.refuse(e, "mt_p22_consensus")
+    runs = {k: f.result() for k, f in jobs.items()}
     report = {"version": "cik-a3-p22-consensus/1", "run": a.run, "without": a.without, "bound": BOUND,
-              "inputs": {"base": sha(os.path.join(a.run, "base.json")), "events": sha(evp),
+              "inputs": {"base": sha(PR.file("base.json")), "events": sha(evp),
                          "engine": sha(a.engine)}, "components": [], "violations": [], "determined": []}
     # soundness: a unit-date determined in the plain run keeps its value in every run
     for c in comps:
@@ -453,9 +456,10 @@ def main():
         if extra:
             report["violations"].append({"control": x, "unit_dates": [list(k) for k in extra[:20]]})
     # output states: the plain run with the consensus lines
-    os.makedirs(os.path.join(a.out, "states"), exist_ok=True)
+    OUT = a3_engine_config.layout(a.out)
+    os.makedirs(OUT.states, exist_ok=True)
     for d in dates:
-        with open(os.path.join(a.out, "states", d + ".jsonl"), "w", encoding="utf-8") as f:
+        with open(OUT.state_path(d), "w", encoding="utf-8") as f:
             for ad, u in plain[d].items():
                 if (d, ad) in decided:
                     line, r = decided[(d, ad)]
@@ -467,7 +471,7 @@ def main():
                 f.write(json.dumps(u, ensure_ascii=False, separators=(",", ":")) + "\n")
         # provenance: the events applied, at this date, in every admissible run of a component
         # that determined a unit-date here, after the plain run's
-        A = list(json.load(open(os.path.join(a.run, "states", d + ".applied.json"))))
+        A = list(PR.applied(d))
         seen = set(A)
         cids = sorted({r["components"][0] for (dd, _), (_, r) in decided.items() if dd == d})
         for cid in cids:
@@ -479,17 +483,18 @@ def main():
             seen |= set(add)
             if add:
                 report.setdefault("applied_by_consensus", {}).setdefault(d, []).extend(add)
-        json.dump(A, open(os.path.join(a.out, "states", d + ".applied.json"), "w"))
-        src = os.path.join(a.run, "states", d + ".changes.jsonl")
-        if os.path.exists(src):
-            shutil.copy(src, os.path.join(a.out, "states", d + ".changes.jsonl"))
-    for x in ("base.json", "events.jsonl", "payloads.jsonl"):
-        if os.path.exists(os.path.join(a.run, x)):
-            shutil.copy(os.path.join(a.run, x), os.path.join(a.out, x))
-    if cfg is not None:  # the states' configuration: the plain run's
-        shutil.copy(os.path.join(a.run, "states", a3_engine_config.RECORD),
-                    os.path.join(a.out, "states", a3_engine_config.RECORD))
-    json.dump(report, open(os.path.join(a.out, "consensus.json"), "w"), indent=1, ensure_ascii=False)
+        json.dump(A, open(OUT.state_path(d, "applied"), "w"))  # run-guard: engine output
+        if PR.has_state(d, "changes"):
+            shutil.copy(PR.state_path(d, "changes"), OUT.state_path(d, "changes"))
+    for x in ("base.json", "payloads.jsonl"):
+        if PR.has_file(x):
+            shutil.copy(PR.file(x), os.path.join(a.out, x))
+    shutil.copy(PR.events_path, OUT.events)
+    if G.qualified:  # the states' configuration: the plain run's
+        shutil.copy(PR.record_path, OUT.record)
+    else:  # legacy mode: no configuration record, a marker every validator refuses
+        G.dump({"label": a3_engine_config.LEGACY_LABEL}, os.path.join(a.out, a3_engine_config.LEGACY_MARK))
+    G.dump(report, os.path.join(a.out, "consensus.json"), indent=1, ensure_ascii=False)
     print(json.dumps({"components": len(comps), "determined_unit_dates": len(report["determined"]),
                       "violations": len(report["violations"]),
                       "results": collections.Counter(r["result"].split(":")[0] if r["result"].startswith("refused")

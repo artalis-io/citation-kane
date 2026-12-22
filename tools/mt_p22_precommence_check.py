@@ -34,14 +34,13 @@ import a3_engine_config  # noqa: E402  (docs/a3/mt-p23-cfg.md)
 LIVE = ("awaiting", "in_force")
 
 
-def check(run):
+def check(run, R):
+    """run: the run as named; R: the Run the validator accepted (a3_engine_config)"""
     evs = {}
-    for line in open(os.path.join(run, "events.jsonl"), encoding="utf-8"):
-        e = json.loads(line)
+    for e in R.events():
         evs[e["id"]] = e
-    sd = os.path.join(run, "states")
-    dates = sorted(f[:-6] for f in os.listdir(sd) if f.endswith(".jsonl") and not f.endswith(".changes.jsonl"))
-    changes = [json.loads(x) for x in open(os.path.join(sd, dates[-1] + ".changes.jsonl"), encoding="utf-8")]
+    dates = R.state_dates()
+    changes = R.changes(dates[-1])
     res = {"run": run, "pre_changes": 0, "resurrections_checked": 0, "unresolved_reached": 0,
            "pre_units": {}, "violations": []}
     pre_units = set()
@@ -56,8 +55,7 @@ def check(run):
             res["resurrections_checked"] += 1
             if e.get("pre_commencement") or e.get("op") not in ("INSERT", "REENACT") or not e.get("certain"):
                 res["violations"].append({"check": 2, **c})
-    states = {d: {u["address"]: u for u in map(json.loads, open(os.path.join(sd, d + ".jsonl"), encoding="utf-8"))}
-              for d in dates}
+    states = {d: R.state(d) for d in dates}
     for a in sorted(pre_units):
         lines = [(d, states[d].get(a)) for d in dates]
         # its commencement: the engine's first change of the unit into force
@@ -82,26 +80,25 @@ def check(run):
 def self_test():
     ok = True
     with tempfile.TemporaryDirectory() as d:
-        os.makedirs(os.path.join(d, "states"))
+        G = a3_engine_config.guard("mt_p22_precommence_check self-test", a3_engine_config.fixture_args())
         evs = [{"id": "p", "op": "REPLACE_TEXT", "pre_commencement": True, "certain": True, "effective": "2020-01-02"},
                {"id": "c", "op": "COMMENCE", "certain": True, "effective": "2020-01-04"}]
-        open(os.path.join(d, "events.jsonl"), "w").write("".join(json.dumps(e) + "\n" for e in evs))
         ch = [{"address": "§ 2", "event": "p", "date": "2020-01-02", "from": "awaiting", "to": "awaiting"},
               {"address": "§ 2", "event": "c", "date": "2020-01-04", "from": "awaiting", "to": "in_force"}]
+        n = [0]
 
         def write(chs, mid="not_yet"):
-            for day, st, inf in (("2020-01-03", "awaiting", mid), ("2020-01-04", "in_force", "in_force")):
-                open(os.path.join(d, "states", day + ".jsonl"), "w").write(json.dumps(
-                    {"address": "§ 2", "state": st, "in_force": inf, "in_force_determined": True, "blockers": []}) + "\n")
-                open(os.path.join(d, "states", day + ".changes.jsonl"), "w").write("".join(json.dumps(c) + "\n" for c in chs))
-        write(ch)
-        ok &= check(d)["violations"] == []
-        write([dict(ch[0], to="in_force")] + ch[1:])
-        ok &= [v["check"] for v in check(d)["violations"]] == [1]
-        write(ch + [{"address": "§ 2", "event": "p", "date": "2020-01-05", "from": "repealed", "to": "awaiting"}])
-        ok &= 2 in [v["check"] for v in check(d)["violations"]]
-        write(ch, mid="in_force")
-        ok &= 4 in [v["check"] for v in check(d)["violations"]]
+            n[0] += 1
+            days = (("2020-01-03", "awaiting", mid), ("2020-01-04", "in_force", "in_force"))
+            r = a3_engine_config.make_run(os.path.join(d, f"r{n[0]}"), events=evs, units={
+                day: [{"address": "§ 2", "state": st, "in_force": inf, "in_force_determined": True, "blockers": []}]
+                for day, st, inf in days}, changes={day: chs for day, _, _ in days})
+            return r, G.open(r)
+        ok &= check(*write(ch))["violations"] == []
+        ok &= [v["check"] for v in check(*write([dict(ch[0], to="in_force")] + ch[1:]))["violations"]] == [1]
+        r = write(ch + [{"address": "§ 2", "event": "p", "date": "2020-01-05", "from": "repealed", "to": "awaiting"}])
+        ok &= 2 in [v["check"] for v in check(*r)["violations"]]
+        ok &= 4 in [v["check"] for v in check(*write(ch, mid="in_force"))["violations"]]
     print("mt_p22_precommence_check self-test:", "passed" if ok else "FAILED")
     return ok
 
@@ -111,16 +108,19 @@ def main():
     ap.add_argument("--run", action="append", default=[])
     ap.add_argument("--out")
     ap.add_argument("--self-test", action="store_true")
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     if a.self_test:
         sys.exit(0 if self_test() else 1)
-    a3_engine_config.guard_runs("mt_p22_precommence_check", *a.run)
-    out = [check(r) for r in a.run]
+    G = a3_engine_config.guard("mt_p22_precommence_check", a)
+    runs = [(r, G.open(r)) for r in a.run]
+    G.ready()
+    out = [check(r, R) for r, R in runs]
     for r in out:
         print(os.path.basename(r["run"].rstrip("/")), json.dumps({k: (len(v) if isinstance(v, (list, dict)) else v)
                                                                  for k, v in r.items() if k != "run"}))
     if a.out:
-        json.dump(out, open(a.out, "w"), indent=1, ensure_ascii=False)
+        G.dump(out, a.out, indent=1, ensure_ascii=False)
     sys.exit(1 if any(r["violations"] for r in out) else 0)
 
 

@@ -81,6 +81,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from mt_p21_mth_blockers import classes as mth_classes  # noqa: E402
 from mt_phase2_samples import MAIN, address, effective  # noqa: E402
 from mt_phase2_score import ancestry, containers, label_key, up  # noqa: E402
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
 
 LEDGER_V2 = "1a669e19153427dd8d0c27bd828391f5cee825768cfd39bf2fdffefee90d96ee"
 FORBIDDEN = ("/phase2/readers", "/phase2/score", "/p21/eval", "/eval-dev")
@@ -183,21 +184,20 @@ def ledger_ops(path, prom):
 
 
 class Run:
-    """one configuration's engine outputs"""
+    """one configuration's engine outputs (vrun: a run the validator accepted, a3_engine_config)"""
 
-    def __init__(self, d, name):
+    def __init__(self, vrun, name, G=None):
         self.name = name
-        self.d = d
+        self.v = vrun
+        self.G = G
+        self.d = vrun.path
         self.events = {}
-        for line in open(os.path.join(d, "events.jsonl"), encoding="utf-8"):
-            e = json.loads(line)
+        for e in vrun.events():
             self.events[e["id"]] = e
-        self.base = json.load(open(os.path.join(d, "base.json")))
+        self.base = vrun.json("base.json")
         self.payloads = {}
-        p = os.path.join(d, "payloads.jsonl")
-        if os.path.exists(p):
-            for line in open(p, encoding="utf-8"):
-                x = json.loads(line)
+        if vrun.has_file("payloads.jsonl"):
+            for x in vrun.jsonl("payloads.jsonl"):
                 self.payloads[x["id"]] = x
         self._states, self._applied = {}, {}
         self.index, self.views, self.mk, self.layout_dir, self.base_units = None, None, None, None, {}
@@ -205,13 +205,12 @@ class Run:
 
     def state(self, date):
         if date not in self._states:
-            self._states[date] = {u["address"]: u for u in map(json.loads, open(
-                os.path.join(self.d, "states", date + ".jsonl"), encoding="utf-8"))}
+            self._states[date] = self.v.state(date)
         return self._states[date]
 
     def applied(self, date):
         if date not in self._applied:
-            self._applied[date] = json.load(open(os.path.join(self.d, "states", date + ".applied.json")))
+            self._applied[date] = self.v.applied(date)
         return self._applied[date]
 
     def drop(self, date):
@@ -417,9 +416,13 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--mk", help="the gazette issues (mk/: pdf/ISSUE.pdf), for the layout constraint")
     ap.add_argument("--engine", help="amend-apply: validate the static closure by counterfactual runs")
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     for p in (a.runs, a.phase2, a.ledger, a.index, a.out):
         guard(p)
+    G = a3_engine_config.guard("mt_p22_own_breakdown", a)
+    vruns = {cfg: G.open(guard(os.path.join(a.runs, cfg)), engine=a.engine) for cfg in a.config}
+    G.ready()
     if sha(a.ledger) != LEDGER_V2:
         sys.exit("refused: --ledger is not ledger v2")
     os.makedirs(a.out, exist_ok=True)
@@ -454,14 +457,15 @@ def main():
               "workstreams": {k: sorted(v) for k, v in WORKSTREAMS.items()}, "configs": {}}
     detail = open(os.path.join(a.out, "unit-dates.jsonl"), "w", encoding="utf-8")
     for cfg in a.config:
-        run = Run(guard(os.path.join(a.runs, cfg)), cfg)
+        run = Run(vruns[cfg], cfg, G)
         run.index = {json.loads(x)["key"]: json.loads(x) for x in open(a.index, encoding="utf-8")}
         run.views = os.path.dirname(a.index)
         run.mk = a.mk
         run.layout_dir = os.path.join(a.out, "layout")
         run.base_units = {u["address"]: u for u in run.base["units"]}
-        for k in ("events.jsonl", "base.json", "payloads.jsonl"):
-            report["inputs"].setdefault("sha256", {})[f"{cfg}/{k}"] = sha(os.path.join(run.d, k))
+        for k in (a3_engine_config.EVENTS, "base.json", "payloads.jsonl"):
+            report["inputs"].setdefault("sha256", {})[f"{cfg}/{k}"] = sha(run.v.events_path if k == a3_engine_config.EVENTS
+                                                                           else run.v.file(k))
         R = {"by_date": {}, "aggregate": {}, "engine": {}}
         agg = {g: {"n": 0, "det": 0, "direct": [], "closure": []} for g in ("all", "changed")}
         root_dep = collections.defaultdict(lambda: collections.Counter())
@@ -514,11 +518,11 @@ def main():
                     preds[(d, u["unit"])] = ({rk for rk, _ in roots}, grps)
                     for rk, _ in roots:
                         root_dep[json.dumps(rk, ensure_ascii=False)][d] += 1
-                    detail.write(json.dumps({"config": cfg, "date": d, "unit": u["unit"], "changed": "changed" in grps,
-                                             "direct": sorted(dset), "closure": sorted(cset),
-                                             "routes": sorted({k for k, _ in direct}),
-                                             "roots": sorted(json.dumps(rk, ensure_ascii=False) for rk, _ in roots)},
-                                            ensure_ascii=False) + "\n")
+                    detail.write(G.dumps({"config": cfg, "date": d, "unit": u["unit"], "changed": "changed" in grps,
+                                          "direct": sorted(dset), "closure": sorted(cset),
+                                          "routes": sorted({k for k, _ in direct}),
+                                          "roots": sorted(json.dumps(rk, ensure_ascii=False) for rk, _ in roots)},
+                                         ensure_ascii=False) + "\n")
                 R["by_date"][d] = {g: summarise(per[g]["n"], per[g]["det"], per[g]["direct"], per[g]["closure"])
                                    for g in per}
                 for g in per:
@@ -575,8 +579,9 @@ def main():
                                for g in R["aggregate"]}), file=sys.stderr)
     detail.close()
     report["unit_dates_sha256"] = sha(os.path.join(a.out, "unit-dates.jsonl"))
-    json.dump(report, open(os.path.join(a.out, "breakdown.json"), "w"), indent=1, ensure_ascii=False)
-    open(os.path.join(a.out, "tables.md"), "w", encoding="utf-8").write(tables(report, os.path.join(a.out, "unit-dates.jsonl")))
+    G.dump(report, os.path.join(a.out, "breakdown.json"), indent=1, ensure_ascii=False)
+    open(os.path.join(a.out, "tables.md"), "w", encoding="utf-8").write(
+        G.text(tables(report, os.path.join(a.out, "unit-dates.jsonl"))))
 
 
 # ---- counterfactual validation of the static closure ----------------------------------------
@@ -631,11 +636,10 @@ def counterfactual(engine, run, dates, preds, grid_of):
             if own:
                 for u in b["units"]:
                     u["own"] = None
-            bp, ep = os.path.join(tmp, "base.json"), os.path.join(tmp, "events.jsonl")
+            bp, ep = os.path.join(tmp, "base.json"), a3_engine_config.layout(tmp).events
             json.dump(b, open(bp, "w"), ensure_ascii=False)
             with open(ep, "w", encoding="utf-8") as f:
-                for line in open(os.path.join(run.d, "events.jsonl"), encoding="utf-8"):
-                    e = json.loads(line)
+                for e in run.v.events():
                     if e["id"] in ids:
                         e = dict(e, certain=True, blockers=[])
                     f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
@@ -646,8 +650,11 @@ def counterfactual(engine, run, dates, preds, grid_of):
             if r.returncode:
                 raise RuntimeError(r.stderr.decode("utf-8", "replace"))
 
+            out_run = run.G.open_states(os.path.join(tmp, "s"), ep, engine=a3_engine_config.engine_config(engine),
+                                       unsealed=True)
+
             def st(d):
-                return {u["address"]: u for u in map(json.loads, open(os.path.join(tmp, "s", d + ".jsonl"), encoding="utf-8"))}
+                return out_run.state(d)
             cache = {}
             g = grid_of(lambda d: cache.setdefault(d, st(d)))
         finally:

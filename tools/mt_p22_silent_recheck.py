@@ -55,14 +55,14 @@ def op_date(op):
 
 
 def recheck(items, ledger, run):
+    """run: a Run the validator accepted (a3_engine_config)"""
     evs = {}
-    for line in open(os.path.join(run, "events.jsonl"), encoding="utf-8"):
-        e = json.loads(line)
+    for e in run.events():
         evs[e["id"]] = e
     res, rows = collections.Counter(), []
     for it in items:
         op = ledger[int(str(it["ledger"]).split(":")[-1])]
-        st = {u["address"]: u for u in map(json.loads, open(os.path.join(run, "states", it["date"] + ".jsonl"), encoding="utf-8"))}
+        st = run.state(it["date"])
         addr = it.get("determined_unit") or it["target"]
         u = st.get(addr) or st.get(it["target"])
         if op["operation"] in ("REPEAL", "ANNUL"):
@@ -76,11 +76,9 @@ def recheck(items, ledger, run):
             # the run's own change log: the change that ended the unit (its own repeal, an
             # ancestor's or its container's), by a certain applied REPEAL or ANNUL dated on or
             # after the operation and by the date
-            ap = os.path.join(run, "states", it["date"] + ".applied.json")
-            applied = set(json.load(open(ap))) if os.path.exists(ap) else set()
-            cp = os.path.join(run, "states", it["date"] + ".changes.jsonl")
+            applied = set(run.applied(it["date"])) if run.has_state(it["date"], "applied") else set()
             d0 = op_date(op)
-            for c in (map(json.loads, open(cp, encoding="utf-8")) if os.path.exists(cp) else []):
+            for c in run.changes(it["date"]):
                 e = evs.get(c.get("event"))
                 if c["address"] == u["address"] and c.get("to") in ("repealed", "never_commenced", "never") and \
                         e and e["op"] in ("REPEAL", "ANNUL") and e.get("certain") and e["id"] in applied and \
@@ -94,23 +92,20 @@ def recheck(items, ledger, run):
 
 def self_test():
     with tempfile.TemporaryDirectory() as d:
-        run = os.path.join(d, "run")
-        os.makedirs(os.path.join(run, "states"))
         ledger = [{"operation": "REENACT", "new_text_head": "(1) Új szöveg kezdete", "new_text_tail": "vége.", "commences": "2020-01-01"},
                   {"operation": "REPEAL", "commences": "2020-01-01"},
                   {"operation": "REENACT", "new_text_head": "(2) Másik", "new_text_tail": "zárás.", "commences": "2020-01-01"},
                   {"operation": "REENACT", "new_text_head": "(3) Harmadik", "new_text_tail": "pont.", "commences": "2020-01-01"}]
         evs = [{"id": "r", "op": "REPEAL", "target": "§ 2", "certain": True, "effective": "2021-01-01"}]
-        open(os.path.join(run, "events.jsonl"), "w").write("".join(json.dumps(e) + "\n" for e in evs))
         lines = [{"address": "§ 1 (1)", "state": "in_force", "determined": True, "text": "(1) Új szöveg kezdete és vége."},
                  {"address": "§ 1 (2)", "state": "repealed", "determined": True, "text": None},
                  {"address": "§ 2 (2)", "state": "repealed", "determined": True, "text": None},
                  {"address": "§ 1 (3)", "state": "in_force", "determined": True, "text": "(3) Más."}]
-        open(os.path.join(run, "states", "2022-01-01.jsonl"), "w").write("".join(json.dumps(x) + "\n" for x in lines))
-        json.dump(["r"], open(os.path.join(run, "states", "2022-01-01.applied.json"), "w"))
-        open(os.path.join(run, "states", "2022-01-01.changes.jsonl"), "w").write(json.dumps(
-            {"address": "§ 2 (2)", "event": "r", "op": "REPEAL", "date": "2021-01-01", "from": "in_force",
-             "to": "repealed"}) + "\n")
+        run = a3_engine_config.make_run(
+            os.path.join(d, "run"), events=evs, units={"2022-01-01": lines}, applied={"2022-01-01": ["r"]},
+            changes={"2022-01-01": [{"address": "§ 2 (2)", "event": "r", "op": "REPEAL", "date": "2021-01-01",
+                                     "from": "in_force", "to": "repealed"}]})
+        run = a3_engine_config.guard("mt_p22_silent_recheck self-test", a3_engine_config.fixture_args()).open(run)
         items = [{"ledger": "v2:0", "date": "2022-01-01", "target": "§ 1 (1)"},
                  {"ledger": "v2:1", "date": "2022-01-01", "target": "§ 1 (2)"},
                  {"ledger": "v2:2", "date": "2022-01-01", "target": "§ 2 (2)"},
@@ -129,20 +124,22 @@ def main():
     ap.add_argument("--run", action="append", default=[], help="NAME=DIR (NAME as in the score file)")
     ap.add_argument("--out")
     ap.add_argument("--self-test", action="store_true")
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     if a.self_test:
         sys.exit(0 if self_test() else 1)
+    G = a3_engine_config.guard("mt_p22_silent_recheck", a)
+    runs = [(spec.split("=", 1)[0], G.open(guard(spec.split("=", 1)[1]))) for spec in a.run]
+    G.ready()
     S = json.load(open(guard(a.score)))["modes"]
     L = json.load(open(guard(a.ledger)))["first_order"]
     out = {}
-    for spec in a.run:
-        name, d = spec.split("=", 1)
-        a3_engine_config.guard_runs("mt_p22_silent_recheck", d)
-        c, rows = recheck(S[name]["silent_omissions_v2"]["items"], L, guard(d))
+    for name, R in runs:
+        c, rows = recheck(S[name]["silent_omissions_v2"]["items"], L, R)
         out[name] = {"counts": c, "items": rows}
         print(name, json.dumps(c))
     if a.out:
-        json.dump(out, open(guard(a.out), "w"), indent=1, ensure_ascii=False)
+        G.dump(out, guard(a.out), indent=1, ensure_ascii=False)
 
 
 if __name__ == "__main__":

@@ -51,16 +51,17 @@ def under(t, a):
     return as_[:len(ts)] == ts
 
 
-def load_states(p):
-    if not os.path.exists(p):
+def load_states(run, d):
+    """run: a Run (a3_engine_config), or None"""
+    if run is None or not run.has_state(d):
         return None
-    return {u["address"]: u for u in map(json.loads, open(p, encoding="utf-8"))}
+    return run.state(d)
 
 
-def load_changes(p):
-    if not os.path.exists(p):
+def load_changes(run, d):
+    if run is None or not run.has_state(d, "changes"):
         return []
-    return [json.loads(l) for l in open(p, encoding="utf-8")]
+    return run.changes(d)
 
 
 def targets(e):
@@ -70,12 +71,12 @@ def targets(e):
 
 
 def census(new, old):
-    dates = sorted(f[:-6] for f in os.listdir(os.path.join(new, "states")) if f.endswith(".jsonl")
-                   and not f.endswith(".changes.jsonl"))
+    """new, old: validated Runs"""
+    dates = new.state_dates()
     out = []
     for d in dates:
-        a = load_states(os.path.join(old, "states", d + ".jsonl"))
-        b = load_states(os.path.join(new, "states", d + ".jsonl"))
+        a = load_states(old, d)
+        b = load_states(new, d)
         if a is None:
             continue
         life, words = [], []
@@ -114,9 +115,10 @@ def day(d, k):
     return (datetime.date.fromisoformat(d) + datetime.timedelta(days=k)).isoformat()
 
 
-def boundary(new):
-    ev = [json.loads(l) for l in open(os.path.join(new, "events.jsonl"), encoding="utf-8")]
-    bdir = os.path.join(new, "boundary")
+def boundary(new, bdir):
+    """new: a validated Run; bdir: its boundary snapshots (a Run read through the witness check),
+    or None"""
+    ev = new.events()
     bydate = {}
     for e in ev:
         d = e.get("effective") or e.get("promulgated")
@@ -124,15 +126,15 @@ def boundary(new):
     rows, violations = [], []
     for d in sorted(bydate):
         es = bydate[d]
-        s0 = load_states(os.path.join(bdir, day(d, -1) + ".jsonl"))
-        s1 = load_states(os.path.join(bdir, d + ".jsonl"))
-        s2 = load_states(os.path.join(bdir, day(d, 1) + ".jsonl"))
+        s0 = load_states(bdir, day(d, -1))
+        s1 = load_states(bdir, d)
+        s2 = load_states(bdir, day(d, 1))
         if s0 is None or s1 is None or s2 is None:
             violations.append({"date": d, "what": "boundary snapshot missing"})
             continue
-        applied = set(json.load(open(os.path.join(bdir, d + ".applied.json"))))
-        applied0 = set(json.load(open(os.path.join(bdir, day(d, -1) + ".applied.json"))))
-        chg = [c for c in load_changes(os.path.join(bdir, d + ".changes.jsonl")) if c["date"] == d]
+        applied = set(bdir.applied(d))
+        applied0 = set(bdir.applied(day(d, -1)))
+        chg = [c for c in load_changes(bdir, d) if c["date"] == d]
         chg_at = {}
         for c in chg:
             chg_at.setdefault(c["address"], []).append(c)
@@ -221,21 +223,25 @@ def main():
     ap.add_argument("--old")
     ap.add_argument("--out")
     ap.add_argument("--self-test", action="store_true")
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     if a.self_test:
         self_test()
         return
     if not (a.new and a.old and a.out):
         ap.error("--new, --old and --out are required")
-    a3_engine_config.guard_runs("mt_p22_commencement_check", a.new, a.old)
-    cen = census(a.new, a.old)
-    rows, viol = boundary(a.new)
+    G = a3_engine_config.guard("mt_p22_commencement_check", a)
+    new, old = G.open(a.new), G.open(a.old)
+    bdir = G.open_states(new.file("boundary"), new.events_path, unsealed=True) if os.path.isdir(new.file("boundary")) else None
+    G.ready()
+    cen = census(new, old)
+    rows, viol = boundary(new, bdir)
     res = {"version": "cik-a3-p22-comm-check/1", "new": a.new, "old": a.old,
            "census": cen, "boundary": rows, "violations": viol,
            "summary": {"grid_dates": len(cen), "lifecycle_changed_unit_dates": sum(c["lifecycle_changed"] for c in cen),
                        "wording_changed_unit_dates": sum(c["wording_changed"] for c in cen),
                        "boundary_dates": len(rows), "violations": len(viol)}}
-    json.dump(res, open(a.out, "w"), indent=1, ensure_ascii=False)
+    G.dump(res, a.out, indent=1, ensure_ascii=False)
     print(json.dumps(res["summary"]))
     sys.exit(1 if viol or res["summary"]["wording_changed_unit_dates"] else 0)
 

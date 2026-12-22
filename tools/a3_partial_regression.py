@@ -26,6 +26,8 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import a3_engine_config  # noqa: E402  (a driver run's layout; nothing here reads a run's output)
 MT = "TV/2012/1"
 FIELDS = ("instrument", "file", "provision", "item", "span", "effective", "records")
 RFIELDS = ("record", "why", "carrier", "operation", "mt_targets", "inventory", "group_incomplete", "level")
@@ -113,7 +115,7 @@ def main():
         with tempfile.TemporaryDirectory() as d:
             m = os.path.join(d, "driver.json")
             subprocess.run([sys.executable, "-I", os.path.join(HERE, "mt_reconstruct_auto.py"), "--records", a.records,
-                            "--index", a.index, "--mt-view", a.mt_view, "--out", os.path.join(d, "events.jsonl"),
+                            "--index", a.index, "--mt-view", a.mt_view, "--out", a3_engine_config.layout(d).events,
                             "--manifest", m, "--types", "typed", "--guard", "--guard-partial"],
                            check=True, stdout=subprocess.DEVNULL)
             units = labels(m, a.records)

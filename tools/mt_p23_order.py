@@ -75,9 +75,12 @@ def jlines(path):
         return [json.loads(x) for x in f if x.strip()]
 
 
+_G = None  # the run validator's session (main, self_test)
+
+
 def jdump(obj, path):
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=1)
+        json.dump(_G.labelled(obj) if _G else obj, f, ensure_ascii=False, indent=1)
         f.write("\n")
 
 
@@ -158,15 +161,17 @@ def interact(events, g, h):
 # ---- the engine -------------------------------------------------------------------------------
 
 def run_engine(engine, base, events, dates, tmp, payloads=False):
+    """the engine's states, read back through the validator's witness check (a Run)"""
     os.makedirs(tmp, exist_ok=True)
-    ev = os.path.join(tmp, "events.jsonl")
+    L = a3_engine_config.layout(tmp)
+    ev = L.events
     with open(ev, "w", encoding="utf-8") as f:
         for e in events:
             f.write(json.dumps(e, ensure_ascii=False) + "\n")
     df = os.path.join(tmp, "dates.txt")
     with open(df, "w", encoding="utf-8") as f:
         f.write("".join(d + "\n" for d in sorted(set(dates))))
-    out = os.path.join(tmp, "states")
+    out = L.states
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
     cmd = [engine, "--base", base, "--events", ev, "--out", out, "--dates", df]
@@ -175,11 +180,12 @@ def run_engine(engine, base, events, dates, tmp, payloads=False):
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
         sys.exit(f"mt_p23_order: engine failed: {r.stderr[-2000:]}")
-    return out
+    return _G.open_states(out, ev, engine=a3_engine_config.engine_config(engine), unsealed=True)
 
 
-def load_state(path):
-    return {u["address"]: u for u in jlines(path)}
+def load_state(run, d):
+    """run: a Run (a3_engine_config)"""
+    return run.state(d)
 
 
 # ---- the rules --------------------------------------------------------------------------------
@@ -317,7 +323,7 @@ def derive(events, base, engine, tmp, rules=("R1", "R2"), mk=None):
             blk = bl.get((d, 2), {})
             new = []
             if "R1" in rules:
-                st = load_state(os.path.join(st_dir, day_before(d) + ".jsonl"))
+                st = load_state(st_dir, day_before(d))
                 # a pre-commencement change of the same day could re-enact P first: no edge then
                 pre = {t for (dd, ph), b0 in bl.items() if dd == d and ph == 0
                        for ix in b0.values() for i in ix for t in targets(events[i]) if t}
@@ -381,11 +387,12 @@ def determined_view(u):
 
 
 def compare_states(a_dir, b_dir, dates=None):
+    """a_dir, b_dir: Runs (a3_engine_config)"""
     diffs = []
-    for f in sorted(os.listdir(a_dir)):
-        if not f.endswith(".jsonl") or "changes" in f or (dates and f[:10] not in dates):
+    for f in a_dir.state_dates():
+        if dates and f[:10] not in dates:
             continue
-        A, B = load_state(os.path.join(a_dir, f)), load_state(os.path.join(b_dir, f))
+        A, B = load_state(a_dir, f), load_state(b_dir, f)
         for k in sorted(set(A) | set(B)):
             x, y = A.get(k), B.get(k)
             if x is None or y is None or determined_view(x) != determined_view(y):
@@ -400,10 +407,10 @@ def census(run, ref, dates=None):
     """per unit and date: newly determined, newly undetermined, changed determined value (in each
     of the determination dimensions)"""
     rows = {"newly_determined": [], "newly_undetermined": [], "changed_value": [], "presence": []}
-    for f in sorted(os.listdir(ref)):
-        if not f.endswith(".jsonl") or "changes" in f or (dates and f[:10] not in dates):
+    for f in ref.state_dates():
+        if dates and f[:10] not in dates:
             continue
-        A, B = load_state(os.path.join(ref, f)), load_state(os.path.join(run, f))
+        A, B = load_state(ref, f), load_state(run, f)
         for k in sorted(set(A) | set(B)):
             x, y = A.get(k), B.get(k)
             if x is None or y is None:
@@ -424,6 +431,8 @@ def census(run, ref, dates=None):
 # ---- self-test ----------------------------------------------------------------------------------
 
 def self_test(engine):
+    global _G
+    _G = a3_engine_config.guard("mt_p23_order self-test", a3_engine_config.fixture_args())
     tmp = tempfile.mkdtemp(prefix="p23order-")
     try:
         assert designation("TV/2018/117") == "2018. évi CXVII. törvény" and designation("R/2009/IRM/61") is None
@@ -483,12 +492,13 @@ def self_test(engine):
         dates = ["2021-01-01"]
         for evs, det3 in ((cur, True), (es, False)):
             sd = run_engine(engine, bp, evs, dates, os.path.join(tmp, "e"))
-            s = load_state(os.path.join(sd, "2021-01-01.jsonl"))
+            s = load_state(sd, "2021-01-01")
             assert bool(s["§ 1 (3)"]["determined"]) == det3, (det3, s["§ 1 (3)"])
             assert s["§ 1 (1)"]["determined"] and s["§ 1 (1)"]["text"].startswith("(1) Első")
             ref = os.path.join(tmp, "ref")
             shutil.rmtree(ref, ignore_errors=True)
-            shutil.copytree(sd, ref)
+            shutil.copytree(sd.states_dir, ref)
+            ref = _G.open_states(ref, sd.events_path, unsealed=True)
             for seed in range(4):
                 pd = run_engine(engine, bp, permuted(evs, seed), dates, os.path.join(tmp, "p"))
                 assert compare_states(ref, pd) == [], seed
@@ -516,17 +526,22 @@ def main(argv):
     ap.add_argument("--seed", type=int, action="append")
     ap.add_argument("--run")
     ap.add_argument("--ref")
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args(argv)
     if a.self_test:
         self_test(a.engine)
         return 0
+    global _G
+    _G = a3_engine_config.guard("mt_p23_order", a)
+    if a.cmd == "edges":  # a run driver's step: the events of the run it builds, before the engine
+        _G.ready()
     tmp = a.tmp or tempfile.mkdtemp(prefix="p23order-")
     if a.cmd == "edges":
         events = jlines(a.events)
         cur, edges, pairs = derive(events, a.base, a.engine, tmp, tuple(a.rules.split(",")), a.mk)
         with open(a.out, "w", encoding="utf-8") as f:
             for e in cur:
-                f.write(json.dumps(e, ensure_ascii=False) + "\n")
+                f.write(json.dumps(e, ensure_ascii=False) + "\n")  # run-guard: engine input
         rep = {"version": "cik-a3-p23-order/1", "events": {"path": a.events, "sha256": sha(a.events)},
                "out": {"path": a.out, "sha256": sha(a.out)}, "rules": a.rules.split(","),
                "authority": {"R1": R1_AUTH, "R2": R2_AUTH},
@@ -538,22 +553,21 @@ def main(argv):
         print(json.dumps(rep["summary"]))
         return 0
     if a.cmd == "permute":
-        events = jlines(a.events)
+        # the reference is a witness of the engine's configuration (docs/a3/mt-p23-cfg.md): a sealed
+        # run's states are validated as the run, with this engine's digest
+        ref = _G.open_states(a.states, a.events, engine=a3_engine_config.engine_config(a.engine), binary=a.engine)
+        _G.ready()
+        ref_cfg = ref.record
+        events = ref.events()
         dates = [x.strip() for x in open(a.dates, encoding="utf-8") if x.strip()]
         res = {}
-        try:  # the reference is a witness of the engine's configuration (docs/a3/mt-p23-cfg.md)
-            ref_cfg = a3_engine_config.check_witness(a.states, events=a.events,
-                                                     engine=a3_engine_config.engine_config(a.engine))
-        except (a3_engine_config.ConfigRefused, a3_engine_config.WitnessRefused) as e:
-            a3_engine_config.refuse(e, "mt_p23_order")
         for seed in a.seed or [1]:
             pd = run_engine(a.engine, a.base, permuted(events, seed), dates, os.path.join(tmp, f"s{seed}"))
-            if ref_cfg is not None:
-                try:
-                    a3_engine_config.check_witness(pd, expect={k: ref_cfg[k] for k in ("date_context", "line_evidence")})
-                except (a3_engine_config.ConfigRefused, a3_engine_config.WitnessRefused) as e:
-                    a3_engine_config.refuse(e, "mt_p23_order")
-            d = compare_states(a.states, pd)
+            if ref_cfg is not None and {k: pd.record[k] for k in ("date_context", "line_evidence")} != \
+                    {k: ref_cfg[k] for k in ("date_context", "line_evidence")}:
+                a3_engine_config.refuse(a3_engine_config.WitnessRefused(
+                    f"{pd.path}: a permuted run of another configuration than the reference"), "mt_p23_order")
+            d = compare_states(ref, pd)
             res[seed] = {"differences": len(d), "first": d[:20]}
         out = {"version": "cik-a3-p23-order-permute/1", "events": a.events, "reference": a.states, "seeds": res}
         if a.out:
@@ -561,12 +575,12 @@ def main(argv):
         print(json.dumps({k: v["differences"] for k, v in res.items()}))
         return 1 if any(v["differences"] for v in res.values()) else 0
     if a.cmd == "census":
-        try:  # runs of other configurations are compared, never runs of an invalid one
-            for s in (a.run, a.ref):
-                a3_engine_config.check_witness(s)
-        except (a3_engine_config.ConfigRefused, a3_engine_config.WitnessRefused) as e:
-            a3_engine_config.refuse(e, "mt_p23_order")
-        c = census(a.run, a.ref)
+        # runs of other valid configurations are compared, never runs the validator refuses; a run
+        # is named by its directory or its states
+        rr = [_G.open(os.path.dirname(os.path.realpath(s)) if os.path.basename(os.path.realpath(s)) ==
+                      a3_engine_config.STATES else s) for s in (a.run, a.ref)]
+        _G.ready()
+        c = census(*rr)
         if a.out:
             jdump(c, a.out)
         print(json.dumps({k: len(v) for k, v in c.items()}))

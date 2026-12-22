@@ -255,6 +255,11 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/mt_p23_ws_census.py --self-test
 	$(PYTHON) -I tools/mt_p23_cgran.py --self-test
 	$(PYTHON) -I tools/a3_payload_lines.py --self-test
+	$(PYTHON) -I tools/mt_p22_commencement_check.py --self-test
+	$(PYTHON) -I tools/a3_run_guard_check.py --lint-self-test --lint
+	$(PYTHON) -I tools/a3_guarded_exec.py --self-test
+	$(PYTHON) -I tools/a3_run_guard_check.py --controls --engine $(BUILD)/amend-apply$(EXE)
+	$(PYTHON) -I tools/a3_run_guard_check.py --mutants --engine $(BUILD)/amend-apply$(EXE)
 
 SCORE_SETS = $(BUILD)/gold/synthetic.jsonl $(BUILD)/gold/edge_cases.jsonl test/gold/mk_sample.jsonl
 SCORE_LEVEL ?= full
@@ -399,6 +404,7 @@ endif
 lint:
 	$(PYTHON) -I tools/lint.py --self-test
 	$(PYTHON) -I tools/lint.py
+	$(PYTHON) -I tools/a3_run_guard_check.py --lint
 	tools/format.sh --check
 
 format:

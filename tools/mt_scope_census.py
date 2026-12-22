@@ -49,7 +49,6 @@ no evaluation truth (reader answers, scores).
 Python standard library only.
 """
 import argparse
-import glob
 import json
 import os
 import re
@@ -192,25 +191,22 @@ def target_str(t):
 
 # ---- loading ---------------------------------------------------------------------------------
 
-def load_run(events, states, applied_dir=None):
-    evs = [json.loads(l) for l in open(events, encoding="utf-8") if l.strip()]
-    files = sorted(f for f in glob.glob(os.path.join(states, "*.jsonl"))
-                   if re.fullmatch(r"\d{4}-\d{2}-\d{2}\.jsonl", os.path.basename(f)))
-    dates = [os.path.basename(f)[:10] for f in files]
+def load_run(run, applied_run=None):
+    """run: a Run the validator accepted (a3_engine_config); applied_run: the applied lists, when
+    they are not beside the states (a Run read through the witness check)"""
+    evs = run.events()
+    dates = [d for d in run.state_dates() if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d)]
     st, applied, changes = {}, {}, {}
-    for d, f in zip(dates, files):
+    for d in dates:
         st[d] = {}
-        for l in open(f, encoding="utf-8"):
-            u = json.loads(l)
+        for u in run.units(d):
             st[d][canon(u["address"])] = u
-        for dd in (applied_dir, states):
-            p = os.path.join(dd, d + ".applied.json") if dd else None
-            if p and os.path.exists(p):
-                applied[d] = json.load(open(p))
+        for r in (applied_run, run):
+            if r is not None and r.has_state(d, "applied"):
+                applied[d] = r.applied(d)
                 break
-        p = os.path.join(states, d + ".changes.jsonl")
-        if os.path.exists(p):
-            changes[d] = [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
+        if run.has_state(d, "changes"):
+            changes[d] = run.changes(d)
     return evs, dates, st, applied, changes
 
 
@@ -677,20 +673,12 @@ def membership(base, dates, st, hierarchy, evs, first, flag):
 # ---- positive and negative controls ----------------------------------------------------------
 
 def _write_run(tmp, base_units, events, states, applied, changes=None):
-    os.makedirs(os.path.join(tmp, "states"), exist_ok=True)
-    with open(os.path.join(tmp, "events.jsonl"), "w") as f:
-        for e in events:
-            f.write(json.dumps(e) + "\n")
-    for d, us in states.items():
-        with open(os.path.join(tmp, "states", d + ".jsonl"), "w") as f:
-            for u in us:
-                f.write(json.dumps(u) + "\n")
-        json.dump(applied.get(d, []), open(os.path.join(tmp, "states", d + ".applied.json"), "w"))
-        if changes is not None:
-            with open(os.path.join(tmp, "states", d + ".changes.jsonl"), "w") as f:
-                for c in changes.get(d, []):
-                    f.write(json.dumps(c) + "\n")
-    return {"format": "cik-apply-base/1", "units": base_units}
+    """a sealed fixture run (a3_engine_config.make_run) at tmp/run; returns (the base, the Run)"""
+    d = a3_engine_config.make_run(os.path.join(tmp, "run"), events=events, units=states,
+                                  applied={k: applied.get(k, []) for k in states}, changes=changes,
+                                  no_changes=changes is None)
+    G = a3_engine_config.guard("mt_scope_census self-test", a3_engine_config.fixture_args())
+    return {"format": "cik-apply-base/1", "units": base_units}, G.open(d)
 
 
 def _u(a, state, det=True, text="", history=None, title=None):
@@ -750,9 +738,9 @@ def self_test():
 
     def run(events, s1, s2, applied1, applied2, changes=None):
         with tempfile.TemporaryDirectory() as tmp:
-            b = _write_run(tmp, base_units, events, {D0: live_units(), D1: s1, D2: s2},
-                           {D0: [], D1: applied1, D2: applied2}, changes)
-            evs, dates, st, ap, ch = load_run(os.path.join(tmp, "events.jsonl"), os.path.join(tmp, "states"))
+            b, R = _write_run(tmp, base_units, events, {D0: live_units(), D1: s1, D2: s2},
+                              {D0: [], D1: applied1, D2: applied2}, changes)
+            evs, dates, st, ap, ch = load_run(R)
             return census(evs, dates, st, ap, ch, base=b, ledger=ledger, hierarchy=hierarchy, mode="C")
 
     # negative control: a correct run (a unit repeal, a words annulment kept text-level, a
@@ -877,27 +865,34 @@ def main():
     ap.add_argument("--mode", choices=("A", "B", "C"))
     ap.add_argument("--out")
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--unsealed", action="store_true",
+                    help="the run is being built: its driver runs this census before it writes the run "
+                         "manifest (which records the census); the states are read through the witness check")
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     if a.self_test:
         sys.exit(0 if self_test() else 1)
     if not (a.events and a.states and a.out):
         ap.error("--events, --states and --out are required")
-    try:  # the run's configuration record (docs/a3/mt-p23-cfg.md)
-        a3_engine_config.check_witness(a.states, events=a.events)
-    except (a3_engine_config.ConfigRefused, a3_engine_config.WitnessRefused) as e:
-        a3_engine_config.refuse(e, "mt_scope_census")
-    evs, dates, st, applied, changes = load_run(a.events, a.states, a.applied)
+    # the run validator (docs/a3/mt-p23-guard.md): a sealed run's states are validated as the run; a
+    # run driver's census of the run it builds (no manifest yet, --unsealed) reads them through the
+    # witness check; any other states are refused
+    G = a3_engine_config.guard("mt_scope_census", a)
+    run = G.open_states(a.states, a.events, unsealed=a.unsealed)
+    applied_run = G.open_states(a.applied, a.events, unsealed=True) if a.applied else None
+    G.ready()
+    evs, dates, st, applied, changes = load_run(run, applied_run)
     base = json.load(open(a.base)) if a.base else None
     ledger = json.load(open(a.ledger)) if a.ledger else None
     records = load_records(a.records)
     hierarchy = json.load(open(a.hierarchy)) if a.hierarchy and os.path.exists(a.hierarchy) else None
     c = census(evs, dates, st, applied, changes, base, ledger, records, hierarchy, a.mode)
     c["inputs"]["paths"] = {k: os.path.realpath(v) for k, v in
-                            (("events", a.events), ("states", a.states), ("applied", a.applied),
+                            (("events", a.events), (a3_engine_config.STATES, a.states), ("applied", a.applied),
                              ("base", a.base), ("ledger", a.ledger), ("records", a.records),
                              ("hierarchy", a.hierarchy)) if v}
     with open(a.out, "w", encoding="utf-8") as f:
-        json.dump(c, f, ensure_ascii=False, indent=1)
+        G.dump(c, f, ensure_ascii=False, indent=1)
     print(json.dumps({"mode": a.mode, "counts": c["counts"], "flags": c["flags"]}, ensure_ascii=False))
 
 
