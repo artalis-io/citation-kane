@@ -74,6 +74,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (docs/a3/mt-p23-cfg.md)
+
 MT = "TV/2012/1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 # any designation of the Mt.: its number, its title words, the usual abbreviation
@@ -683,6 +686,7 @@ def cmd_check(a):
     h0 = sha(rec)
     s0 = sha(guard_path(a.supplement)) if a.supplement else None
     corpus = Corpus(a.index)
+    a3_engine_config.guard_runs("a3_conservation", a.run)
     run = Run(a.run)
     rows, insrows, partial, excluded = check(rec, a.supplement, corpus, run, a.strict_partial)
     if sha(rec) != h0 or (a.supplement and sha(a.supplement) != s0):

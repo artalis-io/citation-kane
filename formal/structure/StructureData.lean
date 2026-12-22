@@ -5479,4 +5479,12 @@ def dateSplitRows : List String := [
   "2 1 0",
   "3 0 2"]
 
+def cfgRows : List String := [
+  "0 0 0",
+  "1 0 1",
+  "0 1 0",
+  "1 1 0"]
+
+def probeRows : List String := ["1"]
+
 end CikStructure

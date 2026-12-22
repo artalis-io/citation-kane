@@ -1767,3 +1767,35 @@ done:
     cik_free(a, quoted);
     return CIK_OK;
 }
+
+/* ---- the date-context probe (A3 Phase 2.3, docs/a3/mt-p23-cfg.md) ------------------------ */
+
+cik_status cik_ap_date_context_effective(const cik_alloc *a, bool *out) {
+    if (!a || !out)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: date-context probe: bad arguments");
+    *out = false;
+    /* the splitter: an ordinal day after a month inside a line is no point (formal/structure
+     * dateSplitTable, its first case) */
+    static const char par[] = "(1) E t\xC3\xB6rv\xC3\xA9ny 2012. j\xC3\xBAlius 1. napj\xC3\xA1n "
+                              "l\xC3\xA9p hat\xC3\xA1lyba.";
+    ap_split sp;
+    cik_status s = cik_ap_split(a, AP_K_PARAGRAPH, par, sizeof par - 1, &sp);
+    if (s != CIK_OK)
+        return s;
+    bool split_ok = sp.status == AP_SPLIT_OK && sp.n == 1;
+    cik_ap_split_free(a, &sp);
+    /* the payload boundaries: the same day in a point payload is no second unit start */
+    static const char pay[] = "1. A hat\xC3\xA1rid\xC5\x91 2012. j\xC3\xBAlius 1. napj\xC3\xA1n "
+                              "j\xC3\xA1r le.";
+    static const char *const ex[] = {"1"};
+    ap_bounds *bd = cik_calloc(a, 1, sizeof *bd);
+    if (!bd)
+        return cik_fail(CIK_ERROR_OUT_OF_MEMORY, "apply: date-context probe: out of memory");
+    s = cik_ap_payload_bounds(a, AP_K_POINT, pay, sizeof pay - 1, AP_PB_LIST, ex, 1, NULL, 0, bd);
+    bool pb_ok = s == CIK_OK && bd->status == AP_PB_OK && bd->n == 1;
+    cik_free(a, bd);
+    if (s != CIK_OK)
+        return s;
+    *out = split_ok && pb_ok;
+    return CIK_OK;
+}

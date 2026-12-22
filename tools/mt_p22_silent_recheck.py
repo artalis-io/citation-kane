@@ -27,6 +27,9 @@ import re
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (docs/a3/mt-p23-cfg.md)
+
 FORBIDDEN = ("/phase2/readers", "dev-eval.json", "/readers/", "/eval-dev/answers")
 DEAD = ("repealed", "absent", "never_commenced")
 
@@ -134,6 +137,7 @@ def main():
     out = {}
     for spec in a.run:
         name, d = spec.split("=", 1)
+        a3_engine_config.guard_runs("mt_p22_silent_recheck", d)
         c, rows = recheck(S[name]["silent_omissions_v2"]["items"], L, guard(d))
         out[name] = {"counts": c, "items": rows}
         print(name, json.dumps(c))

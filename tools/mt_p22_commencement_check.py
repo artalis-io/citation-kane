@@ -28,6 +28,9 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (docs/a3/mt-p23-cfg.md)
+
 WORDING = ("determined", "own_determined", "existence_determined", "partly", "text", "own_text", "title")
 LIVE = {"awaiting", "in_force"}
 
@@ -224,6 +227,7 @@ def main():
         return
     if not (a.new and a.old and a.out):
         ap.error("--new, --old and --out are required")
+    a3_engine_config.guard_runs("mt_p22_commencement_check", a.new, a.old)
     cen = census(a.new, a.old)
     rows, viol = boundary(a.new)
     res = {"version": "cik-a3-p22-comm-check/1", "new": a.new, "old": a.old,

@@ -120,6 +120,7 @@ cik_status cik_ap_state_init(const cik_alloc *a, ap_state *st) {
     if (!a)
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: no allocator");
     st->a = a;
+    st->cfg.struct_size = sizeof st->cfg;
     return CIK_OK;
 }
 
@@ -239,6 +240,7 @@ cik_status cik_ap_state_clone(const ap_state *st, ap_state *out) {
     memset(out, 0, sizeof *out);
     out->a = st->a;
     out->nbase = st->nbase;
+    out->cfg = st->cfg;
     if (st->n) {
         out->node = cik_calloc(st->a, st->n, sizeof *out->node);
         if (!out->node)
@@ -2714,6 +2716,25 @@ ap_lines_choice cik_ap_lines_combine(bool have_lines, bool flat_ok, bool lines_o
     return lines_ok ? AP_LC_LINES : AP_LC_FLAT;
 }
 
+ap_cfg_status cik_ap_config_check(bool line_evidence, bool date_context) {
+    return line_evidence && !date_context ? AP_CFG_LINES_WITHOUT_DATE : AP_CFG_OK;
+}
+
+cik_status cik_ap_config_of(const cik_alloc *a, const ap_event *ev, size_t n, ap_config *out) {
+    if (!a || (!ev && n) || !out || out->struct_size < sizeof *out)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: configuration: bad arguments");
+    bool date = false, lines = false;
+    for (size_t i = 0; i < n; i++)
+        lines |= ev[i].lines != NULL;
+    cik_status s = cik_ap_date_context_effective(a, &date);
+    if (s != CIK_OK)
+        return s;
+    out->date_context = date;
+    out->line_evidence = lines;
+    out->status = (uint8_t)cik_ap_config_check(lines, date);
+    return CIK_OK;
+}
+
 /* Frees an event's payload split (its units and tops), leaving the event unsplit. */
 static void pay_free(const cik_alloc *a, ap_event *e) {
     for (uint32_t k = 0; k < e->npay; k++) {
@@ -2841,13 +2862,25 @@ cik_status cik_ap_prepare(ap_state *st, ap_event *ev, size_t n) {
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: prepare: bad arguments");
     if (n > AP_EVENTS_MAX)
         return cik_fail(CIK_ERROR_LIMIT, "apply: more than %u events", AP_EVENTS_MAX);
+    /* the configuration first: line evidence requires the date context (docs/a3/mt-p23-cfg.md) */
+    ap_config cfg = {sizeof cfg, false, false, AP_CFG_OK};
+    cik_status s = cik_ap_config_of(st->a, ev, n, &cfg);
+    if (s != CIK_OK)
+        return s;
+    cfg.line_evidence |= st->cfg.line_evidence;
+    cfg.status = (uint8_t)cik_ap_config_check(cfg.line_evidence, cfg.date_context);
+    st->cfg = cfg;
+    if (cfg.status != AP_CFG_OK)
+        return cik_fail(CIK_ERROR_INVALID_ARGUMENT,
+                        "apply: configuration refused (lines-without-date): line evidence requires "
+                        "the date context, which this build's splitter does not apply");
     if (st->nbase == 0) {
         st->nbase = st->n; /* the base's units, before any the events add */
         cache_containers(st);
     }
     ap_addr root;
     memset(&root, 0, sizeof root);
-    cik_status s = ensure(st, &root);
+    s = ensure(st, &root);
     for (size_t i = 0; i < n && s == CIK_OK; i++) {
         ap_event *e = &ev[i];
         if (e->id != i || e->nt == 0)

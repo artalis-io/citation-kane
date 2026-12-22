@@ -53,6 +53,16 @@
  *       {"address","event","op","type","date","from","to","text","title"} (provenance: a
  *       lifecycle change names a unit-level type, a text change the text type that made it).
  *
+ *       It also writes DIR/engine-config.json, the run's configuration record ("cik-ap-config/1",
+ *       docs/a3/mt-p23-cfg.md): {"version","date_context","line_evidence","events_with_lines",
+ *       "status"}. Line evidence requires the date context: events with "payload_lines" on a
+ *       build whose splitter does not apply the date context (an edited scratch copy) are refused
+ *       before anything is written, exit status 3 ("configuration refused (lines-without-date)").
+ *
+ *   amend-apply --engine-config
+ *       Prints this build's configuration: {"version","date_context","line_evidence_requires"};
+ *       "date_context" is the probe's result (cik_ap_date_context_effective).
+ *
  *   amend-apply --heads BASE.json
  *       Prints the sections each subtitle of the base heads, in the base's document order (the
  *       relation a subtitle compound is checked against), one JSON line per subtitle;
@@ -1396,6 +1406,40 @@ static void write_layout(FILE *f, const ap_laylog *lg, const ev_meta *mt, uint32
         fprintf(f, "{\"date\":\"%s\",\"lost\":true}\n", ds);
 }
 
+/* The configuration record (AP_CONFIG_RECORD) of a run, DIR/engine-config.json: what the states
+ * beside it were produced under. Readers refuse states whose record is invalid, missing while
+ * their events carry line evidence, or other than the one they expect
+ * (tools/a3_engine_config.py, docs/a3/mt-p23-cfg.md). */
+static void write_config(const char *out, const ap_config *c, const ap_event *ev, size_t n) {
+    size_t k = 0;
+    for (size_t i = 0; i < n; i++)
+        k += ev[i].lines != NULL;
+    char path[4096];
+    snprintf(path, sizeof path, "%s/engine-config.json", out);
+    FILE *f = fopen(path, "wb");
+    if (!f)
+        die("cannot write %s", path);
+    fprintf(f,
+            "{\"version\":\"%s\",\"date_context\":%s,\"line_evidence\":%s,"
+            "\"events_with_lines\":%zu,\"status\":\"%s\"}\n",
+            AP_CONFIG_RECORD, c->date_context ? "true" : "false",
+            c->line_evidence ? "true" : "false", k,
+            c->status == AP_CFG_OK ? "ok" : "lines-without-date");
+    fclose(f);
+}
+
+/* --engine-config: this build's configuration (the date-context probe). */
+static int do_engine_config(void) {
+    cik_alloc a;
+    cik_alloc_init(&a, NULL);
+    bool date = false;
+    if (cik_ap_date_context_effective(&a, &date) != CIK_OK)
+        die("%s", cik_last_error());
+    printf("{\"version\":\"%s\",\"date_context\":%s,\"line_evidence_requires\":\"date_context\"}\n",
+           AP_CONFIG_RECORD, date ? "true" : "false");
+    return 0;
+}
+
 static int do_apply(const char *base, const char *events, const char *out, uint32_t *dates,
                     size_t nd, const char *payloads, const char *layout) {
     cik_alloc a;
@@ -1406,12 +1450,19 @@ static int do_apply(const char *base, const char *events, const char *out, uint3
     size_t n;
     ev_meta *mt;
     ap_event *ev = load_events(&a, events, &n, &mt);
-    if (cik_ap_prepare(&st0, ev, n) != CIK_OK)
+    if (cik_ap_prepare(&st0, ev, n) != CIK_OK) {
+        if (st0.cfg.status != AP_CFG_OK) {
+            /* an invalid configuration: no output at all, a distinct exit status */
+            fprintf(stderr, "amend-apply: %s\n", cik_last_error());
+            exit(3);
+        }
         die("%s", cik_last_error());
+    }
     if (payloads)
         write_payloads(payloads, ev, mt, n);
     if (MKDIR(out) != 0 && errno != EEXIST)
         die("cannot create %s", out);
+    write_config(out, &st0.cfg, ev, n);
     FILE *lf = NULL;
     if (layout && !(lf = fopen(layout, "wb")))
         die("cannot write %s", layout);
@@ -1488,6 +1539,7 @@ int main(int argc, char **argv) {
     const char *split = NULL, *kind = "act", *base = NULL, *events = NULL, *out = NULL,
                *cond = NULL;
     const char *payloads = NULL, *heads = NULL, *members = NULL, *layout = NULL;
+    bool engine_config = false;
     uint32_t dates[4096];
     size_t nd = 0;
     for (int i = 1; i < argc; i++) {
@@ -1511,6 +1563,8 @@ int main(int argc, char **argv) {
             layout = argv[++i];
         else if (!strcmp(argv[i], "--typed"))
             typed_mode = true;
+        else if (!strcmp(argv[i], "--engine-config"))
+            engine_config = true;
         else if (!strcmp(argv[i], "--conditional") && i + 1 < argc)
             cond = argv[++i];
         else if (!strcmp(argv[i], "--date") && i + 1 < argc && nd < 4096)
@@ -1537,10 +1591,13 @@ int main(int argc, char **argv) {
                             "(--date YYYY-MM-DD)... [--dates FILE] [--payloads FILE] [--typed] "
                             "[--conditional FILE] [--layout FILE]\n"
                             "       amend-apply --heads BASE.json\n"
-                            "       amend-apply --members BASE.json\n");
+                            "       amend-apply --members BASE.json\n"
+                            "       amend-apply --engine-config\n");
             return 2;
         }
     }
+    if (engine_config)
+        return do_engine_config();
     if (split)
         return do_split(split, kind);
     if (heads)

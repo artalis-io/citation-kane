@@ -1847,6 +1847,51 @@ static void test_payload_lines(void) {
            "lines combination");
 }
 
+/* ---- configuration: line evidence requires the date context (docs/a3/mt-p23-cfg.md) ------ */
+
+static void test_config(void) {
+    /* the rule (formal/structure cfgTable): refused exactly for lines without the date context */
+    EXPECT(cik_ap_config_check(false, false) == AP_CFG_OK &&
+               cik_ap_config_check(false, true) == AP_CFG_OK &&
+               cik_ap_config_check(true, true) == AP_CFG_OK &&
+               cik_ap_config_check(true, false) == AP_CFG_LINES_WITHOUT_DATE,
+           "configuration rule");
+    /* this build applies the date context: the probe says so */
+    bool date = false;
+    EXPECT(cik_ap_date_context_effective(&A, &date) == CIK_OK && date, "date-context probe");
+    EXPECT(cik_ap_date_context_effective(&A, NULL) == CIK_ERROR_INVALID_ARGUMENT,
+           "date-context probe: no output");
+    /* the configuration of events; a struct_size this build does not know is refused */
+    const char *d5 = "1. § (1) Az első 2012. július 1. napján. (2) A második.";
+    ap_event *e = ev(AP_OP_REENACT, "§ 1", NULL, d5, 21000101, 1);
+    ap_config c = {sizeof c, false, false, 9};
+    EXPECT(cik_ap_config_of(&A, events, nev, &c) == CIK_OK && c.date_context && !c.line_evidence &&
+               c.status == AP_CFG_OK,
+           "configuration without line evidence");
+    const char *at[] = {"(1) Az", "(2) A m"};
+    e->lines = line_mask(d5, at, 2);
+    EXPECT(cik_ap_config_of(&A, events, nev, &c) == CIK_OK && c.date_context && c.line_evidence &&
+               c.status == AP_CFG_OK,
+           "configuration with line evidence");
+    ap_config small = {sizeof small - 1, false, false, 0};
+    EXPECT(cik_ap_config_of(&A, events, nev, &small) == CIK_ERROR_INVALID_ARGUMENT,
+           "configuration: unknown struct_size refused");
+    /* prepare records it in the state, a clone keeps it, and line evidence stays recorded */
+    ap_state st;
+    run(&st, 21001231);
+    EXPECT(st.cfg.date_context && st.cfg.line_evidence && st.cfg.status == AP_CFG_OK &&
+               U(&st, "§ 1 (2)")->det,
+           "prepare records the configuration");
+    ap_state cl;
+    EXPECT(cik_ap_state_clone(&st, &cl) == CIK_OK && cl.cfg.line_evidence && cl.cfg.date_context,
+           "a clone keeps the configuration");
+    cik_ap_state_free(&cl);
+    EXPECT(cik_ap_prepare(&st, NULL, 0) == CIK_OK && st.cfg.line_evidence,
+           "line evidence stays recorded");
+    cik_ap_state_free(&st);
+    reset();
+}
+
 /* ---- allocation failure ------------------------------------------------------------------ */
 
 static long budget;
@@ -2428,6 +2473,7 @@ int main(void) {
     test_payload_bounds();
     test_compound();
     test_payload_lines();
+    test_config();
     test_compound_ownership();
     test_containers();
     test_typed_evidence();

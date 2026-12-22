@@ -38,6 +38,12 @@ violation fails the tool).
   tools/mt_p22_consensus.py --run DIR --engine AMEND_APPLY --dates FILE --out DIR
       [--calibration FILE --mk MK --index INDEX] [--without CONSTRAINT]... [--jobs N]
   tools/mt_p22_consensus.py --self-test
+
+**Configuration** (A3 Phase 2.3, docs/a3/mt-p23-cfg.md): the plain run is a witness. Its states'
+configuration record must be valid (line evidence only with the date context), of its events, and
+equal to the replaying engine's; every replay's record must equal it. Otherwise the tool refuses
+before replaying (exit 3: lines without the date context; exit 4: missing or mismatched record).
+The output states carry the plain run's record.
 """
 import argparse
 import collections
@@ -53,6 +59,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(__file__))
+import a3_engine_config  # noqa: E402  (the configuration witness check, docs/a3/mt-p23-cfg.md)
 
 BOUND = 16
 FORBIDDEN = ("/phase2/readers", "/phase2/score", "/p21/eval", "/eval-dev")
@@ -177,7 +184,7 @@ def value(line):
     return tuple(json.dumps(line.get(k), ensure_ascii=False, sort_keys=True) for k in KEYS)
 
 
-def run_engine(engine, base, events, dates, plain):
+def run_engine(engine, base, events, dates, plain, cfg=None):
     """an engine run on a base, kept as its difference from the plain run: ({date: {address:
     line}} for the lines whose value differs, the applied events at the last date, event ->
     refusal codes at the last date, the applied events by date)"""
@@ -189,6 +196,9 @@ def run_engine(engine, base, events, dates, plain):
                             "--dates", dates], capture_output=True)
         if r.returncode:
             raise RuntimeError(r.stderr.decode("utf-8", "replace"))
+        if cfg is not None:  # each replay is configured as the witness was
+            a3_engine_config.check_witness(os.path.join(d, "s"), expect={
+                k: cfg[k] for k in ("date_context", "line_evidence")})
         diff, last = {}, None
         for x in sorted(os.listdir(os.path.join(d, "s"))):
             if x.endswith(".jsonl") and not x.endswith(".changes.jsonl"):
@@ -332,6 +342,11 @@ def main():
         guard(p)
     base = json.load(open(os.path.join(a.run, "base.json")))
     evp = os.path.join(a.run, "events.jsonl")
+    try:
+        cfg = a3_engine_config.check_witness(os.path.join(a.run, "states"), events=evp,
+                                             engine=a3_engine_config.engine_config(a.engine))
+    except (a3_engine_config.ConfigRefused, a3_engine_config.WitnessRefused) as e:
+        a3_engine_config.refuse(e, "mt_p22_consensus")
     events = {e["id"]: e for e in map(json.loads, open(evp, encoding="utf-8"))}
     dates = [x.strip() for x in open(a.dates) if x.strip()]
     plain = {d: {u["address"]: u for u in map(json.loads, open(os.path.join(a.run, "states", d + ".jsonl"), encoding="utf-8"))}
@@ -346,8 +361,12 @@ def main():
         if c["interpretations"] is None:
             continue
         for it in c["interpretations"]:
-            jobs[(c["id"], it)] = ex.submit(run_engine, a.engine, resolve(base, [(c, it)]), evp, a.dates, plain)
-    runs = {k: f.result() for k, f in jobs.items()}
+            jobs[(c["id"], it)] = ex.submit(run_engine, a.engine, resolve(base, [(c, it)]), evp, a.dates, plain,
+                                            cfg)
+    try:
+        runs = {k: f.result() for k, f in jobs.items()}
+    except (a3_engine_config.ConfigRefused, a3_engine_config.WitnessRefused) as e:
+        a3_engine_config.refuse(e, "mt_p22_consensus")
     report = {"version": "cik-a3-p22-consensus/1", "run": a.run, "without": a.without, "bound": BOUND,
               "inputs": {"base": sha(os.path.join(a.run, "base.json")), "events": sha(evp),
                          "engine": sha(a.engine)}, "components": [], "violations": [], "determined": []}
@@ -467,6 +486,9 @@ def main():
     for x in ("base.json", "events.jsonl", "payloads.jsonl"):
         if os.path.exists(os.path.join(a.run, x)):
             shutil.copy(os.path.join(a.run, x), os.path.join(a.out, x))
+    if cfg is not None:  # the states' configuration: the plain run's
+        shutil.copy(os.path.join(a.run, "states", a3_engine_config.RECORD),
+                    os.path.join(a.out, "states", a3_engine_config.RECORD))
     json.dump(report, open(os.path.join(a.out, "consensus.json"), "w"), indent=1, ensure_ascii=False)
     print(json.dumps({"components": len(comps), "determined_unit_dates": len(report["determined"]),
                       "violations": len(report["violations"]),
