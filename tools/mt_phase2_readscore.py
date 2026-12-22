@@ -48,6 +48,7 @@ import unicodedata
 sys.path.insert(0, os.path.dirname(__file__))
 from mt_phase2_samples import SEED, U_ALLOC  # noqa: E402
 from mt_phase2_score import ancestry, containers  # noqa: E402
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
 
 RUNS = {"A": "modes/A", "B": "modes/B", "C": "modes/C", "B-phase0b": "variants/B-phase0b",
         "C-carrier": "variants/C-carrier", "C-v3": "variants/C-v3"}
@@ -75,8 +76,12 @@ def main():
     ap.add_argument("--differential-dir", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--disagreements")
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     P = a.phase2
+    G = a3_engine_config.guard("mt_phase2_readscore", a)
+    opened = {d: G.open(os.path.join(P, d)) for d in list(RUNS.values()) + [f"variants/opt-{m}" for m in "ABC"]}
+    G.ready()
     key = json.load(open(os.path.join(P, "readers", "key.json")))
     S = json.load(open(os.path.join(P, "samples", "samples.json")))
     base = json.load(open(os.path.join(P, "base", "mt-base.json")))
@@ -107,8 +112,7 @@ def main():
 
     def state(run, d):
         if (run, d) not in states:
-            p = os.path.join(P, RUNS.get(run, run), "states", d + ".jsonl")
-            states[(run, d)] = {u["address"]: u for u in map(json.loads, open(p))}
+            states[(run, d)] = opened[RUNS.get(run, run)].state(d)
         return states[(run, d)]
 
     def judge(run, unit, d, t):
@@ -210,12 +214,10 @@ def main():
     # T
     L = json.load(open(a.ledger))["first_order"]
     evC = {}
-    for line in open(os.path.join(P, "modes", "C", "events.jsonl")):
-        e = json.loads(line)
+    for e in opened["modes/C"].events():
         evC.setdefault(e["id"].split(":s")[0], e)
     recs = {}
-    for line in open(os.path.join(P, "modes", "A", "events.jsonl")):
-        e = json.loads(line)
+    for e in opened["modes/A"].events():
         recs.setdefault(e["id"].split(":s")[0], e)
     diffA = json.load(open(os.path.join(a.differential_dir, "frozen-a2c6.json")))["rows"]
     T = collections.Counter()
@@ -259,7 +261,7 @@ def main():
                 v, txt = judge(f"variants/opt-{m}", k["unit"], k["date"], t["text"])
                 c[(f_, {"correct": "would_be_correct", "incorrect": "would_be_incorrect", "uncertain": "no_candidate"}[v])] += 1
         rep["P"][m] = {f"{a_}/{b_}": n for (a_, b_), n in sorted(c.items())}
-    json.dump(rep, open(a.out, "w"), ensure_ascii=False, indent=1)
+    G.dump(rep, a.out, ensure_ascii=False, indent=1)
     if a.disagreements:
         rng = random.Random(SEED + "third")
         out = []
@@ -268,7 +270,7 @@ def main():
             rng.shuffle(cands)
             out.append({"item": d["item"], "task": d["task"], "unit": d["unit"], "date": d["date"],
                         "entry": d.get("entry"), "candidates": cands})
-        json.dump(out, open(a.disagreements, "w"), ensure_ascii=False, indent=1)
+        G.dump(out, a.disagreements, ensure_ascii=False, indent=1)
     print(json.dumps({"answers": len(ans), "U_used": rep["U_used"], "disagreements": len(dis),
                       "U": {r: {g: {k: v for k, v in x.items() if k != "incorrect_items"} for g, x in o.items()} for r, o in rep["U"].items()},
                       "F": rep["F"], "T": rep["T"], "P": rep["P"], "missing": len(rep["missing_answers"])}, ensure_ascii=False))

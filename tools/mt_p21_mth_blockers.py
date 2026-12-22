@@ -41,7 +41,10 @@ remaining root is re-measured once against the current set (a root may gain only
 another) before stopping. The cumulative curve is the measured gain after each step.
 
   tools/mt_p21_mth_blockers.py --engine build/amend-apply --base BASE.json --events EVENTS.jsonl
-      --dates DATES.txt --out DIR [--jobs N] [--focus INSTRUMENT] [--greedy-rounds N]
+      --dates DATES.txt --out DIR [--jobs N] [--focus INSTRUMENT] [--greedy-rounds N] [--legacy-run REASON]
+
+EVENTS.jsonl is a run's events, read through the run validator (tools/a3_engine_config.py,
+docs/a3/mt-p23-guard.md); every counterfactual engine run is read back through it too.
 """
 import argparse
 import concurrent.futures as cf
@@ -52,6 +55,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
 
 TIME = {"pre_target_commencement", "pre_time"}
 INSTRUCTION = {"pre_inv_unresolved", "pre_inv_missing", "pre_inv_surplus", "pre_instruction",
@@ -109,11 +115,12 @@ def classes(e):
     return out
 
 
-def run_engine(engine, base, events, dates, keep=None):
-    """run the engine on the events; return the summary of its states"""
+def run_engine(G, cfg, engine, base, events, dates, keep=None):
+    """run the engine on the events; return the summary of its states (read back through the
+    validator: the record of these events and this engine)"""
     d = tempfile.mkdtemp(prefix="cik-mth-")
     try:
-        ef = os.path.join(d, "events.jsonl")
+        ef = a3_engine_config.layout(d).events
         with open(ef, "w", encoding="utf-8") as f:
             for e in events:
                 f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
@@ -123,11 +130,11 @@ def run_engine(engine, base, events, dates, keep=None):
         r = subprocess.run(args, capture_output=True)
         if r.returncode:
             raise RuntimeError(r.stderr.decode("utf-8", "replace"))
+        out = G.open_states(os.path.join(d, "s"), ef, engine=cfg, unsealed=True)
         s = {"det": {}, "exists": {}, "applied": {}, "uinput": {}, "static": {}}
         for x in dates:
             det, ex, ui, st = [], [], set(), {}
-            for line in open(os.path.join(d, "s", x + ".jsonl"), encoding="utf-8"):
-                u = json.loads(line)
+            for u in out.units(x):
                 ex.append(u["address"])
                 if u["determined"]:
                     det.append(u["address"])
@@ -142,7 +149,7 @@ def run_engine(engine, base, events, dates, keep=None):
             s["exists"][x] = ex
             s["uinput"][x] = sorted(ui)
             s["static"][x] = st
-            s["applied"][x] = json.load(open(os.path.join(d, "s", x + ".applied.json")))
+            s["applied"][x] = out.applied(x)
         if keep:
             if os.path.exists(keep):
                 shutil.rmtree(keep)
@@ -185,12 +192,17 @@ def main():
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--focus", default="TV/2012/86")
     ap.add_argument("--greedy-rounds", type=int, default=100)
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     for p in (a.engine, a.base, a.events, a.dates, a.out):
         guard(p)
+    G = a3_engine_config.guard("mt_p21_mth_blockers", a)
+    run = G.open_events(a.events)
+    G.ready()
+    cfg = a3_engine_config.engine_config(a.engine)
     os.makedirs(a.out, exist_ok=True)
     dates = [x.strip() for x in open(a.dates) if x.strip()]
-    events = [json.loads(line) for line in open(a.events, encoding="utf-8")]
+    events = run.events()
     roots = {}
     for e in events:
         if not e["certain"]:
@@ -212,10 +224,10 @@ def main():
                     "verify": [(b.get("evidence") or {}).get("verify") for e in es
                                for b in e["blockers"] if (b.get("evidence") or {}).get("verify")][:1]}
     ex = cf.ThreadPoolExecutor(a.jobs)
-    base = run_engine(a.engine, a.base, events, dates, keep=os.path.join(a.out, "baseline-states"))
+    base = run_engine(G, cfg, a.engine, a.base, events, dates, keep=os.path.join(a.out, "baseline-states"))
 
     def cf_run(ids):
-        return delta(base, run_engine(a.engine, a.base, resolve(events, ids), dates), dates)
+        return delta(base, run_engine(G, cfg, a.engine, a.base, resolve(events, ids), dates), dates)
 
     # single roots
     keys = sorted(rinfo)
@@ -304,7 +316,7 @@ def main():
                                         for x in base_ui},
              "static_edges": base["static"]}
     with open(os.path.join(a.out, "graph.json"), "w") as f:
-        json.dump(graph, f, ensure_ascii=False, indent=1, sort_keys=True)
+        G.dump(graph, f, ensure_ascii=False, indent=1, sort_keys=True)
     report = {"version": "cik-a3-p21-mth-blockers/1", "dates": dates,
               "inputs": {k: {"path": os.path.realpath(p), "sha256": sha(p)}
                          for k, p in (("engine", a.engine), ("base", a.base), ("events", a.events),
@@ -318,7 +330,7 @@ def main():
               "scenarios": {n: dict(sres[n], roots=sorted(scen[n])) for n in names},
               "greedy": curve}
     with open(os.path.join(a.out, "report.json"), "w") as f:
-        json.dump(report, f, ensure_ascii=False, indent=1, sort_keys=True)
+        G.dump(report, f, ensure_ascii=False, indent=1, sort_keys=True)
     print(json.dumps({"roots": len(keys), "uncertain_input": len(base_ui), "greedy_steps": len(curve),
                       "greedy_total": prev}))
 

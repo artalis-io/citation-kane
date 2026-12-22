@@ -20,6 +20,10 @@ and the views index (dates). It refuses the reference ledger, the readers, the s
 Phase 2.1 evaluation truth. Python standard library only.
 
   tools/mt_p21_typed_diff.py --before BIN --after BIN --phase2 DIR --index INDEX --out DIR
+                             [--legacy-run REASON]
+
+The modes' runs are read through the run validator (tools/a3_engine_config.py,
+docs/a3/mt-p23-guard.md); the engine runs are read back through its witness check.
 """
 import argparse
 import collections
@@ -28,6 +32,9 @@ import json
 import os
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
 
 FORBIDDEN = ("/eval/a3/mt-ledger", "/eval/a3/phase2/readers", "/eval/a3/p21/eval")
 FIELDS = ("address", "kind", "state", "determined", "own_determined", "partly", "text", "own_text",
@@ -59,10 +66,11 @@ def jl(path):
         return [json.loads(l) for l in f if l.strip()]
 
 
-def conditional(mode_dir, index, out):
-    """The completeness items of a mode: missing issues and the driver's open items."""
+def conditional(mode_run, index, out):
+    """The completeness items of a mode (a validated Run): missing issues and the driver's open
+    items."""
     items = [{"id": f"missing:{k}", "from": v} for k, v in MISSING.items()]
-    drv = json.load(open(guard(os.path.join(mode_dir, "driver.json")), encoding="utf-8"))
+    drv = json.load(open(guard(mode_run.file("driver.json")), encoding="utf-8"))
     dates = {}
     if drv.get("open_items"):
         for r in jl(index):
@@ -81,7 +89,7 @@ def conditional(mode_dir, index, out):
     return items
 
 
-def run(binary, base, events, out, dates, extra):
+def run(G, binary, base, events, out, dates, extra):
     os.makedirs(out, exist_ok=True)
     r = subprocess.run([binary, "--base", base, "--events", events, "--out", out, "--dates", dates, *extra],
                        capture_output=True, text=True)
@@ -89,10 +97,12 @@ def run(binary, base, events, out, dates, extra):
         sys.exit(f"engine failed: {r.stderr[-2000:]}")
     with open(os.path.join(out, "engine.log"), "w") as f:
         f.write(r.stderr)
+    return G.open_states(out, events, unsealed=True)
 
 
-def load_state(path):
-    return {u["address"]: u for u in jl(path)}
+def load_state(run, d):
+    """run: a Run (a3_engine_config)"""
+    return run.state(d)
 
 
 def comp_known(u, c):
@@ -113,7 +123,11 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--extra-date", default="2026-12-12")
     ap.add_argument("--modes", default="ABC")
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
+    G = a3_engine_config.guard("mt_p21_typed_diff", a)
+    mode_runs = {m: G.open(guard(os.path.join(a.phase2, "modes", m))) for m in a.modes}
+    G.ready()
     os.makedirs(a.out, exist_ok=True)
     base = guard(os.path.join(a.phase2, "base", "mt-base.json"))
     dates = [l.strip() for l in open(guard(os.path.join(a.phase2, "dates.txt"))) if l.strip()]
@@ -129,15 +143,15 @@ def main():
                 "index": {"path": a.index, "sha256": sha(guard(a.index))}, "modes": {}}
     report = {"modes": {}}
     for m in a.modes:
-        md = os.path.join(a.phase2, "modes", m)
-        events = guard(os.path.join(md, "events.jsonl"))
-        evs = {e["id"]: e for e in jl(events)}
+        mr = mode_runs[m]
+        events = guard(mr.events_path)
+        evs = {e["id"]: e for e in mr.events()}
         cond = os.path.join(a.out, f"conditional-{m}.jsonl")
-        items = conditional(md, a.index, cond)
+        items = conditional(mr, a.index, cond)
         od = os.path.join(a.out, m)
-        run(a.before, base, events, os.path.join(od, "before"), dates_file, [])
-        run(a.after, base, events, os.path.join(od, "after"), dates_file, ["--conditional", cond])
-        run(a.after, base, events, os.path.join(od, "typed"), dates_file, ["--typed", "--conditional", cond])
+        rb = run(G, a.before, base, events, os.path.join(od, "before"), dates_file, [])
+        ra = run(G, a.after, base, events, os.path.join(od, "after"), dates_file, ["--conditional", cond])
+        rt = run(G, a.after, base, events, os.path.join(od, "typed"), dates_file, ["--typed", "--conditional", cond])
         manifest["modes"][m] = {"events": {"path": events, "sha256": sha(events)},
                                 "conditional": {"path": cond, "items": len(items)}}
         r = {"before_vs_after": {"unit_dates_differing": 0, "fields": collections.Counter(), "examples": []},
@@ -147,12 +161,12 @@ def main():
                                 "transitions": []},
              "applied": {}, "completeness": {}}
         for d in dates:
-            sb = load_state(os.path.join(od, "before", f"{d}.jsonl"))
-            sa = load_state(os.path.join(od, "after", f"{d}.jsonl"))
-            st = load_state(os.path.join(od, "typed", f"{d}.jsonl"))
-            ab = json.load(open(os.path.join(od, "before", f"{d}.applied.json")))
-            aa = json.load(open(os.path.join(od, "after", f"{d}.applied.json")))
-            at = json.load(open(os.path.join(od, "typed", f"{d}.applied.json")))
+            sb = load_state(rb, d)
+            sa = load_state(ra, d)
+            st = load_state(rt, d)
+            ab = rb.applied(d)
+            aa = ra.applied(d)
+            at = rt.applied(d)
             r["applied"][d] = {"before": len(ab), "after": len(aa), "typed": len(at),
                                "newly_applied_typed": sorted(set(at) - set(aa)),
                                "newly_applied_after": sorted(set(aa) - set(ab)),
@@ -223,9 +237,9 @@ def main():
               f"({len(avt['newly_determined_units'])} units), cleared {avt['cleared']}, raised {avt['raised']}",
               flush=True)
     with open(os.path.join(a.out, "diff.json"), "w", encoding="utf-8") as f:
-        json.dump(report, f, ensure_ascii=False, indent=1, sort_keys=True)
+        G.dump(report, f, ensure_ascii=False, indent=1, sort_keys=True)
     with open(os.path.join(a.out, "manifest.json"), "w", encoding="utf-8") as f:
-        json.dump(manifest, f, ensure_ascii=False, indent=1, sort_keys=True)
+        G.dump(manifest, f, ensure_ascii=False, indent=1, sort_keys=True)
 
 
 if __name__ == "__main__":

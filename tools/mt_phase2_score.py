@@ -37,6 +37,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from mt_phase2_samples import MAIN, address, effective  # noqa: E402
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
 
 PAIRS = ["2022-12-31", "2023-01-01", "2012-06-30", "2012-07-01", "2014-03-14", "2014-03-15",
          "2013-07-31", "2013-08-01"]
@@ -47,7 +48,8 @@ MISSING = [("2019/100", "2020-01-01"), ("2022/1", "2022-06-01"), ("2026/120", "2
 
 
 def load_state(d, mode, date):
-    return {u["address"]: u for u in map(json.loads, open(os.path.join(d, RUNS[mode]["dir"], "states", date + ".jsonl")))}
+    """RUNS[mode]["run"]: a validated Run (a3_engine_config); d is kept for the callers"""
+    return RUNS[mode]["run"].state(date)
 
 
 def containers(base_units):
@@ -130,13 +132,21 @@ def main():
                     help="an extra run NAME=DIR=KIND (KIND C or a differential name); its "
                          "applied lists are in DIR/states")
     ap.add_argument("--out", required=True)
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     P = a.phase2
+    G = a3_engine_config.guard("mt_phase2_score", a)
     RUNS.update({m: {"dir": f"modes/{m}", "kind": k, "applied": os.path.join(a.applied, m)}
                  for m, k in (("A", "frozen-a2c6"), ("B", "phase0"), ("C", "C"))})
     for r in a.run:
         name, d, k = r.split("=")
-        RUNS[name] = {"dir": d, "kind": k, "applied": os.path.join(P, d, "states")}
+        RUNS[name] = {"dir": d, "kind": k, "applied": None}
+    for m, r in RUNS.items():
+        r["run"] = G.open(os.path.join(P, r["dir"]))
+        # the sealed modes' applied lists are beside, not in, their runs: read as the run's states
+        r["applied_run"] = r["run"] if r["applied"] is None else G.open_states(r["applied"], r["run"].events_path,
+                                                                                     unsealed=True)
+    G.ready()
     base = json.load(open(os.path.join(P, "base", "mt-base.json")))
     base_addr = {u["address"]: u for u in base["units"]}
     cont = containers(base["units"])
@@ -188,8 +198,7 @@ def main():
     events = {}
     for m in RUNS:
         events[m] = {}
-        for line in open(os.path.join(P, RUNS[m]["dir"], "events.jsonl")):
-            e = json.loads(line)
+        for e in RUNS[m]["run"].events():
             events[m][e["id"]] = e
     diff, diff1 = {}, {}
     for m, r in RUNS.items():
@@ -226,7 +235,7 @@ def main():
 
     def applied(m, d):
         if (m, d) not in applied_at:
-            ids = json.load(open(os.path.join(RUNS[m]["applied"], d + ".applied.json")))
+            ids = RUNS[m]["applied_run"].applied(d)
             applied_at[(m, d)] = {k: i for i, k in enumerate(ids)}
         return applied_at[(m, d)]
 
@@ -270,7 +279,7 @@ def main():
                     c = "uncertain:" + (blk[0] if blk else "inherited")
                 cls[c] += 1
                 per[o["ledger"]] = c
-            ann = json.load(open(os.path.join(P, RUNS[m]["dir"], "driver.json")))["annotations"]
+            ann = RUNS[m]["run"].json("driver.json")["annotations"]
             cls["annotation"] = len(ann)
             R["ledger_classified"] = {"classes": dict(cls), "total": sum(cls.values())}
         else:
@@ -433,7 +442,7 @@ def main():
         # 8. Available corpus labels.
         R["available_corpus"] = [{"missing_issue": i, "conditional_from": d} for i, d in MISSING]
         report["modes"][m] = R
-    json.dump(report, open(a.out, "w"), indent=1, ensure_ascii=False)
+    G.dump(report, a.out, indent=1, ensure_ascii=False)
     for m, R in report["modes"].items():
         print(m, json.dumps({k: (v if k in ("ledger_classified", "final_determination") else
                                  {kk: vv for kk, vv in v.items() if kk != "items"} if isinstance(v, dict) else

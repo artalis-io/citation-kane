@@ -21,10 +21,13 @@ reconciliation report; nothing here is an input of modes A or B or the guard.
 Python standard library only.
 """
 import argparse
-import glob
 import json
 import os
 import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
 
 MT = "TV/2012/1"
 
@@ -56,16 +59,15 @@ def label_seq(lo, hi):
 
 class States:
     def __init__(self, run):
-        sd = os.path.join(run, "states")
-        self.dir = sd
-        self.dates = sorted(os.path.basename(p)[:-len(".applied.json")] for p in glob.glob(os.path.join(sd, "*.applied.json")))
+        """run: a validated Run (a3_engine_config)"""
+        self.run = run
+        self.dates = run.dates()
         self.cache = {}
 
     def order(self, d):
         if d not in self.cache:
             out = []
-            for line in open(os.path.join(self.dir, d + ".jsonl"), encoding="utf-8"):
-                u = json.loads(line)
+            for u in self.run.units(d):
                 out.append((u["address"], u["state"]))
             self.cache[d] = out
         return self.cache[d]
@@ -125,7 +127,11 @@ def main():
     ap.add_argument("--records", required=True)
     ap.add_argument("--run", required=True)
     ap.add_argument("--out", required=True)
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
+    G = a3_engine_config.guard("a3_range_expand", a)
+    run = G.open(a.run)
+    G.ready()
     rec = json.load(open(a.reconcile))
     cen = json.load(open(a.census))["instructions"]
     recs = {}
@@ -142,7 +148,7 @@ def main():
         rng = any(isinstance(t, dict) for c in cov for t in c["targets"])
         if rng and len(rec["instruction_to_ops"][str(k)]) > nt:
             ids[k] = i
-    states = States(a.run)
+    states = States(run)
     rows = []
     for k, i in sorted(ids.items()):
         ops = [rec["ops"][n] for n in rec["instruction_to_ops"][str(k)]]
@@ -172,10 +178,10 @@ def main():
                      "ledger_ops": [{"operation": o["operation"], "mt_unit": o["mt_unit"]} for o in ops],
                      "ledger_units": lset, "record_units": rb, "record_targets": rtargets, "result": res,
                      "records_only": sorted(R - L), "ledger_only": sorted(L - R)})
-    out = {"version": "cik-a3-p22-range-expansion/1", "run": os.path.realpath(a.run),
+    out = {"version": "cik-a3-p22-range-expansion/1", "run": run.path,
            "counts": {r: sum(1 for x in rows if x["result"] == r) for r in ("equivalent", "superset", "subset", "mismatch")},
            "rows": rows}
-    json.dump(out, open(a.out, "w"), indent=1, ensure_ascii=False)
+    G.dump(out, a.out, indent=1, ensure_ascii=False)
     print(json.dumps(out["counts"]))
     for x in rows:
         print(x["result"], x["instrument"], x["provision"], x["item"], "| ledger", x["ledger_units"], "| records", x["record_units"],

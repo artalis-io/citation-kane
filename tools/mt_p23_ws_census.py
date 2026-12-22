@@ -28,6 +28,9 @@ import os
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
+
 FORBIDDEN = ("/phase2/readers", "/phase2/score", "/p21/eval", "/eval-dev", "/eval-final", "/p23/heldout",
              "/p23/eval", "/mt-ledger/")
 VALUE = ("state", "text", "own_text", "title", "in_force")
@@ -47,8 +50,9 @@ def lines(path):
 
 
 def dates(run):
-    d = os.path.join(guard(run), "states")
-    return sorted(f[:10] for f in os.listdir(d) if len(f) == 16 and f.endswith(".jsonl"))
+    """run: a validated Run (a3_engine_config)"""
+    guard(run.path)
+    return sorted(d for d in run.state_dates() if len(d) == 10)
 
 
 def det(u):
@@ -60,8 +64,8 @@ def compare(new, old):
     common = sorted(set(dates(new)) & set(dates(old)))
     out["dates"] = common
     for d in common:
-        a = {u["address"]: u for u in lines(os.path.join(old, "states", d + ".jsonl"))}
-        b = {u["address"]: u for u in lines(os.path.join(new, "states", d + ".jsonl"))}
+        a = old.state(d)
+        b = new.state(d)
         for k in sorted(set(a) | set(b)):
             x, y = a.get(k), b.get(k)
             if x == y:
@@ -76,9 +80,8 @@ def compare(new, old):
                 c = "other"
             fields = sorted(f for f in set(x or {}) | set(y or {}) if (x or {}).get(f) != (y or {}).get(f))
             out["units"].setdefault(k, []).append({"date": d, "class": c, "fields": fields})
-        p = os.path.join(new, "states", d + ".changes.jsonl")
-        if os.path.exists(p):
-            for ch in lines(p):
+        if new.has_state(d, "changes"):
+            for ch in new.changes(d):
                 if ch.get("layout"):
                     out["layout_changes"].append(dict(ch, run_date=d))
     seen, lay = set(), []
@@ -107,29 +110,28 @@ def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--pair", action="append", required=True)
     ap.add_argument("--out", required=True)
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args(argv)
+    G = a3_engine_config.guard("mt_p23_ws_census", a)
+    pairs = [(p.split("=", 1)[0], p.split("=", 1)[1]) for p in a.pair]
+    runs = [(new, old, G.open(guard(new)), G.open(guard(old))) for new, old in pairs]
+    G.ready()
     res = {}
-    for p in a.pair:
-        new, old = p.split("=", 1)
-        res[os.path.basename(new.rstrip("/")) + "=" + os.path.basename(old.rstrip("/"))] = compare(guard(new), guard(old))
+    for new, old, rn, ro in runs:
+        res[os.path.basename(new.rstrip("/")) + "=" + os.path.basename(old.rstrip("/"))] = compare(rn, ro)
     with open(a.out, "w", encoding="utf-8") as f:
-        json.dump(res, f, ensure_ascii=False, indent=1)
+        G.dump(res, f, ensure_ascii=False, indent=1)
     for k, v in res.items():
         print(k, json.dumps(v["counts"]), "layout changes", len(v["layout_changes"]))
 
 
 def self_test():
     with tempfile.TemporaryDirectory() as t:
+        G = a3_engine_config.guard("mt_p23_ws_census self-test", a3_engine_config.fixture_args())
+
         def mk(name, units, changes):
-            d = os.path.join(t, name, "states")
-            os.makedirs(d)
-            with open(os.path.join(d, "2020-01-01.jsonl"), "w", encoding="utf-8") as f:
-                for u in units:
-                    f.write(json.dumps(u) + "\n")
-            with open(os.path.join(d, "2020-01-01.changes.jsonl"), "w", encoding="utf-8") as f:
-                for c in changes:
-                    f.write(json.dumps(c) + "\n")
-            return os.path.join(t, name)
+            return G.open(a3_engine_config.make_run(os.path.join(t, name), units={"2020-01-01": units},
+                                                    changes={"2020-01-01": changes}))
         old = mk("old", [{"address": "§ 1", "determined": False, "text": None},
                          {"address": "§ 2", "determined": True, "text": "a"},
                          {"address": "§ 3", "determined": True, "text": "b"},

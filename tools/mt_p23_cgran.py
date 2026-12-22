@@ -28,6 +28,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
 
 FINAL = "2026-12-31"
 DEAD = ("repealed", "absent", "never_commenced")
@@ -49,7 +50,8 @@ def jlines(path):
 
 
 def state(run, d=FINAL):
-    return {u["address"]: u for u in jlines(os.path.join(run, "states", d + ".jsonl"))}
+    """run: a validated Run (a3_engine_config)"""
+    return run.state(d)
 
 
 def status(unit, s):
@@ -153,7 +155,7 @@ def report(data, newA, newC, refA, refC):
     st = {k: {u: x["status"] for u, x in v.items()} for k, v in pops.items()}
     refpop = {m: [u for u in st["ref" + m] if changed[u] and st["ref" + m][u] in ("det", "undet")] for m in "AC"}
     out = {"version": "cik-a3-p23-cgran-report/1", "final": FINAL,
-           "runs": {"A": newA, "C": newC, "ref_A": refA, "ref_C": refC},
+           "runs": {"A": newA.path, "C": newC.path, "ref_A": refA.path, "ref_C": refC.path},
            "shares": {m: shares(st[m], changed, refpop[m], len(refpop[m])) for m in "AC"},
            "shares_ref": {m: shares(st["ref" + m], changed, refpop[m], len(refpop[m])) for m in "AC"}}
     new, ref = pairs(st["A"], st["C"], changed), pairs(st["refA"], st["refC"], changed)
@@ -219,12 +221,16 @@ def main(argv):
     ap.add_argument("--ref-a")
     ap.add_argument("--ref-c")
     ap.add_argument("--out", required=True)
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args(argv)
     rf = os.path.join(a.data, "eval/a3/p22/runs-final")
-    out = report(a.data, guard(a.a), guard(a.c), guard(a.ref_a or rf + "/p22int-A"), guard(a.ref_c or rf + "/p22int-C"))
+    G = a3_engine_config.guard("mt_p23_cgran", a)
+    runs = [G.open(guard(p)) for p in (a.a, a.c, a.ref_a or rf + "/p22int-A", a.ref_c or rf + "/p22int-C")]
+    G.ready()
+    out = report(a.data, *runs)
     with open(a.out, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, indent=1)
-    print(json.dumps({"shares": out["shares"], "AvsC": {k: (len(v) if isinstance(v, list) else v)
+        G.dump(out, f, ensure_ascii=False, indent=1)
+    print(G.dumps({"shares": out["shares"], "AvsC": {k: (len(v) if isinstance(v, list) else v)
                                                         for k, v in out["AvsC"].items()},
                       "ref_only_A": out["ref_only_A"]["aggregate"],
                       "census_common": {k: out["census_common"][k] for k in

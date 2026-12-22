@@ -38,6 +38,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from mt_phase2_samples import MAIN, SEED, U_ALLOC, address, effective  # noqa: E402
 from mt_phase2_score import ancestry, containers  # noqa: E402
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
 
 FAM = ("time", "held_record", "refusal", "inherited")
 P_N = 60
@@ -83,8 +84,12 @@ def main():
     ap.add_argument("--index", required=True)
     ap.add_argument("--pdf-dir", required=True)
     ap.add_argument("--out", required=True)
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     P = a.phase2
+    G = a3_engine_config.guard("mt_phase2_readers", a)
+    mode_runs = {m: G.open(os.path.join(P, "modes", m)) for m in "ABC"}
+    G.ready()
     S = json.load(open(os.path.join(P, "samples", "samples.json")))
     base = json.load(open(os.path.join(P, "base", "mt-base.json")))
     cont = containers(base["units"])
@@ -100,7 +105,7 @@ def main():
     for m in "ABC":
         fr = {f: [] for f in FAM}
         for d in MAIN:
-            st = {u["address"]: u for u in map(json.loads, open(os.path.join(P, "modes", m, "states", d + ".jsonl")))}
+            st = mode_runs[m].state(d)
             for un, u in universe.items():
                 if u["from"] and d < u["from"]:
                     continue
@@ -215,13 +220,13 @@ def main():
             else:
                 it["ledger_entries"] = entries_for(r["unit"])
             out.append(it)
-        json.dump({"packet": f"R{i:02d}", "items": out}, open(os.path.join(a.out, "packets", f"R{i:02d}.json"), "w"),
-                  ensure_ascii=False, indent=1)
+        G.dump({"packet": f"R{i:02d}", "items": out}, os.path.join(a.out, "packets", f"R{i:02d}.json"),
+               ensure_ascii=False, indent=1)
     key = {"version": "cik-a3-mt-phase2-readers/1", "P": Psamp,
            "items": [{"item": f"R{i:02d}-{j:02d}", "task": r["task"], "unit": r["unit"], "date": r["date"],
                       "entry": r["entry"], "samples": r["samples"]}
                      for i, pk in enumerate(packets) for j, r in enumerate(pk)]}
-    json.dump(key, open(os.path.join(a.out, "key.json"), "w"), ensure_ascii=False, indent=1)
+    G.dump(key, os.path.join(a.out, "key.json"), ensure_ascii=False, indent=1)
     print(json.dumps({"items": len(items), "reads": len(reads), "packets": len(packets),
                       "P": {m: {f: (v["frame_size"], v["allocation"]) for f, v in Psamp[m].items()} for m in Psamp}}))
 

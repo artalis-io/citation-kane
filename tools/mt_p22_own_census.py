@@ -21,12 +21,15 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
+
 KEYS = ("state", "determined", "own_determined", "existence_determined", "text", "own_text", "title")
 FORBIDDEN = ("/phase2/readers", "/phase2/score", "/p21/eval", "/eval-dev")
 
 
-def load(d, date):
-    return {u["address"]: u for u in map(json.loads, open(os.path.join(d, "states", date + ".jsonl"), encoding="utf-8"))}
+def load(run, date):
+    return run.state(date)
 
 
 def kind(r, u):
@@ -49,12 +52,16 @@ def main():
     ap.add_argument("--run", action="append", required=True, help="NAME=DIR (mode: the name's last letter)")
     ap.add_argument("--dates", required=True)
     ap.add_argument("--out", required=True)
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     for x in a.ref + a.run + [a.out]:
         for f in FORBIDDEN:
             if f in os.path.realpath(x.split("=")[-1]):
                 sys.exit(f"refused: {x}")
+    G = a3_engine_config.guard("mt_p22_own_census", a)
     refs = dict(x.split("=", 1) for x in a.ref)
+    R_runs = {d: G.open(d) for d in list(refs.values()) + [x.split("=", 1)[1] for x in a.run]}
+    G.ready()
     dates = [x.strip() for x in open(a.dates) if x.strip()]
     rep = {"version": "cik-a3-p22-own-census/1", "refs": refs, "runs": {}}
     for spec in a.run:
@@ -62,7 +69,7 @@ def main():
         ref = refs[name[-1]]
         items = []
         for date in dates:
-            R, U = load(ref, date), load(d, date)
+            R, U = load(R_runs[ref], date), load(R_runs[d], date)
             for ad in sorted(set(R) | set(U)):
                 r, u = R.get(ad), U.get(ad)
                 if r is not None and u is not None and all(r.get(k) == u.get(k) for k in KEYS):
@@ -84,7 +91,7 @@ def main():
         rep["runs"][name] = {"dir": d, "ref": ref, "counts": {f"{k}{' / ' + c if c else ''}": v for (k, c), v in sorted(cnt.items(), key=str)},
                              "units": len({i["unit"] for i in items}), "items": items}
         print(name, json.dumps(rep["runs"][name]["counts"], ensure_ascii=False), file=sys.stderr)
-    json.dump(rep, open(a.out, "w"), indent=1, ensure_ascii=False)
+    G.dump(rep, a.out, indent=1, ensure_ascii=False)
 
 
 if __name__ == "__main__":

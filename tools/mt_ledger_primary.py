@@ -74,6 +74,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
 import unicodedata
 
 PAYLOAD_OPS = ("REENACT", "INSERT", "REPLACE_TITLE", "REPLACE_TEXT")
@@ -356,8 +359,9 @@ def file_sha(p):
     return h.hexdigest()
 
 
-def load_primaries(specs):
-    """--primary STREAM=PATH, at least one; each must exist and parse."""
+def load_primaries(specs, G):
+    """--primary STREAM=PATH, at least one; each must be a run's events (RUN/events.jsonl), read
+    through the run validator (G: a3_engine_config.guard), and parse."""
     if not specs:
         raise SystemExit("mt_ledger_primary: no primary evidence given")
     out, inputs = {}, {}
@@ -367,7 +371,7 @@ def load_primaries(specs):
         k, p = s.split("=", 1)
         if k in out:
             raise SystemExit(f"mt_ledger_primary: primary stream {k} given twice")
-        out[k] = jlines(p)
+        out[k] = G.open_events(p).events()
         if not out[k]:
             raise SystemExit(f"mt_ledger_primary: primary {k} ({p}) is empty")
         inputs[k] = {"path": os.path.realpath(p), "sha256": file_sha(p), "events": len(out[k])}
@@ -516,20 +520,19 @@ def engine_test(engine):
                 assert refuse(led, check(led, {"A": [primary]})) == ["ledger:1"]
             d = os.path.join(tmp, tag)
             os.makedirs(d)
-            ep = os.path.join(d, "events.jsonl")
+            L = a3_engine_config.layout(d)
+            ep = L.events
             with open(ep, "w", encoding="utf-8") as f:
                 for e in (com, led[0]):
                     f.write(json.dumps(e, ensure_ascii=False) + "\n")
             dp = os.path.join(d, "dates.txt")
             open(dp, "w").write("2021-01-01\n")
-            r = subprocess.run([engine, "--base", bp, "--events", ep, "--out", os.path.join(d, "states"),
+            r = subprocess.run([engine, "--base", bp, "--events", ep, "--out", L.states,
                                 "--dates", dp] + flags, capture_output=True, text=True)
             if r.returncode:
                 raise AssertionError(f"engine failed: {r.stderr[-2000:]}")
-            st = {}
-            for x in open(os.path.join(d, "states", "2021-01-01.jsonl"), encoding="utf-8"):
-                u = json.loads(x)
-                st[u["address"]] = u
+            G = a3_engine_config.guard("mt_ledger_primary self-test", a3_engine_config.fixture_args())
+            st = G.open_states(L.states, ep, engine=a3_engine_config.engine_config(engine), unsealed=True).state("2021-01-01")
             out[tag] = st
         p = out["plain"]
         assert p["§ 1"]["determined"] and N(p["§ 1"]["text"]) == "1. § (1) Új egy.", p["§ 1"]
@@ -555,21 +558,24 @@ def main():
     ap.add_argument("--ledger-events")
     ap.add_argument("--primary", action="append", default=[], metavar="STREAM=EVENTS")
     ap.add_argument("--out")
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
     if a.self_test:
         self_test(a.engine)
         return
     if a.cmd != "census" or not (a.ledger_events and a.out):
         ap.error("census needs --ledger-events, --primary and --out")
+    G = a3_engine_config.guard("mt_ledger_primary", a)
+    pri, inputs = load_primaries(a.primary, G)
+    G.ready()
     led = jlines(a.ledger_events)
-    pri, inputs = load_primaries(a.primary)
     res = check(led, pri)
     out = {"version": "cik-a3-ledger-primary/1",
            "inputs": {"ledger_events": {"path": os.path.realpath(a.ledger_events), "sha256": file_sha(a.ledger_events)},
                       "primary": inputs},
            "summary": summary(led, res), "pairs": res["pairs"], "unpaired_primary": res["unpaired_primary"],
            "by_event": res["by_event"]}
-    json.dump(out, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    G.dump(out, a.out, ensure_ascii=False, indent=1)
     print(json.dumps({k: v for k, v in out["summary"].items() if k != "per_event"}, ensure_ascii=False))
 
 

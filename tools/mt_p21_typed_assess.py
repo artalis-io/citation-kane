@@ -26,6 +26,11 @@ prerequisite. The typed engine's own outcome (applied or not) is reported beside
 agree. Never relaxed: the existence requirement is the engine's.
 
   tools/mt_p21_typed_assess.py --engine BIN --phase2 DIR --records-A R --records-B R --out DIR
+                               [--legacy-run REASON]
+
+Every run (the Phase 2 modes, the sealed modes) is read through the run validator
+(tools/a3_engine_config.py, docs/a3/mt-p23-guard.md); the differential's registered states and this
+tool's own engine runs are read back through its witness check.
 """
 import argparse
 import collections
@@ -36,6 +41,9 @@ import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
 
 FORBIDDEN = ("/eval/a3/mt-ledger", "/eval/a3/phase2/readers", "/eval/a3/p21/eval")
 PAYLOAD_REASONS = {"pre_payload_join", "pre_payload_repair"}
@@ -171,7 +179,7 @@ def before_events(evs_list, e, rank, path):
             f.write(json.dumps(x, ensure_ascii=False) + "\n")
 
 
-def run_states(engine, base, events, dates, out, typed):
+def run_states(G, cfg, engine, base, events, dates, out, typed):
     os.makedirs(out, exist_ok=True)
     df = os.path.join(out, "dates.txt")
     with open(df, "w") as f:
@@ -182,10 +190,12 @@ def run_states(engine, base, events, dates, out, typed):
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
         sys.exit(f"engine failed: {r.stderr[-2000:]}")
+    return G.open_states(out, events, engine=cfg, unsealed=True)
 
 
-def load(out, d):
-    return {u["address"]: u for u in jl(os.path.join(out, f"{d}.jsonl"))}
+def load(run, d):
+    """run: a Run (a3_engine_config)"""
+    return run.state(d)
 
 
 def records_by_id(path, ids):
@@ -213,35 +223,46 @@ def main():
     ap.add_argument("--sealed", help="eval/a3/phase2/modes: marks the events Phase 2's sealed states hold")
     ap.add_argument("--out", required=True)
     ap.add_argument("--modes", default="ABC")
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
+    G = a3_engine_config.guard("mt_p21_typed_assess", a)
+    mode_runs, sealed_runs, reg_runs = {}, {}, {}
+    for m in a.modes:
+        mode_runs[m] = G.open(guard(os.path.join(a.phase2, "modes", m)))
+        if a.sealed:
+            sealed_runs[m] = G.open(guard(os.path.join(a.sealed, m)))
+        reg_runs[m] = G.open_states(guard(os.path.join(a.registered_states, m, "after")), mode_runs[m].events_path,
+                                     unsealed=True)
+    G.ready()
+    cfg = a3_engine_config.engine_config(a.engine)
     base = guard(os.path.join(a.phase2, "base", "mt-base.json"))
     report = {"version": "cik-a3-p21-typed-assess/1", "engine_sha256": sha(a.engine), "modes": {}}
     for m in a.modes:
-        events_path = guard(os.path.join(a.phase2, "modes", m, "events.jsonl"))
-        evs_list = jl(events_path)
+        events_path = mode_runs[m].events_path
+        evs_list = mode_runs[m].events()
         evs = {e["id"]: e for e in evs_list}
         rank = {k: n for n, k in enumerate(sorted({e["instrument"] for e in evs_list}, key=lambda s: s.encode()))}
         sealed = set()
         if a.sealed:
-            sd = os.path.join(a.sealed, m, "states")
-            for f in os.listdir(sd):
-                for u in jl(os.path.join(sd, f)):
+            sr = sealed_runs[m]
+            for f in sr.state_dates():
+                for u in sr.units(f):
                     for b in list(u["blockers"]) + [x for h in u["history"] for x in h["blockers"]]:
                         if b["code"] == "uncertain_input":
                             sealed.add(b["event"])
         # the events held as uncertain_input at some date in the registered (default) run
-        reg = os.path.join(a.registered_states, m, "after")
-        dates = sorted(f[:10] for f in os.listdir(reg) if f.endswith(".jsonl"))
+        reg = reg_runs[m]
+        dates = reg.state_dates()
         held = {}
         for d in dates:
-            for u in jl(os.path.join(reg, f"{d}.jsonl")):
+            for u in reg.units(d):
                 for b in list(u["blockers"]) + [x for h in u["history"] for x in h["blockers"]]:
                     if b["code"] == "uncertain_input":
                         held.setdefault(b["event"], d)
         cands = sorted(held, key=lambda i: (evs[i].get("effective") or "", i))
         inst = sorted({evs[i]["effective"] for i in cands if evs[i].get("effective")} | {dates[-1]})
         out_t = os.path.join(a.out, m, "typed")
-        run_states(a.engine, base, events_path, inst, out_t, True)
+        typed_run = run_states(G, cfg, a.engine, base, events_path, inst, out_t, True)
         # the typed state just before each candidate's instruction
         pre_state = {}
         for i in cands:
@@ -249,14 +270,13 @@ def main():
             d = e.get("effective") or e["promulgated"]
             od = os.path.join(a.out, m, "before", i[:16].replace(":", "_"))
             os.makedirs(od, exist_ok=True)
-            ef = os.path.join(od, "events.jsonl")
+            ef = a3_engine_config.layout(od).events
             before_events(evs_list, e, rank, ef)
-            run_states(a.engine, base, ef, [d], od, True)
-            pre_state[i] = load(od, d)
+            pre_state[i] = load(run_states(G, cfg, a.engine, base, ef, [d], od, True), d)
         rec = records_by_id(getattr(a, f"records_{m}", None) if m in "AB" else None, set(cands))
         applied_t = {}
         for d in inst:
-            for i in json.load(open(os.path.join(out_t, f"{d}.applied.json"))):
+            for i in typed_run.applied(d):
                 applied_t.setdefault(i, d)
         rows = []
         for i in cands:
@@ -413,7 +433,7 @@ def main():
               f"inconsistent {len(summary['inconsistent_with_engine'])}", flush=True)
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "assessment.json"), "w", encoding="utf-8") as f:
-        json.dump(report, f, ensure_ascii=False, indent=1, sort_keys=True)
+        G.dump(report, f, ensure_ascii=False, indent=1, sort_keys=True)
 
 
 if __name__ == "__main__":
