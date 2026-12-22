@@ -196,7 +196,20 @@
       "pair_consensus",
       "precedence_applied",
       "block_order_free",
-      "witness_order"
+      "witness_order",
+      "estepI_sound",
+      "iorder_consensus",
+      "iorder_sound",
+      "iorder_uncertain",
+      "iorder_input_free",
+      "iorder_typed",
+      "iorder_refused",
+      "icanon_perm",
+      "mergeI_sound",
+      "estepI_weak",
+      "estepI_attributed",
+      "witness_iorder",
+      "iordTable"
     ],
     "axiom_free": [
       "oneTable0",
@@ -250,7 +263,9 @@
       "ordTable0",
       "ordTable1",
       "ordTable2",
-      "witness_order"
+      "witness_order",
+      "witness_iorder",
+      "iordTable"
     ],
     "c_mutants": [
       {
@@ -707,6 +722,55 @@
         "from": "        if (m <= AP_ORDER_MAX) {",
         "to": "        if (m <= 2) {",
         "theorem": "ordTable2"
+      },
+      {
+        "name": "iorder-input-index-tiebreak",
+        "file": "src/apply/apply.c",
+        "from": "    if ((c = u32_cmp(x->op, y->op)))\n        return c;\n    if ((c = u32_cmp(x->nt, y->nt)))",
+        "to": "    if ((c = u32_cmp(x->id, y->id)))\n        return c;\n    if ((c = u32_cmp(x->nt, y->nt)))",
+        "theorem": "iordTable"
+      },
+      {
+        "name": "iorder-not-enumerated",
+        "file": "src/apply/apply.c",
+        "from": "    bool ok = apply_group(st, c, ng, d) && iorder_merge(st, &s0, c, ng, comp, csz, d);",
+        "to": "    bool ok = apply_group(st, c, ng, d);",
+        "theorem": "iordTable"
+      },
+      {
+        "name": "iorder-position-trusted",
+        "file": "src/apply/apply.c",
+        "from": "            if (comp[i] == comp[j] || !interact(st, c + i, 1, c + j, 1))",
+        "to": "            if (comp[i] == comp[j] || c[i]->pos[0] != c[j]->pos[0] || !interact(st, c + i, 1, c + j, 1))",
+        "theorem": "iordTable"
+      },
+      {
+        "name": "iorder-product-dropped",
+        "file": "src/apply/apply.c",
+        "from": "            if ((digit[q] + 1) * m < pbeg[q + 1] - pbeg[q]) {",
+        "to": "            if (q == 0 && (digit[q] + 1) * m < pbeg[q + 1] - pbeg[q]) {",
+        "theorem": "iordTable"
+      },
+      {
+        "name": "iorder-first-refusal-dropped",
+        "file": "src/apply/apply.c",
+        "from": "    for (size_t q = 0; ok && fail && q < ncomp; q++) {",
+        "to": "    for (size_t q = 0; ok && fail && q < ncomp && 0; q++) {",
+        "theorem": "twoTable2"
+      },
+      {
+        "name": "iorder-bound-ignored",
+        "file": "src/apply/apply.c",
+        "from": "    if (prod > AP_IORDER_MAX) { /* the admissible orders are not enumerated: refused */",
+        "to": "    if (prod > AP_IORDER_MAX && 0) { /* the admissible orders are not enumerated: refused */",
+        "theorem": "iordTable"
+      },
+      {
+        "name": "iorder-untyped",
+        "file": "src/apply/apply.c",
+        "from": "        ok = add_blk(st->a, x, (ap_blk){AP_B_IORDER, 0, c[0]->id, 0});",
+        "to": "        ok = add_blk(st->a, x, (ap_blk){AP_B_CONFLICT, 0, c[0]->id, 0});",
+        "theorem": "iordTable"
       }
     ]
   }

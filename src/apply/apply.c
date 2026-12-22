@@ -296,10 +296,10 @@ const char *cik_ap_life_name(uint8_t life) {
 }
 
 const char *cik_ap_refusal_name(uint8_t r) {
-    static const char *const n[] = {"absent", "exists",   "occurrence",      "label",
-                                    "state",  "anchor",   "uncertain_input", "context",
-                                    "scope",  "boundary", "compound",        "membership"};
-    return r <= AP_R_MEMBERSHIP ? n[r] : "?";
+    static const char *const n[] = {
+        "absent",  "exists", "occurrence", "label",    "state",      "anchor", "uncertain_input",
+        "context", "scope",  "boundary",   "compound", "membership", "order"};
+    return r <= AP_R_ORDER ? n[r] : "?";
 }
 
 /* ---- operation types (apply.h): one table, no conversions -------------------------------- */
@@ -352,8 +352,9 @@ bool cik_ap_scope_typed(const ap_event *e) {
 
 const char *cik_ap_blk_name(uint8_t k) {
     static const char *const n[] = {
-        "held", "time_unresolved", "refused", "uncertain_input", "same_date_conflict", "ownership"};
-    return k <= AP_B_OWNER ? n[k] : "?";
+        "held",      "time_unresolved",  "refused", "uncertain_input", "same_date_conflict",
+        "ownership", "instruction_order"};
+    return k <= AP_B_IORDER ? n[k] : "?";
 }
 
 /* ---- texts ------------------------------------------------------------------------------- */
@@ -1981,7 +1982,8 @@ static bool mark_force(ap_state *st, const ap_event *const *g, size_t ng, const 
 }
 
 /* The model's estepG for one group. Returns false on memory. */
-static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32_t d) {
+/* One instruction in the order given (the model's estepG): held, refused or applied whole. */
+static bool apply_group(ap_state *st, const ap_event *const *g, size_t ng, uint32_t d) {
     bool unc = false, unresolved = false;
     for (size_t k = 0; k < ng; k++) {
         unc |= uncertain_event(g[k]);
@@ -2285,6 +2287,323 @@ static unsigned node_dis(const ap_node *r, const ap_node *x) {
 
 static bool node_same(const ap_node *u, const ap_node *v) {
     return u->det == v->det && u->ex == v->ex && u->wd == v->wd && node_val_eq(u, v);
+}
+
+/* ---- the orders of one instruction's operations (A3 Phase 2.3, iorder) -------------------
+ *
+ * The operations of one instruction carry no execution order of their own. Under the engine's
+ * semantics (each operation applied in turn to the text the earlier ones left, a text operation
+ * checking its occurrences there) the order can matter, but an amending provision takes effect
+ * at one time and its text lists its changes without sequencing them, so neither the textual
+ * position nor the input order is evidence of an order. Every order of the operations is
+ * admissible (the model's `iadm`, perms). The engine applies one representative, the canonical
+ * order (iop_cmp: position, then content; never the input index), and a unit keeps its
+ * determined value, lifecycle and wording only when every admissible order gives the same (the
+ * model's `mergeI`); any disagreement adds the blocker AP_B_IORDER naming the instruction (its
+ * canonical first event). Operations that do not interact commute (`frame`), so the C runs
+ * every combination of the orders of each interaction component (their product; the other
+ * operations keep their canonical places). When that product exceeds AP_IORDER_MAX orders the
+ * admissible set is not established and the instruction is refused AP_R_ORDER (fail closed). A
+ * held instruction applies nothing and an instruction of one operation has one order. */
+
+#define AP_IORDER_MAX 5040u /* 7!: the orders enumerated for one instruction, at most */
+
+static int u32_cmp(uint32_t a, uint32_t b) {
+    return a < b ? -1 : a > b;
+}
+
+/* Length first, then bytes (the model's length-prefixed token lists). */
+static int ibuf_cmp(const ap_buf *x, const ap_buf *y) {
+    if (x->n != y->n)
+        return x->n < y->n ? -1 : 1;
+    if (x->n == 0)
+        return 0;
+    int c = memcmp(x->p, y->p, x->n);
+    return c < 0 ? -1 : c > 0;
+}
+
+static int iaddr_cmp(const ap_addr *x, const ap_addr *y) {
+    if (x->n != y->n)
+        return x->n < y->n ? -1 : 1;
+    for (uint8_t k = 0; k < x->n; k++) {
+        int c = u32_cmp(x->s[k].kind, y->s[k].kind);
+        if (c)
+            return c;
+        c = strcmp(x->s[k].label, y->s[k].label);
+        if (c)
+            return c < 0 ? -1 : 1;
+    }
+    return 0;
+}
+
+/* The canonical order of one instruction's operations (the model's `ekey`): position, type,
+ * targets, old words, new words (text and title operations), all, payload units (relative
+ * address, text, title), anchor; then what the model does not hold (scope, sentence, the flat
+ * payload, context, exceptions). Content-identical operations are interchangeable. */
+static int iop_cmp(const ap_event *x, const ap_event *y) {
+    int c;
+    for (int k = 0; k < 3; k++)
+        if ((c = u32_cmp(x->pos[k], y->pos[k])))
+            return c;
+    if ((c = u32_cmp(x->op, y->op)))
+        return c;
+    if ((c = u32_cmp(x->nt, y->nt)))
+        return c;
+    for (uint32_t k = 0; k < x->nt; k++) {
+        if ((c = iaddr_cmp(&x->t[k].from, &y->t[k].from)) ||
+            (c = u32_cmp(x->t[k].range, y->t[k].range)) ||
+            (c = iaddr_cmp(&x->t[k].to, &y->t[k].to)))
+            return c;
+    }
+    bool unit = x->op == AP_OP_REENACT || x->op == AP_OP_INSERT;
+    if ((c = ibuf_cmp(&x->old, &y->old)))
+        return c;
+    if (!unit && (c = ibuf_cmp(&x->new_, &y->new_)))
+        return c;
+    if ((c = u32_cmp(x->all, y->all)) || (c = u32_cmp(x->npay, y->npay)))
+        return c;
+    for (uint32_t k = 0; k < x->npay; k++) {
+        const ap_part *p = &x->pay[k], *q = &y->pay[k];
+        if ((c = iaddr_cmp(&p->rel, &q->rel)) || (c = ibuf_cmp(&p->text, &q->text)) ||
+            (c = u32_cmp(p->has_title, q->has_title)) ||
+            (p->has_title && (c = ibuf_cmp(&p->title, &q->title))))
+            return c;
+    }
+    if ((c = u32_cmp(x->has_anchor, y->has_anchor)) ||
+        (x->has_anchor && (c = iaddr_cmp(&x->anchor, &y->anchor))))
+        return c;
+    if ((c = u32_cmp(x->scope, y->scope)) || (c = u32_cmp(x->sentence, y->sentence)) ||
+        (unit && (c = ibuf_cmp(&x->new_, &y->new_))) ||
+        (c = u32_cmp(x->has_ctx_open, y->has_ctx_open)) ||
+        (c = ibuf_cmp(&x->ctx_open, &y->ctx_open)) ||
+        (c = u32_cmp(x->has_ctx_close, y->has_ctx_close)) ||
+        (c = ibuf_cmp(&x->ctx_close, &y->ctx_close)) || (c = u32_cmp(x->nexcept, y->nexcept)))
+        return c;
+    for (uint32_t k = 0; k < x->nexcept; k++)
+        if ((c = iaddr_cmp(&x->except[k], &y->except[k])))
+            return c;
+    return 0;
+}
+
+/* The next permutation of p[0..m) in lexicographic order; false after the last. */
+static bool next_perm(uint8_t *p, size_t m) {
+    if (m < 2)
+        return false;
+    size_t i = m - 1;
+    while (i > 0 && p[i - 1] >= p[i])
+        i--;
+    if (i == 0)
+        return false;
+    size_t j = m - 1;
+    while (p[j] <= p[i - 1])
+        j--;
+    uint8_t t = p[i - 1];
+    p[i - 1] = p[j];
+    p[j] = t;
+    for (size_t a = i, b = m - 1; a < b; a++, b--) {
+        t = p[a];
+        p[a] = p[b];
+        p[b] = t;
+    }
+    return true;
+}
+
+/* Runs the operations in the order o from s0 and folds the disagreements with st into dis; *fail
+ * is set when the instruction is refused (or held) in that order. */
+static bool iorder_run(const ap_state *st, const ap_state *s0, const ap_event *const *o, size_t ng,
+                       uint32_t d, unsigned *dis, bool *any, bool *fail) {
+    ap_state r;
+    if (cik_ap_state_clone(s0, &r) != CIK_OK)
+        return false;
+    bool ok = apply_group(&r, o, ng, d);
+    if (ok && r.napplied == s0->napplied)
+        *fail = true;
+    for (size_t u = 0; ok && u < r.n && u < st->n; u++)
+        if (!node_same(&r.node[u], &st->node[u])) {
+            dis[u] |= node_dis(&r.node[u], &st->node[u]);
+            *any = true;
+        }
+    cik_ap_state_free(&r);
+    return ok;
+}
+
+/* The canonical order c (applied to st already) against the other orders, each run from s0; the
+ * units they disagree on lose what they disagree in and name the instruction (the model's
+ * mergeI over every order). Operations of different components do not interact, so an order's
+ * success and values depend only on each component's own order: every combination of the
+ * components' orders (their product, the canonical places kept) gives every success. Which
+ * operation is refused first, and so the refusal, also depends on how the components
+ * interleave; when an order is refused, every order of each component is also run first (the
+ * rest canonical), which reaches every first refusal. */
+static bool iorder_merge(ap_state *st, const ap_state *s0, const ap_event *const *c, size_t ng,
+                         const size_t *comp, const size_t *csz, uint32_t d) {
+    size_t ncomp = 0, nperm = 0;
+    for (size_t k = 0; k < ng; k++)
+        if (csz[k] > 0)
+            ncomp++;
+    size_t *slot = cik_calloc(st->a, ng, sizeof *slot);          /* per component, ascending */
+    size_t *cbeg = cik_calloc(st->a, ncomp + 1, sizeof *cbeg);   /* its slots [cbeg, cbeg+1) */
+    size_t *pbeg = cik_calloc(st->a, ncomp + 1, sizeof *pbeg);   /* its orders in perm */
+    size_t *digit = cik_calloc(st->a, ncomp + 1, sizeof *digit); /* the order chosen */
+    const ap_event **o = cik_calloc(st->a, ng, sizeof *o);
+    unsigned *dis = cik_calloc(st->a, st->n ? st->n : 1, sizeof *dis);
+    bool *in = cik_calloc(st->a, ng, sizeof *in);
+    uint8_t *perm = NULL;
+    bool ok = slot && cbeg && pbeg && digit && o && dis && in;
+    for (size_t k = 0, q = 0, w = 0; ok && k < ng; k++) {
+        if (csz[k] == 0)
+            continue;
+        size_t f = 1;
+        for (size_t i = 2; i <= csz[k]; i++)
+            f *= i; /* at most AP_IORDER_MAX (iorder_step) */
+        pbeg[q] = nperm;
+        nperm += f * csz[k];
+        cbeg[q] = w;
+        for (size_t i = 0; i < ng; i++)
+            if (comp[i] == k)
+                slot[w++] = i;
+        cbeg[++q] = w;
+    }
+    if (ok) {
+        pbeg[ncomp] = nperm;
+        perm = cik_calloc(st->a, nperm + 1, 1);
+        ok = perm != NULL;
+    }
+    for (size_t q = 0; ok && q < ncomp; q++) { /* every order of component q, lexicographic */
+        size_t m = cbeg[q + 1] - cbeg[q];
+        uint8_t p[8];
+        for (size_t i = 0; i < m; i++)
+            p[i] = (uint8_t)i;
+        size_t at = pbeg[q];
+        do {
+            memcpy(perm + at, p, m);
+            at += m;
+        } while (next_perm(p, m));
+    }
+    bool any = false, fail = ok && st->napplied == s0->napplied;
+    while (ok) {
+        /* the next combination (odometer); the first, all canonical, is the applied one */
+        size_t q = 0;
+        for (; q < ncomp; q++) {
+            size_t m = cbeg[q + 1] - cbeg[q];
+            if ((digit[q] + 1) * m < pbeg[q + 1] - pbeg[q]) {
+                digit[q]++;
+                break;
+            }
+            digit[q] = 0;
+        }
+        if (q == ncomp)
+            break;
+        for (size_t r = 0; r < ncomp; r++) {
+            size_t m = cbeg[r + 1] - cbeg[r];
+            const uint8_t *p = perm + pbeg[r] + digit[r] * m;
+            for (size_t j = 0; j < m; j++)
+                o[slot[cbeg[r] + j]] = c[slot[cbeg[r] + p[j]]];
+        }
+        ok = iorder_run(st, s0, o, ng, d, dis, &any, &fail);
+    }
+    /* a refusal: every order of each component first, the rest canonical */
+    for (size_t q = 0; ok && fail && q < ncomp; q++) {
+        size_t m = cbeg[q + 1] - cbeg[q];
+        for (size_t i = 0; i < ng; i++)
+            in[i] = false;
+        for (size_t j = 0; j < m; j++)
+            in[slot[cbeg[q] + j]] = true;
+        for (size_t t = pbeg[q]; ok && t < pbeg[q + 1]; t += m) {
+            size_t w = 0;
+            for (size_t j = 0; j < m; j++)
+                o[w++] = c[slot[cbeg[q] + perm[t + j]]];
+            for (size_t i = 0; i < ng; i++)
+                if (!in[i])
+                    o[w++] = c[i];
+            bool f2 = false;
+            ok = iorder_run(st, s0, o, ng, d, dis, &any, &f2);
+        }
+    }
+    /* the units the orders disagree on: uncertain where they differ, naming the instruction */
+    for (size_t u = 0; ok && any && u < st->n; u++) {
+        if (!dis[u])
+            continue;
+        ap_node *x = &st->node[u];
+        ok = add_blk(st->a, x, (ap_blk){AP_B_IORDER, 0, c[0]->id, 0});
+        if (x->det && (dis[u] & AP_DIS_D))
+            x->since = d;
+        x->det = x->det && !(dis[u] & AP_DIS_D);
+        x->ex = x->ex && !(dis[u] & AP_DIS_X);
+        x->wd = x->wd && !(dis[u] & AP_DIS_W);
+    }
+    cik_free(st->a, slot);
+    cik_free(st->a, cbeg);
+    cik_free(st->a, pbeg);
+    cik_free(st->a, digit);
+    cik_free(st->a, perm);
+    cik_free(st->a, o);
+    cik_free(st->a, dis);
+    cik_free(st->a, in);
+    return ok;
+}
+
+/* The instruction's canonical order c, its interaction components and their orders: refused
+ * above the bound, else applied with every order compared. */
+static bool iorder_step(ap_state *st, const ap_event *const *c, size_t ng, size_t *comp,
+                        size_t *csz, uint32_t d) {
+    bool unc = false;
+    for (size_t k = 0; k < ng; k++)
+        unc |= uncertain_event(c[k]);
+    if (unc) /* held: nothing is applied, in any order */
+        return apply_group(st, c, ng, d);
+    for (size_t i = 0; i < ng; i++)
+        comp[i] = i;
+    for (size_t i = 0; i < ng; i++)
+        for (size_t j = i + 1; j < ng; j++) {
+            if (comp[i] == comp[j] || !interact(st, c + i, 1, c + j, 1))
+                continue;
+            size_t from = comp[j], to = comp[i];
+            for (size_t k = 0; k < ng; k++)
+                if (comp[k] == from)
+                    comp[k] = to;
+        }
+    uint64_t prod = 1;
+    for (size_t k = 0; k < ng; k++)
+        csz[comp[k]]++;
+    for (size_t k = 0; k < ng && prod <= AP_IORDER_MAX; k++)
+        for (size_t f = 2; f <= csz[k] && prod <= AP_IORDER_MAX; f++)
+            prod *= f;
+    if (prod > AP_IORDER_MAX) { /* the admissible orders are not enumerated: refused */
+        ap_blk fail = {AP_B_REFUSED, AP_R_ORDER, c[0]->id, 0};
+        return mark_group(st, c, ng, &fail, 1, d, KEEP_REFUSED);
+    }
+    ap_state s0;
+    if (cik_ap_state_clone(st, &s0) != CIK_OK)
+        return false;
+    bool ok = apply_group(st, c, ng, d) && iorder_merge(st, &s0, c, ng, comp, csz, d);
+    cik_ap_state_free(&s0);
+    return ok;
+}
+
+/* One instruction (the model's estepI): its operations in the canonical order, every
+ * admissible order compared. */
+static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32_t d) {
+    if (ng <= 1)
+        return apply_group(st, g, ng, d);
+    const ap_event **c = cik_calloc(st->a, ng, sizeof *c);
+    size_t *comp = cik_calloc(st->a, ng, sizeof *comp);
+    size_t *csz = cik_calloc(st->a, ng, sizeof *csz);
+    bool ok = c && comp && csz;
+    for (size_t i = 0; ok && i < ng; i++) { /* the canonical order: by iop_cmp, stable */
+        size_t q = i;
+        while (q > 0 && iop_cmp(c[q - 1], g[i]) > 0) {
+            c[q] = c[q - 1];
+            q--;
+        }
+        c[q] = g[i];
+    }
+    if (ok)
+        ok = iorder_step(st, c, ng, comp, csz, d);
+    cik_free(st->a, c);
+    cik_free(st->a, comp);
+    cik_free(st->a, csz);
+    return ok;
 }
 
 /* Runs the groups ord[0..n) on a copy of s0 into *out. */

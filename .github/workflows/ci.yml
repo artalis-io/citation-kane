@@ -84,46 +84,50 @@ jobs:
           - {name: "A2c.5", args: "--area ingest"}
           - {name: "qualify", args: "--area qualify"}
           - {name: "A2c.6", args: "--area payload --area completeness"}
-          # A3: the proofs, then the C mutants in thirty-three shards of at most two. Each mutant
+          # A3: the proofs, then the C mutants in thirty-six shards of at most two (72 with the
+          # seven of the orders of one instruction's operations, A3 Phase 2.3 iorder). Each mutant
           # re-elaborates the whole model; after Phase 2.3 (granularity, replacement, ordering)
           # Lifecycle.lean alone runs past 1,800 s on a hosted runner (killed in run 50765641275),
           # so every lifecycle step gets a 5,400 s limit (--timeout) and a shard holds two mutants
           # to stay inside the job's 150 minutes (with 54 mutants, eight shards of seven exceeded
           # the 90-minute limit)
           - {name: "A3", args: "--area lifecycle --no-mutants --timeout 5400"}
-          - {name: "A3 mutants 1/33", args: "--area lifecycle --mutant-shard 1/33 --timeout 5400"}
-          - {name: "A3 mutants 2/33", args: "--area lifecycle --mutant-shard 2/33 --timeout 5400"}
-          - {name: "A3 mutants 3/33", args: "--area lifecycle --mutant-shard 3/33 --timeout 5400"}
-          - {name: "A3 mutants 4/33", args: "--area lifecycle --mutant-shard 4/33 --timeout 5400"}
-          - {name: "A3 mutants 5/33", args: "--area lifecycle --mutant-shard 5/33 --timeout 5400"}
-          - {name: "A3 mutants 6/33", args: "--area lifecycle --mutant-shard 6/33 --timeout 5400"}
-          - {name: "A3 mutants 7/33", args: "--area lifecycle --mutant-shard 7/33 --timeout 5400"}
-          - {name: "A3 mutants 8/33", args: "--area lifecycle --mutant-shard 8/33 --timeout 5400"}
-          - {name: "A3 mutants 9/33", args: "--area lifecycle --mutant-shard 9/33 --timeout 5400"}
-          - {name: "A3 mutants 10/33", args: "--area lifecycle --mutant-shard 10/33 --timeout 5400"}
-          - {name: "A3 mutants 11/33", args: "--area lifecycle --mutant-shard 11/33 --timeout 5400"}
-          - {name: "A3 mutants 12/33", args: "--area lifecycle --mutant-shard 12/33 --timeout 5400"}
-          - {name: "A3 mutants 13/33", args: "--area lifecycle --mutant-shard 13/33 --timeout 5400"}
-          - {name: "A3 mutants 14/33", args: "--area lifecycle --mutant-shard 14/33 --timeout 5400"}
-          - {name: "A3 mutants 15/33", args: "--area lifecycle --mutant-shard 15/33 --timeout 5400"}
-          - {name: "A3 mutants 16/33", args: "--area lifecycle --mutant-shard 16/33 --timeout 5400"}
-          - {name: "A3 mutants 17/33", args: "--area lifecycle --mutant-shard 17/33 --timeout 5400"}
-          - {name: "A3 mutants 18/33", args: "--area lifecycle --mutant-shard 18/33 --timeout 5400"}
-          - {name: "A3 mutants 19/33", args: "--area lifecycle --mutant-shard 19/33 --timeout 5400"}
-          - {name: "A3 mutants 20/33", args: "--area lifecycle --mutant-shard 20/33 --timeout 5400"}
-          - {name: "A3 mutants 21/33", args: "--area lifecycle --mutant-shard 21/33 --timeout 5400"}
-          - {name: "A3 mutants 22/33", args: "--area lifecycle --mutant-shard 22/33 --timeout 5400"}
-          - {name: "A3 mutants 23/33", args: "--area lifecycle --mutant-shard 23/33 --timeout 5400"}
-          - {name: "A3 mutants 24/33", args: "--area lifecycle --mutant-shard 24/33 --timeout 5400"}
-          - {name: "A3 mutants 25/33", args: "--area lifecycle --mutant-shard 25/33 --timeout 5400"}
-          - {name: "A3 mutants 26/33", args: "--area lifecycle --mutant-shard 26/33 --timeout 5400"}
-          - {name: "A3 mutants 27/33", args: "--area lifecycle --mutant-shard 27/33 --timeout 5400"}
-          - {name: "A3 mutants 28/33", args: "--area lifecycle --mutant-shard 28/33 --timeout 5400"}
-          - {name: "A3 mutants 29/33", args: "--area lifecycle --mutant-shard 29/33 --timeout 5400"}
-          - {name: "A3 mutants 30/33", args: "--area lifecycle --mutant-shard 30/33 --timeout 5400"}
-          - {name: "A3 mutants 31/33", args: "--area lifecycle --mutant-shard 31/33 --timeout 5400"}
-          - {name: "A3 mutants 32/33", args: "--area lifecycle --mutant-shard 32/33 --timeout 5400"}
-          - {name: "A3 mutants 33/33", args: "--area lifecycle --mutant-shard 33/33 --timeout 5400"}
+          - {name: "A3 mutants 1/36", args: "--area lifecycle --mutant-shard 1/36 --timeout 5400"}
+          - {name: "A3 mutants 2/36", args: "--area lifecycle --mutant-shard 2/36 --timeout 5400"}
+          - {name: "A3 mutants 3/36", args: "--area lifecycle --mutant-shard 3/36 --timeout 5400"}
+          - {name: "A3 mutants 4/36", args: "--area lifecycle --mutant-shard 4/36 --timeout 5400"}
+          - {name: "A3 mutants 5/36", args: "--area lifecycle --mutant-shard 5/36 --timeout 5400"}
+          - {name: "A3 mutants 6/36", args: "--area lifecycle --mutant-shard 6/36 --timeout 5400"}
+          - {name: "A3 mutants 7/36", args: "--area lifecycle --mutant-shard 7/36 --timeout 5400"}
+          - {name: "A3 mutants 8/36", args: "--area lifecycle --mutant-shard 8/36 --timeout 5400"}
+          - {name: "A3 mutants 9/36", args: "--area lifecycle --mutant-shard 9/36 --timeout 5400"}
+          - {name: "A3 mutants 10/36", args: "--area lifecycle --mutant-shard 10/36 --timeout 5400"}
+          - {name: "A3 mutants 11/36", args: "--area lifecycle --mutant-shard 11/36 --timeout 5400"}
+          - {name: "A3 mutants 12/36", args: "--area lifecycle --mutant-shard 12/36 --timeout 5400"}
+          - {name: "A3 mutants 13/36", args: "--area lifecycle --mutant-shard 13/36 --timeout 5400"}
+          - {name: "A3 mutants 14/36", args: "--area lifecycle --mutant-shard 14/36 --timeout 5400"}
+          - {name: "A3 mutants 15/36", args: "--area lifecycle --mutant-shard 15/36 --timeout 5400"}
+          - {name: "A3 mutants 16/36", args: "--area lifecycle --mutant-shard 16/36 --timeout 5400"}
+          - {name: "A3 mutants 17/36", args: "--area lifecycle --mutant-shard 17/36 --timeout 5400"}
+          - {name: "A3 mutants 18/36", args: "--area lifecycle --mutant-shard 18/36 --timeout 5400"}
+          - {name: "A3 mutants 19/36", args: "--area lifecycle --mutant-shard 19/36 --timeout 5400"}
+          - {name: "A3 mutants 20/36", args: "--area lifecycle --mutant-shard 20/36 --timeout 5400"}
+          - {name: "A3 mutants 21/36", args: "--area lifecycle --mutant-shard 21/36 --timeout 5400"}
+          - {name: "A3 mutants 22/36", args: "--area lifecycle --mutant-shard 22/36 --timeout 5400"}
+          - {name: "A3 mutants 23/36", args: "--area lifecycle --mutant-shard 23/36 --timeout 5400"}
+          - {name: "A3 mutants 24/36", args: "--area lifecycle --mutant-shard 24/36 --timeout 5400"}
+          - {name: "A3 mutants 25/36", args: "--area lifecycle --mutant-shard 25/36 --timeout 5400"}
+          - {name: "A3 mutants 26/36", args: "--area lifecycle --mutant-shard 26/36 --timeout 5400"}
+          - {name: "A3 mutants 27/36", args: "--area lifecycle --mutant-shard 27/36 --timeout 5400"}
+          - {name: "A3 mutants 28/36", args: "--area lifecycle --mutant-shard 28/36 --timeout 5400"}
+          - {name: "A3 mutants 29/36", args: "--area lifecycle --mutant-shard 29/36 --timeout 5400"}
+          - {name: "A3 mutants 30/36", args: "--area lifecycle --mutant-shard 30/36 --timeout 5400"}
+          - {name: "A3 mutants 31/36", args: "--area lifecycle --mutant-shard 31/36 --timeout 5400"}
+          - {name: "A3 mutants 32/36", args: "--area lifecycle --mutant-shard 32/36 --timeout 5400"}
+          - {name: "A3 mutants 33/36", args: "--area lifecycle --mutant-shard 33/36 --timeout 5400"}
+          - {name: "A3 mutants 34/36", args: "--area lifecycle --mutant-shard 34/36 --timeout 5400"}
+          - {name: "A3 mutants 35/36", args: "--area lifecycle --mutant-shard 35/36 --timeout 5400"}
+          - {name: "A3 mutants 36/36", args: "--area lifecycle --mutant-shard 36/36 --timeout 5400"}
           # A3 Phase 2.3: layout-equivalent occurrence matching (its proofs, then its twelve C
           # mutants in four shards: each mutant re-elaborates the tables)
           - {name: "match", args: "--area match --no-mutants"}

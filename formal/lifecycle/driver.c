@@ -529,7 +529,7 @@ static unsigned ldate(uint32_t d) {
 }
 
 static void n_blk(const ap_state *st, const ap_blk *b) {
-    static const unsigned tag[] = {0, 1, 2, 3, 4, 5};
+    static const unsigned tag[] = {0, 1, 2, 3, 4, 5, 6};
     N(tag[b->kind]);
     if (b->kind == AP_B_OWNER) {
         N(b->n);
@@ -1916,6 +1916,7 @@ static void inv_tables(void) {
 }
 
 static void rep_tables(void);
+static void iord_tables(void);
 
 static void table(void) {
     sep = ' ';
@@ -1983,6 +1984,7 @@ static void table(void) {
     hist_tables();
     inv_hist_tables();
     rep_tables();
+    iord_tables();
     printf("\nend CikLifecycle\n");
 }
 
@@ -2091,6 +2093,153 @@ static void rep_tables(void) {
     printf("]\n");
 }
 
+/* ---- the iord rows: the orders of one instruction's operations (A3 Phase 2.3, iorder) ------
+ * The base's (1) reads "B C B" and 2. § "D E D". One instruction on day 2, read on day 3:
+ *   0, 1  "B C" → "G C" and "B" → "G" in (1), at one position (TV/2013/252 § 175 (34) a), Mt.
+ *         § 9 (2)), in both input orders: the longer first applies both, the shorter first finds
+ *         "B" twice and is refused; the orders disagree, (1) is undetermined, naming the
+ *         instruction
+ *   2, 3  the same at two positions, either first: a position is no execution order
+ *   4, 5  "C" → "I" and every "B" → "G" in (1): every order agrees, determined
+ *   6     "C" → "H", then "H" → "I": a chain, one order only applies
+ *   7     two changes whose words do not occur: every order refused alike
+ *   8, 9  the shape twice, in (1) and in 2. § ("D E" → "F E", "D" → "F"): the canonical order
+ *         refuses, and only an order taking both longer changes first applies (the product of
+ *         the components' orders, not one at a time), in both input orders
+ *  10     (2) inserted with "F", and "F" → "H" in (2): only the insertion first applies
+ *  11     a text change of (1) and a title of 2. §: no interaction, one order
+ *  12, 13 the shape held (one operation uncertain): nothing applies, in either input order
+ *  14     eight changes of (1): 8! orders, more than the bound: refused `order`
+ *  15, 16 the shape with a change of 2. § in the same instruction: atomic, so 2. § is
+ *         undetermined too; one position, and three */
+#define NIORD 17
+
+static void iord_txt(L_ev *e, L_addr t, unsigned o0, unsigned o1, unsigned no, unsigned n0,
+                     unsigned n1, unsigned nn, int all, unsigned pos) {
+    memset(e, 0, sizeof *e);
+    e->op = 2;
+    e->target = t;
+    e->nold = no;
+    e->old[0] = o0;
+    e->old[1] = o1;
+    e->nnew = nn;
+    e->nw[0] = n0;
+    e->nw[1] = n1;
+    e->all = all;
+    e->pos = pos;
+}
+
+static size_t iord_tmpl(unsigned k, L_ev *ev) {
+    size_t n = 0;
+    switch (k) {
+    case 0:
+    case 1:
+    case 2:
+    case 3: {
+        unsigned pl = k == 2 ? 1 : k == 3 ? 2 : 1, ps = k == 2 ? 2 : 1;
+        L_ev lg, sh;
+        iord_txt(&lg, A2(1, 1), 2, 3, 2, 7, 3, 2, 0, pl);
+        iord_txt(&sh, A2(1, 1), 2, 0, 1, 7, 0, 1, 0, ps);
+        ev[n++] = k == 1 || k == 3 ? sh : lg;
+        ev[n++] = k == 1 || k == 3 ? lg : sh;
+        break;
+    }
+    case 4:
+    case 5: {
+        L_ev a, b;
+        iord_txt(&a, A2(1, 1), 3, 0, 1, 9, 0, 1, 0, 1);
+        iord_txt(&b, A2(1, 1), 2, 0, 1, 7, 0, 1, 1, 1);
+        ev[n++] = k == 4 ? a : b;
+        ev[n++] = k == 4 ? b : a;
+        break;
+    }
+    case 6:
+        iord_txt(&ev[n++], A2(1, 1), 3, 0, 1, 8, 0, 1, 0, 1);
+        iord_txt(&ev[n++], A2(1, 1), 8, 0, 1, 9, 0, 1, 0, 1);
+        break;
+    case 7:
+        iord_txt(&ev[n++], A2(1, 1), 9, 0, 1, 7, 0, 1, 0, 1);
+        iord_txt(&ev[n++], A2(1, 1), 6, 0, 1, 7, 0, 1, 0, 1);
+        break;
+    case 8:
+    case 9: {
+        L_ev x[4];
+        iord_txt(&x[0], A2(1, 1), 2, 3, 2, 7, 3, 2, 0, 1);
+        iord_txt(&x[1], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, 1);
+        iord_txt(&x[2], A1(2), 4, 5, 2, 6, 5, 2, 0, 1);
+        iord_txt(&x[3], A1(2), 4, 0, 1, 6, 0, 1, 0, 1);
+        for (unsigned j = 0; j < 4; j++)
+            ev[n++] = x[k == 8 ? j : 3 - j];
+        break;
+    }
+    case 10:
+        memset(&ev[n], 0, sizeof ev[n]);
+        tmpl(6, &ev[n]);
+        ev[n++].pos = 1;
+        iord_txt(&ev[n++], A2(1, 2), 6, 0, 1, 8, 0, 1, 0, 1);
+        break;
+    case 11:
+        iord_txt(&ev[n++], A2(1, 1), 3, 0, 1, 9, 0, 1, 0, 1);
+        memset(&ev[n], 0, sizeof ev[n]);
+        tmpl(11, &ev[n]);
+        ev[n++].pos = 1;
+        break;
+    case 12:
+    case 13: {
+        L_ev lg, sh;
+        iord_txt(&lg, A2(1, 1), 2, 3, 2, 7, 3, 2, 0, 1);
+        iord_txt(&sh, A2(1, 1), 2, 0, 1, 7, 0, 1, 0, 1);
+        lg.certain = 0;
+        ev[n++] = k == 12 ? lg : sh;
+        ev[n++] = k == 12 ? sh : lg;
+        break;
+    }
+    case 14:
+        for (unsigned j = 0; j < 8; j++)
+            iord_txt(&ev[n++], A2(1, 1), 2, 0, 1, 1 + j, 0, 1, 0, 1);
+        break;
+    default:
+        iord_txt(&ev[n++], A2(1, 1), 2, 3, 2, 7, 3, 2, 0, 1);
+        iord_txt(&ev[n++], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, k == 15 ? 1 : 2);
+        iord_txt(&ev[n++], A1(2), 5, 0, 1, 6, 0, 1, 0, k == 15 ? 1 : 3);
+        break;
+    }
+    for (size_t j = 0; j < n; j++) {
+        if (k != 12 && k != 13)
+            ev[j].certain = 1;
+        else if (ev[j].nold == 1)
+            ev[j].certain = 1;
+        ev[j].has_eff = 1;
+        ev[j].eff = 2;
+        ev[j].prom = 1;
+        ev[j].inst = 1;
+        ev[j].instr = 1;
+    }
+    return n;
+}
+
+static void iord_tables(void) {
+    L_unit base[5];
+    size_t nb = base_of(0, base);
+    base[2].nt = 3; /* (1): "B C B" */
+    base[2].t[0] = 2;
+    base[2].t[1] = 3;
+    base[2].t[2] = 2;
+    base[3].nt = 3; /* 2. §: "D E D" */
+    base[3].t[0] = 4;
+    base[3].t[1] = 5;
+    base[3].t[2] = 4;
+    printf("\ndef iordRows : List String := [");
+    first = 1;
+    for (unsigned k = 0; k < NIORD; k++) {
+        L_ev ev[10];
+        ev[0] = commence0();
+        size_t ne = 1 + iord_tmpl(k, &ev[1]);
+        row(base, nb, ev, ne, 3);
+    }
+    printf("]\n");
+}
+
 /* ---- random cases ------------------------------------------------------------------------ */
 
 static unsigned long long rng = 88172645463325252ull;
@@ -2143,6 +2292,8 @@ static void random_cases(unsigned n) {
                 e->prom = ev[ne - 1].prom;
                 e->inst = ev[ne - 1].inst;
                 e->pre = ev[ne - 1].pre;
+                if (rnd(2) == 0) /* at its position (A3 Phase 2.3, iorder) */
+                    e->pos = ev[ne - 1].pos;
             } else
                 e->instr = 10 + (unsigned)ne;
             /* sometimes a precedence on an earlier instruction (A3 Phase 2.3) */
