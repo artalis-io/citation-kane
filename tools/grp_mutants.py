@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Mutation tests of mode C's instruction grouping by independent parts (A3 Phase 2.3, correction 9,
-`--instruction parts`; docs/a3/mt-p23-grp.md).
+`--instruction parts`; docs/a3/mt-p23-grp.md; correction 10, `--instruction points`, the criterion
+modes A and B share; docs/a3/mt-p23-isol.md).
 
 The grouping lives in the driver (tools/mt_ledger_records.py), not in the engine: the engine applies
 each instruction the driver names atomically. Each one-line mutant weakens one link of the rule that
@@ -57,8 +58,29 @@ MUTANTS = [  # (name, text, replacement), all in RECORDS
      '    out["C5_complete_instructions"] = {"holds": ia is not None and ib is not None and ia != ib,',
      '    out["C5_complete_instructions"] = {"holds": True,'),
     ("--instruction parts runs correction 8's criteria",
-     '        extra["grouping"] = regroup(events, side, cont, cx, instruction == "parts")',
-     '        extra["grouping"] = regroup(events, side, cont, cx, False)'),
+     '        extra["grouping"] = regroup(events, side, cont, cx, instruction in ("parts", "points"),',
+     '        extra["grouping"] = regroup(events, side, cont, cx, False,'),
+    # correction 10 (`--instruction points`, docs/a3/mt-p23-isol.md): points with their shared words
+    # distributed; modes A and B use the same functions (tools/mt_p23_isol.py regroup)
+    ("C10: a point without its own designation accepted",
+     '("no own designation", p["designates"]),', '("no own designation", True),'),
+    ("C10: a payload in the shared words accepted",
+     '("payload in shared words", p["quotations"] or not X.get("needs_quotation"))',
+     '("payload in shared words", True)'),
+    ("C10: subpoints of one point separated",
+     '    if pa["point"].split(")")[0] == pb["point"].split(")")[0]:', '    if False:'),
+    ("C10: an unlocated carrier accepted",
+     '    if not (located(A) and located(B)):\n        return False, "carrier not located"',
+     '    if False:\n        return False, "carrier not located"'),
+    ("C10: the shared words not distributed (the point's own words only)",
+     '"formula": own_formula(intro + " " + mine + " " + tail, abbrevs),', '"formula": own_formula(mine, abbrevs),'),
+    ("C10: the closing words after the last quotation not distributed",
+     '    tail = own_words(view, dep, [close[-1] + 1, last[1]]) if close else ""', '    tail = ""'),
+    ("C10: numbered points not recognised",
+     '    num = re.match(r"\\s*(\\d{1,2})\\.(?!\\s*§)", c[m.end():]) if m and m.group(4) is None else None',
+     '    num = None'),
+    ("--instruction points runs correction 9's criteria",
+     '                                    instruction == "points")', '                                    False)'),
 ]
 
 
