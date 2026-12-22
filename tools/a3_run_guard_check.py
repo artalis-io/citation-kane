@@ -289,6 +289,7 @@ CONSUMERS = [
     {"tool": "mt_ledger_primary.py", "argv": ["census", "--ledger-events", "{X}", "--primary", "A={E0}",
                                               "--primary", "B={E1}", "--out", "{T}/o"]},
     {"tool": "mt_scope_mutants.py", "at": ["{T}/ev/a3/phase2/modes/C"], "argv": ["--eval", "{T}/ev"]},
+    {"tool": "mt_p23_grp.py", "argv": ["census", "--mode", "A", "--events", "{E0}", "--out", "{T}/o"]},
 ]
 
 # what each refusal class is checked with (variant, the status the validator must exit with)
