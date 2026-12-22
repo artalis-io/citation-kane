@@ -10,16 +10,18 @@ parallel shards, and merges the shards.
       through apply_group (sem). Writes DIR/LABEL.json (per instruction, merged) and the shards'
       raw lines in DIR/LABEL-shards/. Exit 1 when a gate fails (any normalised input difference,
       a provenance or items check failing, an unsound sem node, an inexact one outside a bound
-      refusal, or the replay differing from cik_ap_run).
+      refusal, or the replay differing from cik_ap_run). --exclude I leaves instruction I out
+      (run separately, e.g. with --stride or --mode canon).
 
   iorder_perm.py --self-test --engine build/iorder-perm
       The harness on test/fixtures/iorder-perm: every gate passes, and the orders the fixture
       makes disagree are found where they must be.
 
-  iorder_perm.py mutants --cc CC [--out FILE] [--real LABEL=BASE,EVENTS ...]
+  iorder_perm.py mutants --cc CC [--out FILE] [--real LABEL=BASE,EVENTS[,KMAX] ...]
       Every lifecycle C mutant of formal/lifecycle/checks.json whose name starts with iorder- or
       simul- is applied to a temporary copy of the tree; the harness is built there and run on the
-      fixture (and on the real runs given, k <= 7); a mutant is caught when a gate fails.
+      fixture (and on the real runs given, k <= KMAX, default 7); a mutant is caught when a gate
+      fails. The unmutated tree runs first and must pass.
 
 Python standard library only.
 """
@@ -142,7 +144,7 @@ def gate(rec):
     return bad
 
 
-def run(engine, base, events, date, label, out, jobs, kmax, mode="both"):
+def run(engine, base, events, date, label, out, jobs, kmax, mode="both", exclude=()):
     out = Path(out)
     rc, lines, _, err = harness(engine, base, events, date, ["--list"])
     if rc != 0 or not lines or not lines[0].get("replay"):
@@ -150,6 +152,8 @@ def run(engine, base, events, date, label, out, jobs, kmax, mode="both"):
     head, listing = lines[0], lines[1:]
     tasks = []
     for inst, k, shards, variants in plan(listing, kmax, jobs):
+        if inst in exclude:
+            continue
         for s in range(shards):
             tasks.append((inst, k, s, shards, variants))
     tasks.sort(key=lambda t: -math.factorial(t[1]) // t[3])  # the long ones first
@@ -176,6 +180,9 @@ def run(engine, base, events, date, label, out, jobs, kmax, mode="both"):
     recs, failures = [], []
     for x in listing:
         inst = x["instance"]
+        if inst in exclude:
+            recs.append(dict(x, evaluated="excluded"))
+            continue
         if inst not in results:
             recs.append(dict(x, evaluated="above_kmax"))
             failures.append("instance %d above kmax" % inst)
@@ -234,7 +241,7 @@ def self_test(engine):
 COPY = ["src", "include", "test", "mk", "Makefile", "VERSION", "config", "cli", "data"]
 
 
-def mutants(cc, outfile, real, names):
+def mutants(cc, outfile, real, names, jobs):
     checks = json.loads((ROOT / "formal/lifecycle/checks.json").read_text())["lean"]["c_mutants"]
     ms = [m for m in checks if m["name"].startswith(("iorder-", "simul-"))]
     if names:
@@ -260,24 +267,29 @@ def mutants(cc, outfile, real, names):
                 s = f.read_text()
                 if s.count(m["from"]) != 1:
                     report.append({"mutant": name, "error": "edit does not apply once"})
+                    print(json.dumps(report[-1]), flush=True)
                     continue
                 f.write_text(s.replace(m["from"], m["to"]))
-            b = subprocess.run(["make", "-C", str(tree), "CC=" + cc, "build/iorder-perm"],
+            # a mutant may leave a function unused: built without -Werror
+            b = subprocess.run(["make", "-C", str(tree), "CC=" + cc, "WARN=-std=c11",
+                                "build/iorder-perm"],
                                capture_output=True, text=True)
             if b.returncode != 0:
                 report.append({"mutant": name, "error": "build failed", "log": b.stderr[-800:]})
+                print(json.dumps(report[-1]), flush=True)
                 continue
             eng = tree / "build" / "iorder-perm"
             entry = {"mutant": name, "theorem": m["theorem"] if m else None, "runs": {}}
             sets = [("fixture", FIXTURE / "base.json", FIXTURE / "events.jsonl", "2020-12-31", 8)]
             for r in real:
                 lab, paths = r.split("=", 1)
-                bp, ep = paths.split(",", 1)
-                sets.append((lab, bp, ep, "2026-12-31", 7))
+                parts = paths.split(",")
+                sets.append((lab, parts[0], parts[1], "2026-12-31",
+                             int(parts[2]) if len(parts) > 2 else 7))
             for lab, bp, ep, date, kmax in sets:
                 t0 = time.time()
                 with tempfile.TemporaryDirectory() as od:
-                    summary, failures = run(eng, bp, ep, date, lab, od, os.cpu_count() or 4, kmax)
+                    summary, failures = run(eng, bp, ep, date, lab, od, jobs, kmax)
                 kinds = sorted({f.split(": ", 1)[-1] for f in failures if "above kmax" not in f})
                 entry["runs"][lab] = {"caught": bool(kinds), "gates": kinds,
                                       "failures": [f for f in failures if "above kmax" not in f][:12],
@@ -308,17 +320,20 @@ def main():
     ap.add_argument("--cc", default="cc")
     ap.add_argument("--real", action="append", default=[])
     ap.add_argument("--only", action="append", default=[])
+    ap.add_argument("--exclude", type=int, action="append", default=[],
+                    help="run: instructions (instance numbers) left out (run separately)")
     a = ap.parse_args()
     if a.self_test:
         return self_test(a.engine or str(ROOT / "build" / "iorder-perm"))
     if a.cmd == "run":
-        summary, failures = run(a.engine, a.base, a.events, a.date, a.label, a.out, a.jobs, a.kmax)
+        summary, failures = run(a.engine, a.base, a.events, a.date, a.label, a.out, a.jobs, a.kmax,
+                                exclude=set(a.exclude))
         print(json.dumps({"label": a.label, "instructions": summary.get("instructions"),
                           "wall_s": summary.get("wall_s"), "cpu_s": summary.get("cpu_s"),
                           "failures": failures}))
         return 1 if failures else 0
     if a.cmd == "mutants":
-        return mutants(a.cc, a.out, a.real, a.only)
+        return mutants(a.cc, a.out, a.real, a.only, a.jobs)
     ap.print_help()
     return 2
 

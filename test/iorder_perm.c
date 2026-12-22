@@ -4,7 +4,7 @@
  *
  *   iorder-perm --base BASE.json --events EVENTS.jsonl --date YYYY-MM-DD [--list]
  *       [--kmin K] [--kmax K] [--instance I] [--shard S/N] [--mode input|sem|both]
- *       [--variants array,file,combined]
+ *       [--variants array,file,combined] [--stride N]
  *
  * It loads the base and the events as amend-apply does (the driver's own loaders: this file
  * includes test/amend_apply.c), replays the run up to the date once, and keeps the state the
@@ -48,9 +48,15 @@
  *          merge is not is "unsound"; any other disagreement "inexact" (expected only when the
  *          engine refused the instruction AP_R_ORDER, its bound: fail closed).
  *
+ *   canon  (--mode canon) every permutation of the input array through the canonical order and
+ *          the items alone (run_canon), for an instruction too costly to execute k! times.
+ *
+ * --stride N evaluates every N-th input permutation only (a sample, reported as such).
  * --shard S/N evaluates the S-th of N contiguous ranges of the permutations (lexicographic,
  * rank 0 the identity); the sem fold is then partial and printed for merging
- * (tools/iorder_perm.py). --list prints the instructions without evaluating.
+ * (tools/iorder_perm.py). --list prints the instructions without evaluating; --census also
+ * prints every event (scheduled by the date, inert, its instruction's size, the other
+ * replacements of its target in its instruction, applied by the date).
  *
  * Output: one JSON line per instruction (and one "replay" line first) on stdout.
  *
@@ -588,6 +594,8 @@ static void run_variant(const inst_t *x, const ap_state *ref, const uint8_t *p, 
     cik_ap_state_free(&s);
 }
 
+static uint64_t g_stride = 1; /* --stride: every g_stride-th rank of the input permutations */
+
 static void run_input(const inst_t *x, const ap_state *ref, uint64_t lo, uint64_t hi, int vars,
                       FILE *o) {
     uint8_t p[PERM_KMAX];
@@ -597,15 +605,18 @@ static void run_input(const inst_t *x, const ap_state *ref, uint64_t lo, uint64_
     double t0 = cpu_now();
     if (lo < hi)
         unrank(lo, x->k, p);
-    for (uint64_t r = lo; r < hi; r++) {
+    for (uint64_t r = lo; r < hi; r += g_stride) {
+        if (g_stride > 1)
+            unrank(r, x->k, p);
         for (int v = 0; v < 3; v++)
             if (vars & (1 << v))
                 run_variant(x, ref, p, 1 << v, &vs[v]);
-        if (r + 1 < hi && !next_perm(p, x->k))
+        if (g_stride == 1 && r + 1 < hi && !next_perm(p, x->k))
             break;
     }
-    fprintf(o, ",\"input\":{\"from\":%llu,\"to\":%llu,\"cpu_s\":%.3f", (unsigned long long)lo,
-            (unsigned long long)hi, cpu_now() - t0);
+    fprintf(o, ",\"input\":{\"from\":%llu,\"to\":%llu,\"stride\":%llu,\"cpu_s\":%.3f",
+            (unsigned long long)lo, (unsigned long long)hi, (unsigned long long)g_stride,
+            cpu_now() - t0);
     static const char *const lv[3] = {"raw", "cls", "norm"};
     for (int v = 0; v < 3; v++) {
         if (!(vars & (1 << v)))
@@ -778,6 +789,67 @@ static void run_sem(const inst_t *x, const ap_state *ref, uint64_t lo, uint64_t 
     items_free(&it);
 }
 
+/* ---- the canonical order alone -------------------------------------------------------------
+ *
+ * step_group reads its input only through the canonical order it sorts it into (c) and the items
+ * built from c; every later step reads c and the items. For every permutation of the input
+ * array, the items (the copy checked by items_check) must be the identity's: the same events in
+ * the same order, each substitution with the same members. Microseconds per permutation, so it
+ * covers every input of an instruction whose full execution is too costly to enumerate. */
+static bool items_same(const items_t *a, const items_t *b, size_t k) {
+    if (a->ni != b->ni || a->ns != b->ns || a->unc != b->unc)
+        return false;
+    for (size_t i = 0; i < k; i++)
+        if (a->c[i] != b->c[i])
+            return false;
+    for (size_t i = 0; i < a->ni; i++) {
+        const ap_event *x = a->it[i], *y = b->it[i];
+        if (x->op != y->op)
+            return false;
+        if (x->op != AP_OP_SIM) {
+            if (x != y)
+                return false;
+            continue;
+        }
+        if (x->nsim != y->nsim)
+            return false;
+        for (uint32_t m = 0; m < x->nsim; m++)
+            if (x->sim[m] != y->sim[m])
+                return false;
+    }
+    return true;
+}
+
+static void run_canon(const inst_t *x, uint64_t lo, uint64_t hi, FILE *o) {
+    double t0 = cpu_now();
+    items_t ref;
+    items_build(x->e, x->k, &ref);
+    uint8_t p[PERM_KMAX];
+    const ap_event *g[PERM_KMAX];
+    uint64_t evaluated = 0, diff = 0;
+    char firstp[256] = "";
+    if (lo < hi)
+        unrank(lo, x->k, p);
+    for (uint64_t r = lo; r < hi; r++) {
+        for (size_t i = 0; i < x->k; i++)
+            g[i] = x->e[p[i]];
+        items_t it;
+        items_build(g, x->k, &it);
+        evaluated++;
+        if (!items_same(&it, &ref, x->k) && !diff++)
+            perm_str(p, x->k, x->id, firstp, sizeof firstp);
+        items_free(&it);
+        if (r + 1 < hi && !next_perm(p, x->k))
+            break;
+    }
+    fprintf(o,
+            ",\"canon\":{\"from\":%llu,\"to\":%llu,\"evaluated\":%llu,\"differences\":%llu,"
+            "\"first\":\"%s\",\"cpu_s\":%.3f}",
+            (unsigned long long)lo, (unsigned long long)hi, (unsigned long long)evaluated,
+            (unsigned long long)diff, firstp, cpu_now() - t0);
+    items_free(&ref);
+}
+
 /* ---- main -------------------------------------------------------------------------------- */
 
 static const char *const op_names_short[] = {
@@ -788,7 +860,7 @@ int main(int argc, char **argv) {
     const char *base = NULL, *events = NULL, *mode = "both";
     uint32_t date = 0;
     size_t kmin = 2, kmax = 10, only = SIZE_MAX, shard = 0, nshard = 1;
-    bool list = false;
+    bool list = false, census = false;
     int vars = V_COMBINED;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--base") && i + 1 < argc)
@@ -803,6 +875,8 @@ int main(int argc, char **argv) {
             kmax = (size_t)strtoul(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--instance") && i + 1 < argc)
             only = (size_t)strtoul(argv[++i], NULL, 10);
+        else if (!strcmp(argv[i], "--stride") && i + 1 < argc)
+            g_stride = strtoull(argv[++i], NULL, 10) ? strtoull(argv[i], NULL, 10) : 1;
         else if (!strcmp(argv[i], "--mode") && i + 1 < argc)
             mode = argv[++i];
         else if (!strcmp(argv[i], "--variants") && i + 1 < argc) {
@@ -811,7 +885,9 @@ int main(int argc, char **argv) {
                    (strstr(v, "combined") ? V_COMBINED : 0);
             if (!vars)
                 die("%s", "--variants array,file,combined");
-        } else if (!strcmp(argv[i], "--list"))
+        } else if (!strcmp(argv[i], "--census"))
+            census = true;
+        else if (!strcmp(argv[i], "--list"))
             list = true;
         else if (!strcmp(argv[i], "--shard") && i + 1 < argc) {
             const char *s = argv[++i], *sl = strchr(s, '/');
@@ -823,7 +899,8 @@ int main(int argc, char **argv) {
             fprintf(stderr,
                     "usage: iorder-perm --base BASE.json --events EVENTS.jsonl --date "
                     "YYYY-MM-DD [--list] [--kmin K] [--kmax K] [--instance I] "
-                    "[--shard S/N] [--mode input|sem|both] [--variants array,file,combined]\n");
+                    "[--shard S/N] [--mode input|sem|both|canon] [--variants array,file,combined] "
+                    "[--stride N]\n");
             return 2;
         }
     }
@@ -831,7 +908,9 @@ int main(int argc, char **argv) {
         die("%s", "--base, --events and --date are required");
     if (nshard == 0 || shard >= nshard || kmax > PERM_KMAX || kmin < 2)
         die("%s", "bad --shard, --kmin or --kmax");
-    bool do_in = strcmp(mode, "sem") != 0, do_sem = strcmp(mode, "input") != 0;
+    bool do_in = !strcmp(mode, "input") || !strcmp(mode, "both");
+    bool do_sem = !strcmp(mode, "sem") || !strcmp(mode, "both");
+    bool do_canon = !strcmp(mode, "canon");
     cik_alloc a;
     cik_alloc_init(&a, NULL);
     ap_state st0;
@@ -921,6 +1000,29 @@ int main(int argc, char **argv) {
     cik_ap_state_free(&run);
     if (replay_bad)
         return 1;
+    if (census) /* every event: scheduled by the date, inert, its instruction's size, applied */
+        for (size_t i = 0; i < n; i++) {
+            const ap_event *y = &ev[i];
+            size_t k = 0, peers = 0;
+            bool sched = false, applied = false;
+            for (size_t g = 0; g < sc.ng; g++)
+                for (size_t j = sc.gstart[g]; j < sc.gstart[g + 1]; j++)
+                    if (sc.ev[j] == y) {
+                        sched = true;
+                        k = sc.gstart[g + 1] - sc.gstart[g];
+                        for (size_t q = sc.gstart[g]; q < sc.gstart[g + 1]; q++)
+                            peers += sc.ev[q] != y && sim_peer(sc.ev[q], y);
+                    }
+            for (size_t j = 0; j < st.napplied; j++)
+                applied |= st.applied[j] == y->id;
+            printf("{\"event\":%zu,\"id\":", i);
+            out_str(stdout, mt[i].id, strlen(mt[i].id));
+            printf(",\"op\":\"%s\",\"inert\":%s,\"certain\":%s,\"scheduled\":%s,\"k\":%zu,"
+                   "\"sim_peers\":%zu,\"applied\":%s}\n",
+                   y->op < AP_OP_KINDS ? op_names_short[y->op] : "?", y->inert ? "true" : "false",
+                   y->certain && y->eff ? "true" : "false", sched ? "true" : "false", k, peers,
+                   applied ? "true" : "false");
+        }
     for (size_t i = 0; i < nins; i++) {
         inst_t *x = &ins[i];
         if (only != SIZE_MAX && only != i)
@@ -975,6 +1077,8 @@ int main(int argc, char **argv) {
         }
         if (do_in)
             run_input(x, &ref, lo, hi, vars, stdout);
+        if (do_canon)
+            run_canon(x, lo, hi, stdout);
         if (do_sem) {
             items_t it;
             items_build(x->e, x->k, &it);
