@@ -209,6 +209,21 @@
       "estepI_weak",
       "estepI_attributed",
       "witness_iorder",
+      "witness_simul",
+      "simul_perm",
+      "simul_pre_perm",
+      "iso_forced",
+      "simul_determined",
+      "simul_value",
+      "simul_refused",
+      "simul_self",
+      "simul_ambiguous",
+      "simul_conflict",
+      "simul_atomic",
+      "simul_disjoint",
+      "simul_weave",
+      "items_perm",
+      "items_cov",
       "iordTable",
       "gatherGo_mem",
       "gatherGo_map",
@@ -268,6 +283,7 @@
       "ordTable2",
       "witness_order",
       "witness_iorder",
+      "witness_simul",
       "iordTable"
     ],
     "c_mutants": [
@@ -736,8 +752,8 @@
       {
         "name": "iorder-not-enumerated",
         "file": "src/apply/apply.c",
-        "from": "    bool ok = apply_group(st, c, ng, d) && iorder_merge(st, &s0, c, ng, comp, csz, d);",
-        "to": "    bool ok = apply_group(st, c, ng, d);",
+        "from": "    ok = ok && iorder_merge(st, &s0, c, ng, comp, csz, d);",
+        "to": "    ok = ok && comp != NULL;",
         "theorem": "iordTable"
       },
       {
@@ -745,7 +761,7 @@
         "file": "src/apply/apply.c",
         "from": "            if (comp[i] == comp[j] || title_apart(c[i], c[j]) || title_apart(c[j], c[i]) ||",
         "to": "            if (comp[i] == comp[j] || c[i]->pos[0] != c[j]->pos[0] || title_apart(c[i], c[j]) || title_apart(c[j], c[i]) ||",
-        "theorem": "iordTable"
+        "theorem": "twoTable2"
       },
       {
         "name": "iorder-product-dropped",
@@ -780,6 +796,55 @@
         "file": "src/apply/apply.c",
         "from": "        for (size_t j = w; j < sc.n; j++)\n            if (same_ins(sc.ev[j], sc.ev[i])) {",
         "to": "        for (size_t j = w; j < sc.n && 0; j++)\n            if (same_ins(sc.ev[j], sc.ev[i])) {",
+        "theorem": "iordTable"
+      },
+      {
+        "name": "simul-not-formed",
+        "file": "src/apply/apply.c",
+        "from": "        if (nm - m0 < 2) { /* one replacement of its target: an item of its own */",
+        "to": "        if (nm - m0 < 99) { /* one replacement of its target: an item of its own */",
+        "theorem": "iordTable"
+      },
+      {
+        "name": "simul-first-assignment",
+        "file": "src/apply/apply.c",
+        "from": "            else if (!same) {\n                res = AP_R_OCCURRENCE;",
+        "to": "            else if (0) {\n                res = AP_R_OCCURRENCE;",
+        "theorem": "iordTable"
+      },
+      {
+        "name": "simul-card-relaxed",
+        "file": "src/apply/apply.c",
+        "from": "        if (e->sim[m]->all ? cnt[m] < 1 : cnt[m] != 1)",
+        "to": "        if (cnt[m] < 1)",
+        "theorem": "iordTable"
+      },
+      {
+        "name": "simul-bound-widened",
+        "file": "src/apply/apply.c",
+        "from": "#define AP_SIM_MAX 12u /* the model's SMAX */",
+        "to": "#define AP_SIM_MAX 16u /* the model's SMAX */",
+        "theorem": "iordTable"
+      },
+      {
+        "name": "simul-applied-items",
+        "file": "src/apply/apply.c",
+        "from": "    if (ok && st->napplied > s0.napplied) {",
+        "to": "    if (ok && st->napplied > s0.napplied && 0) {",
+        "theorem": "iordTable"
+      },
+      {
+        "name": "simul-self-overlap-allowed",
+        "file": "src/apply/apply.c",
+        "from": "            self = ss.s[k].m == ss.s[i].m && site_ovl(&ss.s[i], &ss.s[k]);",
+        "to": "            self = false;",
+        "theorem": "iordTable"
+      },
+      {
+        "name": "simul-dominance-dropped",
+        "file": "src/apply/apply.c",
+        "from": "            if (!dom)\n                return false;",
+        "to": "            if (0)\n                return false;",
         "theorem": "iordTable"
       }
     ]

@@ -60,7 +60,30 @@ the reference semantics of the experimental reconstruction engine
     instruction is refused `order`, fail closed), `iorder_input_free`
     (presenting the operations in another order changes nothing determined),
     `estepI_sound` (every concrete step, `AllowedI`, applies them in any
-    order), `witness_iorder` (the Mt. § 9 (2) shape);
+    order), `witness_iorder` (a substitution and a deletion that disagree);
+  - simultaneous text replacement (A3 Phase 2.3, simul; R/2009/IRM/61
+    § 100 (2) a): a replacement takes the place of words of the text in
+    force): an instruction's replacements of one target are one item, a
+    simultaneous substitution (`items`, `Op.simText`), matched against the
+    text before the instruction and applied at once; every other operation
+    keeps the order treatment above. `simul_perm` (the order in which the
+    replacements are listed changes neither the decision nor the result;
+    `simul_pre_perm`, `items_perm`: nor the instruction's items),
+    `simul_atomic` (all or nothing: a determined substitution gives every
+    replacement a chosen occurrence, otherwise it changes nothing),
+    `simul_weave` (preservation and no consumption: in every unit the original
+    is gaps and old words in turn and the result the same gaps, byte for byte,
+    with the new words in their places), `simul_disjoint` (chosen spans never
+    overlap), `simul_conflict`, `simul_ambiguous`, `simul_self` and
+    `simul_refused` (overlapping claims, an occurrence count that fails the
+    exactly-once rule outside every other replacement's words, a replacement
+    whose own occurrences overlap, and admissible assignments that differ are
+    refused), `simul_determined` and `simul_value` (determined exactly when an
+    admissible assignment exists and all give the same text, which is then the
+    result), `iso_forced` (an uncontested occurrence is in every admissible
+    assignment, so the enumeration loses nothing), `items_cov`;
+    `witness_simul` (the Mt. § 9 (2) shape determined in both input orders,
+    no consumption, a conflict, an ambiguity);
   - `atomic_union`: the applied events are a union of whole instructions,
     each in some order of its operations;
   - `precondition_exact`: an instruction is applied only when every
@@ -163,12 +186,17 @@ the reference semantics of the experimental reconstruction engine
   instrument; `ordTable1`: from two instruments with the precedence "the
   second follows the first" against the order key; `ordTable2`: triples of
   four templates with no precedence, one precedence, and a contradictory
-  one), 19 rows of one instruction's operations (`iordTable`: the Mt. § 9 (2)
+  one), 37 rows of one instruction's operations (`iordTable`: the Mt. § 9 (2)
   shape in both input orders and at two positions, a consensus, a chain, a
   common refusal, the product of two components, an insertion and a change
   inside it, no interaction, a held instruction, the bound, an atomic third
   operation, an instruction interleaved by another's position, two refusals whose
-  order decides what is kept), 285 typed rows
+  order decides what is kept; A3 Phase 2.3 simul: the order bound over
+  deletions, no consumption, a conflict in both input orders, an ambiguity, a
+  substitution and a deletion that disagree, a substitution beside an
+  insertion, a third replacement inside another's words, a substitution over a
+  subtree, two assignments that differ, dominance, a self-overlapping
+  replacement), 285 typed rows
   (`typTable0`: every pair of 15 templates, the first held with a
   content-only doubt; `typTable1`: two content-only holds, a resolution, a
   third hold and a second resolution, read on two dates), 840 over the
@@ -838,17 +866,34 @@ namespace C3
 theorem iordTable : ((iordRows.drop 18).take 6).all checkRow = true := by decide
 end C3
 
+namespace C4
+theorem iordTable : ((iordRows.drop 24).take 6).all checkRow = true := by decide
+end C4
+
+namespace C5
+theorem iordTable : ((iordRows.drop 30).take 6).all checkRow = true := by decide
+end C5
+
+namespace C6
+theorem iordTable : ((iordRows.drop 36).take 6).all checkRow = true := by decide
+end C6
+
 theorem iordTable :
-    ((iordRows.drop 0).take 6).all checkRow = true ∧ ((iordRows.drop 6).take 6).all checkRow = true ∧
-    ((iordRows.drop 12).take 6).all checkRow = true ∧ ((iordRows.drop 18).take 6).all checkRow = true :=
-  ⟨C0.iordTable, C1.iordTable, C2.iordTable, C3.iordTable⟩
+    ((iordRows.drop 0).take 6).all checkRow = true ∧
+    ((iordRows.drop 6).take 6).all checkRow = true ∧
+    ((iordRows.drop 12).take 6).all checkRow = true ∧
+    ((iordRows.drop 18).take 6).all checkRow = true ∧
+    ((iordRows.drop 24).take 6).all checkRow = true ∧
+    ((iordRows.drop 30).take 6).all checkRow = true ∧
+    ((iordRows.drop 36).take 6).all checkRow = true :=
+  ⟨C0.iordTable, C1.iordTable, C2.iordTable, C3.iordTable, C4.iordTable, C5.iordTable, C6.iordTable⟩
 
 theorem coverage : oneRows0.length = 125 ∧ oneRows1.length = 125 ∧ twoRows0.length = 225 ∧
     twoRows1.length = 225 ∧ twoRows2.length = 225 ∧ twoRows3.length = 225 ∧
     twoRows4.length = 225 ∧ typRows0.length = 225 ∧ typRows1.length = 60 ∧
     ownRows0.length = 360 ∧ ownRows1.length = 360 ∧ ownRows2.length = 120 ∧ memRows0.length = 21 ∧
     comRows0.length = 480 ∧ memRows1.length = 24 ∧ ordRows0.length = 225 ∧ ordRows1.length = 225 ∧
-    ordRows2.length = 192 ∧ iordRows.length = 19 := by decide
+    ordRows2.length = 192 ∧ iordRows.length = 37 := by decide
 
 theorem isPre_refl (a : Addr) : isPre a a = true := by
   induction a with
@@ -858,6 +903,624 @@ theorem isPre_refl (a : Addr) : isPre a a = true := by
 theorem isPre_of_eq {a b : Addr} (h : (a == b) = true) : isPre b a = true := by
   have : a = b := by simpa using h
   subst this; exact isPre_refl a
+
+theorem lexLe_trans : ∀ (a b c : List Nat), lexLe a b = true → lexLe b c = true → lexLe a c = true
+  | [], _, _, _, _ => rfl
+  | _ :: _, [], _, h, _ => by cases h
+  | _ :: _, _ :: _, [], _, h => by cases h
+  | x :: xs, y :: ys, z :: zs, h1, h2 => by
+    simp only [lexLe, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h1 h2 ⊢
+    rcases h1 with h1 | ⟨rfl, h1⟩ <;> rcases h2 with h2 | ⟨rfl, h2⟩
+    · exact Or.inl (Nat.lt_trans h1 h2)
+    · exact Or.inl h1
+    · exact Or.inl h2
+    · exact Or.inr ⟨rfl, lexLe_trans xs ys zs h1 h2⟩
+
+theorem lexLe_total : ∀ (a b : List Nat), (lexLe a b || lexLe b a) = true
+  | [], _ => rfl
+  | _ :: _, [] => by simp [lexLe]
+  | x :: xs, y :: ys => by
+    have ih := lexLe_total xs ys
+    simp only [lexLe, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at ih ⊢
+    rcases Nat.lt_trichotomy x y with h | rfl | h
+    · exact Or.inl (Or.inl h)
+    · rcases ih with ih | ih
+      · exact Or.inl (Or.inr ⟨rfl, ih⟩)
+      · exact Or.inr (Or.inr ⟨rfl, ih⟩)
+    · exact Or.inr (Or.inl h)
+
+theorem lexLe_antisymm : ∀ (a b : List Nat), lexLe a b = true → lexLe b a = true → a = b
+  | [], [], _, _ => rfl
+  | [], _ :: _, _, h => by cases h
+  | _ :: _, [], h, _ => by cases h
+  | x :: xs, y :: ys, h1, h2 => by
+    simp only [lexLe, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h1 h2
+    rcases h1 with h1 | ⟨rfl, h1⟩
+    · rcases h2 with h2 | ⟨h2, _⟩
+      · exact absurd (Nat.lt_trans h1 h2) (Nat.lt_irrefl _)
+      · subst h2; exact absurd h1 (Nat.lt_irrefl _)
+    · rcases h2 with h2 | ⟨_, h2⟩
+      · exact absurd h2 (Nat.lt_irrefl _)
+      · rw [lexLe_antisymm xs ys h1 h2]
+
+/-! ## Simultaneous text replacement (A3 Phase 2.3, simul)
+
+`simText` (LifecycleDefs.lean): one instruction's replacements of one target,
+matched against the text in force before the instruction and applied at once. -/
+
+theorem insK_perm {α : Type} (k : α → List Nat) (x : α) : ∀ l : List α, (insK k x l).Perm (x :: l)
+  | [] => List.Perm.refl _
+  | y :: ys => by
+    simp only [insK]
+    split
+    · exact List.Perm.refl _
+    · exact ((insK_perm k x ys).cons y).trans (List.Perm.swap x y ys)
+
+theorem sortK_perm {α : Type} (k : α → List Nat) : ∀ l : List α, (sortK k l).Perm l
+  | [] => List.Perm.refl _
+  | x :: xs => (insK_perm k x (sortK k xs)).trans ((sortK_perm k xs).cons x)
+
+theorem insK_sorted {α : Type} (k : α → List Nat) (x : α) : ∀ l : List α,
+    l.Pairwise (fun a b => lexLe (k a) (k b) = true) → (insK k x l).Pairwise (fun a b => lexLe (k a) (k b) = true)
+  | [], _ => by simp [insK]
+  | y :: ys, h => by
+    simp only [insK]
+    rw [List.pairwise_cons] at h
+    split
+    · rename_i hxy
+      refine List.Pairwise.cons ?_ (List.pairwise_cons.2 h)
+      intro z hz
+      simp only [List.mem_cons] at hz
+      rcases hz with rfl | hz
+      · exact hxy
+      · exact lexLe_trans _ _ _ hxy (h.1 z hz)
+    · rename_i hxy
+      have hyx : lexLe (k y) (k x) = true := by
+        have := lexLe_total (k x) (k y)
+        simpa [hxy] using this
+      refine List.Pairwise.cons ?_ (insK_sorted k x ys h.2)
+      intro z hz
+      have := (insK_perm k x ys).mem_iff.1 hz
+      simp only [List.mem_cons] at this
+      rcases this with rfl | hz
+      · exact hyx
+      · exact h.1 z hz
+
+theorem sortK_sorted {α : Type} (k : α → List Nat) : ∀ l : List α,
+    (sortK k l).Pairwise (fun a b => lexLe (k a) (k b) = true)
+  | [] => List.Pairwise.nil
+  | x :: xs => insK_sorted k x _ (sortK_sorted k xs)
+
+/-- Sorting by an injective key forgets the order of the input. -/
+theorem sortK_eq {α : Type} (k : α → List Nat) (hk : ∀ a b, k a = k b → a = b) {l l' : List α}
+    (h : l.Perm l') : sortK k l = sortK k l' :=
+  List.Perm.eq_of_sorted (le := fun a b => lexLe (k a) (k b) = true)
+    (fun a b _ _ h1 h2 => hk a b (lexLe_antisymm _ _ h1 h2)) (sortK_sorted k l) (sortK_sorted k l')
+    ((sortK_perm k l).trans (h.trans (sortK_perm k l').symm))
+
+theorem lK_app {a b x y : List Nat} (h : lK a ++ x = lK b ++ y) : a = b ∧ x = y := by
+  simp only [lK, List.cons_append, List.cons.injEq] at h
+  exact List.append_inj h.2 h.1
+
+theorem pairs_inj : ∀ (a b : Addr), a.flatMap (fun p => [p.1, p.2]) = b.flatMap (fun p => [p.1, p.2]) →
+    a.length = b.length → a = b
+  | [], [], _, _ => rfl
+  | [], _ :: _, _, h => by simp at h
+  | _ :: _, [], _, h => by simp at h
+  | x :: xs, y :: ys, h, hl => by
+    simp only [List.flatMap_cons, List.cons_append, List.nil_append, List.cons.injEq] at h
+    simp only [List.length_cons, Nat.add_right_cancel_iff] at hl
+    rw [pairs_inj xs ys h.2.2 hl, Prod.ext h.1 h.2.1]
+
+theorem aK_inj (a b : Addr) (h : aK a = aK b) : a = b := by
+  simp only [aK, List.cons.injEq] at h
+  exact pairs_inj a b h.2 h.1
+
+theorem bn_inj (a b : Bool) (h : bn a = bn b) : a = b := by
+  cases a <;> cases b <;> simp_all [bn]
+
+theorem rkey_inj (r r' : Rep) (h : rkey r = rkey r') : r = r' := by
+  cases r; cases r'
+  simp only [rkey, List.cons_append, List.nil_append, List.cons.injEq, List.append_assoc] at h
+  obtain ⟨h1, h2, h3, h4, h5⟩ := h
+  obtain ⟨ho, h5⟩ := lK_app h5
+  obtain ⟨hn, h6⟩ := lK_app h5
+  have ht := aK_inj _ _ h6
+  have ha := bn_inj _ _ h3
+  have hp := bn_inj _ _ h4
+  subst h1 h2 ho hn ht ha hp
+  rfl
+
+theorem iany_perm' {α : Type} {l l' : List α} (h : l.Perm l') (p : α → Bool) : l.any p = l'.any p := by
+  rw [Bool.eq_iff_iff]; simp only [List.any_eq_true]
+  exact ⟨fun ⟨x, hx, hp⟩ => ⟨x, h.mem_iff.1 hx, hp⟩, fun ⟨x, hx, hp⟩ => ⟨x, h.mem_iff.2 hx, hp⟩⟩
+
+/-- **Permutation invariance**: the order in which an instruction's replacements
+are listed changes neither the decision nor the result. -/
+theorem simul_perm (s : St) (us : List Addr) {rs rs' : List Rep} (h : rs.Perm rs') :
+    simRes s rs us = simRes s rs' us ∧ simBig s rs us = simBig s rs' us ∧ simEff s rs us = simEff s rs' us := by
+  have he := sortK_eq rkey rkey_inj h
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [simRes, he]
+  · simp only [simBig, he]
+  · simp only [simEff, simRes, he]
+
+/-- The precondition of a simultaneous substitution does not depend on the
+order of its replacements either. -/
+theorem simul_pre_perm (U : List Addr) (s : St) (e : Event) (us : List Addr) {rs rs' : List Rep}
+    (h : rs.Perm rs') (he : e.op = .simText rs us) :
+    preOp U s e = preOp U s { e with op := .simText rs' us } := by
+  obtain ⟨h1, h2, -⟩ := simul_perm s us h
+  have hi : illScoped (.simText rs us) = illScoped (.simText rs' us) := by
+    simp only [illScoped]; exact iany_perm' h _
+  simp only [preOp, he, hi, unplaced, h1, h2, iany_perm' h]
+
+/-! ### Assignments -/
+
+theorem mem_subs {α : Type} : ∀ (l Y : List α), Y ∈ subs l → ∀ y ∈ Y, y ∈ l
+  | [], Y, hY, y, hy => by simp [subs] at hY; subst hY; cases hy
+  | x :: xs, Y, hY, y, hy => by
+    simp only [subs, List.mem_append, List.mem_map] at hY
+    rcases hY with ⟨Z, hZ, rfl⟩ | hY
+    · simp only [List.mem_cons] at hy
+      rcases hy with rfl | hy
+      · exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (mem_subs xs Z hZ y hy)
+    · exact List.mem_cons_of_mem _ (mem_subs xs Y hY y hy)
+
+/-- An assignment enumerated is admissible and takes only sites. -/
+theorem cands_mem (s : St) (rs : List Rep) (us : List Addr) (X : List Site) (h : X ∈ cands s rs us) :
+    admB rs (sites s us rs) X = true ∧ ∀ x ∈ X, x ∈ sites s us rs := by
+  by_cases hs : selfOvl (sites s us rs) = true
+  · simp [cands, hs] at h
+  simp only [cands, hs, Bool.false_eq_true, ite_false, List.mem_filter, List.mem_map] at h
+  obtain ⟨⟨Y, hY, rfl⟩, ha⟩ := h
+  refine ⟨ha, fun x hx => ?_⟩
+  rcases List.mem_append.1 hx with hx | hx
+  · exact (List.mem_filter.1 hx).1
+  · exact (List.mem_filter.1 (mem_subs _ Y hY x hx)).1
+
+theorem ovl_comm (x y : Site) : ovl x y = ovl y x := by
+  simp only [ovl]
+  rw [Bool.and_assoc, Bool.and_assoc, Bool.and_comm (decide (x.p < _))]
+  congr 1
+  · exact Bool.eq_iff_iff.2 ⟨fun h => by simp at h ⊢; exact h.symm, fun h => by simp at h ⊢; exact h.symm⟩
+
+theorem indep_iff : ∀ X : List Site, indep X = true ↔ X.Pairwise (fun x y => ovl x y = false)
+  | [] => by simp [indep]
+  | x :: xs => by
+    simp only [indep, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', List.pairwise_cons, indep_iff xs]
+
+/-- A site that overlaps no other is chosen by every admissible assignment that
+takes only sites: an occurrence nothing else covers is its replacement's. So
+the enumeration loses nothing by always taking the uncontested sites. -/
+theorem iso_forced (O X : List Site) (hX : ∀ x ∈ X, x ∈ O) (hd : dom O X = true) (y : Site) (hy : y ∈ iso O) :
+    y ∈ X := by
+  simp only [iso, List.mem_filter, Bool.not_eq_true'] at hy
+  simp only [dom, List.all_eq_true, List.any_eq_true] at hd
+  obtain ⟨x, hx, hov⟩ := hd y hy.1
+  by_cases hxy : x = y
+  · exact hxy ▸ hx
+  · exfalso
+    have : contestedB O y = true := by
+      simp only [contestedB, List.any_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq]
+      exact ⟨x, hX x hx, hxy, hov⟩
+    rw [hy.2] at this; cases this
+
+theorem simSame_iff (us : List Addr) (s : St) (X Y : List Site) :
+    simSame us s X Y = true ↔ ∀ a ∈ us, outU s X a = outU s Y a := by
+  simp only [simSame, List.all_eq_true, beq_iff_eq]
+
+/-- **Determination only on identical output**: the substitution is determined
+exactly when some assignment is admissible and every two admissible
+assignments give the same units. -/
+theorem simul_determined (s : St) (rs : List Rep) (us : List Addr) :
+    (simRes s rs us).isSome = true ↔ cands s (sortK rkey rs) us ≠ [] ∧
+      ∀ X ∈ cands s (sortK rkey rs) us, ∀ Y ∈ cands s (sortK rkey rs) us, ∀ a ∈ us, outU s X a = outU s Y a := by
+  unfold simRes
+  split
+  · rename_i hc; simp [hc]
+  · rename_i X Xs hc
+    rw [hc]
+    constructor
+    · intro h
+      split at h
+      · rename_i hall
+        refine ⟨by simp, fun A hA B hB a ha => ?_⟩
+        have hx : ∀ Z ∈ X :: Xs, outU s Z a = outU s X a := by
+          intro Z hZ
+          simp only [List.mem_cons] at hZ
+          rcases hZ with rfl | hZ
+          · rfl
+          · exact ((simSame_iff us s X Z).1 (List.all_eq_true.1 hall Z hZ) a ha).symm
+        rw [hx A hA, hx B hB]
+      · cases h
+    · intro ⟨_, h⟩
+      have hall : Xs.all (simSame us s X) = true :=
+        List.all_eq_true.2 fun Z hZ => (simSame_iff us s X Z).2 fun a ha =>
+          h X List.mem_cons_self Z (List.mem_cons_of_mem _ hZ) a ha
+      simp [hall]
+
+theorem simRes_mem (s : St) (rs : List Rep) (us : List Addr) (X : List Site) (h : simRes s rs us = some X) :
+    X ∈ cands s (sortK rkey rs) us := by
+  unfold simRes at h
+  split at h
+  · cases h
+  · rename_i Y Ys hc
+    split at h
+    · cases h; rw [hc]; exact List.mem_cons_self
+    · cases h
+
+theorem sites_unit (s : St) (us : List Addr) (rs : List Rep) (x : Site) (h : x ∈ sites s us rs) :
+    x.r ∈ rs ∧ x.a ∈ us ∧ isPre x.r.t x.a = true ∧ live (s x.a).life = true ∧ x.r.old ≠ [] ∧
+      startsWith x.r.old ((s x.a).text.drop x.p) = true := by
+  simp only [sites, sitesR, List.mem_flatMap] at h
+  obtain ⟨r, hr, hx⟩ := h
+  split at hx
+  · cases hx
+  · rename_i hne
+    simp only [List.mem_flatMap] at hx
+    obtain ⟨a, ha, hx⟩ := hx
+    split at hx
+    · rename_i hc
+      simp only [List.mem_map, occs, List.mem_filter] at hx
+      obtain ⟨p, ⟨_, hp⟩, rfl⟩ := hx
+      simp only [Bool.and_eq_true] at hc
+      exact ⟨hr, ha, hc.1, hc.2, fun h0 => hne (by simp only at h0; simp [h0]), hp⟩
+    · cases hx
+
+theorem outU_out (s : St) (us : List Addr) (rs : List Rep) (X : List Site) (hX : ∀ x ∈ X, x ∈ sites s us rs)
+    (a : Addr) (ha : a ∉ us) : outU s X a = s a := by
+  unfold outU
+  have : X.any (fun x => x.a == a) = false := by
+    rw [Bool.eq_false_iff]; intro h
+    simp only [List.any_eq_true, beq_iff_eq] at h
+    obtain ⟨x, hx, rfl⟩ := h
+    exact ha (sites_unit s us rs x (hX x hx)).2.1
+  simp [this]
+
+/-- **The determined result** is the result of every admissible assignment. -/
+theorem simul_value (s : St) (rs : List Rep) (us : List Addr) (X : List Site) (h : simRes s rs us = some X) :
+    ∀ Y ∈ cands s (sortK rkey rs) us, simEff s rs us = outU s Y := by
+  intro Y hY
+  have hX := simRes_mem s rs us X h
+  have hd := (simul_determined s rs us).1 (by simp [h])
+  funext a
+  simp only [simEff, h]
+  by_cases ha : a ∈ us
+  · exact hd.2 X hX Y hY a ha
+  · rw [outU_out s us _ X (cands_mem s _ us X hX).2 a ha, outU_out s us _ Y (cands_mem s _ us Y hY).2 a ha]
+
+/-- **Refusal**: without an admissible assignment, or with two admissible
+assignments that differ, nothing is determined (and `preOp` refuses
+`occurrence`). -/
+theorem simul_refused (s : St) (rs : List Rep) (us : List Addr)
+    (h : cands s (sortK rkey rs) us = [] ∨ ∃ X ∈ cands s (sortK rkey rs) us, ∃ Y ∈ cands s (sortK rkey rs) us,
+      ∃ a ∈ us, outU s X a ≠ outU s Y a) :
+    simRes s rs us = none := by
+  cases hr : simRes s rs us with
+  | none => rfl
+  | some X =>
+    exfalso
+    have hd := (simul_determined s rs us).1 (by simp [hr])
+    rcases h with h | ⟨A, hA, B, hB, a, ha, hne⟩
+    · exact hd.1 h
+    · exact hne (hd.2 A hA B hB a ha)
+
+theorem countP_two {α : Type} (p : α → Bool) : ∀ (l : List α) (x y : α), x ∈ l → y ∈ l → x ≠ y → p x = true →
+    p y = true → 2 ≤ l.countP p
+  | [], _, _, hx, _, _, _, _ => by cases hx
+  | z :: zs, x, y, hx, hy, hxy, px, py => by
+    simp only [List.mem_cons] at hx hy
+    rw [List.countP_cons]
+    rcases hx with rfl | hx <;> rcases hy with rfl | hy
+    · exact absurd rfl hxy
+    · have := List.countP_pos_iff.2 ⟨y, hy, py⟩; simp only [px, ite_true]; omega
+    · have := List.countP_pos_iff.2 ⟨x, hx, px⟩; simp only [py, ite_true]; omega
+    · have := countP_two p zs x y hx hy hxy px py; split <;> omega
+
+theorem card_one (rs : List Rep) (X : List Site) (h : card rs X = true) (r : Rep) (hr : r ∈ rs) :
+    1 ≤ X.countP (fun x => x.r == r) ∧ (r.all = false → X.countP (fun x => x.r == r) = 1) := by
+  simp only [card, List.all_eq_true] at h
+  have := h r hr
+  cases ha : r.all with
+  | true =>
+    simp only [ha, ite_true, decide_eq_true_eq] at this; exact ⟨this, fun h => by cases h⟩
+  | false =>
+    simp only [ha, Bool.false_eq_true, ite_false, beq_iff_eq] at this; exact ⟨by omega, fun _ => this⟩
+
+/-- **Self-overlap is refused**: a replacement two of whose own occurrences
+overlap is not determined. -/
+theorem simul_self (s : St) (rs : List Rep) (us : List Addr) (h : selfOvl (sites s us (sortK rkey rs)) = true) :
+    simRes s rs us = none := by
+  apply simul_refused; left
+  simp [cands, h]
+
+/-- **Ambiguity is refused**: a replacement of one occurrence whose old words
+occur twice where no other replacement's words cover them fails the
+exactly-once rule against the original text. -/
+theorem simul_ambiguous (s : St) (rs : List Rep) (us : List Addr) (r : Rep) (hr : r ∈ rs) (hna : r.all = false)
+    (x y : Site) (hx : x ∈ iso (sites s us (sortK rkey rs))) (hy : y ∈ iso (sites s us (sortK rkey rs)))
+    (hxy : x ≠ y) (hxr : x.r = r) (hyr : y.r = r) : simRes s rs us = none := by
+  apply simul_refused; left
+  rw [List.eq_nil_iff_forall_not_mem]
+  intro X hX
+  obtain ⟨ha, hs⟩ := cands_mem s _ us X hX
+  simp only [admB, Bool.and_eq_true] at ha
+  have hx' := iso_forced _ X hs ha.1.2 x hx
+  have hy' := iso_forced _ X hs ha.1.2 y hy
+  have h2 := countP_two (fun z => z.r == r) X x y hx' hy' hxy (by simp [hxr]) (by simp [hyr])
+  have h1 := (card_one _ X ha.2 r ((sortK_perm rkey rs).mem_iff.2 hr)).2 hna
+  omega
+
+theorem countP_one_mem (X : List Site) (r : Rep) (h : 1 ≤ X.countP (fun x => x.r == r)) : ∃ x ∈ X, x.r = r := by
+  obtain ⟨x, hx, hp⟩ := List.countP_pos_iff.1 h
+  exact ⟨x, hx, by simpa using hp⟩
+
+theorem indep_pair (X : List Site) (h : indep X = true) (x y : Site) (hx : x ∈ X) (hy : y ∈ X) (hxy : x ≠ y) :
+    ovl x y = false := by
+  rw [indep_iff] at h
+  induction X with
+  | nil => cases hx
+  | cons z zs ih =>
+    rw [List.pairwise_cons] at h
+    simp only [List.mem_cons] at hx hy
+    rcases hx with rfl | hx <;> rcases hy with rfl | hy
+    · exact absurd rfl hxy
+    · exact h.1 y hy
+    · rw [ovl_comm]; exact h.1 x hx
+    · exact ih h.2 hx hy
+
+/-- **Conflicts are refused**: two replacements whose only occurrences overlap (they claim the same words, or overlapping ones). -/
+theorem simul_conflict (s : St) (rs : List Rep) (us : List Addr) (r1 r2 : Rep) (h1 : r1 ∈ rs) (h2 : r2 ∈ rs) (x1 x2 : Site) (hne : r1 ≠ r2)
+    (hx1 : ∀ z ∈ sites s us (sortK rkey rs), z.r = r1 → z = x1)
+    (hx2 : ∀ z ∈ sites s us (sortK rkey rs), z.r = r2 → z = x2)
+    (hov : ovl x1 x2 = true) : simRes s rs us = none := by
+  apply simul_refused; left
+  rw [List.eq_nil_iff_forall_not_mem]
+  intro X hX
+  obtain ⟨ha, hs⟩ := cands_mem s _ us X hX
+  simp only [admB, Bool.and_eq_true] at ha
+  have hp := sortK_perm rkey rs
+  obtain ⟨z1, hz1, hr1⟩ := countP_one_mem X r1 (card_one _ X ha.2 r1 (hp.mem_iff.2 h1)).1
+  obtain ⟨z2, hz2, hr2⟩ := countP_one_mem X r2 (card_one _ X ha.2 r2 (hp.mem_iff.2 h2)).1
+  have e1 := hx1 z1 (hs z1 hz1) hr1
+  have e2 := hx2 z2 (hs z2 hz2) hr2
+  subst e1 e2
+  have hd : z1 ≠ z2 := fun h => hne (hr1.symm.trans (h ▸ hr2))
+  rw [indep_pair X ha.1.1 z1 z2 hz1 hz2 hd] at hov
+  cases hov
+
+/-- **Atomicity**: a determined substitution applies every replacement (each has
+a chosen occurrence, in its target's subtree) and nothing else; otherwise it
+applies none (`simEff` is the state itself). -/
+theorem simul_atomic (s : St) (rs : List Rep) (us : List Addr) :
+    (∃ X, simRes s rs us = some X ∧ simEff s rs us = outU s X ∧ X.Pairwise (fun x y => ovl x y = false) ∧
+      ∀ r ∈ rs, ∃ x ∈ X, x.r = r ∧ isPre r.t x.a = true) ∨
+    (simRes s rs us = none ∧ simEff s rs us = s) := by
+  cases h : simRes s rs us with
+  | none => right; exact ⟨rfl, by simp [simEff, h]⟩
+  | some X =>
+    left
+    obtain ⟨ha, hs⟩ := cands_mem s _ us X (simRes_mem s rs us X h)
+    simp only [admB, Bool.and_eq_true] at ha
+    refine ⟨X, rfl, by simp [simEff, h], (indep_iff X).1 ha.1.1, fun r hr => ?_⟩
+    obtain ⟨x, hx, hxr⟩ := countP_one_mem X r (card_one _ X ha.2 r ((sortK_perm rkey rs).mem_iff.2 hr)).1
+    exact ⟨x, hx, hxr, hxr ▸ (sites_unit s us _ x (hs x hx)).2.2.1⟩
+
+/-- The chosen spans are pairwise disjoint: no two replacements claim
+overlapping words and no occurrence is claimed twice. -/
+theorem simul_disjoint (s : St) (rs : List Rep) (us : List Addr) (X : List Site) (h : simRes s rs us = some X) :
+    X.Pairwise (fun x y => ovl x y = false) := by
+  obtain ⟨ha, -⟩ := cands_mem s _ us X (simRes_mem s rs us X h)
+  simp only [admB, Bool.and_eq_true] at ha
+  exact (indep_iff X).1 ha.1.1
+
+/-! ### Preservation: the original and the result as one weave -/
+
+/-- `Weave t t' ps`: `t` is gaps and old words in turn, `t'` the same gaps with
+the new words in their places (`ps`: the (old, new) pairs in text order). -/
+inductive Weave : List Nat → List Nat → List (List Nat × List Nat) → Prop
+  | nil (t : List Nat) : Weave t t []
+  | cons (g o n t t' : List Nat) (ps : List (List Nat × List Nat)) :
+      Weave t t' ps → Weave (g ++ o ++ t) (g ++ n ++ t') ((o, n) :: ps)
+
+theorem startsWith_eq : ∀ (o l : List Nat), startsWith o l = true → l = o ++ l.drop o.length
+  | [], l, _ => by simp
+  | _ :: _, [], h => by simp [startsWith] at h
+  | x :: xs, y :: ys, h => by
+    simp only [startsWith, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨rfl, h⟩ := h
+    simp only [List.cons_append, List.length_cons, List.drop_succ_cons]
+    exact congrArg (x :: ·) (startsWith_eq xs ys h)
+
+theorem insP_perm (x : Site) : ∀ l : List Site, (insP x l).Perm (x :: l)
+  | [] => List.Perm.refl _
+  | y :: ys => by
+    simp only [insP]
+    split
+    · exact List.Perm.refl _
+    · exact ((insP_perm x ys).cons y).trans (List.Perm.swap x y ys)
+
+theorem sortP_perm : ∀ l : List Site, (sortP l).Perm l
+  | [] => List.Perm.refl _
+  | x :: xs => (insP_perm x (sortP xs)).trans ((sortP_perm xs).cons x)
+
+theorem insP_sorted (x : Site) : ∀ l : List Site, l.Pairwise (fun a b => a.p ≤ b.p) →
+    (insP x l).Pairwise (fun a b => a.p ≤ b.p)
+  | [], _ => by simp [insP]
+  | y :: ys, h => by
+    simp only [insP]
+    rw [List.pairwise_cons] at h
+    split
+    · rename_i hxy
+      refine List.Pairwise.cons ?_ (List.pairwise_cons.2 h)
+      intro z hz
+      simp only [List.mem_cons] at hz
+      rcases hz with rfl | hz
+      · exact hxy
+      · exact Nat.le_trans hxy (h.1 z hz)
+    · rename_i hxy
+      refine List.Pairwise.cons ?_ (insP_sorted x ys h.2)
+      intro z hz
+      have := (insP_perm x ys).mem_iff.1 hz
+      simp only [List.mem_cons] at this
+      rcases this with rfl | hz
+      · omega
+      · exact h.1 z hz
+
+theorem sortP_sorted : ∀ l : List Site, (sortP l).Pairwise (fun a b => a.p ≤ b.p)
+  | [] => List.Pairwise.nil
+  | x :: xs => insP_sorted x _ (sortP_sorted xs)
+
+theorem splice_weave (orig : List Nat) (a0 : Addr) : ∀ (L : List Site) (k : Nat),
+    (∀ x ∈ L, x.a = a0 ∧ k ≤ x.p ∧ x.r.old ≠ [] ∧ startsWith x.r.old (orig.drop x.p) = true) →
+    L.Pairwise (fun x y => x.p ≤ y.p ∧ ovl x y = false) →
+    Weave (orig.drop k) (splice (orig.drop k) k L) (L.map (fun x => (x.r.old, x.r.new)))
+  | [], k, _, _ => by simp only [splice, List.map_nil]; exact Weave.nil _
+  | x :: L, k, hL, hp => by
+    rw [List.pairwise_cons] at hp
+    obtain ⟨hxa, hk, hne, hsw⟩ := hL x List.mem_cons_self
+    have hd : orig.drop x.p = (orig.drop k).drop (x.p - k) := by
+      rw [List.drop_drop]; congr 1; omega
+    have h1 : (orig.drop k).drop (x.p - k) = x.r.old ++ ((orig.drop k).drop (x.p - k)).drop x.r.old.length := by
+      rw [← hd]; exact startsWith_eq _ _ hsw
+    have ht : (orig.drop k).take (x.p - k) ++ x.r.old ++ (orig.drop k).drop (x.p - k + x.r.old.length) =
+        orig.drop k := by
+      have e : (orig.drop k).drop (x.p - k + x.r.old.length) = ((orig.drop k).drop (x.p - k)).drop x.r.old.length := by
+        rw [List.drop_drop, List.drop_drop, List.drop_drop]; try (congr 1; omega)
+      rw [e, List.append_assoc, ← h1, List.take_append_drop]
+    have hrest : (orig.drop k).drop (x.p - k + x.r.old.length) = orig.drop (x.p + x.r.old.length) := by
+      rw [List.drop_drop]; congr 1; omega
+    have ih := splice_weave orig a0 L (x.p + x.r.old.length) (fun y hy => by
+        obtain ⟨hya, _, hyne, hysw⟩ := hL y (List.mem_cons_of_mem _ hy)
+        obtain ⟨hle, hov⟩ := hp.1 y hy
+        refine ⟨hya, ?_, hyne, hysw⟩
+        simp only [ovl, hxa, hya, beq_self_eq_true, Bool.true_and, Bool.and_eq_false_iff,
+          decide_eq_false_iff_not, Nat.not_lt] at hov
+        have : 0 < y.r.old.length := List.length_pos_iff.2 hyne
+        omega) hp.2
+    simp only [splice, List.map_cons]
+    rw [← hrest] at ih
+    have := Weave.cons ((orig.drop k).take (x.p - k)) x.r.old x.r.new _ _ _ ih
+    rw [ht] at this
+    exact this
+
+/-- **Preservation, no consumption**: in every unit, the original text is gaps
+and the chosen replacements' old words in turn, and the result is the same
+gaps, byte for byte, with each chosen replacement's new words in its place.
+The old words are matched in the original text; no replacement reads another's
+new words. -/
+theorem simul_weave (s : St) (rs : List Rep) (us : List Addr) (X : List Site) (h : simRes s rs us = some X)
+    (a : Addr) : ∃ ps : List (List Nat × List Nat),
+      ps.Perm ((X.filter (fun x => x.a == a)).map (fun x => (x.r.old, x.r.new))) ∧
+      Weave (s a).text (simEff s rs us a).text ps := by
+  obtain ⟨ha, hs⟩ := cands_mem s _ us X (simRes_mem s rs us X h)
+  simp only [admB, Bool.and_eq_true] at ha
+  have hind := (indep_iff X).1 ha.1.1
+  simp only [simEff, h, outU]
+  split
+  · refine ⟨(sortP (X.filter (fun x => x.a == a))).map (fun x => (x.r.old, x.r.new)),
+      (sortP_perm _).map _, ?_⟩
+    have hw := splice_weave (s a).text a (sortP (X.filter (fun x => x.a == a))) 0 (fun x hx => by
+        have hx' := (sortP_perm _).mem_iff.1 hx
+        simp only [List.mem_filter, beq_iff_eq] at hx'
+        have := sites_unit s us _ x (hs x hx'.1)
+        exact ⟨hx'.2, Nat.zero_le _, this.2.2.2.2.1, hx'.2 ▸ this.2.2.2.2.2⟩) (by
+        have h1 := sortP_sorted (X.filter (fun x => x.a == a))
+        have h2 : (sortP (X.filter (fun x => x.a == a))).Pairwise (fun x y => ovl x y = false) :=
+          ((hind.filter _).perm (sortP_perm _).symm (fun {x y} h => by rw [ovl_comm]; exact h))
+        exact h1.and h2)
+    simpa using hw
+  · rename_i hn
+    have : X.filter (fun x => x.a == a) = [] := by
+      rw [List.filter_eq_nil_iff]; intro x hx hxa
+      exact hn (List.any_eq_true.2 ⟨x, hx, hxa⟩)
+    rw [this]; exact ⟨[], List.Perm.refl _, Weave.nil _⟩
+
+/-! ### Locality of a simultaneous substitution -/
+
+theorem flatMap_congr_mem {α β : Type} (l : List α) (f g : α → List β) (h : ∀ a ∈ l, f a = g a) :
+    l.flatMap f = l.flatMap g := by
+  induction l with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.flatMap_cons]
+    rw [h x List.mem_cons_self, ih (fun a ha => h a (List.mem_cons_of_mem _ ha))]
+
+theorem sites_local (s1 s2 : St) (us : List Addr) (rs : List Rep) (h : ∀ b ∈ us, s1 b = s2 b) :
+    sites s1 us rs = sites s2 us rs := by
+  simp only [sites]
+  congr 1; funext r
+  unfold sitesR
+  cases r.old.isEmpty
+  · exact flatMap_congr_mem _ _ _ (fun b hb => by rw [h b hb])
+  · rfl
+
+theorem outU_local (s1 s2 : St) (X : List Site) (a : Addr) (h : s1 a = s2 a) : outU s1 X a = outU s2 X a := by
+  simp only [outU, h]
+
+theorem simRes_local (s1 s2 : St) (rs : List Rep) (us : List Addr) (h : ∀ b ∈ us, s1 b = s2 b) :
+    simRes s1 rs us = simRes s2 rs us ∧ simBig s1 rs us = simBig s2 rs us := by
+  have hc : cands s1 (sortK rkey rs) us = cands s2 (sortK rkey rs) us := by
+    simp only [cands, sites_local s1 s2 us _ h]
+  have hs : ∀ X Y, simSame us s1 X Y = simSame us s2 X Y := fun X Y => by
+    simp only [simSame]
+    rw [Bool.eq_iff_iff]; simp only [List.all_eq_true, beq_iff_eq]
+    exact ⟨fun H b hb => by rw [← outU_local s1 s2 X b (h b hb), ← outU_local s1 s2 Y b (h b hb)]; exact H b hb,
+      fun H b hb => by rw [outU_local s1 s2 X b (h b hb), outU_local s1 s2 Y b (h b hb)]; exact H b hb⟩
+  refine ⟨?_, by simp only [simBig, sites_local s1 s2 us _ h]⟩
+  simp only [simRes, hc]
+  split
+  · rfl
+  · rename_i X Xs _
+    have : Xs.all (simSame us s1 X) = Xs.all (simSame us s2 X) := by
+      congr 1; funext Y; exact hs X Y
+    rw [this]
+
+theorem simEff_local (s1 s2 : St) (rs : List Rep) (us : List Addr) (a : Addr) (h : ∀ b ∈ us, s1 b = s2 b)
+    (ha : s1 a = s2 a) : simEff s1 rs us a = simEff s2 rs us a := by
+  simp only [simEff, (simRes_local s1 s2 rs us h).1]
+  cases simRes s2 rs us with
+  | some X => exact outU_local s1 s2 X a ha
+  | none => exact ha
+
+theorem outU_x (s : St) (X : List Site) (a : Addr) : (outU s X a).life = (s a).life ∧ (outU s X a).title = (s a).title := by
+  unfold outU; split <;> exact ⟨rfl, rfl⟩
+
+/-- A simultaneous substitution changes words only: never a lifecycle or a title. -/
+theorem simEff_x (s : St) (rs : List Rep) (us : List Addr) (a : Addr) :
+    (simEff s rs us a).life = (s a).life ∧ (simEff s rs us a).title = (s a).title := by
+  cases hr : simRes s rs us with
+  | some X => simp only [simEff, hr]; exact outU_x s X a
+  | none => simp only [simEff, hr, and_self]
+
+@[simp] theorem simEff_life (s : St) (rs : List Rep) (us : List Addr) (a : Addr) :
+    (simEff s rs us a).life = (s a).life := (simEff_x s rs us a).1
+
+/-- Outside its universe a simultaneous substitution changes nothing. -/
+theorem simEff_out (s : St) (rs : List Rep) (us : List Addr) (a : Addr) (ha : a ∉ us) : simEff s rs us a = s a := by
+  cases hr : simRes s rs us with
+  | some X =>
+    simp only [simEff, hr]
+    exact outU_out s us _ X (cands_mem s _ us X (simRes_mem s rs us X hr)).2 a ha
+  | none => simp only [simEff, hr]
+
+/-- A unit that is not live keeps its value. -/
+theorem simEff_dead (s : St) (rs : List Rep) (us : List Addr) (a : Addr) (hl : live (s a).life = false) :
+    simEff s rs us a = s a := by
+  cases hr : simRes s rs us with
+  | none => simp only [simEff, hr]
+  | some X =>
+    simp only [simEff, hr, outU]
+    have hX := (cands_mem s _ us X (simRes_mem s rs us X hr)).2
+    have : X.any (fun x => x.a == a) = false := by
+      rw [Bool.eq_false_iff]; intro h
+      simp only [List.any_eq_true, beq_iff_eq] at h
+      obtain ⟨x, hx, rfl⟩ := h
+      have := (sites_unit s us _ x (hX x hx)).2.2.2.1
+      rw [hl] at this; cases this
+    simp [this]
 
 theorem frame (s : St) (e : Event) (a : Addr) (h : isPre e.target a = false) : effOp s e a = s a := by
   have hne : (a == e.target) = false := by
@@ -878,6 +1541,9 @@ theorem eff_local (U : List Addr) (s1 s2 : St) (e : Event) (a : Addr)
   | insert l p an =>
     have hp : s1 (parent e.target) = s2 (parent e.target) := hr _ (by simp [reads, hop])
     simp [ha, hp]
+  | simText rs us =>
+    simp only
+    rw [simEff_local s1 s2 rs us a (fun b hb => hr b (by simp [reads, hop, hb])) ha, ha]
   | _ => simp [ha, ht]
 
 theorem eff_ow (U : List Addr) (s1 s2 : St) (e : Event) (a : Addr)
@@ -938,6 +1604,23 @@ theorem pre_local (U : List Addr) (s1 s2 : St) (e : Event)
   | annulText o al =>
     have hs : ∀ a ∈ subtree U e.target, s1 a = s2 a := fun a ha => hr a (by simp [reads, hop, ha])
     simp [illScoped, unplaced, ht, occOk, total_local U s1 s2 e.target o hs]
+  | simText rs us =>
+    have hu : ∀ b ∈ us, s1 b = s2 b := fun b hb => hr b (by simp [reads, hop, hb])
+    have hts : ∀ r ∈ rs, s1 r.t = s2 r.t := fun r hr' => hr r.t (by
+      rw [show reads U e = e.target :: (rs.map (·.t) ++ us) by simp [reads, hop]]
+      exact List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_map_of_mem (f := fun r : Rep => r.t) hr')))
+    obtain ⟨h1, h2⟩ := simRes_local s1 s2 rs us hu
+    have e1 : rs.any (fun r => (s1 r.t).life == .absent) = rs.any (fun r => (s2 r.t).life == .absent) := by
+      rw [Bool.eq_iff_iff]; simp only [List.any_eq_true]
+      exact ⟨fun ⟨r, hr', h⟩ => ⟨r, hr', by rw [← hts r hr']; exact h⟩, fun ⟨r, hr', h⟩ => ⟨r, hr', by rw [hts r hr']; exact h⟩⟩
+    have e2 : rs.any (fun r => !live (s1 r.t).life) = rs.any (fun r => !live (s2 r.t).life) := by
+      rw [Bool.eq_iff_iff]; simp only [List.any_eq_true]
+      exact ⟨fun ⟨r, hr', h⟩ => ⟨r, hr', by rw [← hts r hr']; exact h⟩, fun ⟨r, hr', h⟩ => ⟨r, hr', by rw [hts r hr']; exact h⟩⟩
+    have e3 : rs.any (fun r => r.pre && (s1 r.t).life != .awaiting) =
+        rs.any (fun r => r.pre && (s2 r.t).life != .awaiting) := by
+      rw [Bool.eq_iff_iff]; simp only [List.any_eq_true]
+      exact ⟨fun ⟨r, hr', h⟩ => ⟨r, hr', by rw [← hts r hr']; exact h⟩, fun ⟨r, hr', h⟩ => ⟨r, hr', by rw [hts r hr']; exact h⟩⟩
+    simp only [illScoped, unplaced, ht, e1, e2, e3, h1, h2]
   | _ => simp [illScoped, unplaced, ht]
 
 
@@ -1262,6 +1945,12 @@ theorem eff_x_self (s1 s2 : St) (e : Event) (a : Addr) (hw : ow e a = false) (ha
   | annulText o al => simp only; split <;> split <;> simp_all [XEq]
   | unitWithOld f o => exact ⟨hl, hti⟩
   | unplacedEnd b => exact ⟨hl, hti⟩
+  | simText rs us =>
+    simp only; split
+    · obtain ⟨x1, t1⟩ := simEff_x s1 rs us a
+      obtain ⟨x2, t2⟩ := simEff_x s2 rs us a
+      exact ⟨by rw [x1, x2, hl], by rw [t1, t2, hti]⟩
+    · exact ⟨hl, hti⟩
   | replaceTitle n => simp only; split <;> simp_all [XEq]
   | repeal => simp only; split <;> simp_all [XEq, endV]
   | annul => simp only; split <;> simp_all [XEq, endV]
@@ -1270,7 +1959,8 @@ theorem eff_x_self (s1 s2 : St) (e : Event) (a : Addr) (hw : ow e a = false) (ha
 /-- Outside a payload's units, an operation changes a unit's wording only
 through the unit's own wording (and keeps whether it is live up to the
 operation's own ending). -/
-theorem eff_w_self (s1 s2 : St) (e : Event) (a : Addr) (hw : ow e a = false) (ha : WEq (s1 a) (s2 a)) :
+theorem eff_w_self (s1 s2 : St) (e : Event) (a : Addr) (hw : ow e a = false) (ha : WEq (s1 a) (s2 a))
+    (hus : ∀ rs us, e.op = .simText rs us → ∀ b ∈ us, s1 b = s2 b) :
     WEq (effOp s1 e a) (effOp s2 e a) := by
   obtain ⟨ht, hti, hl⟩ := ha
   unfold effOp
@@ -1298,6 +1988,13 @@ theorem eff_w_self (s1 s2 : St) (e : Event) (a : Addr) (hw : ow e a = false) (ha
   | annulText o al => simp only; split <;> split <;> simp_all [WEq]
   | unitWithOld f o => exact ⟨ht, hti, hl⟩
   | unplacedEnd b => exact ⟨ht, hti, hl⟩
+  | simText rs us =>
+    simp only; split
+    · have hu := hus rs us hop
+      by_cases hm : a ∈ us
+      · rw [simEff_local s1 s2 rs us a hu (hu a hm)]; exact ⟨rfl, rfl, rfl⟩
+      · rw [simEff_out s1 rs us a hm, simEff_out s2 rs us a hm]; exact ⟨ht, hti, hl⟩
+    · exact ⟨ht, hti, hl⟩
   | replaceTitle n => simp only; split <;> simp_all [WEq]
   | repeal =>
     simp only; split
@@ -1560,7 +2257,9 @@ theorem aApply_W (U : List Addr) (E : Eng) (c : St) (e e' : Event) d (hR : R E c
       | false =>
         rw [hw] at ha; simp only [Bool.false_eq_true, ite_false] at ha
         rw [eff_res c hres a (Or.inl hw)]
-        exact eff_w_self c (vals E) e a hw (hW a ha.1)
+        refine eff_w_self c (vals E) e a hw (hW a ha.1) (fun rs us hop b hb => ?_)
+        have hl : lifeOp e.op = false := by simp [lifeOp, hop]
+        exact (ready_reads U E c e hR hX hd).2 hl b (by simp [reads, hop, hb])
   · rw [aApply_sticky] at ha
     cases hp : isPre e.target a with
     | false => rw [aApply_out E e d a hp]; exact hI.1 a ha
@@ -1691,10 +2390,19 @@ def Allowed (U : List Addr) (E : Eng) (g : List Event) (c c' : St) : Prop :=
           (∀ a, keepG g a = true → XEq (c' a) (cp a)))
      else ∃ g', GRes g g' ∧ c' = cstepG U cp g')
 
-/-- The concrete steps of one instruction (A3 Phase 2.3, iorder): its operations
-in any order (no textual position or input order fixes one), each as above. -/
+/-- What one instruction's concrete steps order (A3 Phase 2.3, iorder and simul):
+its items (`items`: the replacements of one target as one simultaneous
+substitution, every other operation alone) when it applies, its operations
+when it is held or has one. -/
+def itemsI (U : List Addr) (g : List Event) : List Event :=
+  if g.length ≤ 1 then g else if gUnc g = true then g else items U g
+
+/-- The concrete steps of one instruction (A3 Phase 2.3, iorder): its items in
+any order (no textual position or input order fixes one), each as above; the
+replacements of one target take effect together, read against the text in
+force (simul). -/
 def AllowedI (U : List Addr) (E : Eng) (g : List Event) (c c' : St) : Prop :=
-  ∃ o : List Event, o.Perm g ∧ Allowed U E o c c'
+  ∃ o : List Event, o.Perm (itemsI U g) ∧ Allowed U E o c c'
 
 /-! ### Units whose lifecycle and title a step keeps -/
 
@@ -1704,6 +2412,10 @@ theorem eff_text_x (s : St) (e : Event) (a : Addr) (h : wordOp e.op = true) : XE
   | replaceText o n al => simp only; split <;> simp [XEq]
   | repealText o al => simp only; split <;> simp [XEq]
   | annulText o al => simp only; split <;> simp [XEq]
+  | simText rs us =>
+    simp only; split
+    · exact simEff_x s rs us a
+    · exact ⟨rfl, rfl⟩
   | _ => rw [hop] at h; cases h
 
 theorem eff_keep_text (s : St) (e : Event) (a : Addr) (h : isPre e.target a = false ∨ wordOp e.op = true) :
@@ -2395,13 +3107,17 @@ theorem estepI_held (U : List Addr) d (E : Eng) (g : List Event) (hl : ¬ g.leng
   unfold estepI; rw [if_neg hl, if_pos hu]
 
 theorem estepI_big (U : List Addr) d (E : Eng) (g : List Event) (hl : ¬ g.length ≤ 1) (hu : gUnc g = false)
-    (hb : iBig U g = true) : estepI U d E g = markU E (targets g) [.refused (gId (icanon g)) .order] d := by
+    (hb : iBig U (items U g) = true) :
+    estepI U d E g = markU E (targets (items U g)) [.refused (gId (icanon (items U g))) .order] d := by
   unfold estepI; rw [if_neg hl, if_neg (by simp [hu]), if_pos hb]
 
 theorem estepI_merge (U : List Addr) d (E : Eng) (g : List Event) (hl : ¬ g.length ≤ 1) (hu : gUnc g = false)
-    (hb : iBig U g = false) :
-    estepI U d E g = mergeI ((perms g).map (estepG U d E)) (estepG U d E (icanon g)) (gId (icanon g)) d := by
+    (hb : iBig U (items U g) = false) :
+    estepI U d E g = mergeI ((perms (items U g)).map (estepG U d E))
+      (fixA E (icanon g) (estepG U d E (icanon (items U g)))) (gId (icanon (items U g))) d := by
   unfold estepI; rw [if_neg hl, if_neg (by simp [hu]), if_neg (by simp [hb])]
+
+theorem fixA_u (E : Eng) (g : List Event) (C : Eng) : (fixA E g C).u = C.u := rfl
 
 theorem allowed_exists (U : List Addr) (E : Eng) (g : List Event) (c : St) : ∃ c', Allowed U E g c c' := by
   cases hu : gUnc g with
@@ -2418,32 +3134,118 @@ theorem allowed_exists (U : List Addr) (E : Eng) (g : List Event) (c : St) : ∃
     refine ⟨cstepG U c g, c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
     simp only [hu, Bool.false_eq_true, ite_false]; exact ⟨g, GRes_refl g, rfl⟩
 
-/-- Every step has a concrete step it stands for (`allowed_exists`, the
-operations in the order given). -/
-theorem allowedI_exists (U : List Addr) (E : Eng) (g : List Event) (c : St) : ∃ c', AllowedI U E g c c' := by
-  obtain ⟨c', h⟩ := allowed_exists U E g c
-  exact ⟨c', g, List.Perm.refl g, h⟩
+/-! ### The items of an instruction (A3 Phase 2.3, simul) -/
 
-/-- **Soundness of one instruction's step** (A3 Phase 2.3, iorder): whatever
-order of its operations a concrete step applies, the engine's step relates to
-it. -/
+theorem inSim_perm {g g' : List Event} (h : g.Perm g') : inSim g = inSim g' := by
+  funext e; simp only [inSim, atT, (h.filter _).length_eq]
+
+theorem simTs_perm {g g' : List Event} (h : g.Perm g') : simTs g = simTs g' := by
+  simp only [simTs, inSim_perm h]
+  rw [sortK_eq aK aK_inj ((h.filter _).map _)]
+
+theorem simEv_perm (U : List Addr) {g g' : List Event} (h : g.Perm g') (t : Addr) :
+    simEv U g t = simEv U g' t := by
+  simp only [simEv, atT]
+  rw [sortK_eq rkey rkey_inj ((h.filter _).map _)]
+
+/-- **The items do not depend on the input order**: a simultaneous
+substitution's replacements are in canonical order and its other fields are
+functions of them. -/
+theorem items_perm (U : List Addr) {g g' : List Event} (h : g.Perm g') : (items U g).Perm (items U g') := by
+  have e1 : (simTs g).map (simEv U g) = (simTs g').map (simEv U g') := by
+    rw [simTs_perm h]; congr 1; funext t; exact simEv_perm U h t
+  simp only [items]
+  rw [e1, inSim_perm h]
+  exact (h.filter _).append_right _
+
+theorem itemsI_perm (U : List Addr) {g g' : List Event} (h : g.Perm g') : (itemsI U g).Perm (itemsI U g') := by
+  have hl := h.length_eq
+  have hu := gUnc_perm h
+  unfold itemsI
+  rw [hl, hu]
+  split
+  · exact h
+  · split
+    · exact h
+    · exact items_perm U h
+
+theorem mem_dedupA {α : Type} [BEq α] [LawfulBEq α] : ∀ (l : List α) (x : α), x ∈ dedupA l ↔ x ∈ l
+  | [], x => by simp [dedupA]
+  | [y], x => by simp [dedupA]
+  | y :: z :: zs, x => by
+    simp only [dedupA]
+    split
+    · rename_i hyz
+      have := beq_iff_eq.1 hyz; subst this
+      rw [mem_dedupA (y :: zs) x]; simp
+    · rw [List.mem_cons, mem_dedupA (z :: zs) x, ← List.mem_cons]
+
+theorem mem_simTs (g : List Event) (t : Addr) : t ∈ simTs g ↔ ∃ e ∈ g, inSim g e = true ∧ e.target = t := by
+  simp only [simTs, mem_dedupA, (sortK_perm aK _).mem_iff, List.mem_map, List.mem_filter]
+  exact ⟨fun ⟨e, ⟨he, hs⟩, ht⟩ => ⟨e, he, hs, ht⟩, fun ⟨e, he, hs, ht⟩ => ⟨e, ⟨he, hs⟩, ht⟩⟩
+
+/-- The items cover the instruction's targets, no more and no less. -/
+theorem items_cov (U : List Addr) (g : List Event) (a : Addr) :
+    covers (targets (items U g)) a = covers (targets g) a := by
+  rw [Bool.eq_iff_iff]
+  simp only [covers, targets, items, List.map_append, List.any_append, Bool.or_eq_true, List.any_map,
+    List.any_eq_true, List.mem_filter, Function.comp_def]
+  constructor
+  · rintro (⟨e, ⟨he, _⟩, h⟩ | ⟨t, ht, h⟩)
+    · exact ⟨e, he, h⟩
+    · obtain ⟨e, he, _, rfl⟩ := (mem_simTs g t).1 ht
+      exact ⟨e, he, h⟩
+  · rintro ⟨e, he, h⟩
+    cases hs : inSim g e with
+    | false => exact Or.inl ⟨e, ⟨he, by simp [hs]⟩, h⟩
+    | true => exact Or.inr ⟨e.target, (mem_simTs g _).2 ⟨e, he, hs, rfl⟩, h⟩
+
+/-- An applying instruction's items are certain and dated. -/
+theorem items_unc (U : List Addr) (g : List Event) (hu : gUnc g = false) : gUnc (items U g) = false := by
+  simp only [gUnc, items, List.any_append, Bool.or_eq_false_iff, List.any_eq_false] at hu ⊢
+  refine ⟨fun x hx => hu x (List.mem_filter.1 hx).1, fun x hx => ?_⟩
+  obtain ⟨t, _, rfl⟩ := List.mem_map.1 hx
+  simp [uncertainE, simEv]
+
+/-- An item of a unit-level type is one of the instruction's operations (a
+simultaneous substitution is text-level). -/
+theorem items_unit (U : List Addr) (g : List Event) (e : Event) (he : e ∈ items U g) (hu : unitOp e.op = true) :
+    e ∈ g := by
+  simp only [items, List.mem_append, List.mem_filter, List.mem_map] at he
+  rcases he with ⟨he, _⟩ | ⟨t, _, rfl⟩
+  · exact he
+  · simp [simEv, unitOp] at hu
+
+/-- Every step has a concrete step it stands for (`allowed_exists`, the
+items in the order given). -/
+theorem allowedI_exists (U : List Addr) (E : Eng) (g : List Event) (c : St) : ∃ c', AllowedI U E g c c' := by
+  obtain ⟨c', h⟩ := allowed_exists U E (itemsI U g) c
+  exact ⟨c', itemsI U g, List.Perm.refl _, h⟩
+
+/-- **Soundness of one instruction's step** (A3 Phase 2.3, iorder and simul):
+whatever order of its items a concrete step applies, the engine's step relates
+to it. -/
 theorem estepI_sound (U : List Addr) d (E : Eng) (g : List Event) (c c' : St) (hR : R E c) (hX : RX E c)
     (hI : Inv E) (hW : RW E c) (hIW : InvW E) (hA : AllowedI U E g c c') :
     R (estepI U d E g) c' ∧ RX (estepI U d E g) c' ∧ Inv (estepI U d E g) ∧
       RW (estepI U d E g) c' ∧ InvW (estepI U d E g) := by
   obtain ⟨o, ho, hAo⟩ := hA
   by_cases hl : g.length ≤ 1
-  · rw [estepI_short U d E g hl, ← perm_short ho hl]
+  · have ho' : o.Perm g := by unfold itemsI at ho; rw [if_pos hl] at ho; exact ho
+    rw [estepI_short U d E g hl, ← perm_short ho' hl]
     exact estepG_sound U d E o c c' hR hX hI hW hIW hAo
   cases hu : gUnc g with
   | true =>
+    have ho' : o.Perm g := by unfold itemsI at ho; rw [if_neg hl, if_pos hu] at ho; exact ho
     rw [estepI_held U d E g hl hu]
-    have hu' : gUnc o = true := by rw [gUnc_perm ho]; exact hu
+    have hu' : gUnc o = true := by rw [gUnc_perm ho']; exact hu
     exact estepG_sound U d E (icanon g) c c' hR hX hI hW hIW
-      (Allowed_perm U E c c' hu' (ho.trans (icanon_perm g).symm) hAo)
+      (Allowed_perm U E c c' hu' (ho'.trans (icanon_perm g).symm) hAo)
   | false =>
-    have hu' : gUnc o = false := by rw [gUnc_perm ho]; exact hu
-    cases hb : iBig U g with
+    have ho' : o.Perm (items U g) := by
+      unfold itemsI at ho; rw [if_neg hl, if_neg (by simp [hu])] at ho; exact ho
+    have hu' : gUnc o = false := by rw [gUnc_perm ho']; exact items_unc U g hu
+    cases hb : iBig U (items U g) with
     | true =>
       rw [estepI_big U d E g hl hu hb]
       obtain ⟨cp, hcp, hcw, hstep⟩ := hAo
@@ -2451,57 +3253,58 @@ theorem estepI_sound (U : List Addr) d (E : Eng) (g : List Event) (c c' : St) (h
       rw [hu'] at hstep
       simp only [Bool.false_eq_true, ite_false] at hstep
       obtain ⟨g', hg', rfl⟩ := hstep
-      have hfr : ∀ a, covers (targets g) a = false → cstepG U cp g' a = cp a := fun a ha =>
-        cstepG_frame U cp g' a (by rw [targets_res o g' hg', icov_perm ho]; exact ha)
-      obtain ⟨h1, h2⟩ := markU_R E cp _ (targets g) [.refused (gId (icanon g)) .order] d hRp hXp hfr
-      obtain ⟨h3, h4⟩ := markU_W E cp _ (targets g) [.refused (gId (icanon g)) .order] d hWp hIW hfr
+      have hfr : ∀ a, covers (targets (items U g)) a = false → cstepG U cp g' a = cp a := fun a ha =>
+        cstepG_frame U cp g' a (by rw [targets_res o g' hg', icov_perm ho']; exact ha)
+      obtain ⟨h1, h2⟩ := markU_R E cp _ (targets (items U g)) [.refused (gId (icanon (items U g))) .order] d hRp hXp hfr
+      obtain ⟨h3, h4⟩ := markU_W E cp _ (targets (items U g)) [.refused (gId (icanon (items U g))) .order] d hWp hIW hfr
       exact ⟨h1, h2, markU_Inv E _ _ d hI, h3, h4⟩
     | false =>
       rw [estepI_merge U d E g hl hu hb]
       have hr := estepG_sound U d E o c c' hR hX hI hW hIW hAo
-      obtain ⟨c3, hc3⟩ := allowed_exists U E (icanon g) c
-      obtain ⟨-, -, i3, -, i5⟩ := estepG_sound U d E (icanon g) c c3 hR hX hI hW hIW hc3
-      exact mergeI_sound _ _ _ d c' (estepG U d E o) (List.mem_map_of_mem ((perms_mem g o).2 ho))
+      obtain ⟨c3, hc3⟩ := allowed_exists U E (icanon (items U g)) c
+      obtain ⟨-, -, i3, -, i5⟩ := estepG_sound U d E (icanon (items U g)) c c3 hR hX hI hW hIW hc3
+      exact mergeI_sound _ _ _ d c' (estepG U d E o) (List.mem_map_of_mem ((perms_mem _ o).2 ho'))
         hr.1 hr.2.1 hr.2.2.2.1 i3 i5
 
 /-- **Consensus of an instruction's orders** (A3 Phase 2.3, iorder): an
 instruction of several certain operations, within the bound, determines a
-unit exactly when every order of its operations determines it, all with one
+unit exactly when every order of its items determines it, all with one
 value. -/
 theorem iorder_consensus (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) (hl : ¬ g.length ≤ 1)
-    (hu : gUnc g = false) (hb : iBig U g = false) :
+    (hu : gUnc g = false) (hb : iBig U (items U g) = false) :
     ((estepI U d E g).u a).det = true ↔
-      (∀ o, o.Perm g → ((estepG U d E o).u a).det = true) ∧
-      ∀ o, o.Perm g → ∀ o', o'.Perm g → ((estepG U d E o).u a).v = ((estepG U d E o').u a).v := by
-  rw [estepI_merge U d E g hl hu hb, mergeI_det_iff]
+      (∀ o, o.Perm (items U g) → ((estepG U d E o).u a).det = true) ∧
+      ∀ o, o.Perm (items U g) → ∀ o', o'.Perm (items U g) → ((estepG U d E o).u a).v = ((estepG U d E o').u a).v := by
+  rw [estepI_merge U d E g hl hu hb, mergeI_det_iff, fixA_u]
   constructor
   · intro ⟨_, h2⟩
-    have hm : ∀ o, o.Perm g → ((estepG U d E o).u a).det = true ∧
-        ((estepG U d E o).u a).v = ((estepG U d E (icanon g)).u a).v :=
-      fun o ho => h2 _ (List.mem_map_of_mem ((perms_mem g o).2 ho))
+    have hm : ∀ o, o.Perm (items U g) → ((estepG U d E o).u a).det = true ∧
+        ((estepG U d E o).u a).v = ((estepG U d E (icanon (items U g))).u a).v :=
+      fun o ho => h2 _ (List.mem_map_of_mem ((perms_mem _ o).2 ho))
     exact ⟨fun o ho => (hm o ho).1, fun o ho o' ho' => (hm o ho).2.trans (hm o' ho').2.symm⟩
   · intro ⟨h1, h2⟩
-    refine ⟨h1 _ (icanon_perm g), fun r hr => ?_⟩
+    refine ⟨h1 _ (icanon_perm _), fun r hr => ?_⟩
     obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hr
-    have ho' := (perms_mem g o).1 ho
-    exact ⟨h1 o ho', h2 o ho' _ (icanon_perm g)⟩
+    have ho' := (perms_mem _ o).1 ho
+    exact ⟨h1 o ho', h2 o ho' _ (icanon_perm _)⟩
 
 /-- **Soundness of an instruction's consensus**: a value the instruction
-determines is the value of every order of its operations. -/
+determines is the value of every order of its items. -/
 theorem iorder_sound (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) (hl : ¬ g.length ≤ 1)
-    (hu : gUnc g = false) (hb : iBig U g = false) (h : ((estepI U d E g).u a).det = true) :
-    ∀ o, o.Perm g → ((estepG U d E o).u a).det = true ∧
+    (hu : gUnc g = false) (hb : iBig U (items U g) = false) (h : ((estepI U d E g).u a).det = true) :
+    ∀ o, o.Perm (items U g) → ((estepG U d E o).u a).det = true ∧
       ((estepG U d E o).u a).v = ((estepI U d E g).u a).v := by
   intro o ho
   have hc := (iorder_consensus U d E g a hl hu hb).1 h
-  rw [estepI_merge U d E g hl hu hb, mergeI_v]
-  exact ⟨hc.1 o ho, hc.2 o ho _ (icanon_perm g)⟩
+  rw [estepI_merge U d E g hl hu hb, mergeI_v, fixA_u]
+  exact ⟨hc.1 o ho, hc.2 o ho _ (icanon_perm _)⟩
 
-/-- **Uncertainty**: two orders of an instruction's operations that disagree on
-a unit (one leaves it undetermined, or their values differ) leave it
+/-- **Uncertainty**: two orders of an instruction's items that disagree on a
+unit (one leaves it undetermined, or their values differ) leave it
 undetermined. -/
 theorem iorder_uncertain (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) (hl : ¬ g.length ≤ 1)
-    (hu : gUnc g = false) (hb : iBig U g = false) (o o' : List Event) (ho : o.Perm g) (ho' : o'.Perm g)
+    (hu : gUnc g = false) (hb : iBig U (items U g) = false) (o o' : List Event) (ho : o.Perm (items U g))
+    (ho' : o'.Perm (items U g))
     (h : ¬ (((estepG U d E o).u a).det = true ∧ ((estepG U d E o').u a).det = true ∧
       ((estepG U d E o).u a).v = ((estepG U d E o').u a).v)) :
     ((estepI U d E g).u a).det = false := by
@@ -2514,14 +3317,17 @@ theorem iorder_uncertain (U : List Addr) d (E : Eng) (g : List Event) (a : Addr)
 
 /-- **The input order is no evidence**: presenting an instruction's operations
 in another order changes neither what it determines nor a determined value
-(the bound read on both presentations). -/
+(the bound read on both presentations; the items correspond, `items_perm`). -/
 theorem iorder_input_free (U : List Addr) d (E : Eng) (g g' : List Event) (a : Addr) (hp : g.Perm g')
-    (hl : ¬ g.length ≤ 1) (hu : gUnc g = false) (hb : iBig U g = false) (hb' : iBig U g' = false) :
+    (hl : ¬ g.length ≤ 1) (hu : gUnc g = false) (hb : iBig U (items U g) = false)
+    (hb' : iBig U (items U g') = false) :
     ((estepI U d E g).u a).det = ((estepI U d E g').u a).det ∧
       (((estepI U d E g).u a).det = true → ((estepI U d E g).u a).v = ((estepI U d E g').u a).v) := by
   have hl' : ¬ g'.length ≤ 1 := by rw [← hp.length_eq]; exact hl
   have hu' : gUnc g' = false := by rw [← gUnc_perm hp]; exact hu
-  have hiff : ∀ o : List Event, o.Perm g ↔ o.Perm g' := fun o => ⟨fun h => h.trans hp, fun h => h.trans hp.symm⟩
+  have hip := items_perm U hp
+  have hiff : ∀ o : List Event, o.Perm (items U g) ↔ o.Perm (items U g') :=
+    fun o => ⟨fun h => h.trans hip, fun h => h.trans hip.symm⟩
   have heq : ((estepI U d E g).u a).det = true ↔ ((estepI U d E g').u a).det = true := by
     rw [iorder_consensus U d E g a hl hu hb, iorder_consensus U d E g' a hl' hu' hb']
     constructor
@@ -2530,8 +3336,8 @@ theorem iorder_input_free (U : List Addr) d (E : Eng) (g g' : List Event) (a : A
     · intro ⟨h1, h2⟩
       exact ⟨fun o ho => h1 o ((hiff o).1 ho), fun o ho o' ho' => h2 o ((hiff o).1 ho) o' ((hiff o').1 ho')⟩
   refine ⟨Bool.eq_iff_iff.2 heq, fun hd => ?_⟩
-  have s1 := iorder_sound U d E g a hl hu hb hd g (List.Perm.refl g)
-  have s2 := iorder_sound U d E g' a hl' hu' hb' (heq.1 hd) g hp
+  have s1 := iorder_sound U d E g a hl hu hb hd (items U g) (List.Perm.refl _)
+  have s2 := iorder_sound U d E g' a hl' hu' hb' (heq.1 hd) (items U g) hip
   rw [← s1.2, ← s2.2]
 
 theorem steps_sound (U : List Addr) d : ∀ (E : Eng) (gs : List (List Event)) (c c' : St), R E c → RX E c →
@@ -2848,45 +3654,6 @@ theorem replacement_resolves (U : List Addr) d (E : Eng) (e : Event) (lbl : Nat)
 
 /-! ## Order independence -/
 
-theorem lexLe_trans : ∀ (a b c : List Nat), lexLe a b = true → lexLe b c = true → lexLe a c = true
-  | [], _, _, _, _ => rfl
-  | _ :: _, [], _, h, _ => by cases h
-  | _ :: _, _ :: _, [], _, h => by cases h
-  | x :: xs, y :: ys, z :: zs, h1, h2 => by
-    simp only [lexLe, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h1 h2 ⊢
-    rcases h1 with h1 | ⟨rfl, h1⟩ <;> rcases h2 with h2 | ⟨rfl, h2⟩
-    · exact Or.inl (Nat.lt_trans h1 h2)
-    · exact Or.inl h1
-    · exact Or.inl h2
-    · exact Or.inr ⟨rfl, lexLe_trans xs ys zs h1 h2⟩
-
-theorem lexLe_total : ∀ (a b : List Nat), (lexLe a b || lexLe b a) = true
-  | [], _ => rfl
-  | _ :: _, [] => by simp [lexLe]
-  | x :: xs, y :: ys => by
-    have ih := lexLe_total xs ys
-    simp only [lexLe, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at ih ⊢
-    rcases Nat.lt_trichotomy x y with h | rfl | h
-    · exact Or.inl (Or.inl h)
-    · rcases ih with ih | ih
-      · exact Or.inl (Or.inr ⟨rfl, ih⟩)
-      · exact Or.inr (Or.inr ⟨rfl, ih⟩)
-    · exact Or.inr (Or.inl h)
-
-theorem lexLe_antisymm : ∀ (a b : List Nat), lexLe a b = true → lexLe b a = true → a = b
-  | [], [], _, _ => rfl
-  | [], _ :: _, _, h => by cases h
-  | _ :: _, [], h, _ => by cases h
-  | x :: xs, y :: ys, h1, h2 => by
-    simp only [lexLe, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h1 h2
-    rcases h1 with h1 | ⟨rfl, h1⟩
-    · rcases h2 with h2 | ⟨h2, _⟩
-      · exact absurd (Nat.lt_trans h1 h2) (Nat.lt_irrefl _)
-      · subst h2; exact absurd h1 (Nat.lt_irrefl _)
-    · rcases h2 with h2 | ⟨_, h2⟩
-      · exact absurd h2 (Nat.lt_irrefl _)
-      · rw [lexLe_antisymm xs ys h1 h2]
-
 theorem insE_perm (e : Event) : ∀ l : List Event, (insE e l).Perm (e :: l)
   | [] => List.Perm.refl _
   | x :: xs => by
@@ -2990,7 +3757,17 @@ theorem estepI_applied (U : List Addr) d (E : Eng) (g : List Event) :
   · exact ⟨icanon g, icanon_perm g, estepG_applied U d E _⟩
   split
   · exact ⟨g, List.Perm.refl g, Or.inl rfl⟩
-  · exact ⟨icanon g, icanon_perm g, by rw [mergeI_applied]; exact estepG_applied U d E _⟩
+  · refine ⟨icanon g, icanon_perm g, ?_⟩
+    rw [mergeI_applied]
+    simp only [fixA]
+    split
+    · rename_i hlen
+      rcases estepG_applied U d E (icanon (items U g)) with h | h
+      · exact Or.inl h
+      · left; rw [h]; rw [h, List.length_append, beq_iff_eq] at hlen
+        have : (List.map (fun x => x.id) (icanon (items U g))).length = 0 := by omega
+        rw [List.length_eq_zero_iff.1 this, List.append_nil]
+    · exact Or.inr rfl
 
 /-- The applied events of steps over groups: the earlier ones and some of
 the groups, whole (each in some order of its operations). -/
@@ -3727,6 +4504,12 @@ theorem mergeI_le (L : List (List Event)) (f1 f2 : List Event → Eng) (c : List
     obtain ⟨h3, h4⟩ := ((h o ho).2 a).2 hd.1
     exact ⟨h3, XEq_trans h4 (XEq_trans hd.2 ⟨h2.1.symm, h2.2.symm⟩)⟩
 
+theorem Le_fields {X X' Y Y' : Eng} (hx : X.u = X'.u ∧ X.sticky = X'.sticky ∧ X.fsticky = X'.fsticky)
+    (hy : Y.u = Y'.u ∧ Y.sticky = Y'.sticky ∧ Y.fsticky = Y'.fsticky) (h : Le X Y) : Le X' Y' := by
+  obtain ⟨h1, h2⟩ := h
+  refine ⟨LeT_congr h1 ⟨hx.2.1.symm, hx.2.2.symm⟩ ⟨hy.2.1.symm, hy.2.2.symm⟩, ?_⟩
+  rw [← hx.1, ← hy.1]; exact h2
+
 theorem estepI_mono (U : List Addr) d (E1 E2 : Eng) (g : List Event) (h : Le E1 E2) :
     Le (estepI U d E1 g) (estepI U d E2 g) := by
   by_cases hl : g.length ≤ 1
@@ -3735,14 +4518,15 @@ theorem estepI_mono (U : List Addr) d (E1 E2 : Eng) (g : List Event) (h : Le E1 
   | true =>
     rw [estepI_held U d E1 g hl hu, estepI_held U d E2 g hl hu]; exact estepG_mono U d E1 E2 _ h
   | false =>
-    cases hb : iBig U g with
+    cases hb : iBig U (items U g) with
     | true =>
       rw [estepI_big U d E1 g hl hu hb, estepI_big U d E2 g hl hu hb]
       exact markU_mono E1 E2 _ _ _ _ d h (fun _ x => x)
     | false =>
       rw [estepI_merge U d E1 g hl hu hb, estepI_merge U d E2 g hl hu hb]
-      exact mergeI_le (perms g) (estepG U d E1) (estepG U d E2) (icanon g) (icanon_mem g) _ d
-        (fun o _ => estepG_mono U d E1 E2 o h)
+      exact Le_fields ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl⟩
+        (mergeI_le (perms (items U g)) (estepG U d E1) (estepG U d E2) (icanon (items U g)) (icanon_mem _) _ d
+          (fun o _ => estepG_mono U d E1 E2 o h))
 
 /-- A certain group held by `flipE` on the left is dominated by any step on
 the right that changes nothing outside the group's targets. -/
@@ -3786,24 +4570,31 @@ theorem estepI_weak (U : List Addr) d (E1 E2 : Eng) (g : List Event) (k : Nat) (
       have hcu' : gUnc ((icanon g).map (flipE k)) = true := by
         rw [← icanon_flip, gUnc_perm (icanon_perm _)]; exact hu'
       have hfc := estepG_frame U d E2 (icanon g) hcu
-      cases hb : iBig U g with
+      cases hb : iBig U (items U g) with
       | true =>
         rw [estepI_big U d E2 g hl hu hb]
         refine estepG_held_le U d E1 E2 _ (icanon g) k h hcu hcu' ⟨rfl, rfl⟩ (fun a ha => ?_)
-        have hc : covers (targets g) a = false := by rw [← icov_perm (icanon_perm g)]; exact ha
+        have hc : covers (targets (items U g)) a = false := by
+          rw [items_cov, ← icov_perm (icanon_perm g)]; exact ha
         simp only [markU, hc, Bool.false_eq_true, ite_false]
       | false =>
         rw [estepI_merge U d E2 g hl hu hb]
-        refine estepG_held_le U d E1 E2 _ (icanon g) k h hcu hcu' hfc.1 (fun a ha => ?_)
-        have hsame : ∀ r ∈ (perms g).map (estepG U d E2), r.u a = (estepG U d E2 (icanon g)).u a := by
+        have hiu := items_unc U g hu
+        have hci : gUnc (icanon (items U g)) = false := by rw [gUnc_perm (icanon_perm _)]; exact hiu
+        have hfi := estepG_frame U d E2 (icanon (items U g)) hci
+        refine estepG_held_le U d E1 E2 _ (icanon g) k h hcu hcu' hfi.1 (fun a ha => ?_)
+        have hai : covers (targets (items U g)) a = false := by
+          rw [items_cov, ← icov_perm (icanon_perm g)]; exact ha
+        have hsame : ∀ r ∈ (perms (items U g)).map (estepG U d E2),
+            r.u a = (fixA E2 (icanon g) (estepG U d E2 (icanon (items U g)))).u a := by
           intro r hr
           obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hr
-          have hou : gUnc o = false := by rw [gUnc_perm ((perms_mem g o).1 ho)]; exact hu
-          have hoa : covers (targets o) a = false := by
-            rw [icov_perm ((perms_mem g o).1 ho), ← icov_perm (icanon_perm g)]; exact ha
-          rw [(estepG_frame U d E2 o hou).2 a hoa, hfc.2 a ha]
-        rw [mergeI_same _ _ _ _ a hsame]
-        exact hfc.2 a ha
+          have hou : gUnc o = false := by rw [gUnc_perm ((perms_mem _ o).1 ho)]; exact hiu
+          have hoa : covers (targets o) a = false := by rw [icov_perm ((perms_mem _ o).1 ho)]; exact hai
+          rw [(estepG_frame U d E2 o hou).2 a hoa, fixA_u,
+            hfi.2 a (by rw [icov_perm (icanon_perm _)]; exact hai)]
+        rw [mergeI_same _ _ _ _ a hsame, fixA_u]
+        exact hfi.2 a (by rw [icov_perm (icanon_perm _)]; exact hai)
 
 theorem stepN_weak (U : List Addr) d (E1 E2 : Eng) (g : List Event) (k : Nat) (h : Le E1 E2) :
     Le (stepN U d E1 (g.map (flipE k))) (stepN U d E2 g) :=
@@ -4388,6 +5179,10 @@ theorem eff_absent (U : List Addr) (s : St) (e : Event) (a : Addr) (ha : a ∉ U
   | annulText o al => simp [hs, absentV, live]
   | unitWithOld f o => simp [hs]
   | unplacedEnd b => simp [hs]
+  | simText rs us =>
+    simp only; split
+    · rw [simEff_dead s rs us a (by simp [hs, absentV, live]), hs]
+    · exact hs
 
 theorem cstepG_absent (U : List Addr) (g : List Event) (hg : InU U g) (a : Addr) (ha : a ∉ U) :
     ∀ s : St, s a = absentV → cstepG U s g a = absentV := by
@@ -4504,6 +5299,10 @@ theorem lifecycle_wf (U : List Addr) (s : St) (e : Event) (a : Addr) (hpre : pre
   | annulText o al => simp only; split <;> exact Trans.refl _
   | unitWithOld f o => exact Trans.refl _
   | unplacedEnd b => exact Trans.refl _
+  | simText rs us =>
+    simp only; split
+    · rw [(simEff_x s rs us a).1]; exact Trans.refl _
+    · exact Trans.refl _
   | replaceTitle n => simp only; split <;> exact Trans.refl _
   | repeal => simp only; split
               · exact trans_endL _
@@ -5043,13 +5842,13 @@ theorem foldl_addB_self : ∀ (bs l : List Blk) (k : Blk), k ∈ bs → k ∈ bs
 instruction's operations reports differently carries the blocker naming the
 instruction (its first operation in the canonical order). -/
 theorem iorder_typed (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) (hl : ¬ g.length ≤ 1)
-    (hu : gUnc g = false) (hb : iBig U g = false) (o : List Event) (ho : o.Perm g)
-    (h : sameAU ((estepG U d E o).u a) ((estepG U d E (icanon g)).u a) = false) :
-    Blk.iorder (gId (icanon g)) ∈ ((estepI U d E g).u a).blk := by
+    (hu : gUnc g = false) (hb : iBig U (items U g) = false) (o : List Event) (ho : o.Perm (items U g))
+    (h : sameAU ((estepG U d E o).u a) ((estepG U d E (icanon (items U g))).u a) = false) :
+    Blk.iorder (gId (icanon (items U g))) ∈ ((estepI U d E g).u a).blk := by
   rw [estepI_merge U d E g hl hu hb]
-  have hn : ((perms g).map (estepG U d E)).any
-      (fun r => !sameAU (r.u a) ((estepG U d E (icanon g)).u a)) = true :=
-    List.any_eq_true.2 ⟨_, List.mem_map_of_mem ((perms_mem g o).2 ho), by simp [h]⟩
+  have hn : ((perms (items U g)).map (estepG U d E)).any
+      (fun r => !sameAU (r.u a) ((fixA E (icanon g) (estepG U d E (icanon (items U g)))).u a)) = true :=
+    List.any_eq_true.2 ⟨_, List.mem_map_of_mem ((perms_mem _ o).2 ho), by simp [fixA_u, h]⟩
   simp only [mergeI, hn, ite_true]
   exact addB_self _ _
 
@@ -5057,21 +5856,34 @@ theorem iorder_typed (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) (hl
 would enumerate number more than `IMAX`, every unit under the instruction's
 targets is undetermined, its existence too, with the refusal `order`. -/
 theorem iorder_refused (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) (hl : ¬ g.length ≤ 1)
-    (hu : gUnc g = false) (hb : iBig U g = true) (hc : covers (targets g) a = true) :
+    (hu : gUnc g = false) (hb : iBig U (items U g) = true) (hc0 : covers (targets g) a = true) :
     ((estepI U d E g).u a).det = false ∧ ((estepI U d E g).u a).ex = false ∧
-      Blk.refused (gId (icanon g)) .order ∈ ((estepI U d E g).u a).blk := by
+      Blk.refused (gId (icanon (items U g))) .order ∈ ((estepI U d E g).u a).blk := by
+  have hc : covers (targets (items U g)) a = true := by rw [items_cov]; exact hc0
   rw [estepI_big U d E g hl hu hb]
   refine ⟨by rw [markU_det]; simp [hc], by rw [markU_ex]; simp [hc], ?_⟩
   simp only [markU, hc, ite_true]
   exact foldl_addB_self _ _ _ (List.mem_singleton.2 rfl)
 
-/-! ### Witness: two text changes of one instruction (TV/2013/252 § 175 (34) a), Mt. § 9 (2))
+/-! ### Witnesses: one instruction's operations (TV/2013/252 § 175 (34) a), Mt. § 9 (2))
 
-"X J" → "Z J" and "X" → "Z" on the text "X J X" (`[2, 3, 2]`): the longer old
-words first, both apply; the shorter first, "X" occurs twice and the
-instruction is refused. The orders disagree, so the paragraph is
-undetermined, with the blocker naming the instruction, whichever order the
-input gives. Two commuting changes of one paragraph agree, and are applied. -/
+The text "X J X" (`[2, 3, 2]`).
+
+* `witness_iorder` (orders still enumerated): "X J" → "Z J" with the deletion
+  of "X". The replacement first, both apply; the deletion first, "X" occurs
+  twice and the instruction is refused. The orders disagree, so the paragraph
+  is undetermined, with the blocker naming the instruction, whichever order
+  the input gives.
+* `witness_simul` (simultaneous replacement, A3 Phase 2.3 simul): the Mt.
+  § 9 (2) shape, "X J" → "Z J" and "X" → "Z", is one substitution against the
+  text in force: "X J" occurs once, and of the two occurrences of "X" one lies
+  inside "X J", so "X" has exactly one occurrence of its own. The paragraph is
+  determined, "Z J Z", in both input orders (it was undetermined under the
+  order enumeration). "X" → "J" (every occurrence) with "J" → "Q": the second
+  never reads the first's output ("J Q J"). Two replacements of overlapping
+  words ("X J" and "J X") conflict, and one of a word that occurs twice outside
+  every other replacement is ambiguous: both are refused, with the paragraph's
+  existence kept. Two independent replacements are applied together. -/
 
 def wU : List Addr := [[], [(4, 1)], [(4, 1), (5, 1)]]
 
@@ -5081,18 +5893,41 @@ def wS : St := baseSt [([], ⟨.inForce, [], none⟩), ([(4, 1)], ⟨.inForce, [
 def wEv (id : Nat) (o : Op) : Event := ⟨id, 1, o, [(4, 1), (5, 1)], false, some 2, 1, 1, 1, true, false, []⟩
 
 theorem witness_iorder :
-    ((run wU wS [wEv 1 (.replaceText [2, 3] [7, 3] false), wEv 2 (.replaceText [2] [7] false)] 3).u
+    ((run wU wS [wEv 1 (.replaceText [2, 3] [7, 3] false), wEv 2 (.repealText [2] false)] 3).u
       [(4, 1), (5, 1)]).det = false ∧
-    ((run wU wS [wEv 2 (.replaceText [2] [7] false), wEv 1 (.replaceText [2, 3] [7, 3] false)] 3).u
+    ((run wU wS [wEv 2 (.repealText [2] false), wEv 1 (.replaceText [2, 3] [7, 3] false)] 3).u
       [(4, 1), (5, 1)]).det = false ∧
-    ((run wU wS [wEv 1 (.replaceText [2, 3] [7, 3] false), wEv 2 (.replaceText [2] [7] false)] 3).u
-      [(4, 1), (5, 1)]).blk.contains (.iorder 2) = true ∧
-    ((run wU wS [wEv 2 (.replaceText [2] [7] false), wEv 1 (.replaceText [2, 3] [7, 3] false)] 3).u
-      [(4, 1), (5, 1)]).blk.contains (.iorder 2) = true ∧
+    ((run wU wS [wEv 1 (.replaceText [2, 3] [7, 3] false), wEv 2 (.repealText [2] false)] 3).u
+      [(4, 1), (5, 1)]).blk.contains (.iorder 1) = true ∧
+    ((run wU wS [wEv 2 (.repealText [2] false), wEv 1 (.replaceText [2, 3] [7, 3] false)] 3).u
+      [(4, 1), (5, 1)]).blk.contains (.iorder 1) = true ∧
     ((run wU wS [wEv 1 (.replaceText [3] [9] false), wEv 2 (.replaceText [2] [7] true)] 3).u
       [(4, 1), (5, 1)]).det = true ∧
     ((run wU wS [wEv 1 (.replaceText [3] [9] false), wEv 2 (.replaceText [2] [7] true)] 3).u
       [(4, 1), (5, 1)]).v.text = [7, 9, 7] := by
+  decide
+
+theorem witness_simul :
+    ((run wU wS [wEv 1 (.replaceText [2, 3] [7, 3] false), wEv 2 (.replaceText [2] [7] false)] 3).u
+      [(4, 1), (5, 1)]).det = true ∧
+    ((run wU wS [wEv 1 (.replaceText [2, 3] [7, 3] false), wEv 2 (.replaceText [2] [7] false)] 3).u
+      [(4, 1), (5, 1)]).v.text = [7, 3, 7] ∧
+    ((run wU wS [wEv 2 (.replaceText [2] [7] false), wEv 1 (.replaceText [2, 3] [7, 3] false)] 3).u
+      [(4, 1), (5, 1)]).det = true ∧
+    ((run wU wS [wEv 2 (.replaceText [2] [7] false), wEv 1 (.replaceText [2, 3] [7, 3] false)] 3).u
+      [(4, 1), (5, 1)]).v.text = [7, 3, 7] ∧
+    ((run wU wS [wEv 1 (.replaceText [2] [3] true), wEv 2 (.replaceText [3] [9] false)] 3).u
+      [(4, 1), (5, 1)]).v.text = [3, 9, 3] ∧
+    ((run wU wS [wEv 1 (.replaceText [2] [3] true), wEv 2 (.replaceText [3] [9] false)] 3).u
+      [(4, 1), (5, 1)]).det = true ∧
+    ((run wU wS [wEv 1 (.replaceText [2, 3] [7] false), wEv 2 (.replaceText [3, 2] [8] false)] 3).u
+      [(4, 1), (5, 1)]).det = false ∧
+    ((run wU wS [wEv 1 (.replaceText [2, 3] [7] false), wEv 2 (.replaceText [3, 2] [8] false)] 3).u
+      [(4, 1), (5, 1)]).ex = true ∧
+    ((run wU wS [wEv 1 (.replaceText [2] [7] false), wEv 2 (.replaceText [3] [9] false)] 3).u
+      [(4, 1), (5, 1)]).det = false ∧
+    ((run wU wS [wEv 1 (.replaceText [2] [7] false), wEv 2 (.replaceText [3] [9] false)] 3).u
+      [(4, 1), (5, 1)]).blk.contains (.refused 1 .occurrence) = true := by
   decide
 
 /-- **Uncertainty propagation** (dependent operations inherit unresolved
@@ -5453,7 +6288,7 @@ theorem estepI_IX (U : List Addr) d (E : Eng) (g : List Event) (hI : Inv E) (hD 
   · exact estepG_IX U d E _ hI hD
   split
   · exact ⟨markU_Inv E _ _ d hI, markU_DX E _ _ d hD⟩
-  · obtain ⟨i1, i2⟩ := estepG_IX U d E (icanon g) hI hD
+  · obtain ⟨i1, i2⟩ := estepG_IX U d E (icanon (items U g)) hI hD
     exact mergeI_IX _ _ _ d i1 i2 (fun r hr => by
       obtain ⟨o, -, rfl⟩ := List.mem_map.1 hr
       exact (estepG_IX U d E o hI hD).2)
@@ -5799,6 +6634,7 @@ theorem text_existence_frame (s : St) (e : Event) (h : textOp e.op = true) (a : 
   | repealText o al => simp only; split <;> rfl
   | annulText o al => simp only; split <;> rfl
   | replaceTitle n => simp only; split <;> rfl
+  | simText rs us => simp only; split <;> simp
   | _ => simp [hop, textOp] at h
 
 /-- AnnulText has DeleteText's textual effect, and stays a distinct type. -/
@@ -5842,6 +6678,7 @@ theorem life_change_eff (s : St) (e : Event) (a : Addr) (h : (effOp s e a).life 
     | repealText o al => exact absurd (text_existence_frame s e (by rw [hop]; rfl) a) h
     | annulText o al => exact absurd (text_existence_frame s e (by rw [hop]; rfl) a) h
     | replaceTitle n => exact absurd (text_existence_frame s e (by rw [hop]; rfl) a) h
+    | simText rs us => exact absurd (text_existence_frame s e (by rw [hop]; rfl) a) h
   · cases hp : isPre e.target a with
     | true => rfl
     | false => exact absurd (by rw [frame s e a hp]) h
@@ -5904,9 +6741,9 @@ theorem estepI_attributed (U : List Addr) d (E : Eng) (g : List Event) (a : Addr
     exact ⟨e, (icanon_perm g).mem_iff.1 he, hx⟩
   split at h
   · exfalso; apply h; simp [markU_v]
-  · rw [mergeI_v] at h
+  · rw [mergeI_v, fixA_u] at h
     obtain ⟨e, he, hx⟩ := scope_attributed U d E _ a h
-    exact ⟨e, (icanon_perm g).mem_iff.1 he, hx⟩
+    exact ⟨e, items_unit U g e ((icanon_perm _).mem_iff.1 he) hx.1, hx⟩
 
 theorem fold_life (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng) (a : Addr),
     ((gs.foldl (stepN U d) E).u a).v.life ≠ (E.u a).v.life →

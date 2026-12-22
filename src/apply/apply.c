@@ -323,6 +323,8 @@ static const struct {
 };
 
 uint8_t cik_ap_op_class(uint8_t op) {
+    if (op == AP_OP_SIM)
+        return AP_CL_TEXT;
     return op < AP_OP_KINDS ? op_table[op].cls : AP_CL_NONE;
 }
 
@@ -1985,6 +1987,348 @@ static bool mark_force(ap_state *st, const ap_event *const *g, size_t ng, const 
 
 /* The model's estepG for one group. Returns false on memory. */
 /* One instruction in the order given (the model's estepG): held, refused or applied whole. */
+/* ---- one instruction's text replacements of one target, at once (A3 Phase 2.3, simul) ------
+ *
+ * R/2009/IRM/61 § 100 (2) a): a text replacement is the text that takes the place of a part of
+ * the unit's text in force. One instruction's replacements of one target are therefore matched
+ * against the text before the instruction and applied together (the model's Op.simText, simEff):
+ * a site is one occurrence of a replacement's old words (every position, overlapping ones
+ * included; layout-equivalent ones when the replacement matches up to the layout); an
+ * assignment chooses sites with pairwise disjoint spans, leaves no site unchosen unless it
+ * overlaps a chosen one, and gives each replacement exactly one site (at least one for every
+ * occurrence). A replacement whose own occurrences overlap is refused (where its words begin is
+ * not established). A site overlapping no other is in every assignment; the contested ones are
+ * enumerated, at most AP_SIM_MAX (else refused AP_R_ORDER). The substitution applies only when
+ * an assignment exists and every one gives the same texts; otherwise it is refused
+ * AP_R_OCCURRENCE. No assignment is ever picked among several that differ. */
+
+#define AP_SIM_MAX 12u /* the model's SMAX */
+
+typedef struct {
+    uint32_t m;  /* the replacement (index in the substitution) */
+    size_t node; /* the unit */
+    uint8_t buf; /* 0 text, 1 closing words, 2 title */
+    size_t p, len;
+    bool contested;
+} ap_site;
+
+typedef struct {
+    ap_site *s;
+    size_t n, cap;
+} ap_sites;
+
+static ap_buf *site_buf(ap_node *u, uint8_t b) {
+    return b == 0 ? &u->text : b == 1 ? &u->close : &u->title;
+}
+
+static bool site_ovl(const ap_site *x, const ap_site *y) {
+    return x->node == y->node && x->buf == y->buf && x->p < y->p + y->len && y->p < x->p + x->len;
+}
+
+static int site_cmp(const ap_site *x, const ap_site *y) {
+    if (x->node != y->node)
+        return x->node < y->node ? -1 : 1;
+    if (x->buf != y->buf)
+        return x->buf < y->buf ? -1 : 1;
+    if (x->p != y->p)
+        return x->p < y->p ? -1 : 1;
+    return x->m < y->m ? -1 : x->m > y->m;
+}
+
+/* Every occurrence of old in b[from, to) as a site of replacement m. */
+static bool sim_region(const cik_alloc *a, ap_sites *ss, uint32_t m, size_t node, uint8_t buf,
+                       const ap_buf *b, size_t from, size_t to, const ap_buf *old, bool layout) {
+    for (size_t p = from; old->n && p + old->n <= to; p++) {
+        bool hit = layout ? lay_at(b->p, p, old->p, old->n) : memcmp(b->p + p, old->p, old->n) == 0;
+        if (!hit)
+            continue;
+        if (!grow(a, (void **)&ss->s, &ss->cap, ss->n + 1, sizeof *ss->s, AP_TEXT_MAX))
+            return false;
+        ss->s[ss->n++] = (ap_site){m, node, buf, p, old->n, false};
+    }
+    return true;
+}
+
+/* The texts of the sites' (node, buffer) group [lo, hi) with the sites ch[] chosen; *out holds
+ * the result (NULL when empty), *on its length. */
+static bool sim_splice(const ap_state *st, const ap_event *e, const ap_sites *ss, size_t lo,
+                       size_t hi, const bool *ch, char **out, size_t *on) {
+    const ap_buf *b = site_buf(&st->node[ss->s[lo].node], ss->s[lo].buf);
+    size_t n = b->n;
+    for (size_t k = lo; k < hi; k++)
+        if (ch[k]) {
+            const ap_buf *nw = &e->sim[ss->s[k].m]->new_;
+            if (n - ss->s[k].len > AP_TEXT_MAX - nw->n)
+                return false;
+            n = n - ss->s[k].len + nw->n;
+        }
+    *on = n;
+    *out = NULL;
+    if (!n)
+        return true;
+    char *o = cik_malloc(st->a, n);
+    if (!o)
+        return false;
+    size_t w = 0, at = 0;
+    for (size_t k = lo; k < hi; k++) {
+        if (!ch[k])
+            continue;
+        const ap_buf *nw = &e->sim[ss->s[k].m]->new_;
+        memcpy(o + w, b->p + at, ss->s[k].p - at);
+        w += ss->s[k].p - at;
+        if (nw->n)
+            memcpy(o + w, nw->p, nw->n);
+        w += nw->n;
+        at = ss->s[k].p + ss->s[k].len;
+    }
+    if (b->n > at)
+        memcpy(o + w, b->p + at, b->n - at);
+    *out = o;
+    return true;
+}
+
+/* Assignment ch (every site) admissible? (the model's admB over the candidates) */
+static bool sim_adm(const ap_event *e, const ap_sites *ss, const bool *ch, uint32_t *cnt) {
+    for (uint32_t m = 0; m < e->nsim; m++)
+        cnt[m] = 0;
+    for (size_t i = 0; i < ss->n; i++) {
+        if (!ch[i]) { /* left alone: inside a chosen site's words */
+            bool dom = false;
+            for (size_t j = 0; j < ss->n && !dom; j++)
+                dom = ch[j] && site_ovl(&ss->s[i], &ss->s[j]);
+            if (!dom)
+                return false;
+            continue;
+        }
+        cnt[ss->s[i].m]++;
+        for (size_t j = i + 1; j < ss->n; j++)
+            if (ch[j] && site_ovl(&ss->s[i], &ss->s[j]))
+                return false;
+    }
+    for (uint32_t m = 0; m < e->nsim; m++)
+        if (e->sim[m]->all ? cnt[m] < 1 : cnt[m] != 1)
+            return false;
+    return true;
+}
+
+/* Do assignments x and y give the same texts? */
+static int sim_same(const ap_state *st, const ap_event *e, const ap_sites *ss, const bool *x,
+                    const bool *y) {
+    for (size_t lo = 0; lo < ss->n;) {
+        size_t hi = lo + 1;
+        while (hi < ss->n && ss->s[hi].node == ss->s[lo].node && ss->s[hi].buf == ss->s[lo].buf)
+            hi++;
+        char *a = NULL, *b = NULL;
+        size_t an = 0, bn = 0;
+        if (!sim_splice(st, e, ss, lo, hi, x, &a, &an) ||
+            !sim_splice(st, e, ss, lo, hi, y, &b, &bn)) {
+            cik_free(st->a, a);
+            cik_free(st->a, b);
+            return -2;
+        }
+        bool eq = an == bn && (!an || memcmp(a, b, an) == 0);
+        cik_free(st->a, a);
+        cik_free(st->a, b);
+        if (!eq)
+            return 0;
+        lo = hi;
+    }
+    return 1;
+}
+
+/* The substitution e (AP_OP_SIM) applied to st (the model's tryG on its item): PRE_OK,
+ * AP_R_UNCERTAIN_INPUT, a refusal, or -2 (out of memory). Context skips are noted in skipped. */
+static int sim_step(ap_state *st, ap_journal *j, const ap_event *e, uint32_t d, uint32_t *skipped,
+                    ap_addr *skipped_at, size_t *nskip) {
+    const ap_addr *t = &e->t[0].from;
+    const ap_node *tn = cik_ap_find(st, t);
+    /* ready: what it reads is determined */
+    if (tn && !tn->det)
+        return AP_R_UNCERTAIN_INPUT;
+    if (e->scope == AP_SCOPE_WHOLE)
+        for (size_t i = 0; i < st->n; i++)
+            if (cik_ap_prefix(t, &st->node[i].addr) && !st->node[i].det)
+                return AP_R_UNCERTAIN_INPUT;
+    /* preconditions, as for each replacement */
+    for (uint32_t m = 0; m < e->nsim; m++)
+        if (!cik_ap_scope_typed(e->sim[m]))
+            return AP_R_SCOPE;
+    uint8_t life = tn ? tn->life : AP_ABSENT;
+    if (life == AP_ABSENT)
+        return AP_R_ABSENT;
+    if (!live(life))
+        return AP_R_STATE;
+    for (uint32_t m = 0; m < e->nsim; m++)
+        if (e->sim[m]->pre && life != AP_AWAITING)
+            return AP_R_STATE;
+    for (uint32_t m = 0; m < e->nsim; m++) { /* the context check (C only) */
+        ap_uop o;
+        memset(&o, 0, sizeof o);
+        o.e = e->sim[m];
+        o.target = *t;
+        int cx = context_check(st, &o);
+        if (cx == -2)
+            return -2;
+        if (cx == 0)
+            return AP_R_CONTEXT;
+        if (cx == -1 && *nskip < 256) {
+            skipped[*nskip] = e->sim[m]->id;
+            skipped_at[(*nskip)++] = *t;
+        }
+    }
+    /* the sites, in the original texts */
+    ap_sites ss = {NULL, 0, 0};
+    bool *lay = cik_calloc(st->a, e->nsim, sizeof *lay);
+    uint32_t *cnt = cik_calloc(st->a, e->nsim, sizeof *cnt);
+    bool ok = lay && cnt;
+    for (uint32_t m = 0; ok && m < e->nsim; m++) {
+        const ap_event *x = e->sim[m];
+        ap_occ r;
+        lay[m] = occ_of(st, tn, x, &r) && cik_ap_occ_layout(&r);
+        if (st->laylog && r.eq_pos != r.ex_pos)
+            laylog_push(st->a, st->laylog, x, t, &r, true);
+        if (x->scope == AP_SCOPE_WHOLE) {
+            for (size_t i = 0; ok && i < st->n; i++) {
+                const ap_node *u = &st->node[i];
+                if (!cik_ap_prefix(t, &u->addr) || !live(u->life))
+                    continue;
+                ok = sim_region(st->a, &ss, m, i, 0, &u->text, 0, u->text.n, &x->old, lay[m]) &&
+                     sim_region(st->a, &ss, m, i, 1, &u->close, 0, u->close.n, &x->old, lay[m]);
+            }
+        } else {
+            const ap_buf *rb;
+            size_t b, en;
+            if (scope_region(tn, x, &rb, &b, &en))
+                ok = sim_region(st->a, &ss, m, (size_t)(tn - st->node),
+                                rb == &tn->text    ? 0
+                                : rb == &tn->close ? 1
+                                                   : 2,
+                                rb, b, en, &x->old, lay[m]);
+        }
+    }
+    for (size_t i = 1; ok && i < ss.n; i++) { /* by unit, buffer, position, replacement */
+        ap_site x = ss.s[i];
+        size_t q = i;
+        while (q > 0 && site_cmp(&ss.s[q - 1], &x) > 0) {
+            ss.s[q] = ss.s[q - 1];
+            q--;
+        }
+        ss.s[q] = x;
+    }
+    size_t nc = 0, ci[AP_SIM_MAX];
+    for (size_t i = 0; ok && i < ss.n; i++) {
+        for (size_t k = 0; k < ss.n && !ss.s[i].contested; k++)
+            ss.s[i].contested = k != i && site_ovl(&ss.s[i], &ss.s[k]);
+        if (ss.s[i].contested && nc++ < AP_SIM_MAX)
+            ci[nc - 1] = i;
+    }
+    int res = ok ? AP_R_OCCURRENCE : -2;
+    bool *ch = NULL, *first = NULL, self = false;
+    for (size_t i = 0; ok && i < ss.n; i++) /* a replacement's own occurrences overlap */
+        for (size_t k = i + 1; k < ss.n && !self; k++)
+            self = ss.s[k].m == ss.s[i].m && site_ovl(&ss.s[i], &ss.s[k]);
+    if (ok && nc > AP_SIM_MAX)
+        res = AP_R_ORDER;
+    else if (ok && !self) {
+        ch = cik_calloc(st->a, ss.n + 1, sizeof *ch);
+        first = cik_calloc(st->a, ss.n + 1, sizeof *first);
+        bool found = false;
+        ok = ch && first;
+        for (uint32_t mask = 0; ok && mask < (1u << nc) && res != AP_R_UNCERTAIN_INPUT; mask++) {
+            for (size_t i = 0; i < ss.n; i++)
+                ch[i] = !ss.s[i].contested;
+            for (size_t k = 0; k < nc; k++)
+                ch[ci[k]] = (mask >> k) & 1u;
+            if (!sim_adm(e, &ss, ch, cnt))
+                continue;
+            if (!found) {
+                memcpy(first, ch, ss.n * sizeof *ch);
+                found = true;
+                res = PRE_OK;
+                continue;
+            }
+            int same = sim_same(st, e, &ss, first, ch);
+            if (same == -2)
+                ok = false;
+            else if (!same) {
+                res = AP_R_OCCURRENCE;
+                break;
+            }
+        }
+        if (!ok)
+            res = -2;
+    }
+    /* the effect: every unit under the target (the model's aApply, nothing overwritten) */
+    for (size_t i = 0; res == PRE_OK && i < st->n; i++) {
+        ap_node *u = &st->node[i];
+        if (!cik_ap_prefix(t, &u->addr))
+            continue;
+        if (!journal_save(st, j, i)) {
+            res = -2;
+            break;
+        }
+        bool text_chg = false, title_chg = false;
+        for (size_t lo = 0; res == PRE_OK && lo < ss.n;) {
+            size_t hi = lo + 1;
+            while (hi < ss.n && ss.s[hi].node == ss.s[lo].node && ss.s[hi].buf == ss.s[lo].buf)
+                hi++;
+            bool any = false;
+            for (size_t k = lo; k < hi; k++)
+                any |= first[k];
+            if (ss.s[lo].node == i && any) {
+                char *o = NULL;
+                size_t on = 0;
+                if (!sim_splice(st, e, &ss, lo, hi, first, &o, &on)) {
+                    res = -2;
+                    break;
+                }
+                ap_buf *b = site_buf(u, ss.s[lo].buf);
+                cik_free(st->a, b->p);
+                b->p = o;
+                b->n = on;
+                if (ss.s[lo].buf == 2)
+                    title_chg = true;
+                else
+                    text_chg = true;
+            }
+            lo = hi;
+        }
+        for (uint32_t m = 0; res == PRE_OK && m < e->nsim; m++) {
+            bool tc = false, ti = false;
+            for (size_t k = 0; k < ss.n; k++)
+                if (first[k] && ss.s[k].m == m && ss.s[k].node == i) {
+                    tc |= ss.s[k].buf != 2;
+                    ti |= ss.s[k].buf == 2;
+                }
+            if ((tc || ti) && !push_chg(st->a, u,
+                                        (ap_chg){e->sim[m]->id, d, e->sim[m]->op, u->life, u->life,
+                                                 tc, ti, lay[m]}))
+                res = -2;
+        }
+        (void)text_chg;
+        (void)title_chg;
+        if (res != PRE_OK)
+            break;
+        bool sk = sticky_covers(st, &u->addr), fk = force_covers(st, &u->addr);
+        bool nd = u->det && !sk && !fk, ne = u->ex && !sk && !fk, nw = u->wd && !sk;
+        if (nd) {
+            cik_free(st->a, u->blk);
+            u->blk = NULL;
+            u->nblk = 0;
+        } else if (u->det)
+            u->since = d;
+        u->det = nd;
+        u->ex = ne;
+        u->wd = nw;
+    }
+    cik_free(st->a, ss.s);
+    cik_free(st->a, lay);
+    cik_free(st->a, cnt);
+    cik_free(st->a, ch);
+    cik_free(st->a, first);
+    return res;
+}
+
 static bool apply_group(ap_state *st, const ap_event *const *g, size_t ng, uint32_t d) {
     bool unc = false, unresolved = false;
     for (size_t k = 0; k < ng; k++) {
@@ -2051,6 +2395,17 @@ static bool apply_group(ap_state *st, const ap_event *const *g, size_t ng, uint3
     ap_addr skipped_at[256];
     size_t nskip = 0;
     for (size_t k = 0; k < ng && !failed && ok; k++) {
+        if (g[k]->op == AP_OP_SIM) { /* the replacements of one target, at once */
+            int r = sim_step(st, &j, g[k], d, skipped, skipped_at, &nskip);
+            if (r == -2)
+                ok = false;
+            else if (r != PRE_OK) {
+                fail = r == AP_R_UNCERTAIN_INPUT ? (ap_blk){AP_B_INPUT, 0, g[k]->id, 0}
+                                                 : (ap_blk){AP_B_REFUSED, (uint8_t)r, g[k]->id, 0};
+                failed = true;
+            }
+            continue;
+        }
         int r = expand(st, g[k], &ops);
         if (r == -2) {
             ok = false;
@@ -2547,10 +2902,13 @@ static bool iorder_merge(ap_state *st, const ap_state *s0, const ap_event *const
     return ok;
 }
 
-/* The instruction's canonical order c, its interaction components and their orders: refused
- * above the bound, else applied with every order compared. */
-static bool iorder_step(ap_state *st, const ap_event *const *c, size_t ng, size_t *comp,
-                        size_t *csz, uint32_t d) {
+/* The instruction's items in canonical order c (its operations ev, ne of them, in canonical
+ * order), their interaction components and orders: refused above the bound, else applied with
+ * every order compared. The applied events of the canonical run are recorded as the
+ * instruction's own events in canonical order (the model's fixA). */
+static bool iorder_step(ap_state *st, const ap_event *const *c, size_t ng,
+                        const ap_event *const *ev, size_t ne, size_t *comp, size_t *csz,
+                        uint32_t d) {
     bool unc = false;
     for (size_t k = 0; k < ng; k++)
         unc |= uncertain_event(c[k]);
@@ -2581,7 +2939,13 @@ static bool iorder_step(ap_state *st, const ap_event *const *c, size_t ng, size_
     ap_state s0;
     if (cik_ap_state_clone(st, &s0) != CIK_OK)
         return false;
-    bool ok = apply_group(st, c, ng, d) && iorder_merge(st, &s0, c, ng, comp, csz, d);
+    bool ok = apply_group(st, c, ng, d);
+    if (ok && st->napplied > s0.napplied) {
+        st->napplied = s0.napplied;
+        for (size_t k = 0; ok && k < ne; k++)
+            ok = push_applied(st, ev[k]->id);
+    }
+    ok = ok && iorder_merge(st, &s0, c, ng, comp, csz, d);
     cik_ap_state_free(&s0);
     return ok;
 }
@@ -2608,15 +2972,36 @@ static bool title_apart(const ap_event *x, const ap_event *y) {
     return true;
 }
 
-/* One instruction (the model's estepI): its operations in the canonical order, every
- * admissible order compared. */
+/* A replacement that can take part in a simultaneous substitution: one target, no range. */
+static bool sim_rep(const ap_event *e) {
+    return e->op == AP_OP_REPLACE_TEXT && e->nt == 1 && !e->t[0].range;
+}
+
+static bool sim_peer(const ap_event *x, const ap_event *y) {
+    return sim_rep(x) && sim_rep(y) && cik_ap_addr_eq(&x->t[0].from, &y->t[0].from);
+}
+
+static int pos_cmp(const ap_event *x, const ap_event *y) {
+    for (int k = 0; k < 3; k++)
+        if (x->pos[k] != y->pos[k])
+            return x->pos[k] < y->pos[k] ? -1 : 1;
+    return 0;
+}
+
+/* One instruction (the model's estepI): its items (the model's `items`: the replacements of
+ * one target as one simultaneous substitution, every other operation alone) in the canonical
+ * order, every admissible order compared; a held instruction its operations. */
 static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32_t d) {
     if (ng <= 1)
         return apply_group(st, g, ng, d);
     const ap_event **c = cik_calloc(st->a, ng, sizeof *c);
+    const ap_event **it = cik_calloc(st->a, ng, sizeof *it);
+    const ap_event **mem = cik_calloc(st->a, ng, sizeof *mem); /* the substitutions' members */
+    ap_event *syn = cik_calloc(st->a, ng, sizeof *syn);        /* the substitutions */
     size_t *comp = cik_calloc(st->a, ng, sizeof *comp);
     size_t *csz = cik_calloc(st->a, ng, sizeof *csz);
-    bool ok = c && comp && csz;
+    bool *used = cik_calloc(st->a, ng, sizeof *used);
+    bool ok = c && it && mem && syn && comp && csz && used;
     for (size_t i = 0; ok && i < ng; i++) { /* the canonical order: by iop_cmp, stable */
         size_t q = i;
         while (q > 0 && iop_cmp(c[q - 1], g[i]) > 0) {
@@ -2625,11 +3010,80 @@ static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32
         }
         c[q] = g[i];
     }
-    if (ok)
-        ok = iorder_step(st, c, ng, comp, csz, d);
+    bool unc = false;
+    for (size_t k = 0; k < ng; k++)
+        unc |= uncertain_event(c[k]);
+    size_t ni = 0, nm = 0, ns = 0;
+    for (size_t i = 0; ok && !unc && i < ng; i++) { /* operations outside every substitution */
+        bool peer = false;
+        for (size_t k = 0; k < ng && !peer; k++)
+            peer = k != i && sim_peer(c[i], c[k]);
+        if (!peer)
+            it[ni++] = c[i];
+    }
+    for (size_t i = 0; ok && !unc && i < ng; i++) { /* a substitution per target */
+        if (used[i] || !sim_rep(c[i]))
+            continue;
+        size_t m0 = nm;
+        for (size_t k = i; k < ng; k++)
+            if (!used[k] && (k == i || sim_peer(c[i], c[k]))) {
+                used[k] = true;
+                /* by event, as the model's rkey (its id first) */
+                size_t q = nm++;
+                while (q > m0 && mem[q - 1]->id > c[k]->id) {
+                    mem[q] = mem[q - 1];
+                    q--;
+                }
+                mem[q] = c[k];
+            }
+        if (nm - m0 < 2) { /* one replacement of its target: an item of its own */
+            nm = m0;
+            continue;
+        }
+        ap_event *x = &syn[ns++];
+        *x = *mem[m0];
+        x->op = AP_OP_SIM;
+        x->sim = mem + m0;
+        x->nsim = (uint32_t)(nm - m0);
+        x->certain = true;
+        x->old = (ap_buf){NULL, 0};
+        x->new_ = (ap_buf){NULL, 0};
+        x->all = false;
+        x->sentence = 0;
+        x->has_ctx_open = x->has_ctx_close = false;
+        x->ctx_open = x->ctx_close = (ap_buf){NULL, 0};
+        x->scope = mem[m0]->scope;
+        for (size_t k = m0; k < nm; k++) {
+            if (mem[k]->scope == AP_SCOPE_WHOLE)
+                x->scope = AP_SCOPE_WHOLE;
+            else if (mem[k]->scope == AP_SCOPE_TITLE && x->scope != AP_SCOPE_WHOLE)
+                x->scope = AP_SCOPE_TITLE;
+            if (pos_cmp(mem[k], x) < 0)
+                memcpy(x->pos, mem[k]->pos, sizeof x->pos);
+        }
+        it[ni++] = x;
+    }
+    if (ok && !unc && ns) /* the items in canonical order, stable */
+        for (size_t i = 1; i < ni; i++) {
+            const ap_event *x = it[i];
+            size_t q = i;
+            while (q > 0 && iop_cmp(it[q - 1], x) > 0) {
+                it[q] = it[q - 1];
+                q--;
+            }
+            it[q] = x;
+        }
+    if (ok && (unc || !ns))
+        ok = iorder_step(st, c, ng, c, ng, comp, csz, d);
+    else if (ok)
+        ok = iorder_step(st, it, ni, c, ng, comp, csz, d);
     cik_free(st->a, c);
+    cik_free(st->a, it);
+    cik_free(st->a, mem);
+    cik_free(st->a, syn);
     cik_free(st->a, comp);
     cik_free(st->a, csz);
+    cik_free(st->a, used);
     return ok;
 }
 

@@ -329,6 +329,11 @@ typedef enum {
     AP_OP_KINDS
 } ap_op;
 
+/* A3 Phase 2.3 (simul): the engine's own operation for one instruction's text replacements of
+ * one target taken together (the model's Op.simText). Never in an event file or a report; its
+ * scope class is AP_CL_TEXT. */
+#define AP_OP_SIM ((uint8_t)AP_OP_KINDS)
+
 /* The scope class of a type: what of the target it can change. */
 typedef enum {
     AP_CL_STRUCTURE = 0, /* REENACT, INSERT: the subtree's units and their lifecycles */
@@ -511,7 +516,7 @@ typedef struct {
     bool range;
 } ap_target;
 
-typedef struct {
+typedef struct ap_event {
     uint32_t id; /* the event's index (blockers name it) */
     uint32_t group;
     uint8_t op;
@@ -580,6 +585,10 @@ typedef struct {
     uint8_t *lines;
     /* how the payload was read (set by cik_ap_prepare): ap_lines_choice */
     uint8_t lines_choice;
+    /* AP_OP_SIM only (A3 Phase 2.3, simul; built by the engine, never by a caller): the
+     * instruction's REPLACE_TEXT events of this target, applied together */
+    const struct ap_event *const *sim;
+    uint32_t nsim;
 } ap_event;
 
 /* An unresolved commencement's scope: the target's subtree outside the exceptions. */

@@ -63,7 +63,7 @@ typedef struct {
 
 typedef struct {
     L_addr a;
-    unsigned life, nt, t[4];
+    unsigned life, nt, t[6];
     int has_title;
     unsigned ntl, tl[4];
 } L_unit;
@@ -2116,8 +2116,36 @@ static void rep_tables(void) {
  *         instruction is one group all the same (its events gathered), so (1) is undetermined
  *  18     2. § inserted (it exists: refused `exists`) and "I" → "G" in (1) (no occurrence:
  *         refused `occurrence`, which keeps (1)'s existence): no interaction, but which refusal
- *         comes first depends on the order, so (1) names the instruction */
-#define NIORD 19
+ *         comes first depends on the order, so (1) names the instruction
+ * A3 Phase 2.3 (simul): the replacements of one target are one simultaneous substitution, matched
+ * against the text in force. Rows 0-3, 8, 9, 15-17 above are now determined ("G C G"), 4-7 and 14
+ * substitutions (14: sixteen contested sites, refused `order`); and
+ *  19     eight deletions of "B" in (1): 8! orders of a component of non-replacements, more than
+ *         the bound: refused `order` (the iorder bound)
+ *  20     every "B" → "C" and "C" → "G": no replacement reads another's output, "C G C"
+ *  21, 22 "B C" → "G" and "C B" → "H": overlapping words, refused `occurrence`, both input orders
+ *  23     "B" → "G" (once) and "C" → "H": "B" occurs twice outside the other's words, refused
+ *  24, 25 the § 9 (2) shape with the deletion of "C" in the same instruction: the substitution
+ *         and the deletion are ordered, and disagree (the deletion first leaves no "B C"):
+ *         undetermined, naming the instruction; both input orders
+ *  26     the § 9 (2) shape and the insertion of (2): no interaction, determined
+ *  27, 28 "B C" → "G C", "B" → "G" and "C" → "I": the third's only "C" lies in the first's
+ *         words, refused; both input orders
+ *  29     every "B" → "G" and "C" → "H" on § 1 (its subtree): determined
+ *  30     "B" → "G" and "B" → "H" (each once): two admissible assignments that differ, refused
+ *  31, 32 rows 24, 25 with the deletion at its own position: a position is no execution order
+ *  33, 34 the substitution of rows 24, 25 and its deletion in (1), and the same in 2. § ("D E" →
+ *         "F E", "D" → "F", "E" deleted): the canonical order (each deletion first) refuses, only
+ *         an order taking both substitutions first applies (the product of the components'
+ *         orders), in both input orders
+ * On a base whose (1) reads "B B C B C":
+ *  35     "B" → "G" (once) and every "B C" → "H": only "B" at the start is its own, "G H H";
+ *         an assignment leaving "B C" and its "B" both alone is not admissible (dominance)
+ * On a base whose (1) reads "B B B B C":
+ *  36     "B B" → "G" and "C" → "H": "B B" occurs at three overlapping places, refused (as an
+ *         assignment it would be determined, the middle one) */
+#define NIORD 35
+#define NIORD2 2
 
 static void iord_txt(L_ev *e, L_addr t, unsigned o0, unsigned o1, unsigned no, unsigned n0,
                      unsigned n1, unsigned nn, int all, unsigned pos) {
@@ -2216,7 +2244,92 @@ static size_t iord_tmpl(unsigned k, L_ev *ev) {
         iord_txt(&ev[n++], A1(2), 5, 0, 1, 6, 0, 1, 0, 2);
         iord_txt(&ev[n++], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, 3);
         break;
-    default:
+    case 19:
+        for (unsigned j = 0; j < 8; j++) {
+            iord_txt(&ev[n], A2(1, 1), 2, 0, 1, 0, 0, 0, 0, 1);
+            ev[n++].op = 3;
+        }
+        break;
+    case 20:
+        iord_txt(&ev[n++], A2(1, 1), 2, 0, 1, 3, 0, 1, 1, 1);
+        iord_txt(&ev[n++], A2(1, 1), 3, 0, 1, 7, 0, 1, 0, 1);
+        break;
+    case 21:
+    case 22: {
+        L_ev a, b;
+        iord_txt(&a, A2(1, 1), 2, 3, 2, 7, 0, 1, 0, 1);
+        iord_txt(&b, A2(1, 1), 3, 2, 2, 8, 0, 1, 0, 1);
+        ev[n++] = k == 21 ? a : b;
+        ev[n++] = k == 21 ? b : a;
+        break;
+    }
+    case 23:
+        iord_txt(&ev[n++], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, 1);
+        iord_txt(&ev[n++], A2(1, 1), 3, 0, 1, 8, 0, 1, 0, 1);
+        break;
+    case 24:
+    case 25: {
+        L_ev x[3];
+        iord_txt(&x[0], A2(1, 1), 2, 3, 2, 7, 3, 2, 0, 1);
+        iord_txt(&x[1], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, 1);
+        iord_txt(&x[2], A2(1, 1), 3, 0, 1, 0, 0, 0, 0, 1);
+        x[2].op = 3;
+        for (unsigned j = 0; j < 3; j++)
+            ev[n++] = x[k == 24 ? j : 2 - j];
+        break;
+    }
+    case 26:
+        iord_txt(&ev[n++], A2(1, 1), 2, 3, 2, 7, 3, 2, 0, 1);
+        iord_txt(&ev[n++], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, 1);
+        memset(&ev[n], 0, sizeof ev[n]);
+        tmpl(6, &ev[n]);
+        ev[n++].pos = 1;
+        break;
+    case 27:
+    case 28: {
+        L_ev x[3];
+        iord_txt(&x[0], A2(1, 1), 2, 3, 2, 7, 3, 2, 0, 1);
+        iord_txt(&x[1], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, 1);
+        iord_txt(&x[2], A2(1, 1), 3, 0, 1, 9, 0, 1, 0, 1);
+        for (unsigned j = 0; j < 3; j++)
+            ev[n++] = x[k == 27 ? j : 2 - j];
+        break;
+    }
+    case 29:
+        iord_txt(&ev[n++], A1(1), 2, 0, 1, 7, 0, 1, 1, 1);
+        iord_txt(&ev[n++], A1(1), 3, 0, 1, 8, 0, 1, 0, 1);
+        break;
+    case 30:
+        iord_txt(&ev[n++], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, 1);
+        iord_txt(&ev[n++], A2(1, 1), 2, 0, 1, 8, 0, 1, 0, 1);
+        break;
+    case 31:
+    case 32: {
+        L_ev x[3];
+        iord_txt(&x[0], A2(1, 1), 2, 3, 2, 7, 3, 2, 0, 2);
+        iord_txt(&x[1], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, 2);
+        iord_txt(&x[2], A2(1, 1), 3, 0, 1, 0, 0, 0, 0, 1);
+        x[2].op = 3;
+        for (unsigned j = 0; j < 3; j++)
+            ev[n++] = x[k == 31 ? j : 2 - j];
+        break;
+    }
+    case 33:
+    case 34: {
+        L_ev x[6];
+        iord_txt(&x[0], A2(1, 1), 2, 3, 2, 7, 3, 2, 0, 1);
+        iord_txt(&x[1], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, 1);
+        iord_txt(&x[2], A2(1, 1), 3, 0, 1, 0, 0, 0, 0, 1);
+        iord_txt(&x[3], A1(2), 4, 5, 2, 6, 5, 2, 0, 1);
+        iord_txt(&x[4], A1(2), 4, 0, 1, 6, 0, 1, 0, 1);
+        iord_txt(&x[5], A1(2), 5, 0, 1, 0, 0, 0, 0, 1);
+        x[2].op = 3;
+        x[5].op = 3;
+        for (unsigned j = 0; j < 6; j++)
+            ev[n++] = x[k == 33 ? j : 5 - j];
+        break;
+    }
+    default: /* 15, 16 */
         iord_txt(&ev[n++], A2(1, 1), 2, 3, 2, 7, 3, 2, 0, 1);
         iord_txt(&ev[n++], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, k == 15 ? 1 : 2);
         iord_txt(&ev[n++], A1(2), 5, 0, 1, 6, 0, 1, 0, k == 15 ? 1 : 3);
@@ -2254,6 +2367,31 @@ static void iord_tables(void) {
         ev[0] = commence0();
         size_t ne = 1 + iord_tmpl(k, &ev[1]);
         row(base, nb, ev, ne, 3);
+    }
+    for (unsigned k = 0; k < NIORD2; k++) { /* (A3 Phase 2.3, simul) other texts of (1) */
+        static const unsigned t35[] = {2, 2, 3, 2, 3}, t36[] = {2, 2, 2, 2, 3};
+        const unsigned *tx = k == 0 ? t35 : t36;
+        base[2].nt = 5;
+        for (unsigned q = 0; q < base[2].nt; q++)
+            base[2].t[q] = tx[q];
+        L_ev ev[4];
+        ev[0] = commence0();
+        if (k == 0) {
+            iord_txt(&ev[1], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, 1);
+            iord_txt(&ev[2], A2(1, 1), 2, 3, 2, 8, 0, 1, 1, 1);
+        } else {
+            iord_txt(&ev[1], A2(1, 1), 2, 2, 2, 7, 0, 1, 0, 1);
+            iord_txt(&ev[2], A2(1, 1), 3, 0, 1, 8, 0, 1, 0, 1);
+        }
+        for (unsigned j = 1; j < 3; j++) {
+            ev[j].certain = 1;
+            ev[j].has_eff = 1;
+            ev[j].eff = 2;
+            ev[j].prom = 1;
+            ev[j].inst = 1;
+            ev[j].instr = 1;
+        }
+        row(base, nb, ev, 3, 3);
     }
     printf("]\n");
 }
