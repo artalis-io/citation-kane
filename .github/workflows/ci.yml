@@ -76,7 +76,8 @@ jobs:
     timeout-minutes: 150
     strategy:
       fail-fast: false
-      # at most four formal jobs at once (the A3 proofs and the 12 mutant shards among them)
+      # at most four formal jobs at once (the A3 proofs and the 43 mutant shards among them:
+      # lifecycle 37, match 4, structure 2)
       max-parallel: 4
       matrix:
         areas:
@@ -84,8 +85,9 @@ jobs:
           - {name: "A2c.5", args: "--area ingest"}
           - {name: "qualify", args: "--area qualify"}
           - {name: "A2c.6", args: "--area payload --area completeness"}
-          # A3: the proofs, then the C mutants in thirty-seven shards of at most two (73 with the
-          # eight of the orders of one instruction's operations, A3 Phase 2.3 iorder). Each mutant
+          # A3: the proofs, then the C mutants in thirty-seven shards of at most two (73: the 65 of
+          # the Phase 2.3 integration and the eight of the orders of one instruction's operations,
+          # A3 Phase 2.3 iorder; integration 2 adds none). Each mutant
           # re-elaborates the whole model; after Phase 2.3 (granularity, replacement, ordering)
           # Lifecycle.lean alone runs past 1,800 s on a hosted runner (killed in run 50765641275),
           # so every lifecycle step gets a 5,400 s limit (--timeout) and a shard holds two mutants
@@ -137,7 +139,8 @@ jobs:
           - {name: "match mutants 3/4", args: "--area match --mutant-shard 3/4"}
           - {name: "match mutants 4/4", args: "--area match --mutant-shard 4/4"}
           # A3 Phase 2.3: the structural splitter (label gap, line evidence, date context): its proofs,
-          # then its ten C mutants in two shards (moved out of the A2c job, which runs up to 112 minutes)
+          # then its thirteen C mutants in two shards (three of them the configuration rule and probe,
+          # A3 Phase 2.3 cfg; moved out of the A2c job, which runs up to 112 minutes)
           - {name: "structure", args: "--area structure --no-mutants"}
           - {name: "structure mutants 1/2", args: "--area structure --mutant-shard 1/2"}
           - {name: "structure mutants 2/2", args: "--area structure --mutant-shard 2/2"}
