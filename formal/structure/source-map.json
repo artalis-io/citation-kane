@@ -1,7 +1,7 @@
 {
   "scope": "the structural splitter's label-sequence gap and the payload line evidence of the reconstruction engine (cik_ap_successor, cik_ap_seq_gap, cik_ap_split_lines, cik_ap_payload_bounds_lines in src/apply/split.c; cik_ap_lines_combine and its use by cik_ap_prepare in src/apply/apply.c), against Structure.lean (A3 Phase 2.3, docs/a3/mt-p23-struct.md).",
   "files": {
-    "src/apply/apply.c": "1717af6a9a757b5886d274c46767b2ac61440fec11abb9966c7ea08abab7e514",
+    "src/apply/apply.c": "86a8fe7cbbc34a3d2bd06fa248c3558758d3da9a4a0ce4a7c9badc5da4b71aac",
     "src/apply/split.c": "017ffd71e758c85fe48c8e52d161350b5b265ddf8a17810b7f2a163e7363e4a0"
   }
 }

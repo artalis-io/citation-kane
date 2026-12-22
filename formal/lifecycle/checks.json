@@ -743,8 +743,8 @@
       {
         "name": "iorder-position-trusted",
         "file": "src/apply/apply.c",
-        "from": "            if (comp[i] == comp[j] || !interact(st, c + i, 1, c + j, 1))",
-        "to": "            if (comp[i] == comp[j] || c[i]->pos[0] != c[j]->pos[0] || !interact(st, c + i, 1, c + j, 1))",
+        "from": "            if (comp[i] == comp[j] || title_apart(c[i], c[j]) || title_apart(c[j], c[i]) ||",
+        "to": "            if (comp[i] == comp[j] || c[i]->pos[0] != c[j]->pos[0] || title_apart(c[i], c[j]) || title_apart(c[j], c[i]) ||",
         "theorem": "iordTable"
       },
       {

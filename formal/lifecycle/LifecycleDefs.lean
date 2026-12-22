@@ -757,8 +757,16 @@ def sortB : List (List Event) → List (List Event)
 /-- The canonical order of an instruction's operations. -/
 def icanon (g : List Event) : List Event := (sortB (glue g)).flatten
 
-/-- Two operations interact (the block's relation on single operations). -/
-def iInt (U : List Addr) (e f : Event) : Bool := interact U [e] [f]
+/-- A title change and an operation strictly inside its target commute (the
+title change alters the title only; the C's `title_apart`). -/
+def titleApart (e f : Event) : Bool :=
+  (match e.op with | .replaceTitle _ => true | _ => false) &&
+    isPre e.target f.target && f.target != e.target &&
+    (match f.op with | .insert _ _ (some x) => isPre e.target x && x != e.target | _ => true)
+
+/-- Two operations interact (the block's relation on single operations, but for
+a title change and an operation strictly inside its target). -/
+def iInt (U : List Addr) (e f : Event) : Bool := interact U [e] [f] && !titleApart e f && !titleApart f e
 
 def iStep (U : List Addr) (g : List Event) (s : List Nat) : List Nat :=
   (List.range g.length).filter (fun j => s.contains j || s.any (fun i =>

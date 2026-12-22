@@ -2408,6 +2408,8 @@ static bool next_perm(uint8_t *p, size_t m) {
     return true;
 }
 
+static bool title_apart(const ap_event *x, const ap_event *y);
+
 /* Runs the operations in the order o from s0 and folds the disagreements with st into dis; *fail
  * is set when the instruction is refused (or held) in that order. */
 static bool iorder_run(const ap_state *st, const ap_state *s0, const ap_event *const *o, size_t ng,
@@ -2556,7 +2558,8 @@ static bool iorder_step(ap_state *st, const ap_event *const *c, size_t ng, size_
         comp[i] = i;
     for (size_t i = 0; i < ng; i++)
         for (size_t j = i + 1; j < ng; j++) {
-            if (comp[i] == comp[j] || !interact(st, c + i, 1, c + j, 1))
+            if (comp[i] == comp[j] || title_apart(c[i], c[j]) || title_apart(c[j], c[i]) ||
+                !interact(st, c + i, 1, c + j, 1))
                 continue;
             size_t from = comp[j], to = comp[i];
             for (size_t k = 0; k < ng; k++)
@@ -2579,6 +2582,28 @@ static bool iorder_step(ap_state *st, const ap_event *const *c, size_t ng, size_
     bool ok = apply_group(st, c, ng, d) && iorder_merge(st, &s0, c, ng, comp, csz, d);
     cik_ap_state_free(&s0);
     return ok;
+}
+
+/* A title change and an operation strictly inside its target (the model's `titleApart`): the
+ * title change alters the title only, which the other neither reads nor writes, so they commute.
+ * Inside a container (part, chapter, subtitle) is any section-level address; inside a section
+ * or below, an address it prefixes. The block's `interact` covers a container's members for a
+ * held title change; within one instruction every operation is certain. */
+static bool title_apart(const ap_event *x, const ap_event *y) {
+    if (x->op != AP_OP_REPLACE_TITLE || x->nt != 1 || x->t[0].range || y->nsec)
+        return false;
+    const ap_addr *t = &x->t[0].from;
+    bool cont = t->n == 1 && t->s[0].kind != AP_K_ROOT && t->s[0].kind < AP_K_SECTION;
+    for (uint32_t k = 0; k < y->nt + (y->has_anchor ? 1u : 0u); k++) {
+        for (int e = 0; e < 2; e++) {
+            const ap_addr *a = k < y->nt ? (e ? &y->t[k].to : &y->t[k].from) : &y->anchor;
+            bool in = cont ? a->n >= 1 && a->s[0].kind >= AP_K_SECTION
+                           : a->n > t->n && cik_ap_prefix(t, a);
+            if (!in)
+                return false;
+        }
+    }
+    return true;
 }
 
 /* One instruction (the model's estepI): its operations in the canonical order, every
