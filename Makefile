@@ -243,6 +243,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/mt_ledger_primary.py --self-test --engine $(BUILD)/amend-apply$(EXE)
 	$(PYTHON) -I tools/mt_ledger_correct.py --self-test
 	$(PYTHON) -I tools/ledger_primary_mutants.py --cc "$(CC)" --exe "$(EXE)"
+	$(PYTHON) -I tools/grp_mutants.py
 	$(PYTHON) -I tools/test_mth_inventory.py
 	$(PYTHON) -I tools/a3_pdf_glyphs.py --self-test
 	$(PYTHON) -I tools/a3_payload_geometry.py --self-test

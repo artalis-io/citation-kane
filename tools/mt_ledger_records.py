@@ -88,6 +88,35 @@ inside it. Two changes to the criteria:
   named, nor a new unit introduced by "következő").
 Points of one paragraph stay one instruction (C5); every operation of one carrier stays in it.
 
+`--instruction parts` (correction 9, A3 Phase 2.3, docs/a3/mt-p23-grp.md) is correction 8 with the
+independence of two carrier provisions demonstrated from the instrument's text structure, so that
+uncertainty in one part does not spread to an independent part. Every criterion of correction 8
+stays (C2, C3, C5, C6 unchanged); C1 and C4 are refined and three criteria are added. Two parts are
+split only when every criterion holds with positive evidence; otherwise they stay one atomic group.
+- C1 disjoint effects, by footprint: a title change (REPLACE_TITLE) writes its unit's title only,
+  so it is related to the other part's target only when that target is the same unit or contains
+  it; every other operation writes its target's subtree (correction 6's relation). A title
+  change and an operation strictly inside its unit are therefore disjoint (C8 decides whether
+  the inner operation may change the unit's structure);
+- C4 commencement established and independent: C4, and neither part's recorded commencement
+  names the other part's carrier provision;
+- C7 no ordering interaction under the within-instruction order model (`iorder`): no unit one
+  part's operation touches (its target, an insertion's parent and anchor, a range's members) lies
+  in the subtree of a target of the other part, except a title change and an operation strictly
+  inside its unit (the engine's `title_apart`, which commute);
+- C8 no renumbering or structural dependency: where C1's title footprint separated two operations,
+  the inner one changes no structure (not an insertion, repeal, annulment, range, unconverted
+  operation, or re-enactment at section level or above, any of which may change the unit's
+  members); and neither carrier's own words renumber or re-designate units ("számozás",
+  "átszámoz", "jelölés");
+- C9 own complete formula: each carrier's own words (outside quotations and bracketed context
+  words) name the amended act ("2012. évi I. törvény", or the abbreviation the instrument defines
+  for it with "(a továbbiakban: …)") and a finite operative predicate ("lép", "egészül
+  ki", "hatályát veszti", …; "helyébe" alone is not one). A part that needs introductory or closing words it does not
+  hold shares them with another part and is not independent.
+The manifest records each criterion's evidence for every pair, and which pairs C1's footprint
+separated (`title_footprint`).
+
 `--payload-carrier` (A3 Phase 2.3): a payload head that the rules above leave ambiguous is resolved
 only when exactly one occurrence, with its tail, lies inside the carrier provision's located and
 corroborated extent (a point's own extent for a point carrier); a single occurrence outside the
@@ -119,7 +148,8 @@ event, always uncertain, with the blocker `conversion_refused` and its evidence.
 event records its conversion in `provenance.conversion`.
 
   tools/mt_ledger_records.py --ledger L --index INDEX --lexicon LEX --out EVENTS.jsonl --manifest M.json
-      [--labels view] [--instruction section|carrier|independent|provision --base BASE.json] [--payload-carrier]
+      [--labels view] [--instruction section|carrier|independent|provision|parts --base BASE.json]
+      [--payload-carrier]
       [--fidelity WORDLEX --fidelity-log LOG.json [--pdf-dir DIR]] [--types registered|typed]
       [--primary STREAM=EVENTS ...]
   tools/mt_ledger_records.py --self-test
@@ -499,10 +529,11 @@ def carrier_unit(carrier):
     return "§ " + (m.group(1) or m.group(2)) + (" " + m.group(3) if m.group(3) else "")
 
 
-def candidate(carrier, entries, cont, cx=None):
+def candidate(carrier, entries, cont, cx=None, parts=False):
     """One candidate unit's evidence. entries: dicts with ledger, entry (the ledger object),
     events (ids, certain, blockers codes, effective), spans ([file, start, end]). cx (correction
-    8): the carrier provisions' located extents by ledger id."""
+    8): the carrier provisions' located extents by ledger id. parts (correction 9): each entry's
+    operation, targets, ranges and commencement as well."""
     c = {"carrier": carrier, "instruction_unit": carrier_unit(carrier), "ledger": [], "targets": [],
          "unresolved": [], "ranges": [], "spans": [], "payload_blockers": [], "dates": [],
          "time_unresolved": [], "uncertain": []}
@@ -535,6 +566,11 @@ def candidate(carrier, entries, cont, cx=None):
                                    "source": "determination" if ev.get("determination") else "ledger"})
             if not ev["certain"]:
                 c["uncertain"].append({"event": ev["id"], "blockers": codes})
+    if parts:
+        c["operations"] = [{"ledger": x["ledger"], "op": x["entry"].get("operation"),
+                            "targets": effect_targets(x["entry"]),
+                            "ranges": [list(r) for r in entry_ranges(x["entry"], effect_targets(x["entry"]))],
+                            "commences": x["entry"].get("commences")} for x in entries]
     return c
 
 
@@ -572,13 +608,20 @@ def structural_payload(A, B):
     return True, "disjoint carrier extents"
 
 
-def pair_criteria(A, B, cont, provision=False):
+def pair_criteria(A, B, cont, provision=False, parts=False):
     """The five criteria for keeping candidates A and B in separate groups (six with
-    --instruction provision: C3 may hold structurally, and C6). Each: holds, evidence."""
+    --instruction provision: C3 may hold structurally, and C6; nine with --instruction parts:
+    C1 by footprint, C4 with its dependency, C7, C8, C9). Each: holds, evidence."""
     out = {}
-    rel = [[a, b] for a in A["targets"] for b in B["targets"] if related(a, b, cont)]
-    out["C1_disjoint_effects"] = {"holds": not rel, "evidence": {"related_targets": rel,
-                                                                 "ledger_order": None}}
+    if parts:
+        rel, apart = footprint_related(A, B, cont)
+        out["C1_disjoint_effects"] = {"holds": not rel, "evidence": {"related_targets": rel,
+                                                                     "title_footprint": apart,
+                                                                     "ledger_order": None}}
+    else:
+        rel = [[a, b] for a in A["targets"] for b in B["targets"] if related(a, b, cont)]
+        out["C1_disjoint_effects"] = {"holds": not rel, "evidence": {"related_targets": rel,
+                                                                     "ledger_order": None}}
     over = [{"range": r, "target": t} for X, Y in ((A, B), (B, A)) for r in X["ranges"]
             for t in Y["targets"] if in_range(canon(t), tuple(r["range"]))]
     unres = A["unresolved"] + B["unresolved"]
@@ -603,10 +646,190 @@ def pair_criteria(A, B, cont, provision=False):
         out["C6_no_cross_reference"] = {
             "holds": located(A) and located(B) and not any(refs.values()),
             "evidence": {"located": [located(A), located(B)], "cross_references": refs}}
+    if parts:
+        dep = commencement_dependency(A, B)
+        out["C4_commencement_established"]["holds"] = not tu and not dep
+        out["C4_commencement_established"]["evidence"]["names_the_other"] = dep
+        inter = order_interaction(A, B, cont)
+        out["C7_no_order_interaction"] = {"holds": not inter, "evidence": {"interacting": inter}}
+        st = structural_dependency(A, B, cont)
+        out["C8_no_structural_dependency"] = {"holds": not st, "evidence": {"structural": st}}
+        fa, fb = (A.get("extent") or {}).get("formula"), (B.get("extent") or {}).get("formula")
+        own = [f is not None and f.get("act") and f.get("predicate") for f in (fa, fb)]
+        out["C9_own_formula"] = {"holds": located(A) and located(B) and all(own),
+                                 "evidence": {"formula": {A["carrier"]: fa, B["carrier"]: fb}}}
     return out
 
 
-def group_independent(cands, cont, provision=False):
+# ---- correction 9 (A3 Phase 2.3, grp): independence from the instrument's text structure ------
+
+TEXT_OPS = ("REPLACE_TEXT", "REPEAL_TEXT", "ANNUL_TEXT", "REPLACE_TITLE")
+SECTION_OR_ABOVE = re.compile(r"^(?:§ \d+(?:/[A-Z])?|(?:alcím|fejezet|rész):[0-9IVXLC]+(?:/[A-Z])?)$")
+
+
+def strictly_inside(t, x, cont):
+    """t lies strictly inside unit x (both resolved; x contains t, t is not x)."""
+    ct = chain(t, cont)
+    return ct is not None and chain(x, cont) is not None and canon(x) in ct and canon(t) != canon(x)
+
+
+def footprint_related(A, B, cont):
+    """C1 by footprint: (related target pairs, pairs a title footprint separated). A title change
+    writes its unit's title only: it is related to the same unit and to the units containing it,
+    never to a unit strictly inside it."""
+    rel, apart = [], []
+    for X, Y, flip in ((A, B, False), (B, A, True)):
+        for ox in X["operations"]:
+            for oy in Y["operations"]:
+                if flip and not (ox["op"] == "REPLACE_TITLE" or oy["op"] == "REPLACE_TITLE"):
+                    continue  # plain pairs once
+                for a in ox["targets"]:
+                    for b in oy["targets"]:
+                        if not related(a, b, cont):
+                            continue
+                        pr = [b, a] if flip else [a, b]
+                        if ox["op"] == "REPLACE_TITLE" and strictly_inside(b, a, cont):
+                            apart.append({"title": a, "inside": b, "title_ledger": ox["ledger"],
+                                          "inside_ledger": oy["ledger"], "inside_op": oy["op"]})
+                        elif oy["op"] == "REPLACE_TITLE" and strictly_inside(a, b, cont):
+                            continue  # recorded from the other side
+                        elif pr not in rel:
+                            rel.append(pr)
+    return rel, apart
+
+
+def structural_op(o):
+    """An operation that may change the structure (members, labels) of a unit containing its
+    target: anything but a text operation or a re-enactment below section level."""
+    if o["ranges"] or len(o["targets"]) != 1:
+        return True
+    if o["op"] in TEXT_OPS:
+        return False
+    return not (o["op"] == "REENACT" and not SECTION_OR_ABOVE.match(canon(o["targets"][0])))
+
+
+RENUMBER = re.compile(r"\b(?:át)?számozás\w*|\bátszámoz\w*|\b(?:meg)?jelölés\w*", re.I)
+
+
+def structural_dependency(A, B, cont):
+    """C8: the inner operation of a pair C1's title footprint separated is structural, or a
+    carrier's own words renumber or re-designate units."""
+    out = []
+    _, apart = footprint_related(A, B, cont)
+    ops = {o["ledger"]: o for X in (A, B) for o in X["operations"]}
+    for p in apart:
+        if structural_op(ops[p["inside_ledger"]]):
+            out.append({"title_and_structural": p})
+    for X in (A, B):
+        w = (X.get("extent") or {}).get("renumbering") or []
+        if w:
+            out.append({"renumbering_words": {X["carrier"]: w}})
+    return out
+
+
+def addr_parent(t):
+    """The engine's parent of an address below section level (a section's parent is the root)."""
+    t = canon(t)
+    if not t.startswith("§"):
+        return None
+    parts = t.split(" ")
+    return " ".join(parts[:-1]) if len(parts) > 2 else None
+
+
+def engine_title_apart(x, y):
+    """The engine's `title_apart` (src/apply/apply.c; the model's `titleApart`) on two ledger
+    operations: x is a title change of one unit (no range), and every address of y lies strictly
+    inside it (a container: any section-level address; a section or below: an address it
+    prefixes). The two commute: the title change alters the title only."""
+    if x["op"] != "REPLACE_TITLE" or len(x["targets"]) != 1 or x["ranges"]:
+        return False
+    t = canon(x["targets"][0])
+    if t.startswith("§"):
+        return all(canon(a).startswith(t + " ") for a in y["targets"])
+    return all(canon(a).startswith("§") for a in y["targets"])
+
+
+def order_interaction(A, B, cont):
+    """C7: the iorder model's interaction (`iInt`) between an operation of A and one of B: a unit
+    one touches (its target, an insertion's parent, a range's members; an unresolved address is
+    assumed to) lies in the subtree of a target of the other, and the pair is not a title change
+    with an operation strictly inside it (`engine_title_apart`)."""
+    out = []
+
+    def touches(o):
+        ts = list(o["targets"])
+        if o["op"] == "INSERT":
+            ts += [p for p in (addr_parent(t) for t in o["targets"]) if p]
+        return ts
+
+    def under(u, t):
+        cu, ct = chain(u, cont), chain(t, cont)
+        return cu is None or ct is None or canon(t) in cu
+    for oa in A["operations"]:
+        for ob in B["operations"]:
+            hit = None
+            for x, y in ((oa, ob), (ob, oa)):
+                for u in touches(x):
+                    for t in y["targets"]:
+                        if under(u, t):
+                            hit = hit or [u, t]
+                for r in x["ranges"]:
+                    for t in y["targets"]:
+                        if in_range(canon(t), tuple(r)):
+                            hit = hit or [f"range {r}", t]
+            if hit and not (engine_title_apart(oa, ob) or engine_title_apart(ob, oa)):
+                out.append({"operations": [oa["ledger"], ob["ledger"]], "units": hit})
+    return out
+
+
+def commencement_dependency(A, B):
+    """C4's dependency: a part's recorded commencement names the other part's carrier provision."""
+    out = []
+    for X, Y in ((A, B), (B, A)):
+        m = re.match(r"^§ (\d+(?:/[A-Z])?)(?: \((\d+[a-z]?)\))?$", Y.get("instruction_unit") or "")
+        if not m:
+            continue
+        sec, par = m.group(1), m.group(2)
+        pats = [rf"\b{re.escape(sec)}\. ?§" + (rf" ?\({re.escape(par)}\)" if par else r"(?! ?\()"),
+                rf"§ ?{re.escape(sec)}" + (rf" ?\({re.escape(par)}\)" if par else r"(?! ?\()")]
+        for o in X["operations"]:
+            c = o.get("commences") or ""
+            if any(re.search(p, c) for p in pats):
+                out.append({"ledger": o["ledger"], "commences": c, "names": Y["carrier"]})
+    return out
+
+
+# The finite predicate that closes an amendment formula ("helyébe" alone does not: "… szövegrész
+# helyébe a „y”," still needs its closing "szöveg lép").
+PREDICATE = re.compile(r"\b(?:lép|lépnek|egészül ki|egészülnek ki|hatályát veszti|hatályukat vesztik|"
+                       r"veszti hatályát|vesztik hatályukat|módosul|módosulnak|kerül|kerülnek|"
+                       r"megsemmisít\w*)\b", re.I)
+
+
+AMENDED_ACT = r"2012\.\s*évi\s+I\.\s*törvény\w*"   # the ledger's amended act (the Mt.), any case form
+DEFINES = re.compile(AMENDED_ACT + r"\s*\(a\s+továbbiakban:\s*([^()]{1,40})\)")
+
+
+def act_abbreviations(view):
+    """The abbreviations the instrument defines for the amended act ("… 2012. évi I. törvény
+    (a továbbiakban: Mt.)")."""
+    return sorted({norm(m.group(1)) for m in DEFINES.finditer(view)})
+
+
+def own_formula(words, abbrevs):
+    """C9: the carrier's own words name the amended act and hold a finite operative predicate
+    (before or after it: "Hatályát veszti az Mt. …"). abbrevs: the abbreviations the instrument
+    defines for it (act_abbreviations)."""
+    acts = [m.start() for m in re.finditer(AMENDED_ACT, words)]
+    for ab in abbrevs:
+        acts += [m.start() for m in re.finditer(r"(?<![\w.])" + re.escape(ab) + r"(?![\w])", words)]
+    act = min(acts) if acts else None
+    preds = list(PREDICATE.finditer(words))
+    return {"act": act is not None, "predicate": bool(preds),
+            "act_at": act, "predicate_words": preds[-1].group(0) if preds else None}
+
+
+def group_independent(cands, cont, provision=False, parts=False):
     """Union of the candidates whose pair fails any criterion. Returns (components as lists of
     candidate indexes in input order, failing pairs with evidence, number of pairs that hold)."""
     n = len(cands)
@@ -620,7 +843,7 @@ def group_independent(cands, cont, provision=False):
     fails, held = [], 0
     for i in range(n):
         for j in range(i + 1, n):
-            cr = pair_criteria(cands[i], cands[j], cont, provision)
+            cr = pair_criteria(cands[i], cands[j], cont, provision, parts)
             bad = {k: v["evidence"] for k, v in cr.items() if not v["holds"]}
             if bad:
                 fails.append({"pair": [cands[i]["carrier"], cands[j]["carrier"]], "failing": bad})
@@ -1031,7 +1254,7 @@ def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None, ann
                 "certain": not blockers, "blockers": blockers,
                 "provenance": prov})
         side[lid] = {"ledger": lid, "entry": o, "group": f"{inst}#{group}", "spans": spans}
-        if instruction == "provision":
+        if instruction in ("provision", "parts"):
             side[lid]["extent"] = extent_of(o, lid)
     extra = {}
     if labels == "view":
@@ -1043,9 +1266,9 @@ def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None, ann
              **{b["code"]: b["evidence"] for b in e["blockers"] if b["code"] in ("payload_head", "payload_carrier")}}
             for e in events[1:] if "carrier_position" in e["provenance"] or
             any(b["code"] in ("payload_head", "payload_carrier") for b in e["blockers"])]
-    if instruction in ("independent", "provision"):
+    if instruction in ("independent", "provision", "parts"):
         cx = None
-        if instruction == "provision":
+        if instruction in ("provision", "parts"):
             cx = {}
             for lid, x in side.items():
                 ex = x["extent"]
@@ -1056,9 +1279,12 @@ def build(L, idx, vdir, lex, instruction="section", labels="off", cont=None, ann
                     cx[lid] = dict({k: v for k, v in ex.items()}, own_words=words[:300],
                                    cross_references=cross_references(words),
                                    quotations=quotes_in(view, dep, ex["span"]))
+                    if instruction == "parts":
+                        cx[lid]["formula"] = own_formula(words, act_abbreviations(view))
+                        cx[lid]["renumbering"] = [m.group(0) for m in RENUMBER.finditer(words)]
                 else:
                     cx[lid] = ex
-        extra["grouping"] = regroup(events, side, cont, cx)
+        extra["grouping"] = regroup(events, side, cont, cx, instruction == "parts")
     return events, annotations, extra
 
 
@@ -1078,9 +1304,9 @@ def primary_check(events, specs):
                         for e in events if e["id"] in refused]}
 
 
-def regroup(events, side, cont, cx=None):
-    """Correction 6 (correction 8 with cx: --instruction provision) over the built events: rename
-    each event's instruction to its component."""
+def regroup(events, side, cont, cx=None, parts=False):
+    """Correction 6 (correction 8 with cx: --instruction provision; correction 9 with parts:
+    --instruction parts) over the built events: rename each event's instruction to its component."""
     by = {}
     for e in events[1:]:
         lid = e["provenance"]["ledger"]
@@ -1095,14 +1321,14 @@ def regroup(events, side, cont, cx=None):
     name, record = {}, []
     for g, cs in by.items():
         carriers = list(cs)
-        cands = [candidate(c, cs[c], cont, cx) for c in carriers]
+        cands = [candidate(c, cs[c], cont, cx, parts) for c in carriers]
         if len(cands) == 1:
             record.append({"group": g, "decision": "single candidate", "candidates": cands,
                            "components": [[carriers[0]]], "instructions": [g]})
             for x in cs[carriers[0]]:
                 name[x["ledger"]] = g
             continue
-        comps, fails, held = group_independent(cands, cont, cx is not None)
+        comps, fails, held = group_independent(cands, cont, cx is not None, parts)
         inst = g.split("#")[0]
         names = []
         for comp in comps:
@@ -1123,7 +1349,9 @@ def regroup(events, side, cont, cx=None):
                        "failing_by_criterion": {k: sum(k in f["failing"] for f in fails) for k in (
                            "C1_disjoint_effects", "C2_no_shared_designation", "C3_no_shared_payload",
                            "C4_commencement_established", "C5_complete_instructions")
-                           + (("C6_no_cross_reference",) if cx is not None else ())}})
+                           + (("C6_no_cross_reference",) if cx is not None else ())
+                           + (("C7_no_order_interaction", "C8_no_structural_dependency", "C9_own_formula")
+                              if parts else ())}})
     for e in events[1:]:
         e["instruction"] = name[e["provenance"]["ledger"]]
     return record
@@ -1257,6 +1485,102 @@ def self_test():
     Po = cand8("§ 175 (2)", "§ 1 (1)", 1, e2, spans=[("v", e3["span"][0] + 5, e3["span"][0] + 9)])
     assert not pair_criteria(Po, Q, cont, True)["C3_no_shared_payload"]["holds"]  # a span outside its carrier
     assert corr_norm("bekezdése a következõ szöveggel") == "bekezdése a következő szöveggel"
+    # -- correction 9: independence from the text structure (positive and negative controls)
+    def cand9(carrier, ops, ext=None, formula=True, renum=(), refs=()):
+        """ops: (unit, operation[, commences]) per ledger entry of the carrier."""
+        es = []
+        for k, o in enumerate(ops):
+            n = 100 + 10 * len(carrier) + k
+            es.append({"ledger": f"ledger:{n:03d}",
+                       "entry": {"mt_unit": o[0], "operation": o[1], "scope": None,
+                                 "commences": o[2] if len(o) > 2 else "2020-01-01"},
+                       "events": [{"id": f"ledger:{n:03d}", "certain": True, "blockers": [],
+                                   "effective": "2020-01-01", "determination": None}], "spans": []})
+        c = candidate(carrier, es, cont, None, True)
+        f = {"act": formula is not False and formula != "no act", "predicate": formula is True or formula == "no act"}
+        c["extent"] = dict(ext or {"span": [0, 1]}, corroborated=True, view="v", quotations=1,
+                           cross_references=list(refs), formula=f, renumbering=list(renum))
+        return c
+
+    def crit(A, B):
+        return {k: v["holds"] for k, v in pair_criteria(A, B, cont, True, True).items()}
+
+    def only(A, B):
+        return sorted(k for k, v in crit(A, B).items() if not v)
+    T = cand9("§ 9 (3)", [("1. alcím", "REPLACE_TITLE")], {"span": [0, 10]})
+    # positive: a title change and text-level operations strictly inside its subtitle are independent
+    I1 = cand9("§ 9 (4)", [("§ 1 (1)", "REENACT")], {"span": [10, 20]})
+    I2 = cand9("§ 9 (34)", [("§ 1 (2)", "REPLACE_TEXT"), ("§ 2", "REPLACE_TEXT"), ("§ 3", "REPLACE_TEXT")],
+               {"span": [20, 30]})
+    assert only(T, I1) == [] and only(T, I2) == [] and only(I1, I2) == [], (only(T, I1), only(T, I2))
+    ap = pair_criteria(T, I2, cont, True, True)["C1_disjoint_effects"]["evidence"]["title_footprint"]
+    assert [(x["title"], x["inside"]) for x in ap] == [("alcím:1", "§ 1 (2)"), ("alcím:1", "§ 2")], ap
+    assert pair_criteria(T, I2, cont, True, False)["C1_disjoint_effects"]["holds"] is False  # correction 8 joins
+    comps, _, _ = group_independent([T, I1, I2], cont, True, True)
+    assert comps == [[0], [1], [2]], comps
+    # negative: overlapping targets (the same unit, a containing unit, a second title change)
+    assert only(T, cand9("§ 9 (5)", [("1. alcím", "REPEAL")])) == ["C1_disjoint_effects", "C7_no_order_interaction"]
+    assert only(T, cand9("§ 9 (5)", [("1. alcím", "REPLACE_TITLE")])) == \
+        ["C1_disjoint_effects", "C7_no_order_interaction"]
+    assert only(T, cand9("§ 9 (5)", [("rész:1", "REENACT")])) == ["C1_disjoint_effects", "C7_no_order_interaction"]
+    TS = cand9("§ 9 (6)", [("§ 1", "REPLACE_TITLE")])
+    assert only(TS, cand9("§ 9 (5)", [("1. alcím", "REPLACE_TEXT")])) == \
+        ["C1_disjoint_effects", "C7_no_order_interaction"]                # a text change of the container
+    assert only(I1, cand9("§ 9 (5)", [("§ 1 (1) a)", "REPLACE_TEXT")])) == \
+        ["C1_disjoint_effects", "C7_no_order_interaction"]                # payload into the other's target
+    # negative: a structural operation inside the retitled unit (C1's footprint separates, C8 joins)
+    for unit, op in (("§ 1/A", "INSERT"), ("§ 1", "REENACT"), ("§ 1 (1)", "REPEAL"), ("§ 1 (3)", "INSERT"),
+                     ("§ 2 (1)", "ANNUL"), ("§ 1 (2)", "UNKNOWN")):
+        assert only(T, cand9("§ 9 (5)", [(unit, op)])) == ["C8_no_structural_dependency"], (unit, op)
+    assert only(T, cand9("§ 9 (5)", [("§ 1 (2)–(4)", "REENACT")])) != []  # a range
+    assert "C8_no_structural_dependency" in only(T, cand9("§ 9 (5)", [("§ 1 (2)–(4)", "REENACT")]))
+    # negative: renumbering words in a carrier's own words
+    assert only(I1, cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT")], renum=["számozása"])) == \
+        ["C8_no_structural_dependency"]
+    # negative: an ordering interaction the footprint does not see (an insertion's parent)
+    O1 = cand9("§ 9 (7)", [("§ 3 (2)", "INSERT")])
+    O2 = cand9("§ 9 (8)", [("§ 3", "REPLACE_TITLE")])
+    assert crit(O2, O1)["C7_no_order_interaction"] is True              # the engine's title_apart
+    x = {"ledger": "x", "op": "INSERT", "targets": ["§ 3 (2)"], "ranges": []}
+    y = {"ledger": "y", "op": "REPLACE_TEXT", "targets": ["§ 3"], "ranges": []}
+    O3 = dict(O1, operations=[x])
+    O4 = dict(cand9("§ 9 (8)", [("§ 2", "REPLACE_TEXT")]), operations=[y])
+    assert order_interaction(O3, O4, cont) != [] and crit(O3, O4)["C7_no_order_interaction"] is False
+    assert order_interaction(I1, I2, cont) == []
+    assert engine_title_apart({"op": "REPLACE_TITLE", "targets": ["alcím:1"], "ranges": []},
+                              {"targets": ["§ 3 (1)"]})       # the engine's: any section is "inside" a container
+    assert not engine_title_apart({"op": "REPLACE_TITLE", "targets": ["§ 1"], "ranges": []}, {"targets": ["§ 2"]})
+    assert not engine_title_apart({"op": "REPLACE_TEXT", "targets": ["§ 1"], "ranges": []}, {"targets": ["§ 1 (1)"]})
+    # negative: a commencement dependency, and an unestablished commencement
+    assert only(I1, cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT", "a 9. § (4) bekezdés hatálybalépését követő nap")])) == \
+        ["C4_commencement_established"]
+    assert only(I1, cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT", "2020-01-01")])) == []
+    assert commencement_dependency(cand9("§ 9", [("§ 3", "REPEAL")]), cand9("§ 8", [("§ 2", "REPEAL", "8. § (2)")])) == []
+    # negative: shared introductory or closing words (no own formula), unlocated carriers
+    assert only(I1, cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT")], formula="no act")) == ["C9_own_formula"]
+    assert only(I1, cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT")], formula=False)) == ["C9_own_formula"]
+    U9 = cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT")])
+    U9["extent"] = {"error": "words before the first paragraph"}
+    assert {"C9_own_formula", "C6_no_cross_reference"} <= set(only(I1, U9))
+    # negative: points of one paragraph share the paragraph's opening and closing words (C5)
+    assert "C5_complete_instructions" in only(cand9("§ 9 (34) a)", [("§ 1 (2)", "REPLACE_TEXT")]),
+                                                cand9("§ 9 (34) b)", [("§ 3", "REPLACE_TEXT")]))
+    # dependent parts join transitively even when a third is independent of each
+    comps, _, _ = group_independent([T, cand9("§ 9 (5)", [("§ 1", "REENACT")]), I2], cont, True, True)
+    assert comps == [[0, 1, 2]], comps                                  # § 1 contains § 1 (2): C1
+    # the formula and the act's abbreviation, from words
+    assert act_abbreviations("A munka törvénykönyvéről szóló 2012. évi I. törvény (a továbbiakban: Mt.) 6. §"
+                             " … a 2013. évi V. törvény (a továbbiakban: Ptk.)") == ["Mt."]
+    f = own_formula("(34) Az Mt. a) 9. § (2) bekezdésében a szövegrész helyébe a , b) 10. §-ában "
+                    "a szövegrész helyébe a szöveg lép.", ["Mt."])
+    assert f["act"] and f["predicate"] and f["predicate_words"] == "lép", f
+    assert not own_formula("(2) a 10. § (1) bekezdésében a szövegrész helyébe a szöveg lép.", ["Mt."])["act"]
+    assert not own_formula("(1) Az Mt. 9. § (2) bekezdésében a szövegrész helyébe a ,", ["Mt."])["predicate"]
+    assert own_formula("(3) A 2012. évi I. törvény 5. §-a hatályát veszti.", [])["predicate"]
+    f = own_formula("3. § Hatályát veszti az Mt. 101. § (1) bekezdés j) pontja.", ["Mt."])
+    assert f["act"] and f["predicate"], f
+    assert act_abbreviations("a munka törvénykönyvéről szóló 2012. évi I. törvényben (a továbbiakban: Mt.)") == ["Mt."]
+    assert not own_formula("(3) Az Mtv. 5. §-a hatályát veszti.", ["Mt."])["act"]
     # -- build: both corrections on a synthetic ledger and view
     with tempfile.TemporaryDirectory() as d:
         os.makedirs(os.path.join(d, "i"))
@@ -1280,6 +1604,48 @@ def self_test():
         ev, _, extra = build(L, idx, d, {}, "section", "off", None)
         assert ev[1]["new"] == "Első szöveg." and "label_recovered" not in ev[1]["provenance"]
         assert {e["instruction"] for e in ev[1:]} == {"TV/2020/1#1"} and extra == {}
+    # -- correction 9 on a view: a retitled subtitle split from its members' text changes; shared
+    # closing words across paragraphs, and points, kept
+    units9 = units + [{"kind": "section", "address": "§ 1/B"}]
+    with tempfile.TemporaryDirectory() as d:
+        os.makedirs(os.path.join(d, "i"))
+        txt = ("1. § (1) A munka törvénykönyvéről szóló 2012. évi I. törvény (a továbbiakban: Mt.) 1. alcímének "
+               "címe helyébe a következő cím lép:\n„1. Új cím”\n"
+               "(2) Az Mt. 1. § (1) bekezdésében a „régi” szövegrész helyébe az „új” szöveg lép.\n"
+               "2. § Az Mt.\na) 3. §-ában a „p” szövegrész helyébe a „q”,\nb) 2. §-ában a „r” szövegrész "
+               "helyébe az „s”\nszöveg lép.\n"
+               "3. § (1) Az Mt. 3. §-ában a „x” szövegrész helyébe az „y”,\n"
+               "(2) Az Mt. 2. §-ában a „z” szövegrész helyébe a „w” szöveg lép.\n")
+        open(os.path.join(d, "i", "v.txt"), "w", encoding="utf-8", newline="").write(txt)
+        open(os.path.join(d, "issue.txt"), "w", encoding="utf-8").write(txt)
+        idx = {"TV/2012/1": {"date": "2012-01-06"}, "TV/2020/1": {"date": "2020-01-01", "file": "i/v.txt"}}
+
+        def ent(carrier, section, unit, op, line, old=None, new=None):
+            return {"instrument": "TV/2020/1", "carrier": carrier, "section": section, "operation": op,
+                    "mt_unit": unit, "scope": None, "old_text": old, "new_text_head": new, "new_text_tail": new,
+                    "commences": "2020-02-01", "evidence": "", "issue_text": os.path.join(d, "issue.txt"),
+                    "where": {"issue_line": line}}
+        L = {"first_order": [
+            ent("1. § (1)", "1", "1. alcím", "REPLACE_TITLE", 1, None, "1. Új cím"),
+            ent("1. § (2)", "1", "§ 1 (1)", "REPLACE_TEXT", 3, "régi", "új"),
+            ent("2. § a)", "2", "§ 3", "REPLACE_TEXT", 5, "p", "q"),
+            ent("2. § b)", "2", "§ 2", "REPLACE_TEXT", 6, "r", "s"),
+            ent("3. § (1)", "3", "§ 3", "REPLACE_TEXT", 8, "x", "y"),
+            ent("3. § (2)", "3", "§ 2", "REPLACE_TEXT", 9, "z", "w")]}
+        ev, _, extra = build(L, idx, d, {}, "parts", "off", containers(units9), types="typed")
+        ins = [e["instruction"] for e in ev[1:]]
+        assert ins == ["TV/2020/1#1. § (1)", "TV/2020/1#1. § (2)", "TV/2020/1#2", "TV/2020/1#2",
+                       "TV/2020/1#3", "TV/2020/1#3"], ins
+        g = {x["group"]: x for x in extra["grouping"]}
+        assert g["TV/2020/1#1"]["decision"] == "split" and \
+            g["TV/2020/1#1"]["pairs_independent"] == 1, g["TV/2020/1#1"]       # the title footprint
+        assert g["TV/2020/1#2"]["decision"] == "kept" and \
+            g["TV/2020/1#2"]["failing_by_criterion"]["C5_complete_instructions"] == 1     # points
+        f3 = g["TV/2020/1#3"]["pairs_failing"]
+        assert g["TV/2020/1#3"]["decision"] == "kept" and list(f3[0]["failing"]) == ["C9_own_formula"], f3
+        assert f3[0]["failing"]["C9_own_formula"]["formula"]["3. § (1)"]["predicate"] is False  # no closing "lép"
+        ev8, _, _ = build(L, idx, d, {}, "provision", "off", containers(units9), types="typed")
+        assert ev8[1]["instruction"] == ev8[2]["instruction"], ev8[1:3]  # correction 8 keeps title and member
     # -- annulment of words: REPEAL_TEXT only with --annul-words text, and only for "words"
     L = {"first_order": [
         {"instrument": "TV/2020/1", "carrier": "rendelkező rész", "section": None, "operation": "ANNUL",
@@ -1368,11 +1734,14 @@ def main():
     ap.add_argument("--lexicon")
     ap.add_argument("--out")
     ap.add_argument("--manifest")
-    ap.add_argument("--instruction", choices=("section", "carrier", "independent", "provision"), default="section",
+    ap.add_argument("--instruction", choices=("section", "carrier", "independent", "provision", "parts"),
+                    default="section",
                     help="atomic group: the carrier section (registered), the carrier unit (a post-hoc "
                          "variant), the carrier units whose independence is established (correction 6), or "
                          "correction 6 with the carrier provisions located in the view (correction 8, A3 "
-                         "Phase 2.3): structural no-shared-payload and no cross-reference")
+                         "Phase 2.3): structural no-shared-payload and no cross-reference, or correction 8 with "
+                         "independence demonstrated from the text structure (correction 9: footprints, order "
+                         "interaction, structural dependency, own formula)")
     ap.add_argument("--payload-carrier", action="store_true",
                     help="resolve an ambiguous payload head only from the carrier provision's located and "
                          "corroborated extent; refuse a single occurrence outside it (A3 Phase 2.3)")
@@ -1403,7 +1772,7 @@ def main():
         return
     if not (a.ledger and a.index and a.lexicon and a.out and a.manifest):
         ap.error("--ledger, --index, --lexicon, --out and --manifest are required")
-    if a.instruction in ("independent", "provision") and not a.base:
+    if a.instruction in ("independent", "provision", "parts") and not a.base:
         ap.error(f"--instruction {a.instruction} needs --base")
     if a.types == "typed" and a.annul_words == "text":
         ap.error("--annul-words text and --types typed are two mappings of one annulment; use one")
