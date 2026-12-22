@@ -139,6 +139,184 @@ structure PE where
   own : Option (Addr × Nat)
 deriving DecidableEq, Repr
 
+/-! ## Simultaneous text replacement (A3 Phase 2.3, simul)
+
+R/2009/IRM/61 § 100 (2) a) defines a text replacement (szövegcserés
+módosítás) as the text that takes the place of a part of a unit's text *in
+force* ("valamely hatályos szövegrésze helyébe lépő szöveg"). The replacements
+one instruction makes in one unit are therefore all read against the text in
+force before the instruction, never against what another of them wrote, and
+take effect together (§ 101 (2): at the provision's entry into force). They are
+modelled as one simultaneous substitution (`Op.simText`, formed by `items` in
+the instruction's step): every replacement is matched against the original
+text, the matches are applied at once, and the words outside them are kept.
+
+* A site is one occurrence of a replacement's old words (every position,
+  overlapping occurrences included) in a live unit of its scope (`sites`).
+* An assignment chooses the sites that are replaced. It is admissible
+  (`admB`) when the chosen spans are pairwise disjoint (`indep`: no two
+  replacements claim overlapping words, and no occurrence is claimed twice),
+  every site is chosen or overlaps a chosen one (`dom`: an occurrence left
+  alone lies inside words another replacement takes), and each replacement has
+  exactly one chosen site, or at least one when it replaces every occurrence
+  (`card`: the exactly-once rule against the original text, with another
+  replacement's words excluded).
+* A replacement whose own occurrences overlap has no admissible assignment
+  (`selfOvl`: where its words begin is not established).
+* A site that overlaps no other is chosen in every admissible assignment
+  (`iso_forced`), so the assignments enumerated are the uncontested sites with
+  any sublist of the contested ones (`cands`). More than `SMAX` contested sites
+  are not enumerated: the substitution is refused (`order`, fail closed).
+* The result is determined only when an admissible assignment exists and every
+  admissible assignment gives the same text (`simRes`); otherwise it is refused
+  (`occurrence`). No assignment is ever picked among several that differ.
+* The replacements are read in a canonical order (`sortK` by `rkey`), so the
+  order in which they are listed never matters (`simul_perm`). -/
+
+/-- One text replacement of a simultaneous substitution: its event, position,
+target, old and new words, the every-occurrence flag and whether it is a
+pre-commencement change. -/
+structure Rep where
+  id : Nat
+  pos : Nat
+  t : Addr
+  old : List Nat
+  new : List Nat
+  all : Bool
+  pre : Bool
+deriving DecidableEq, Repr
+
+def bn (b : Bool) : Nat := if b then 1 else 0
+
+def aK (a : Addr) : List Nat := a.length :: a.flatMap (fun p => [p.1, p.2])
+def lK (l : List Nat) : List Nat := l.length :: l
+
+def lexLe : List Nat → List Nat → Bool
+  | [], _ => true
+  | _ :: _, [] => false
+  | x :: xs, y :: ys => decide (x < y) || (x == y && lexLe xs ys)
+
+/-- A replacement's content key (every field, each list prefixed by its length). -/
+def rkey (r : Rep) : List Nat := [r.id, r.pos, bn r.all, bn r.pre] ++ lK r.old ++ lK r.new ++ aK r.t
+
+/-- Insertion of `x` by the key `k`, stable. -/
+def insK {α : Type} (k : α → List Nat) (x : α) : List α → List α
+  | [] => [x]
+  | y :: ys => if lexLe (k x) (k y) then x :: y :: ys else y :: insK k x ys
+
+def sortK {α : Type} (k : α → List Nat) : List α → List α
+  | [] => []
+  | x :: xs => insK k x (sortK k xs)
+
+/-- Adjacent duplicates removed (on a sorted list: every duplicate). -/
+def dedupA {α : Type} [BEq α] : List α → List α
+  | [] => []
+  | [x] => [x]
+  | x :: y :: ys => if x == y then dedupA (y :: ys) else x :: dedupA (y :: ys)
+
+/-- Every position of `o` in `t`, overlapping occurrences included. -/
+def occs (o t : List Nat) : List Nat := (List.range t.length).filter (fun p => startsWith o (t.drop p))
+
+/-- An occurrence of a replacement's old words in a unit's text at a position. -/
+structure Site where
+  r : Rep
+  a : Addr
+  p : Nat
+deriving DecidableEq, Repr
+
+/-- A replacement's sites in the original state: the live units of the
+universe `us` in its target's subtree. -/
+def sitesR (s : St) (us : List Addr) (r : Rep) : List Site :=
+  if r.old.isEmpty then [] else
+  us.flatMap (fun a => if isPre r.t a && live (s a).life then (occs r.old (s a).text).map (fun p => ⟨r, a, p⟩) else [])
+
+def sites (s : St) (us : List Addr) (rs : List Rep) : List Site := rs.flatMap (sitesR s us)
+
+/-- Two sites' spans overlap (in one unit). -/
+def ovl (x y : Site) : Bool :=
+  x.a == y.a && decide (x.p < y.p + y.r.old.length) && decide (y.p < x.p + x.r.old.length)
+
+/-- Pairwise disjoint spans. -/
+def indep : List Site → Bool
+  | [] => true
+  | x :: xs => xs.all (fun y => !ovl x y) && indep xs
+
+/-- Every site of `O` is chosen or overlaps a chosen one. -/
+def dom (O X : List Site) : Bool := O.all (fun y => X.any (ovl y))
+
+/-- Exactly one chosen site per replacement, at least one for every occurrence. -/
+def card (rs : List Rep) (X : List Site) : Bool :=
+  rs.all (fun r => let n := X.countP (fun x => x.r == r); if r.all then decide (1 ≤ n) else n == 1)
+
+def admB (rs : List Rep) (O X : List Site) : Bool := indep X && dom O X && card rs X
+
+/-- A site overlapping another site. -/
+def contestedB (O : List Site) (x : Site) : Bool := O.any (fun y => y != x && ovl x y)
+
+def contested (O : List Site) : List Site := O.filter (contestedB O)
+def iso (O : List Site) : List Site := O.filter (fun x => !contestedB O x)
+
+/-- Every sublist (each element taken or not). -/
+def subs {α : Type} : List α → List (List α)
+  | [] => [[]]
+  | x :: xs => (subs xs).map (x :: ·) ++ subs xs
+
+/-- The contested sites enumerated at most (the C's AP_SIM_MAX). -/
+def SMAX : Nat := 12
+
+/-- A replacement whose own occurrences overlap ("a a" in "a a a"): where its
+words begin is not established, so the exactly-once rule cannot be read. -/
+def selfOvl (O : List Site) : Bool := O.any (fun x => O.any (fun y => y != x && y.r == x.r && ovl x y))
+
+/-- The admissible assignments: the uncontested sites with any sublist of the
+contested ones, filtered by `admB`; none when a replacement's own occurrences
+overlap. -/
+def cands (s : St) (rs : List Rep) (us : List Addr) : List (List Site) :=
+  let O := sites s us rs
+  if selfOvl O then [] else ((subs (contested O)).map (fun Y => iso O ++ Y)).filter (admB rs O)
+
+/-- The chosen sites in a unit, by position. -/
+def insP (x : Site) : List Site → List Site
+  | [] => [x]
+  | y :: ys => if x.p ≤ y.p then x :: y :: ys else y :: insP x ys
+
+def sortP : List Site → List Site
+  | [] => []
+  | x :: xs => insP x (sortP xs)
+
+/-- The text from absolute position `k` with the sites (in position order)
+replaced: the words before a site, its new words, then the rest after its old
+words. -/
+def splice (t : List Nat) (k : Nat) : List Site → List Nat
+  | [] => t
+  | x :: xs => t.take (x.p - k) ++ x.r.new ++ splice (t.drop (x.p - k + x.r.old.length)) (x.p + x.r.old.length) xs
+
+/-- The units after an assignment: every unit with a chosen site gets its text
+spliced; all else is kept. -/
+def outU (s : St) (X : List Site) (a : Addr) : UV :=
+  if X.any (fun x => x.a == a) then { s a with text := splice (s a).text 0 (sortP (X.filter (fun x => x.a == a))) }
+  else s a
+
+def simSame (us : List Addr) (s : St) (X Y : List Site) : Bool := us.all (fun a => outU s X a == outU s Y a)
+
+/-- The determined assignment: an admissible one exists and every admissible
+one gives the same units (none: refused). The replacements are read in their
+canonical order. -/
+def simRes (s : St) (rs : List Rep) (us : List Addr) : Option (List Site) :=
+  match cands s (sortK rkey rs) us with
+  | [] => none
+  | X :: Xs => if Xs.all (simSame us s X) then some X else none
+
+/-- More contested sites than are enumerated. -/
+def simBig (s : St) (rs : List Rep) (us : List Addr) : Bool :=
+  decide (SMAX < (contested (sites s us (sortK rkey rs))).length)
+
+/-- The effect of a simultaneous substitution on the state. -/
+def simEff (s : St) (rs : List Rep) (us : List Addr) : St :=
+  match simRes s rs us with
+  | some X => outU s X
+  | none => s
+
 /-- The operation types (src/apply/apply.h). Each legal operation keeps its
 own type: `repealText` (DeleteText) and `annulText` (AnnulText) have the same
 textual effect and stay distinct; `repeal` (RepealUnit) and `annul`
@@ -158,6 +336,7 @@ inductive Op where
   | annulText (old : List Nat) (all : Bool)
   | unitWithOld (annul : Bool) (old : List Nat)
   | unplacedEnd (annul : Bool)
+  | simText (rs : List Rep) (us : List Addr)  -- one instruction's replacements in one unit, at once
 deriving DecidableEq, Repr
 
 inductive Refusal where
@@ -174,6 +353,7 @@ def unplaced : Op → Bool
 existence or lifecycle (`text_existence_frame`). -/
 def textOp : Op → Bool
   | .replaceText .. => true
+  | .simText .. => true
   | .repealText .. => true
   | .annulText .. => true
   | .replaceTitle _ => true
@@ -196,6 +376,7 @@ def illScoped : Op → Bool
   | .repealText old _ => old.isEmpty
   | .annulText old _ => old.isEmpty
   | .unitWithOld .. => true
+  | .simText rs _ => rs.any (fun r => r.old.isEmpty)
   | _ => false
 
 structure Event where
@@ -226,11 +407,6 @@ def isCommence : Op → Bool
 def phase (e : Event) : Nat := if e.pre then 0 else if isCommence e.op then 1 else 2
 
 def key (e : Event) : List Nat := [date e, phase e, e.prom, e.inst, e.pos]
-
-def lexLe : List Nat → List Nat → Bool
-  | [], _ => true
-  | _ :: _, [] => false
-  | x :: xs, y :: ys => decide (x < y) || (x == y && lexLe xs ys)
 
 def keyLe (a b : Event) : Bool := lexLe (key a) (key b)
 
@@ -325,6 +501,12 @@ def preOp (U : List Addr) (s : St) (e : Event) : Option Refusal :=
       | .repealText old all => if occOk U s e.target old all then none else some .occurrence
       | .annulText old all => if occOk U s e.target old all then none else some .occurrence
       | .replaceTitle _ => if (s e.target).title.isSome then none else some .absent
+      | .simText rs us =>
+        if rs.any (fun r => (s r.t).life == .absent) then some .absent
+        else if rs.any (fun r => !live (s r.t).life) then some .state
+        else if rs.any (fun r => r.pre && (s r.t).life != .awaiting) then some .state
+        else if simBig s rs us then some .order
+        else if (simRes s rs us).isSome then none else some .occurrence
       | _ => none
 
 /-- The units whose values the precondition and the effect read besides the
@@ -335,6 +517,7 @@ def reads (U : List Addr) (e : Event) : List Addr :=
   | .replaceText .. => e.target :: subtree U e.target
   | .repealText .. => e.target :: subtree U e.target
   | .annulText .. => e.target :: subtree U e.target
+  | .simText rs us => e.target :: rs.map (·.t) ++ us
   | _ => [e.target]
 
 /-! ## Effects -/
@@ -362,6 +545,7 @@ def effOp (s : St) (e : Event) : St := fun a =>
     if isPre e.target a && live (s a).life then { s a with text := replAll old [] (s a).text } else s a
   | .unitWithOld .. => s a
   | .unplacedEnd _ => s a
+  | .simText rs us => if isPre e.target a then simEff s rs us a else s a
   | .replaceTitle new => if a == e.target then { s a with title := some new } else s a
   | .repeal => if isPre e.target a then endV (s a) else s a
   | .annul => if isPre e.target a then endV (s a) else s a
@@ -562,6 +746,7 @@ completions and refusals keep lifecycles. (`textOp` of the destructive-scope
 rules also counts ReplaceTitle, which changes a title, so existence.) -/
 def wordOp : Op → Bool
   | .replaceText .. => true
+  | .simText .. => true
   | .repealText .. => true
   | .annulText .. => true
   | _ => false
@@ -697,9 +882,7 @@ def opc : Op → Nat
   | .replaceTitle _ => 4 | .repeal => 5 | .annul => 6 | .commence _ => 7 | .annulText .. => 8
   | .unitWithOld an _ => if an then 6 else 5
   | .unplacedEnd an => if an then 6 else 5
-
-def aK (a : Addr) : List Nat := a.length :: a.flatMap (fun p => [p.1, p.2])
-def lK (l : List Nat) : List Nat := l.length :: l
+  | .simText .. => 10
 
 def oldOf : Op → List Nat
   | .replaceText o _ _ => o | .repealText o _ => o | .annulText o _ => o | .unitWithOld _ o => o
@@ -809,13 +992,67 @@ def mergeI (rs : List Eng) (C : Eng) (n : Nat) (d : Nat) : Eng :=
                  since := if x.det && rs.any (fun r => disD (r.u a) x) then d else x.since }
       else x }
 
-/-- One instruction: held, refused above the bound, or its canonical order with
-the consensus of every order. -/
+/-! ### The items of an instruction (A3 Phase 2.3, simul)
+
+An instruction's text replacements (ReplaceText, R/2009/IRM/61 § 100 (2) a))
+of one target take effect together against the text in force: they form one
+simultaneous substitution (`simEv`, `Op.simText`), which the order enumeration
+treats as one item. Every other operation (insertion, re-enactment, repeal,
+annulment, title change, commencement, and the repeal or annulment of words,
+which § 116 (1) keeps out of a replacement provision) is an item of its own and
+keeps the order treatment. A target with one replacement keeps it as is. The
+substitution's replacements are in their canonical order, and its other fields
+are functions of them, so the items do not depend on the input order
+(`items_perm`). -/
+
+def isRep (e : Event) : Bool :=
+  match e.op with
+  | .replaceText .. => true
+  | _ => false
+
+def repOf (e : Event) : Rep := ⟨e.id, e.pos, e.target, oldOf e.op, newOf e.op, allOf e.op == 1, e.pre⟩
+
+/-- The replacements of a target. -/
+def atT (g : List Event) (t : Addr) : List Event := g.filter (fun e => isRep e && e.target == t)
+
+/-- A replacement that shares its target with another. -/
+def inSim (g : List Event) (e : Event) : Bool := isRep e && decide (2 ≤ (atT g e.target).length)
+
+/-- The targets of the simultaneous substitutions, in canonical order. -/
+def simTs (g : List Event) : List Addr := dedupA (sortK aK ((g.filter (inSim g)).map (·.target)))
+
+def minPos : List Rep → Nat
+  | [] => 0
+  | r :: rs => rs.foldl (fun m x => min m x.pos) r.pos
+
+def rep0 : Rep := ⟨0, 0, [], [], [], false, false⟩
+
+/-- The simultaneous substitution of a target: its replacements in canonical
+order over the target's subtree; the first one's event names it; its position
+is the replacements' first. -/
+def simEv (U : List Addr) (g : List Event) (t : Addr) : Event :=
+  let rs := sortK rkey ((atT g t).map repOf)
+  ⟨(rs.headD rep0).id, 0, .simText rs (subtree U t), t, rs.any (·.pre), some 0, 0, 0, minPos rs, true, false, []⟩
+
+/-- The items of an instruction: the operations that are not part of a
+simultaneous substitution, then the substitutions. -/
+def items (U : List Addr) (g : List Event) : List Event :=
+  g.filter (fun e => !inSim g e) ++ (simTs g).map (simEv U g)
+
+/-- The applied events of an instruction's canonical run, recorded as the
+instruction's own events in canonical order `g` (a simultaneous substitution
+stands for its replacements' events). -/
+def fixA (E : Eng) (g : List Event) (C : Eng) : Eng :=
+  { C with applied := if C.applied.length == E.applied.length then C.applied else E.applied ++ g.map (·.id) }
+
+/-- One instruction: held, refused above the bound, or the canonical order of its
+items with the consensus of every order. -/
 def estepI (U : List Addr) (d : Nat) (E : Eng) (g : List Event) : Eng :=
   if g.length ≤ 1 then estepG U d E g
   else if gUnc g then estepG U d E (icanon g)
-  else if iBig U g then markU E (targets g) [.refused (gId (icanon g)) .order] d
-  else mergeI ((perms g).map (estepG U d E)) (estepG U d E (icanon g)) (gId (icanon g)) d
+  else if iBig U (items U g) then markU E (targets (items U g)) [.refused (gId (icanon (items U g))) .order] d
+  else mergeI ((perms (items U g)).map (estepG U d E)) (fixA E (icanon g) (estepG U d E (icanon (items U g))))
+    (gId (icanon (items U g))) d
 
 def stepN (U : List Addr) (d : Nat) (E : Eng) (g : List Event) : Eng := norm U (estepI U d E g)
 

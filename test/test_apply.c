@@ -1417,17 +1417,31 @@ static void iord_report(const ap_state *st, char *out, size_t cap) {
     out[n < cap ? n : cap - 1] = '\0';
 }
 
+/* One instruction's deletion of words: group 500, at position 7. */
+static ap_event *idel(const char *target, const char *old) {
+    ap_event *e = ev(AP_OP_REPEAL_TEXT, target, old, NULL, 21000101, 1);
+    e->group = 500;
+    e->pos[0] = 7;
+    return e;
+}
+
 static void test_iorder(void) {
     ap_state st;
-    /* the shape of Mt. § 9 (2): the longer old words first apply both, the shorter first find
-     * "személyhez fűződő jog" twice and are refused; the orders disagree */
+    /* the shape of Mt. § 9 (2) with the deletion of "joga " in the same instruction (a deletion
+     * keeps the order treatment): the replacements (one simultaneous substitution) first, both
+     * apply and "joga " occurs once; the deletion first, "személyhez fűződő joga" is gone and the
+     * substitution is refused; the orders disagree */
     for (int r = 0; r < 2; r++) {
+        if (r)
+            idel("§ 1 (1)", "joga ");
         iop("§ 1 (1)", IORD_OPS[r][1], IORD_OPS[r][2], 7);
         iop("§ 1 (1)", IORD_OPS[1 - r][1], IORD_OPS[1 - r][2], 7);
+        if (!r)
+            idel("§ 1 (1)", "joga ");
         iord_run(&st, 21001231);
         const ap_node *p = U(&st, "§ 1 (1)");
         EXPECT(!p->det && !p->wd && p->ex && has_blk(p, AP_B_IORDER, -1) && U(&st, "§ 2")->det,
-               "one instruction, two orders disagreeing (input order %d): (1) undetermined, "
+               "a substitution and a deletion disagreeing (input order %d): (1) undetermined, "
                "existence kept, typed; 2. § untouched",
                r);
         cik_ap_state_free(&st);
@@ -1444,20 +1458,22 @@ static void test_iorder(void) {
            "one instruction, commuting changes: a consensus, determined");
     cik_ap_state_free(&st);
     reset();
-    /* the shape and a change of 2. § in one instruction: atomic, so 2. § is uncertain too */
-    iop("§ 1 (1)", IORD_OPS[0][1], IORD_OPS[0][2], 7);
-    iop("§ 1 (1)", IORD_OPS[1][1], IORD_OPS[1][2], 7);
+    /* a refused substitution (overlapping words) and a change of 2. § in one instruction:
+     * atomic, so 2. § is uncertain too, in every order */
+    iop("§ 1 (1)", "személyhez fűződő joga", "személyiségi joga", 7);
+    iop("§ 1 (1)", "fűződő joga akkor", "fűződő joga csak akkor", 7);
     iop("§ 2", IORD_OPS[2][1], IORD_OPS[2][2], 7);
     iord_run(&st, 21001231);
     EXPECT(!U(&st, "§ 1 (1)")->det && !U(&st, "§ 2")->det &&
-               has_blk(U(&st, "§ 2"), AP_B_IORDER, -1),
-           "one atomic instruction: the refusing order reaches every target");
+               has_blk(U(&st, "§ 2"), AP_B_REFUSED, AP_R_OCCURRENCE),
+           "one atomic instruction: a refused substitution reaches every target");
     cik_ap_state_free(&st);
     reset();
-    /* eight changes of one paragraph: 8! orders, more than the bound: refused, fail closed */
-    static const char *const w8[8] = {"A", "B", "C", "D", "E", "F", "G", "H"};
+    /* eight deletions in one paragraph: 8! orders, more than the bound: refused, fail closed */
+    static const char *const w8[8] = {"A ",     "munkavállaló ",  "személyhez ", "joga ",
+                                      "akkor ", "korlátozható, ", "ha ",         "szükséges. "};
     for (int k = 0; k < 8; k++)
-        iop("§ 1 (1)", "munkavállaló", w8[k], 7);
+        idel("§ 1 (1)", w8[k]);
     iord_run(&st, 21001231);
     EXPECT(!U(&st, "§ 1 (1)")->det && !U(&st, "§ 1 (1)")->ex &&
                has_blk(U(&st, "§ 1 (1)"), AP_B_REFUSED, AP_R_ORDER),
@@ -1486,6 +1502,107 @@ static void test_iorder(void) {
             cik_ap_state_free(&st);
             reset();
         }
+}
+
+/* ---- one instruction's replacements of one target, at once (A3 Phase 2.3, simul) -------- */
+
+static bool applied_has(const ap_state *st, uint32_t id) {
+    for (size_t k = 0; k < st->napplied; k++)
+        if (st->applied[k] == id)
+            return true;
+    return false;
+}
+
+static void test_simul(void) {
+    ap_state st;
+    static const char *const P1 =
+        "(1) A munkavállaló személyiségi joga akkor korlátozható, ha szükséges. A személyiségi jog "
+        "korlátozásáról tájékoztatni kell.\n";
+    /* Mt. § 9 (2) (TV/2013/252 § 175 (34) a)): both replacements read the text in force; of the
+     * two occurrences of "személyhez fűződő jog" one lies inside "személyhez fűződő joga", so
+     * the second has exactly one of its own. Determined, in both input orders, at one position
+     * and at two; both events applied */
+    for (int r = 0; r < 4; r++) {
+        int a = r & 1;
+        ap_event *x = iop("§ 1 (1)", IORD_OPS[a][1], IORD_OPS[a][2], r < 2 ? 7u : 7u + (uint32_t)a);
+        ap_event *y =
+            iop("§ 1 (1)", IORD_OPS[1 - a][1], IORD_OPS[1 - a][2], r < 2 ? 7u : 8u - (uint32_t)a);
+        uint32_t ix = x->id, iy = y->id;
+        iord_run(&st, 21001231);
+        const ap_node *p = U(&st, "§ 1 (1)");
+        EXPECT(p->det && p->wd && text_is(&st, p, P1) && !has_blk(p, AP_B_IORDER, -1) &&
+                   applied_has(&st, ix) && applied_has(&st, iy) && U(&st, "§ 2")->det,
+               "§ 9 (2) at once (input order %d, %s): determined", a,
+               r < 2 ? "one position" : "two");
+        cik_ap_state_free(&st);
+        reset();
+    }
+    /* no replacement reads another's output: "akkor" → "akkor, ha szükséges." and
+     * "szükséges." → "indokolt." (the second matches the text in force only; in turn, one order
+     * would find "szükséges." twice) */
+    iop("§ 1 (1)", "akkor", "akkor, ha szükséges.", 7);
+    iop("§ 1 (1)", "szükséges.", "indokolt.", 7);
+    iord_run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (1)")->det &&
+               text_is(&st, U(&st, "§ 1 (1)"),
+                       "(1) A munkavállaló személyhez fűződő joga akkor, ha szükséges. "
+                       "korlátozható, ha indokolt. A személyhez fűződő jog korlátozásáról "
+                       "tájékoztatni kell.\n"),
+           "no replacement consumes another's output");
+    cik_ap_state_free(&st);
+    reset();
+    /* a replacement whose words exist only in another's output is refused */
+    iop("§ 1 (1)", "A munkavállaló", "A dolgozó", 7);
+    iop("§ 1 (1)", "dolgozó", "foglalkoztatott", 7);
+    iord_run(&st, 21001231);
+    EXPECT(!U(&st, "§ 1 (1)")->det && U(&st, "§ 1 (1)")->ex &&
+               has_blk(U(&st, "§ 1 (1)"), AP_B_REFUSED, AP_R_OCCURRENCE),
+           "a replacement never matches another's new words");
+    cik_ap_state_free(&st);
+    reset();
+    /* overlapping words ("fűződő joga" and "joga akkor"): a conflict, refused, existence kept */
+    iop("§ 1 (1)", "fűződő joga", "fűződő jogai", 7);
+    iop("§ 1 (1)", "joga akkor", "joga csak akkor", 7);
+    iord_run(&st, 21001231);
+    EXPECT(!U(&st, "§ 1 (1)")->det && U(&st, "§ 1 (1)")->ex &&
+               has_blk(U(&st, "§ 1 (1)"), AP_B_REFUSED, AP_R_OCCURRENCE) && U(&st, "§ 2")->det,
+           "overlapping replacements: refused");
+    cik_ap_state_free(&st);
+    reset();
+    /* "személyhez fűződő" once, twice outside every other replacement's words: ambiguous */
+    iop("§ 1 (1)", "személyhez fűződő", "személyiségi", 7);
+    iop("§ 1 (1)", "akkor", "csak akkor", 7);
+    iord_run(&st, 21001231);
+    EXPECT(!U(&st, "§ 1 (1)")->det && has_blk(U(&st, "§ 1 (1)"), AP_B_REFUSED, AP_R_OCCURRENCE),
+           "an ambiguous replacement: refused");
+    cik_ap_state_free(&st);
+    reset();
+    /* every occurrence, with another replacement inside one of them: the other takes it */
+    ap_event *e1 = iop("§ 1 (1)", "személyhez fűződő", "személyiségi", 7);
+    e1->all = true;
+    iop("§ 1 (1)", "A személyhez fűződő jog", "A személyhez fűződő jogok", 7);
+    iord_run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (1)")->det &&
+               text_is(&st, U(&st, "§ 1 (1)"),
+                       "(1) A munkavállaló személyiségi joga akkor korlátozható, ha szükséges. A "
+                       "személyhez fűződő jogok korlátozásáról tájékoztatni kell.\n"),
+           "every occurrence but one inside another replacement's words");
+    cik_ap_state_free(&st);
+    reset();
+    /* Mt. § 9 (3)'s shape: one old text in the first and in the second sentence */
+    for (int k = 0; k < 2; k++) {
+        ap_event *s1 = iop("§ 1 (1)", "személyhez fűződő", "személyiségi", 7);
+        s1->scope = AP_SCOPE_SENTENCE;
+        s1->sentence = (uint32_t)(1 + k);
+        ap_event *s2 = iop("§ 1 (1)", "személyhez fűződő", "személyiségi", 7);
+        s2->scope = AP_SCOPE_SENTENCE;
+        s2->sentence = (uint32_t)(2 - k);
+        iord_run(&st, 21001231);
+        EXPECT(U(&st, "§ 1 (1)")->det && text_is(&st, U(&st, "§ 1 (1)"), P1),
+               "sentence scopes at once (input order %d)", k);
+        cik_ap_state_free(&st);
+        reset();
+    }
 }
 
 /* ---- payload boundaries: unit starts and references (design § 10) ------------------------ */
@@ -2596,6 +2713,7 @@ int main(void) {
     test_conflict();
     test_order();
     test_iorder();
+    test_simul();
     test_payload_bounds();
     test_compound();
     test_payload_lines();
