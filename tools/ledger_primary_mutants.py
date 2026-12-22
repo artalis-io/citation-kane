@@ -11,6 +11,7 @@ Usage: ledger_primary_mutants.py [--cc cc] [--exe .exe]. Python standard library
 temporary directory.
 """
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -59,8 +60,12 @@ EXE = ""
 
 def run(dst, cc):
     eng = "build/amend-apply" + EXE
-    b = subprocess.run(["make", "-s", "-C", str(dst), eng] + ([f"CC={cc}"] if cc else []),
-                       capture_output=True, text=True)
+    # the copy's own build directory: a parent make's command-line variables (make sanitize passes
+    # BUILD=build/san) reach a child make through MAKEFLAGS and the environment, so MAKEFLAGS is
+    # dropped and BUILD is given on the command line (the sanitizer CFLAGS still apply)
+    env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "MAKELEVEL")}
+    b = subprocess.run(["make", "-s", "-C", str(dst), "BUILD=build", eng] + ([f"CC={cc}"] if cc else []),
+                       capture_output=True, text=True, env=env)
     if b.returncode:
         return "build", b.stderr[-1500:]
     for cmd in ([sys.executable, "-I", str(dst / PRIMARY), "--self-test", "--engine", str(dst / eng)],
