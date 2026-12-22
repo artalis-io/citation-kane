@@ -243,16 +243,33 @@ def sortE : List Event → List Event
   | [] => []
   | e :: es => insE e (sortE es)
 
-/-- Consecutive events of one instruction form one atomic group. -/
+/-- Two events of one instruction, date and phase. -/
+def sameE (f e : Event) : Bool := f.instr == e.instr && date f == date e && phase f == phase e
+
+/-- Consecutive events of one instruction (date and phase) form one atomic group. -/
 def groupGo : List Event → List (List Event) → List (List Event)
   | [], acc => acc.reverse
   | e :: es, [] => groupGo es [[e]]
   | e :: es, g :: acc =>
     match g with
-    | f :: _ => if f.instr == e.instr then groupGo es ((g ++ [e]) :: acc) else groupGo es ([e] :: g :: acc)
+    | f :: _ => if sameE f e then groupGo es ((g ++ [e]) :: acc) else groupGo es ([e] :: g :: acc)
     | [] => groupGo es ([e] :: acc)
 
-def groups (es : List Event) : List (List Event) := groupGo es []
+/-- Two runs of one instruction, date and phase. -/
+def sameG (g h : List Event) : Bool :=
+  match g, h with
+  | f :: _, e :: _ => sameE f e
+  | _, _ => false
+
+/-- One instruction is one group per date and phase (A3 Phase 2.3, iorder): its
+later runs join its first, whatever other instructions' events lie between
+them in the order key (their carrier positions). -/
+def gatherGo : Nat → List (List Event) → List (List Event)
+  | 0, l => l
+  | _ + 1, [] => []
+  | n + 1, g :: gs => (g ++ (gs.filter (sameG g)).flatten) :: gatherGo n (gs.filter (fun h => !sameG g h))
+
+def groups (es : List Event) : List (List Event) := gatherGo (groupGo es []).length (groupGo es [])
 
 /-! ## Preconditions (design § 4) -/
 

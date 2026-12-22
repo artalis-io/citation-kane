@@ -163,11 +163,12 @@ the reference semantics of the experimental reconstruction engine
   instrument; `ordTable1`: from two instruments with the precedence "the
   second follows the first" against the order key; `ordTable2`: triples of
   four templates with no precedence, one precedence, and a contradictory
-  one), 17 rows of one instruction's operations (`iordTable`: the Mt. § 9 (2)
+  one), 19 rows of one instruction's operations (`iordTable`: the Mt. § 9 (2)
   shape in both input orders and at two positions, a consensus, a chain, a
   common refusal, the product of two components, an insertion and a change
   inside it, no interaction, a held instruction, the bound, an atomic third
-  operation), 285 typed rows
+  operation, an instruction interleaved by another's position, two refusals whose
+  order decides what is kept), 285 typed rows
   (`typTable0`: every pair of 15 templates, the first held with a
   content-only doubt; `typTable1`: two content-only holds, a resolution, a
   third hold and a second resolution, read on two dates), 840 over the
@@ -833,17 +834,21 @@ namespace C2
 theorem iordTable : ((iordRows.drop 12).take 6).all checkRow = true := by decide
 end C2
 
+namespace C3
+theorem iordTable : ((iordRows.drop 18).take 6).all checkRow = true := by decide
+end C3
+
 theorem iordTable :
     ((iordRows.drop 0).take 6).all checkRow = true ∧ ((iordRows.drop 6).take 6).all checkRow = true ∧
-    ((iordRows.drop 12).take 6).all checkRow = true :=
-  ⟨C0.iordTable, C1.iordTable, C2.iordTable⟩
+    ((iordRows.drop 12).take 6).all checkRow = true ∧ ((iordRows.drop 18).take 6).all checkRow = true :=
+  ⟨C0.iordTable, C1.iordTable, C2.iordTable, C3.iordTable⟩
 
 theorem coverage : oneRows0.length = 125 ∧ oneRows1.length = 125 ∧ twoRows0.length = 225 ∧
     twoRows1.length = 225 ∧ twoRows2.length = 225 ∧ twoRows3.length = 225 ∧
     twoRows4.length = 225 ∧ typRows0.length = 225 ∧ typRows1.length = 60 ∧
     ownRows0.length = 360 ∧ ownRows1.length = 360 ∧ ownRows2.length = 120 ∧ memRows0.length = 21 ∧
     comRows0.length = 480 ∧ memRows1.length = 24 ∧ ordRows0.length = 225 ∧ ordRows1.length = 225 ∧
-    ordRows2.length = 192 ∧ iordRows.length = 17 := by decide
+    ordRows2.length = 192 ∧ iordRows.length = 19 := by decide
 
 theorem isPre_refl (a : Addr) : isPre a a = true := by
   induction a with
@@ -4202,12 +4207,30 @@ theorem groupGo_map (k : Nat) : ∀ (l : List Event) (acc : List (List Event)),
       have := groupGo_map k es ([e] :: acc)
       simpa [groupGo] using this
     | cons f fs =>
-      simp only [List.map_cons, groupGo, flipE_instr]
+      simp only [List.map_cons, groupGo, sameE, flipE_instr, flipE_date, flipE_phase]
       split
       · have := groupGo_map k es ((f :: fs ++ [e]) :: acc)
         simpa using this
       · have := groupGo_map k es ([e] :: (f :: fs) :: acc)
         simpa using this
+
+theorem sameG_flip (k : Nat) (g h : List Event) :
+    sameG (g.map (flipE k)) (h.map (flipE k)) = sameG g h := by
+  cases g <;> cases h <;> simp [sameG, sameE, flipE_instr, flipE_date, flipE_phase]
+
+theorem gatherGo_map (k : Nat) : ∀ (n : Nat) (l : List (List Event)),
+    gatherGo n (l.map (List.map (flipE k))) = (gatherGo n l).map (List.map (flipE k))
+  | 0, l => rfl
+  | _ + 1, [] => rfl
+  | n + 1, g :: gs => by
+    simp only [List.map_cons, gatherGo, List.map_append]
+    have h1 : (gs.map (List.map (flipE k))).filter (sameG (g.map (flipE k))) =
+        (gs.filter (sameG g)).map (List.map (flipE k)) := by
+      rw [List.filter_map]; congr 1; apply List.filter_congr; intro h _; simp [Function.comp_def, sameG_flip]
+    have h2 : (gs.map (List.map (flipE k))).filter (fun h => !sameG (g.map (flipE k)) h) =
+        (gs.filter (fun h => !sameG g h)).map (List.map (flipE k)) := by
+      rw [List.filter_map]; congr 1; apply List.filter_congr; intro h _; simp [Function.comp_def, sameG_flip]
+    rw [h1, h2, gatherGo_map k n, ← List.map_flatten]
 
 theorem gDate_flip (k : Nat) (g : List Event) : gDate (g.map (flipE k)) = gDate g := by
   cases g <;> simp [gDate, flipE_date]
@@ -4246,7 +4269,7 @@ theorem schedule_flip (k : Nat) (es : List Event) (t : Nat) :
   have := blockGo_map k (groups (sortE (es.filter (fun e => decide (date e ≤ t))))) []
   have hg := groupGo_map k (sortE (es.filter (fun e => decide (date e ≤ t)))) []
   simp only [List.map_nil, groups] at this hg
-  simp only [blocks, schedule, groups, hf, sortE_map, hg]
+  simp only [blocks, schedule, groups, hf, sortE_map, hg, List.length_map, gatherGo_map]
   exact this
 
 theorem run_weak (U : List Addr) (s : St) (amb : List (Addr × (Addr × Nat))) (es : List Event) (t k : Nat) :
@@ -5933,10 +5956,25 @@ theorem groupGo_mem : ∀ (es : List Event) (acc : List (List Event)) (g : List 
         · simp at he'; exact Or.inl (by rw [he']; exact List.mem_cons_self)
         · exact Or.inr ⟨g', List.mem_cons_of_mem _ hg', he'⟩
 
+theorem gatherGo_mem : ∀ (n : Nat) (l : List (List Event)) (g : List Event), g ∈ gatherGo n l →
+    ∀ e ∈ g, ∃ g' ∈ l, e ∈ g'
+  | 0, l, g, hg, e, he => ⟨g, hg, he⟩
+  | _ + 1, [], g, hg, _, _ => by simp [gatherGo] at hg
+  | n + 1, x :: xs, g, hg, e, he => by
+    simp only [gatherGo, List.mem_cons] at hg
+    rcases hg with rfl | hg
+    · simp only [List.mem_append, List.mem_flatten, List.mem_filter] at he
+      rcases he with he | ⟨g', ⟨hg', _⟩, he⟩
+      · exact ⟨x, List.mem_cons_self, he⟩
+      · exact ⟨g', List.mem_cons_of_mem _ hg', he⟩
+    · obtain ⟨g', hg', he'⟩ := gatherGo_mem n _ g hg e he
+      exact ⟨g', List.mem_cons_of_mem _ (List.mem_filter.1 hg').1, he'⟩
+
 theorem schedule_mem (es : List Event) (t : Nat) (g : List Event) (hg : g ∈ schedule es t) (e : Event)
     (he : e ∈ g) : e ∈ es := by
-  have hg' : g ∈ groupGo (sortE (es.filter (fun e => decide (date e ≤ t)))) [] := hg
-  rcases groupGo_mem _ [] g hg' e he with h | ⟨_, h, _⟩
+  have hg0 : g ∈ groups (sortE (es.filter (fun e => decide (date e ≤ t)))) := hg
+  obtain ⟨g1, hg1, he1⟩ := gatherGo_mem _ _ g hg0 e he
+  rcases groupGo_mem _ [] g1 hg1 e he1 with h | ⟨_, h, _⟩
   · exact (List.mem_filter.1 ((sortE_perm _).mem_iff.1 h)).1
   · cases h
 
@@ -6467,13 +6505,31 @@ theorem groupGo_flatten : ∀ (l : List Event) (acc : List (List Event)),
       · rw [groupGo_flatten es ((f :: fs ++ [e]) :: acc)]; simp
       · rw [groupGo_flatten es ([e] :: (f :: fs) :: acc)]; simp
 
+theorem gatherGo_flat_mem : ∀ (n : Nat) (l : List (List Event)) (e : Event),
+    e ∈ (gatherGo n l).flatten ↔ e ∈ l.flatten
+  | 0, l, e => Iff.rfl
+  | _ + 1, [], e => by simp [gatherGo]
+  | n + 1, g :: gs, e => by
+    simp only [gatherGo, List.flatten_cons, List.mem_append, gatherGo_flat_mem n, List.mem_flatten,
+      List.mem_filter]
+    constructor
+    · rintro ((h | ⟨x, ⟨hx, _⟩, h⟩) | ⟨x, ⟨hx, _⟩, h⟩)
+      · exact Or.inl h
+      · exact Or.inr ⟨x, hx, h⟩
+      · exact Or.inr ⟨x, hx, h⟩
+    · rintro (h | ⟨x, hx, h⟩)
+      · exact Or.inl (Or.inl h)
+      · cases hp : sameG g x
+        · exact Or.inr ⟨x, ⟨hx, by simp [hp]⟩, h⟩
+        · exact Or.inl (Or.inr ⟨x, ⟨hx, hp⟩, h⟩)
+
 /-- **Temporal selection** (the boundary convention): a snapshot at `t`
 applies exactly the events dated on or before `t`. A commencement (or any
 change) dated `d` is reflected from the snapshot of `d` itself onwards and
 in no snapshot before it: inclusive at `d`, exclusive at `d − 1`. -/
 theorem schedule_inclusive (es : List Event) (t : Nat) (e : Event) :
     e ∈ (schedule es t).flatten ↔ e ∈ es ∧ date e ≤ t := by
-  simp only [schedule, groups, groupGo_flatten, List.reverse_nil, List.flatten_nil, List.nil_append,
+  simp only [schedule, groups, gatherGo_flat_mem, groupGo_flatten, List.reverse_nil, List.flatten_nil, List.nil_append,
     (sortE_perm _).mem_iff, List.mem_filter, decide_eq_true_eq]
 
 theorem fo_unc (g : List Event) (h : foG g = true) : gUnc g = true := by

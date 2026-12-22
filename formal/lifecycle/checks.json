@@ -209,7 +209,10 @@
       "estepI_weak",
       "estepI_attributed",
       "witness_iorder",
-      "iordTable"
+      "iordTable",
+      "gatherGo_mem",
+      "gatherGo_map",
+      "gatherGo_flat_mem"
     ],
     "axiom_free": [
       "oneTable0",
@@ -756,7 +759,7 @@
         "file": "src/apply/apply.c",
         "from": "    for (size_t q = 0; ok && fail && q < ncomp; q++) {",
         "to": "    for (size_t q = 0; ok && fail && q < ncomp && 0; q++) {",
-        "theorem": "twoTable2"
+        "theorem": "iordTable"
       },
       {
         "name": "iorder-bound-ignored",
@@ -770,6 +773,13 @@
         "file": "src/apply/apply.c",
         "from": "        ok = add_blk(st->a, x, (ap_blk){AP_B_IORDER, 0, c[0]->id, 0});",
         "to": "        ok = add_blk(st->a, x, (ap_blk){AP_B_CONFLICT, 0, c[0]->id, 0});",
+        "theorem": "iordTable"
+      },
+      {
+        "name": "iorder-gather-dropped",
+        "file": "src/apply/apply.c",
+        "from": "        for (size_t j = w; j < sc.n; j++)\n            if (same_ins(sc.ev[j], sc.ev[i])) {",
+        "to": "        for (size_t j = w; j < sc.n && 0; j++)\n            if (same_ins(sc.ev[j], sc.ev[i])) {",
         "theorem": "iordTable"
       }
     ]

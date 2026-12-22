@@ -2787,6 +2787,11 @@ static bool step_block(ap_state *st, const ap_sched *sc, size_t g0, size_t g1) {
     return ok;
 }
 
+/* Two events of one instruction, date and phase (one group). */
+static bool same_ins(const ap_event *x, const ap_event *y) {
+    return x->group == y->group && ev_date(x) == ev_date(y) && ev_phase(x) == ev_phase(y);
+}
+
 cik_status cik_ap_run(ap_state *st, const ap_event *ev, size_t n, uint32_t date) {
     if (!st || !st->a || (!ev && n))
         return cik_fail(CIK_ERROR_INVALID_ARGUMENT, "apply: run: bad arguments");
@@ -2810,8 +2815,24 @@ cik_status cik_ap_run(ap_state *st, const ap_event *ev, size_t n, uint32_t date)
             }
             sc.ev[q] = &ev[i];
         }
+    /* one instruction is one group per date and phase (A3 Phase 2.3, iorder; the model's
+     * `gatherGo`): its later events join its first, whatever other instructions' events lie
+     * between them in the key order (their carrier positions) */
+    for (size_t i = 0; i < sc.n; i++) {
+        size_t w = i + 1;
+        while (w < sc.n && same_ins(sc.ev[w], sc.ev[i]))
+            w++;
+        for (size_t j = w; j < sc.n; j++)
+            if (same_ins(sc.ev[j], sc.ev[i])) {
+                const ap_event *x = sc.ev[j];
+                for (size_t q = j; q > w; q--)
+                    sc.ev[q] = sc.ev[q - 1];
+                sc.ev[w++] = x;
+            }
+        i = w - 1;
+    }
     for (size_t i = 0; i < sc.n; i++)
-        if (i == 0 || sc.ev[i]->group != sc.ev[i - 1]->group)
+        if (i == 0 || !same_ins(sc.ev[i], sc.ev[i - 1]))
             sc.gstart[sc.ng++] = i;
     sc.gstart[sc.ng] = sc.n;
     bool ok = true;

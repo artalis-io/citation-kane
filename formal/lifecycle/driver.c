@@ -2111,8 +2111,13 @@ static void rep_tables(void) {
  *  12, 13 the shape held (one operation uncertain): nothing applies, in either input order
  *  14     eight changes of (1): 8! orders, more than the bound: refused `order`
  *  15, 16 the shape with a change of 2. § in the same instruction: atomic, so 2. § is
- *         undetermined too; one position, and three */
-#define NIORD 17
+ *         undetermined too; one position, and three
+ *  17     the shape at positions 1 and 3, another instruction's change of 2. § at 2: the
+ *         instruction is one group all the same (its events gathered), so (1) is undetermined
+ *  18     2. § inserted (it exists: refused `exists`) and "I" → "G" in (1) (no occurrence:
+ *         refused `occurrence`, which keeps (1)'s existence): no interaction, but which refusal
+ *         comes first depends on the order, so (1) names the instruction */
+#define NIORD 19
 
 static void iord_txt(L_ev *e, L_addr t, unsigned o0, unsigned o1, unsigned no, unsigned n0,
                      unsigned n1, unsigned nn, int all, unsigned pos) {
@@ -2198,6 +2203,19 @@ static size_t iord_tmpl(unsigned k, L_ev *ev) {
         for (unsigned j = 0; j < 8; j++)
             iord_txt(&ev[n++], A2(1, 1), 2, 0, 1, 1 + j, 0, 1, 0, 1);
         break;
+    case 18:
+        memset(&ev[n], 0, sizeof ev[n]);
+        tmpl(7, &ev[n]);
+        ev[n].target = A1(2);
+        ev[n].lbl = 2;
+        ev[n++].pos = 1;
+        iord_txt(&ev[n++], A2(1, 1), 9, 0, 1, 7, 0, 1, 0, 1);
+        break;
+    case 17:
+        iord_txt(&ev[n++], A2(1, 1), 2, 3, 2, 7, 3, 2, 0, 1);
+        iord_txt(&ev[n++], A1(2), 5, 0, 1, 6, 0, 1, 0, 2);
+        iord_txt(&ev[n++], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, 3);
+        break;
     default:
         iord_txt(&ev[n++], A2(1, 1), 2, 3, 2, 7, 3, 2, 0, 1);
         iord_txt(&ev[n++], A2(1, 1), 2, 0, 1, 7, 0, 1, 0, k == 15 ? 1 : 2);
@@ -2213,7 +2231,7 @@ static size_t iord_tmpl(unsigned k, L_ev *ev) {
         ev[j].eff = 2;
         ev[j].prom = 1;
         ev[j].inst = 1;
-        ev[j].instr = 1;
+        ev[j].instr = k == 17 && j == 1 ? 2 : 1;
     }
     return n;
 }
