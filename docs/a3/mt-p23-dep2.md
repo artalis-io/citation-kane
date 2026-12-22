@@ -13,6 +13,10 @@ What was and was not touched:
   the instrument and the carrier). It covers the act inventory's reading of the held instructions:
   class, skeleton, payload and time.
 
+**Amended the same day (§ 10).** The calibration planning (`cal` amendment 2) found that only two
+strata can qualify. § 10 replaces the calibration and maximum-defensible rows of § 4.3 and § 5
+with replays of those strata alone. The all-strata figures stay, labelled not defensible.
+
 **A determination is not a correctness claim.** Every row marked *counterfactual* below is an engine
 replay with a resolution injected. It is a projection under the stated assumption, not a
 measurement of an implemented mechanism.
@@ -472,3 +476,186 @@ not arithmetic. Each row adds one mechanism to all the rows above it.
 | `route-spec-A.json`, `route-A.json` | mechanisms one at a time, and cumulative |
 | `levels-spec-{A,C}.json`, `levels-{A,C}.json`, `levels-spec-A2.json`, `levels-A2.json` | the decision table; the layout-free maximum |
 | `config-check.log`, `inspected.jsonl` | configuration check; hand inspection |
+
+## 10. Amendment (2026-12-22): only the qualifiable calibration strata
+
+**Input.** The calibration plan:
+- `eval/a3/p23/cal/plan/plan-strata.json`, sha256 2a2fa4a8f4efe78026bfe337977c096685b1f661bf87abc2fe617850e8fa94a7;
+- receipt `docs/a3/mt-p23-cal-amendment-2.md` on `fix/a3-p23-cal` at c354815, signed.
+
+Only two strata can qualify: the Act bodies of **2014-186** (TV/2014/102) and **2022-211**
+(TV/2022/74). They serve 6 roots in each mode:
+- § 101 (1): TV/2014/102 § 11; C ledger:138;
+- § 83 (1), § 113 (1), § 115 (2), § 123 (5), § 295 (1): TV/2022/74; C ledger:295, 301, 303, 308, 329.
+
+All six are layout-*undecided* in the int2 graph. The s99 block rule does not decide any of them;
+each one's gazette replay resolves 0 (`gazette-A.json`). Only the plan's hyphen signal, with
+structural corroboration, could decide them.
+
+### 10.1 Replay (counterfactual; `cal-spec-{A,C}.json`, `cal-{A,C}.json`)
+
+**Method.**
+- The base is the layout-free maximum: A 443 (`levels-A2.json`); C 416.
+- The 6 roots are resolved with W5's two ownership worlds (`leaf`, `closer`), combined one at a
+  time: all `leaf`, each root flipped to `closer` in turn, and all `closer` (8 worlds per mode,
+  all 48 dates).
+- A provision counts only if it is resolved in **every** world. That is what "the stratum decides
+  the boundary, whichever it is" guarantees.
+- The six roots touch disjoint sections, so the one-at-a-time combination stands for the full
+  product. The worlds are flagged as such.
+
+**Harness fix.** The first C attempt failed: `route_worlds.py`'s `encoder()` swapped `sys.argv`
+inside worker threads, a race. The encoder is now built once, before the pool. The A replay was
+re-run with the fixed harness and is identical (`cal-A.pre-fix.json` kept).
+
+**Collateral:** none. Every world has 0 newly undetermined unit-dates and 0 changed determined
+values.
+
+| Mode | Resolved in every world | In some worlds only | Determined |
+| --- | --- | --- | --- |
+| A | **+4**: § 101 (1) j), § 113 (1) c), § 123 (5) c), § 295 (1) i) | § 115 (2) f) (undetermined when § 115 (2) is `closer`) | **447/510** (448 in the favourable world) |
+| C | **+4**: the same | § 115 (2) f), § 118 (4), § 135 (7), § 143 (5), § 146 (1), § 146 (1) b) (all through § 115 (2); undetermined under `closer`) | **420/513** |
+
+**Against the plan's ceilings.**
+- **A:** the plan gives 409–410. The plan's strict 4 include § 115 (2) f) and exclude § 295 (1) i);
+  the replay finds the reverse. Its loose 5 equal the union.
+- **C:** the plan gives 426 (+10). Six of those ten hold only if § 115 (2)'s boundary falls one way,
+  so the robust gain is +4.
+- § 83 (1) stays undetermined in both modes: its other root, TV/2013/252 § 175 (14) (2013-222),
+  cannot qualify.
+
+### 10.2 The decision table, amended
+
+**Mode A (/510):**
+
+| Evidence level | Kind | Engine | Determined | Remaining | Gap to 485 |
+| --- | --- | --- | ---: | ---: | ---: |
+| Current automatic baseline | measured | int2 | 405 | 105 | 80 |
+| After the approved correctness fixes (grp, simul) | pending; no A change expected at the cutoff | int2 for now | 405 | 105 | 80 |
+| All recoveries independent of geometry | counterfactual | int2 | 442 | 68 | 43 |
+| Layout-free maximum (+ § 94 (4), if TV/2021/101 § 10 does not name § 140) | counterfactual | int2 | 443 | 67 | 42 |
+| **Plus qualifying calibration strata** (2014-186, 2022-211; only if both qualify when executed) | counterfactual | int2 | **447** | 63 | **38** |
+| **Maximum defensible reconstruction** | counterfactual | int2 | **447 = 87.6%** | 63 | **38** |
+| *Not defensible:* every layout stratum (the § 4.3 row) | counterfactual | int2 | 480 / 481 | 30 / 29 | 5 / 4 |
+| *Not defensible:* + source hold, + both application refusals | counterfactual / oracle | int2 | 482 / 484 | | |
+
+Until a stratum is executed and qualifies, the defensible figure is 443.
+
+**Mode C (/513, 95% = 488):**
+
+| Evidence level | Kind | Determined | Remaining | Gap to 488 |
+| --- | --- | ---: | ---: | ---: |
+| Current baseline (v3.2 + `--primary`) | measured | 416 | 97 | 72 |
+| After the correctness fixes (grp, simul) | pending; 33 provisions in their scope (ledger:094 18, ledger:091 15) | 416 (≤ 449) | 97 (≥ 64) | 72 (≥ 39) |
+| Geometry-independent | counterfactual | 416 | 97 | 72 |
+| **Plus qualifying calibration strata** | counterfactual | **420** | 93 | **68** |
+| **Maximum defensible** | counterfactual, + the fixes if they release all 33 | **420 (≤ 453 = 88.3%)** | 93 (≥ 60) | 68 (≥ 35) |
+| *Not defensible:* every layout stratum, with the automatic path's words for ledger:187/265 | counterfactual | 451 (≤ 484) | | |
+
+### 10.3 The 38 provisions that were "pending calibration", reclassified
+
+Each provision is listed by the issue whose layout its binding root needs:
+
+| Issue (instrument) | Provisions | Can it ever qualify with material we hold? | Why (plan § B3.3, § B4) |
+| --- | ---: | --- | --- |
+| 2012-080 (TV/2012/86, the Mth.) | 16: § 134 (1) c), d), § 135 (4) e), § 143 (1) c), § 205 (1) b), § 216 (1) c), § 222 (1) c), (2) c), § 227 (3) b), § 262 (3) c), § 276 (1) b), § 279 (1) b), § 294 (1) g) gg), h) hd), § 85 (1) c), § 99 (2) b) | **never** | 73 of 76 pages are Mt.-directed. The issue quotes no other law, so it has no fresh calibration material at all |
+| 2013-103 (TV/2013/103) | 19: § 135 (1) a)–c), (2) a)–n), (3), § 287 (2) b) | **never** | under 59 held-out break items: too little material to meet the registered thresholds |
+| 2015-041 (TV/2015/17) | 1: § 140 (2) | **never** | exposure E4 removes 141 of 146 pages: development has already read the material |
+| 2016-088 (TV/2016/67) | 1: § 104 (2) d) | **not assessed** | the root is new in int2: `struct`'s line evidence exposed it. It is not in W5's graph, so not in the plan |
+| 2018-207 / 2022-088 (TV/2018/116 § 13, TV/2022/5 § 64) | 1: § 298 (5) | **not assessed** | a hyphen join, not an ownership root, so outside the plan's scope |
+
+The § 99 (3)–(3c) layout root is in 2019-210, which also cannot qualify (too few held-out items).
+They are counted as layout-free through the designations narrowing (§ 4.2), which does not need
+the layout.
+
+**Classification: evidence limitation, not source limitation.**
+- **Why not source limitation.**
+  - Every one of these issues is held, complete and verified (`established`, no garbled pages).
+  - Its text and layout are exactly what was published. Nothing is missing, damaged or
+    unverifiable.
+- **What is lacking.** Independent evidence that a layout reading of that issue is correct:
+  - an issue that quotes no other law (2012-080);
+  - an issue with too few unexposed items (2013-103);
+  - an issue whose material development has already read (2015-041).
+- **Why that is evidence limitation.** In each case the available source cannot establish the
+  answer by any qualified method. That is the definition of evidence limitation.
+- **The 2 unassessed provisions** are evidence limitation too, until a plan covers them.
+
+### 10.4 Root counts reconciled
+
+| Graph | Source | A payload roots (decided / undecided) | C payload roots (decided / undecided) | Base roots (A / C) |
+| --- | --- | --- | --- | --- |
+| **W5** | p22int (`dep/stage-{A,C}.json`, `graph.json`); the cal plan uses this graph | **22 / 15** (37) | **19 / 14** (33) | 10 / 4 |
+| **int2, static** | the tracer's roots on the int2 final states (`static-{A,C}.json`) | 21 / 12 (33) | 19 / 12 (31) | 3 / 4 |
+| **int2, full** | static + revealed by the sufficient-set search (`work/stage-{A,C}.json`) | **23 / 15** (38) | **19 / 14** (33) | 4 / 4 |
+
+**Root by root, A.**
+- **20 decided and 12 undecided** are the same roots in both graphs.
+- **W5's other 2 decided** (TV/2012/86 § 85 (12) on § 135 (1) and on § 135 (2)) and **3 undecided**
+  (TV/2014/102 § 11, TV/2021/79 § 12 (1), TV/2013/252 § 175 (14)) are present in int2. There they
+  are revealed by the search, not static: int2's resolved holds put them behind another root.
+  That accounts for 22 / 15.
+- **int2 adds 1 decided root:** TV/2016/67 § 124 on § 104 (2), exposed by line evidence (§ 3).
+- **6 of W5's 10 base roots are gone in int2**, resolved: § 215 (1), § 219 (3), § 294 (1),
+  § 294 (1) g), § 295 (1), § 99 (2).
+
+**Root by root, C.**
+- **18 decided and 12 undecided** are the same roots in both graphs.
+- **W5's ledger:060** (TV/2013/103 § 8 (11) on § 135 (1)) is gone in int2.
+- **int2 adds ledger:156** (TV/2016/67 § 124 on § 104 (2)).
+- **2 undecided** (ledger:138, ledger:133) are revealed in int2, not static.
+- So the C counts agree, 19 / 14, with one root exchanged.
+
+### 10.5 Final residual table at the defensible maximum (A, 447; 63 residual)
+
+| Category | Provisions | Reason |
+| --- | ---: | --- |
+| engineering limitation | 0 | every engineering mechanism is included at 447 |
+| **evidence limitation** | **60** | see the breakdown below |
+| legal interpretation | 2 | § 159 (4) b) (Mth. § 85 (19), `context`), § 165 (4) (TV/2017/197 § 321 b), `absent`): whether each instruction applies as read |
+| source limitation | 1 | § 51 (4): `pre_source`, unverifiable source provenance |
+| **total** | **63** | 447 + 63 = 510 |
+
+The 60 evidence-limitation provisions:
+
+| Provisions | Reason |
+| ---: | --- |
+| 36 | layout-decided, but the issue can never qualify: 16 in 2012-080, 19 in 2013-103, 1 in 2015-041 (§ 10.3) |
+| 2 | layout reading not assessed by any plan: § 104 (2) d), § 298 (5) |
+| 16 | payload disputes neither the layout nor a qualifiable stratum decides: § 22 (2), § 66 (3), § 83 (1), § 101 (1) i), § 115 (2) f), g), § 215 (1) b), § 219 (3) c), § 276 (2) b), § 294 (1) i)–n) and k) ka) |
+| 3 | base disputes (typography): § 2 (2) b), § 146 (3) e), § 83 e) |
+| 3 | § 44/A, (1), (1) a) ab): binding root TV/2021/79 § 12 (1), whose issue 2021-118 cannot qualify; it also needs TV/2013/245 § 71 (1) (engineering) |
+
+**C at 420** (93 residual):
+
+| Category | Provisions |
+| --- | ---: |
+| engineering limitation, pending grp/simul | 33 |
+| evidence limitation: the layout-decided or join-dependent provisions of non-qualifiable or unassessed issues | 35 |
+| evidence limitation: undecided payload and base disputes | 25 |
+| legal interpretation / source limitation | 0 |
+
+### 10.6 Why the defensible maximum falls below 485
+
+**A reaches 447, 38 short.** Every one of the 63 residual provisions is in the table above, and
+none can be recovered defensibly with what we hold:
+- **Even everything not in principle unqualifiable** (the 2 unassessed layout provisions, the 2
+  legal readings, the source hold) gives only **452**.
+- **The 36 provisions of 2012-080, 2013-103 and 2015-041** would need a layout reading those issues
+  can never qualify. 2012-080 has no non-Mt. material; 2013-103 has too few items; 2015-041's
+  material is exposed.
+- **The 22 others** have no layout or text evidence that decides their owner.
+
+**Reaching 485 needs at least 33 of the 36 unqualifiable layout provisions.** That is exactly what
+the lead's framing excludes: a calibration whose generalisation cannot be substantiated.
+
+**C reaches at most 453 (only if grp and simul release all 33 order/grouping provisions), 35 short
+of 488,** for the same reasons.
+
+**Checks for this amendment.**
+- Harness and replays as above.
+- `make -j8 check` and `make lint` were re-run on this commit (§ 7).
+- No engine, tool or other-branch file changed. The cal branch and its data were only read.
+
+**Data added** (`eval/a3/p23/dep2/`): `cal-spec-{A,C}.json`, `cal-{A,C}.json`, `cal-A.pre-fix.json`,
+and `route_worlds.py` with the encoder fix.
