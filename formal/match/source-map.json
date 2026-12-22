@@ -1,6 +1,6 @@
 {
   "scope": "the layout-equivalent occurrence matcher of the reconstruction engine (cik_ap_occ, cik_ap_occ_layout, cik_ap_occ_ok, cik_ap_occ_starts, cik_ap_unwrap, their use by the text operations' precondition and effect, and the context check's comparison cik_ap_ctx_match (the same window relation at the parent text's start and end, A3 Phase 2.3 cgran), in src/apply/apply.c), against Match.lean (A3 Phase 2.3, docs/a3/mt-p23-ws.md).",
   "files": {
-    "src/apply/apply.c": "08c4a24184ef6a97d5b552c1065ab4da77f7d53f852c71c14f6966da980b79b4"
+    "src/apply/apply.c": "d0fa3e3a02c5e4ca41e638ce1e98ebc50ecd02683ae3606d69e6a27dda227507"
   }
 }

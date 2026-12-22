@@ -1363,6 +1363,131 @@ static void test_order(void) {
     reset();
 }
 
+/* ---- the orders of one instruction's operations (A3 Phase 2.3, iorder) -------------------- */
+
+static const char *const IORD_BASE =
+    "1. § (1) A munkavállaló személyhez fűződő joga akkor korlátozható, ha szükséges. A "
+    "személyhez fűződő jog korlátozásáról tájékoztatni kell.\n(2) Második bekezdés.\n"
+    "2. § A munkáltató a személyhez fűződő jogát tiszteli.\n";
+
+static void iord_run(ap_state *st, uint32_t date) {
+    base_split(st, IORD_BASE);
+    ev(AP_OP_COMMENCE, "", NULL, NULL, ACT, 0);
+    if (cik_ap_prepare(st, events, nev) != CIK_OK || cik_ap_run(st, events, nev, date) != CIK_OK) {
+        fprintf(stderr, "run: %s\n", cik_last_error());
+        exit(1);
+    }
+}
+
+/* One instruction's operation: group 500, every one at position 7 unless pos is given. */
+static ap_event *iop(const char *target, const char *old, const char *new_, uint32_t pos) {
+    ap_event *e = ev(AP_OP_REPLACE_TEXT, target, old, new_, 21000101, 1);
+    e->group = 500;
+    e->pos[0] = pos;
+    return e;
+}
+
+/* The § 9 (2) operations (TV/2013/252 § 175 (34) a)) and a change of 2. §, in the order ord. */
+static const char *const IORD_OPS[4][3] = {
+    {"§ 1 (1)", "személyhez fűződő joga", "személyiségi joga"},
+    {"§ 1 (1)", "személyhez fűződő jog", "személyiségi jog"},
+    {"§ 2", "személyhez fűződő jogát", "személyiségi jogát"},
+    {"§ 2", "A munkáltató", "A munkáltató mindenkor"}};
+
+/* A node's report with its blockers by kind, code and the named event's old words (ids follow
+ * the input order, so they are compared by content). */
+static void iord_report(const ap_state *st, char *out, size_t cap) {
+    size_t n = 0;
+    for (size_t i = 0; i < st->n && n < cap; i++) {
+        const ap_node *u = &st->node[i];
+        int w = snprintf(out + n, cap - n, "%u%u%u%u|%.*s|%.*s|", u->det, u->ex, u->wd, u->life,
+                         (int)u->text.n, u->text.p ? u->text.p : "", (int)u->close.n,
+                         u->close.p ? u->close.p : "");
+        n += w > 0 ? (size_t)w : 0;
+        for (uint32_t k = 0; k < u->nblk && n < cap; k++) {
+            const ap_blk *b = &u->blk[k];
+            const ap_event *e = b->ev < nev ? &events[b->ev] : NULL;
+            w = snprintf(out + n, cap - n, "[%u %u %.*s]", b->kind, b->code, e ? (int)e->old.n : 0,
+                         e && e->old.p ? e->old.p : "");
+            n += w > 0 ? (size_t)w : 0;
+        }
+        if (n < cap)
+            out[n++] = '\n';
+    }
+    out[n < cap ? n : cap - 1] = '\0';
+}
+
+static void test_iorder(void) {
+    ap_state st;
+    /* the shape of Mt. § 9 (2): the longer old words first apply both, the shorter first find
+     * "személyhez fűződő jog" twice and are refused; the orders disagree */
+    for (int r = 0; r < 2; r++) {
+        iop("§ 1 (1)", IORD_OPS[r][1], IORD_OPS[r][2], 7);
+        iop("§ 1 (1)", IORD_OPS[1 - r][1], IORD_OPS[1 - r][2], 7);
+        iord_run(&st, 21001231);
+        const ap_node *p = U(&st, "§ 1 (1)");
+        EXPECT(!p->det && !p->wd && p->ex && has_blk(p, AP_B_IORDER, -1) && U(&st, "§ 2")->det,
+               "one instruction, two orders disagreeing (input order %d): (1) undetermined, "
+               "existence kept, typed; 2. § untouched",
+               r);
+        cik_ap_state_free(&st);
+        reset();
+    }
+    /* two changes of (1) that commute: every order agrees, determined */
+    iop("§ 1 (1)", "A munkavállaló", "A dolgozó", 7);
+    iop("§ 1 (1)", "akkor korlátozható", "csak akkor korlátozható", 7);
+    iord_run(&st, 21001231);
+    EXPECT(U(&st, "§ 1 (1)")->det && !has_blk(U(&st, "§ 1 (1)"), AP_B_IORDER, -1) &&
+               text_is(&st, U(&st, "§ 1 (1)"),
+                       "(1) A dolgozó személyhez fűződő joga csak akkor korlátozható, ha "
+                       "szükséges. A személyhez fűződő jog korlátozásáról tájékoztatni kell.\n"),
+           "one instruction, commuting changes: a consensus, determined");
+    cik_ap_state_free(&st);
+    reset();
+    /* the shape and a change of 2. § in one instruction: atomic, so 2. § is uncertain too */
+    iop("§ 1 (1)", IORD_OPS[0][1], IORD_OPS[0][2], 7);
+    iop("§ 1 (1)", IORD_OPS[1][1], IORD_OPS[1][2], 7);
+    iop("§ 2", IORD_OPS[2][1], IORD_OPS[2][2], 7);
+    iord_run(&st, 21001231);
+    EXPECT(!U(&st, "§ 1 (1)")->det && !U(&st, "§ 2")->det &&
+               has_blk(U(&st, "§ 2"), AP_B_IORDER, -1),
+           "one atomic instruction: the refusing order reaches every target");
+    cik_ap_state_free(&st);
+    reset();
+    /* eight changes of one paragraph: 8! orders, more than the bound: refused, fail closed */
+    static const char *const w8[8] = {"A", "B", "C", "D", "E", "F", "G", "H"};
+    for (int k = 0; k < 8; k++)
+        iop("§ 1 (1)", "munkavállaló", w8[k], 7);
+    iord_run(&st, 21001231);
+    EXPECT(!U(&st, "§ 1 (1)")->det && !U(&st, "§ 1 (1)")->ex &&
+               has_blk(U(&st, "§ 1 (1)"), AP_B_REFUSED, AP_R_ORDER),
+           "above the bound: refused `order`, nothing determined");
+    cik_ap_state_free(&st);
+    reset();
+    /* the input order is no evidence: every permutation of the input of four operations (the
+     * shape, two changes of 2. §; all at one position, or each at its own) reports the same */
+    static const int perm4[24][4] = {
+        {0, 1, 2, 3}, {0, 1, 3, 2}, {0, 2, 1, 3}, {0, 2, 3, 1}, {0, 3, 1, 2}, {0, 3, 2, 1},
+        {1, 0, 2, 3}, {1, 0, 3, 2}, {1, 2, 0, 3}, {1, 2, 3, 0}, {1, 3, 0, 2}, {1, 3, 2, 0},
+        {2, 0, 1, 3}, {2, 0, 3, 1}, {2, 1, 0, 3}, {2, 1, 3, 0}, {2, 3, 0, 1}, {2, 3, 1, 0},
+        {3, 0, 1, 2}, {3, 0, 2, 1}, {3, 1, 0, 2}, {3, 1, 2, 0}, {3, 2, 0, 1}, {3, 2, 1, 0}};
+    static char first[8192], now[8192];
+    for (int tie = 0; tie < 2; tie++)
+        for (int q = 0; q < 24; q++) {
+            for (int j = 0; j < 4; j++) {
+                int o = perm4[q][j];
+                iop(IORD_OPS[o][0], IORD_OPS[o][1], IORD_OPS[o][2], tie ? 7u : (uint32_t)(10 + o));
+            }
+            iord_run(&st, 21001231);
+            iord_report(&st, q ? now : first, sizeof first);
+            if (q)
+                EXPECT(!strcmp(first, now), "input order %d (positions %s): the same report", q,
+                       tie ? "tied" : "distinct");
+            cik_ap_state_free(&st);
+            reset();
+        }
+}
+
 /* ---- payload boundaries: unit starts and references (design § 10) ------------------------ */
 
 static ap_bounds BD;
@@ -2470,6 +2595,7 @@ int main(void) {
     test_types();
     test_conflict();
     test_order();
+    test_iorder();
     test_payload_bounds();
     test_compound();
     test_payload_lines();

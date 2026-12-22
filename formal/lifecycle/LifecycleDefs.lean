@@ -161,7 +161,7 @@ inductive Op where
 deriving DecidableEq, Repr
 
 inductive Refusal where
-  | absent | exists_ | occurrence | label | state | anchor | uncertainInput | scope | membership
+  | absent | exists_ | occurrence | label | state | anchor | uncertainInput | scope | membership | order
 deriving DecidableEq, Repr
 
 /-- A unit-level end of a container whose membership is not established for
@@ -243,16 +243,33 @@ def sortE : List Event → List Event
   | [] => []
   | e :: es => insE e (sortE es)
 
-/-- Consecutive events of one instruction form one atomic group. -/
+/-- Two events of one instruction, date and phase. -/
+def sameE (f e : Event) : Bool := f.instr == e.instr && date f == date e && phase f == phase e
+
+/-- Consecutive events of one instruction (date and phase) form one atomic group. -/
 def groupGo : List Event → List (List Event) → List (List Event)
   | [], acc => acc.reverse
   | e :: es, [] => groupGo es [[e]]
   | e :: es, g :: acc =>
     match g with
-    | f :: _ => if f.instr == e.instr then groupGo es ((g ++ [e]) :: acc) else groupGo es ([e] :: g :: acc)
+    | f :: _ => if sameE f e then groupGo es ((g ++ [e]) :: acc) else groupGo es ([e] :: g :: acc)
     | [] => groupGo es ([e] :: acc)
 
-def groups (es : List Event) : List (List Event) := groupGo es []
+/-- Two runs of one instruction, date and phase. -/
+def sameG (g h : List Event) : Bool :=
+  match g, h with
+  | f :: _, e :: _ => sameE f e
+  | _, _ => false
+
+/-- One instruction is one group per date and phase (A3 Phase 2.3, iorder): its
+later runs join its first, whatever other instructions' events lie between
+them in the order key (their carrier positions). -/
+def gatherGo : Nat → List (List Event) → List (List Event)
+  | 0, l => l
+  | _ + 1, [] => []
+  | n + 1, g :: gs => (g ++ (gs.filter (sameG g)).flatten) :: gatherGo n (gs.filter (fun h => !sameG g h))
+
+def groups (es : List Event) : List (List Event) := gatherGo (groupGo es []).length (groupGo es [])
 
 /-! ## Preconditions (design § 4) -/
 
@@ -388,6 +405,7 @@ inductive Blk where
   | input (ev : Nat)
   | conflict (ev : Nat)
   | owner (top : Addr) (n : Nat)  -- a possible owner of disputed words: the chain's outermost, its size
+  | iorder (ev : Nat)  -- orders of one instruction's operations disagree (A3 Phase 2.3): its first event
 deriving DecidableEq, Repr
 
 def isOwnerB : Blk → Bool
@@ -619,8 +637,6 @@ def estepG (U : List Addr) (d : Nat) (E : Eng) (g : List Event) : Eng :=
     | .refused ev r => markK E (targets g) (refKeep g r) [.refused ev r] d
     | .input ev => markU E (targets g) [.input ev] d
 
-def stepN (U : List Addr) (d : Nat) (E : Eng) (g : List Event) : Eng := norm U (estepG U d E g)
-
 /-! ## Same-date conflicts (design § 3) -/
 
 def gDate (g : List Event) : Nat := match g with | e :: _ => date e | [] => 0
@@ -637,6 +653,172 @@ target of the other (a group changes nothing outside its targets' subtrees,
 def interact (U : List Addr) (g h : List Event) : Bool :=
   (targets g).any (fun t => (touch U h).any (isPre t)) ||
   (targets h).any (fun t => (touch U g).any (isPre t))
+
+/-- `x` inserted at every place of a list (first in front). -/
+def insAll {α : Type} (x : α) : List α → List (List α)
+  | [] => [[x]]
+  | y :: ys => (x :: y :: ys) :: (insAll x ys).map (y :: ·)
+
+/-- Every order of a list (the list itself first). -/
+def perms {α : Type} : List α → List (List α)
+  | [] => [[]]
+  | x :: xs => (perms xs).flatMap (insAll x)
+
+/-- Two reports with one determination and value. -/
+def sameAU (x y : AU) : Bool := x.det == y.det && x.ex == y.ex && x.wd == y.wd && x.v == y.v
+
+/-- An order's unit `r` against the canonical unit `x`: its determined value,
+its determined lifecycle and title, its determined wording. -/
+def disD (r x : AU) : Bool := x.det && !(r.det && r.v == x.v)
+def disX (r x : AU) : Bool := x.ex && !(r.ex && r.v.life == x.v.life && r.v.title == x.v.title)
+def disW (r x : AU) : Bool :=
+  x.wd && !(r.wd && r.v.text == x.v.text && r.v.title == x.v.title && live r.v.life == live x.v.life)
+
+/-! ## The orders of one instruction's operations (A3 Phase 2.3, iorder)
+
+The operations of one instruction carry no execution order of their own. The
+engine applies them in turn, each to the text the earlier ones left (a text
+operation checks its occurrences there), so the order can matter; but an
+amending provision takes effect at one time and its text lists its changes
+without sequencing them, so neither the textual position nor the input order
+is evidence of an order. Every order of the operations is admissible (`perms`).
+The engine applies one representative, the canonical order (`icanon`: by
+position, then content, `ekey`; never the input index), and keeps a unit's
+value, lifecycle and wording determined only when every order gives the same
+(`mergeI`); any disagreement adds the blocker `iorder` naming the instruction
+(its canonical first event). When the orders of the interaction components
+(`iInt`) number more than `IMAX`, the admissible set is not established and
+the instruction is refused (`order`, fail closed). A held instruction applies
+nothing; an instruction of one operation has one order. -/
+
+/-- The C's operation numbers (src/apply/apply.h, the driver's mapping). -/
+def opc : Op → Nat
+  | .reenact .. => 0 | .insert .. => 1 | .replaceText .. => 2 | .repealText .. => 3
+  | .replaceTitle _ => 4 | .repeal => 5 | .annul => 6 | .commence _ => 7 | .annulText .. => 8
+  | .unitWithOld an _ => if an then 6 else 5
+  | .unplacedEnd an => if an then 6 else 5
+
+def aK (a : Addr) : List Nat := a.length :: a.flatMap (fun p => [p.1, p.2])
+def lK (l : List Nat) : List Nat := l.length :: l
+
+def oldOf : Op → List Nat
+  | .replaceText o _ _ => o | .repealText o _ => o | .annulText o _ => o | .unitWithOld _ o => o
+  | _ => []
+
+def newOf : Op → List Nat
+  | .replaceText _ n _ => n | .replaceTitle n => n
+  | _ => []
+
+def allOf : Op → Nat
+  | .replaceText _ _ a => if a then 1 else 0
+  | .repealText _ a => if a then 1 else 0
+  | .annulText _ a => if a then 1 else 0
+  | _ => 0
+
+def peK (p : PE) : List Nat :=
+  aK p.rel ++ lK p.text ++ (match p.title with | none => [0] | some t => 1 :: lK t)
+
+def payK : Op → List Nat
+  | .reenact _ pay => pay.length :: pay.flatMap peK
+  | .insert _ pay _ => pay.length :: pay.flatMap peK
+  | _ => [0]
+
+def ancK : Op → List Nat
+  | .insert _ _ (some x) => 1 :: aK x
+  | _ => [0]
+
+/-- The content key of an operation (the C's `iop_cmp`): position, type, target
+(from, range, to), old words, new words, all, payload units, anchor, a
+commencement's exceptions; every list prefixed by its length. -/
+def ekey (e : Event) : List Nat :=
+  [e.pos, opc e.op, 1] ++ aK e.target ++ [0] ++ aK e.target ++ lK (oldOf e.op) ++ lK (newOf e.op) ++
+    [allOf e.op] ++ payK e.op ++ ancK e.op ++ ((exOf e.op).length :: (exOf e.op).flatMap aK)
+
+/-- The operations of a group: consecutive events with one id are one
+operation of the C (the model's expansion of a container end into copies,
+`trEv`). -/
+def glueStep (e : Event) : List (List Event) → List (List Event)
+  | (f :: fs) :: bs => if e.id == f.id then (e :: f :: fs) :: bs else [e] :: (f :: fs) :: bs
+  | bs => [e] :: bs
+
+def glue (g : List Event) : List (List Event) := g.foldr glueStep []
+
+def bkey (b : List Event) : List Nat := match b with | e :: _ => ekey e | [] => []
+
+/-- Insertion of an operation by its content key, stable. -/
+def insB (b : List Event) : List (List Event) → List (List Event)
+  | [] => [b]
+  | x :: xs => if lexLe (bkey b) (bkey x) then b :: x :: xs else x :: insB b xs
+
+def sortB : List (List Event) → List (List Event)
+  | [] => []
+  | b :: bs => insB b (sortB bs)
+
+/-- The canonical order of an instruction's operations. -/
+def icanon (g : List Event) : List Event := (sortB (glue g)).flatten
+
+/-- A title change and an operation strictly inside its target commute (the
+title change alters the title only; the C's `title_apart`). -/
+def titleApart (e f : Event) : Bool :=
+  (match e.op with | .replaceTitle _ => true | _ => false) &&
+    isPre e.target f.target && f.target != e.target &&
+    (match f.op with | .insert _ _ (some x) => isPre e.target x && x != e.target | _ => true)
+
+/-- Two operations interact (the block's relation on single operations, but for
+a title change and an operation strictly inside its target). -/
+def iInt (U : List Addr) (e f : Event) : Bool := interact U [e] [f] && !titleApart e f && !titleApart f e
+
+def iStep (U : List Addr) (g : List Event) (s : List Nat) : List Nat :=
+  (List.range g.length).filter (fun j => s.contains j || s.any (fun i =>
+    match g[i]?, g[j]? with
+    | some x, some y => iInt U x y
+    | _, _ => false))
+
+def iReach (U : List Addr) (g : List Event) : Nat → List Nat → List Nat
+  | 0, s => s
+  | n + 1, s => iReach U g n (iStep U g s)
+
+/-- The sizes of the interaction components, each counted at its first operation. -/
+def iComps (U : List Addr) (g : List Event) : List Nat :=
+  (List.range g.length).filterMap (fun i =>
+    let c := iReach U g g.length [i]
+    if c.head? == some i then some c.length else none)
+
+def fact : Nat → Nat
+  | 0 => 1
+  | n + 1 => (n + 1) * fact n
+
+/-- The orders the engine enumerates: the product of its components' orders. -/
+def iOrders (U : List Addr) (g : List Event) : Nat := (iComps U g).foldl (fun p m => p * fact m) 1
+
+/-- The bound (the C's AP_IORDER_MAX, 7!). -/
+def IMAX : Nat := 5040
+
+def iBig (U : List Addr) (g : List Event) : Bool := decide (IMAX < iOrders U g)
+
+/-- The consensus of the orders `rs` of one instruction on its canonical run
+`C`: as `mergeU`, the disagreeing units naming the instruction (`n`). -/
+def mergeI (rs : List Eng) (C : Eng) (n : Nat) (d : Nat) : Eng :=
+  { C with u := fun a =>
+      let x := C.u a
+      if rs.any (fun r => !sameAU (r.u a) x) then
+        { x with det := x.det && !rs.any (fun r => disD (r.u a) x),
+                 ex := x.ex && !rs.any (fun r => disX (r.u a) x),
+                 wd := x.wd && !rs.any (fun r => disW (r.u a) x),
+                 blk := addB x.blk (.iorder n),
+                 since := if x.det && rs.any (fun r => disD (r.u a) x) then d else x.since }
+      else x }
+
+/-- One instruction: held, refused above the bound, or its canonical order with
+the consensus of every order. -/
+def estepI (U : List Addr) (d : Nat) (E : Eng) (g : List Event) : Eng :=
+  if g.length ≤ 1 then estepG U d E g
+  else if gUnc g then estepG U d E (icanon g)
+  else if iBig U g then markU E (targets g) [.refused (gId (icanon g)) .order] d
+  else mergeI ((perms g).map (estepG U d E)) (estepG U d E (icanon g)) (gId (icanon g)) d
+
+def stepN (U : List Addr) (d : Nat) (E : Eng) (g : List Event) : Eng := norm U (estepI U d E g)
+
 
 /-- The engine's commutation check: in both orders every unit of either
 subtree in the universe is determined, with the same value. -/
@@ -685,16 +867,6 @@ def resp : List (List Event) → Bool
   | [] => true
   | g :: gs => gs.all (fun h => !req g h) && resp gs
 
-/-- `x` inserted at every place of a list (first in front). -/
-def insAll {α : Type} (x : α) : List α → List (List α)
-  | [] => [[x]]
-  | y :: ys => (x :: y :: ys) :: (insAll x ys).map (y :: ·)
-
-/-- Every order of a list (the list itself first). -/
-def perms {α : Type} : List α → List (List α)
-  | [] => [[]]
-  | x :: xs => (perms xs).flatMap (insAll x)
-
 /-- The admissible orders of a block. -/
 def adm (b : List (List Event)) : List (List (List Event)) :=
   if ((perms b).filter resp).isEmpty then perms b else (perms b).filter resp
@@ -719,16 +891,6 @@ def canon (b : List (List Event)) : List (List Event) :=
 
 /-- A block's groups in one order, from `E`. -/
 def runB (U : List Addr) (d : Nat) (E : Eng) (o : List (List Event)) : Eng := o.foldl (stepN U d) E
-
-/-- Two reports with one determination and value. -/
-def sameAU (x y : AU) : Bool := x.det == y.det && x.ex == y.ex && x.wd == y.wd && x.v == y.v
-
-/-- An order's unit `r` against the canonical unit `x`: its determined value,
-its determined lifecycle and title, its determined wording. -/
-def disD (r x : AU) : Bool := x.det && !(r.det && r.v == x.v)
-def disX (r x : AU) : Bool := x.ex && !(r.ex && r.v.life == x.v.life && r.v.title == x.v.title)
-def disW (r x : AU) : Bool :=
-  x.wd && !(r.wd && r.v.text == x.v.text && r.v.title == x.v.title && live r.v.life == live x.v.life)
 
 /-- The blockers of a unit admissible orders differ on: the groups whose
 targets cover it (all of the block's when none does), in the applied order. -/
@@ -1126,7 +1288,7 @@ def lifeN' (l : Life) : Nat := lifeN l
 
 def refN : Refusal → Nat
   | .absent => 0 | .exists_ => 1 | .occurrence => 2 | .label => 3 | .state => 4 | .anchor => 5
-  | .uncertainInput => 6 | .scope => 8 | .membership => 11
+  | .uncertainInput => 6 | .scope => 8 | .membership => 11 | .order => 12
 
 def blkN : Blk → List Nat
   | .held e => [0, e, 0]
@@ -1135,6 +1297,7 @@ def blkN : Blk → List Nat
   | .input e => [3, e, 0]
   | .conflict e => [4, e, 0]
   | .owner t n => [5, n, t.length] ++ t.flatMap (fun p => [p.1, p.2])
+  | .iorder e => [6, e, 0]
 
 def encOpt : Option (List Nat) → List Nat
   | none => [0]

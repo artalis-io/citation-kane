@@ -49,7 +49,20 @@ the reference semantics of the experimental reconstruction engine
     presented never changes what it determines nor a determined value), and
     `uncertainty_sound` over every admissible order of every block
     (`Completes`, `mergeU_sound`);
-  - `atomic_union`: the applied events are a union of whole instructions;
+  - the orders of one instruction's operations (A3 Phase 2.3, iorder): no
+    textual position or input order fixes one; `estepI` applies the canonical
+    order (`icanon`, by content) and keeps a unit determined only when every
+    order of the operations agrees (`mergeI`). `iorder_consensus` (determined
+    exactly when every order determines it with one value), `iorder_sound` (a
+    determined value is the value of every order), `iorder_uncertain` (two
+    orders that disagree leave it undetermined), `iorder_typed` (the blocker
+    `iorder` names the instruction), `iorder_refused` (above `IMAX` orders the
+    instruction is refused `order`, fail closed), `iorder_input_free`
+    (presenting the operations in another order changes nothing determined),
+    `estepI_sound` (every concrete step, `AllowedI`, applies them in any
+    order), `witness_iorder` (the Mt. § 9 (2) shape);
+  - `atomic_union`: the applied events are a union of whole instructions,
+    each in some order of its operations;
   - `precondition_exact`: an instruction is applied only when every
     precondition holds in the state just before its operation, refused
     exactly when one fails (`refusal_named`: with its code);
@@ -150,7 +163,12 @@ the reference semantics of the experimental reconstruction engine
   instrument; `ordTable1`: from two instruments with the precedence "the
   second follows the first" against the order key; `ordTable2`: triples of
   four templates with no precedence, one precedence, and a contradictory
-  one), 285 typed rows
+  one), 19 rows of one instruction's operations (`iordTable`: the Mt. § 9 (2)
+  shape in both input orders and at two positions, a consensus, a chain, a
+  common refusal, the product of two components, an insertion and a change
+  inside it, no interaction, a held instruction, the bound, an atomic third
+  operation, an instruction interleaved by another's position, two refusals whose
+  order decides what is kept), 285 typed rows
   (`typTable0`: every pair of 15 templates, the first held with a
   content-only doubt; `typTable1`: two content-only holds, a resolution, a
   third hold and a second resolution, read on two dates), 840 over the
@@ -802,12 +820,35 @@ theorem ordTable2 :
     ((ordRows2.drop 184).take 8).all checkRow = true :=
   ⟨C0.ordTable2, C1.ordTable2, C2.ordTable2, C3.ordTable2, C4.ordTable2, C5.ordTable2, C6.ordTable2, C7.ordTable2, C8.ordTable2, C9.ordTable2, C10.ordTable2, C11.ordTable2, C12.ordTable2, C13.ordTable2, C14.ordTable2, C15.ordTable2, C16.ordTable2, C17.ordTable2, C18.ordTable2, C19.ordTable2, C20.ordTable2, C21.ordTable2, C22.ordTable2, C23.ordTable2⟩
 
+/-! ### The orders of one instruction's operations (A3 Phase 2.3, iorder) -/
+
+namespace C0
+theorem iordTable : ((iordRows.drop 0).take 6).all checkRow = true := by decide
+end C0
+
+namespace C1
+theorem iordTable : ((iordRows.drop 6).take 6).all checkRow = true := by decide
+end C1
+
+namespace C2
+theorem iordTable : ((iordRows.drop 12).take 6).all checkRow = true := by decide
+end C2
+
+namespace C3
+theorem iordTable : ((iordRows.drop 18).take 6).all checkRow = true := by decide
+end C3
+
+theorem iordTable :
+    ((iordRows.drop 0).take 6).all checkRow = true ∧ ((iordRows.drop 6).take 6).all checkRow = true ∧
+    ((iordRows.drop 12).take 6).all checkRow = true ∧ ((iordRows.drop 18).take 6).all checkRow = true :=
+  ⟨C0.iordTable, C1.iordTable, C2.iordTable, C3.iordTable⟩
+
 theorem coverage : oneRows0.length = 125 ∧ oneRows1.length = 125 ∧ twoRows0.length = 225 ∧
     twoRows1.length = 225 ∧ twoRows2.length = 225 ∧ twoRows3.length = 225 ∧
     twoRows4.length = 225 ∧ typRows0.length = 225 ∧ typRows1.length = 60 ∧
     ownRows0.length = 360 ∧ ownRows1.length = 360 ∧ ownRows2.length = 120 ∧ memRows0.length = 21 ∧
     comRows0.length = 480 ∧ memRows1.length = 24 ∧ ordRows0.length = 225 ∧ ordRows1.length = 225 ∧
-    ordRows2.length = 192 := by decide
+    ordRows2.length = 192 ∧ iordRows.length = 19 := by decide
 
 theorem isPre_refl (a : Addr) : isPre a a = true := by
   induction a with
@@ -1650,6 +1691,11 @@ def Allowed (U : List Addr) (E : Eng) (g : List Event) (c c' : St) : Prop :=
           (∀ a, keepG g a = true → XEq (c' a) (cp a)))
      else ∃ g', GRes g g' ∧ c' = cstepG U cp g')
 
+/-- The concrete steps of one instruction (A3 Phase 2.3, iorder): its operations
+in any order (no textual position or input order fixes one), each as above. -/
+def AllowedI (U : List Addr) (E : Eng) (g : List Event) (c c' : St) : Prop :=
+  ∃ o : List Event, o.Perm g ∧ Allowed U E o c c'
+
 /-! ### Units whose lifecycle and title a step keeps -/
 
 theorem eff_text_x (s : St) (e : Event) (a : Addr) (h : wordOp e.op = true) : XEq (effOp s e a) (s a) := by
@@ -1868,7 +1914,7 @@ theorem estepG_sound (U : List Addr) d (E : Eng) (g : List Event) (c c' : St) (h
 inductive Steps (U : List Addr) (d : Nat) : Eng → List (List Event) → St → St → Prop
   | nil (E : Eng) (c : St) : Steps U d E [] c c
   | cons (E : Eng) (g : List Event) (gs : List (List Event)) (c c1 c2 : St) :
-      Allowed U E g c c1 → Steps U d (stepN U d E g) gs c1 c2 → Steps U d E (g :: gs) c c2
+      AllowedI U E g c c1 → Steps U d (stepN U d E g) gs c1 c2 → Steps U d E (g :: gs) c c2
 
 /-! ### The admissible orders of a block (A3 Phase 2.3) -/
 
@@ -2121,6 +2167,373 @@ theorem norm_RW (U : List Addr) (E : Eng) (c : St) : RW (norm U E) c ↔ RW E c 
 theorem norm_InvW (U : List Addr) (E : Eng) : InvW (norm U E) ↔ InvW E := by
   simp only [InvW, norm_u, norm_sticky, norm_fcov]
 
+/-! ### The orders of one instruction's operations (A3 Phase 2.3, iorder)
+
+`estepI` applies an instruction's operations in the canonical order and keeps
+a unit determined only when every order of them agrees (`mergeI`); a concrete
+step (`AllowedI`) applies them in any order. Permutation invariance of the
+group predicates, the canonical order, the consensus and its soundness. -/
+
+theorem iany_perm {α : Type} {l l' : List α} (h : l.Perm l') (p : α → Bool) : l.any p = l'.any p := by
+  rw [Bool.eq_iff_iff]; simp only [List.any_eq_true]
+  exact ⟨fun ⟨x, hx, hp⟩ => ⟨x, h.mem_iff.1 hx, hp⟩, fun ⟨x, hx, hp⟩ => ⟨x, h.mem_iff.2 hx, hp⟩⟩
+
+theorem iall_perm {α : Type} {l l' : List α} (h : l.Perm l') (p : α → Bool) : l.all p = l'.all p := by
+  rw [Bool.eq_iff_iff]; simp only [List.all_eq_true]
+  exact ⟨fun hx x hm => hx x (h.mem_iff.2 hm), fun hx x hm => hx x (h.mem_iff.1 hm)⟩
+
+theorem icov_perm {g g' : List Event} (h : g.Perm g') (a : Addr) :
+    covers (targets g) a = covers (targets g') a := iany_perm (h.map _) _
+
+theorem gUnc_perm {g g' : List Event} (h : g.Perm g') : gUnc g = gUnc g' := iany_perm h _
+
+theorem foG_perm {g g' : List Event} (h : g.Perm g') : foG g = foG g' := by
+  have he : g.isEmpty = g'.isEmpty := by
+    have hl := h.length_eq
+    cases g <;> cases g' <;> simp_all
+  simp only [foG, he, iall_perm h]
+
+theorem fScope_perm {g g' : List Event} (h : g.Perm g') (a : Addr) : fScope g a = fScope g' a :=
+  iany_perm h _
+
+theorem keepG_perm {g g' : List Event} (h : g.Perm g') (a : Addr) : keepG g a = keepG g' a := by
+  simp only [keepG]; rw [iall_perm h, iall_perm h]
+
+/-- An uncertain group's concrete steps do not depend on its order. -/
+theorem Allowed_perm (U : List Addr) (E : Eng) {g g' : List Event} (c c' : St) (hu : gUnc g = true)
+    (h : g.Perm g') (hA : Allowed U E g c c') : Allowed U E g' c c' := by
+  obtain ⟨cp, h1, h2, h3⟩ := hA
+  refine ⟨cp, h1, h2, ?_⟩
+  have hu' : gUnc g' = true := by rw [← gUnc_perm h]; exact hu
+  rw [hu] at h3; rw [hu', ← foG_perm h]
+  simp only [ite_true] at h3 ⊢
+  cases hf : foG g with
+  | true =>
+    simp only [hf, ite_true] at h3 ⊢
+    exact ⟨fun a ha => h3.1 a (by rw [fScope_perm h]; exact ha), h3.2⟩
+  | false =>
+    simp only [hf, Bool.false_eq_true, ite_false] at h3 ⊢
+    exact ⟨fun a ha => h3.1 a (by rw [icov_perm h]; exact ha),
+      fun a ha => h3.2 a (by rw [keepG_perm h]; exact ha)⟩
+
+theorem glueStep_flat (e : Event) (bs : List (List Event)) : (glueStep e bs).flatten = e :: bs.flatten := by
+  unfold glueStep
+  split
+  · split <;> simp
+  · simp
+
+theorem glue_flat : ∀ g : List Event, (glue g).flatten = g
+  | [] => rfl
+  | e :: es => by
+    show (glueStep e (glue es)).flatten = e :: es
+    rw [glueStep_flat, glue_flat es]
+
+theorem insB_flat (b : List Event) : ∀ l : List (List Event), ((insB b l).flatten).Perm (b ++ l.flatten)
+  | [] => by simp [insB]
+  | x :: xs => by
+    simp only [insB]
+    split
+    · simp only [List.flatten_cons]; exact List.Perm.refl _
+    · simp only [List.flatten_cons]
+      have h2 : (x ++ (b ++ xs.flatten)).Perm (b ++ (x ++ xs.flatten)) := by
+        rw [← List.append_assoc, ← List.append_assoc]
+        exact List.perm_append_comm.append_right _
+      exact ((insB_flat b xs).append_left x).trans h2
+
+theorem sortB_flat : ∀ l : List (List Event), ((sortB l).flatten).Perm l.flatten
+  | [] => List.Perm.refl _
+  | b :: bs => by
+    simp only [sortB, List.flatten_cons]
+    exact (insB_flat b (sortB bs)).trans ((sortB_flat bs).append_left b)
+
+/-- The canonical order is an order of the instruction's operations. -/
+theorem icanon_perm (g : List Event) : (icanon g).Perm g := by
+  have h := sortB_flat (glue g)
+  rw [glue_flat] at h
+  exact h
+
+theorem icanon_mem (g : List Event) : icanon g ∈ perms g := (perms_mem g _).2 (icanon_perm g)
+
+theorem perm_short {o g : List Event} (h : o.Perm g) (hl : g.length ≤ 1) : o = g := by
+  rcases g with _ | ⟨x, _ | ⟨y, ys⟩⟩
+  · exact List.Perm.eq_nil h
+  · exact List.perm_singleton.1 h
+  · simp at hl
+
+theorem mergeI_v (rs : List Eng) (C : Eng) n d (a : Addr) : ((mergeI rs C n d).u a).v = (C.u a).v := by
+  simp only [mergeI]; split <;> rfl
+
+theorem mergeI_sticky (rs : List Eng) (C : Eng) n d : (mergeI rs C n d).sticky = C.sticky := rfl
+theorem mergeI_fsticky (rs : List Eng) (C : Eng) n d : (mergeI rs C n d).fsticky = C.fsticky := rfl
+theorem mergeI_applied (rs : List Eng) (C : Eng) n d : (mergeI rs C n d).applied = C.applied := rfl
+theorem mergeI_fcov (rs : List Eng) (C : Eng) n d a : fcov (mergeI rs C n d) a = fcov C a := rfl
+
+theorem mergeI_det (rs : List Eng) (C : Eng) n d (a : Addr) :
+    ((mergeI rs C n d).u a).det = ((C.u a).det && !rs.any (fun r => disD (r.u a) (C.u a))) := by
+  simp only [mergeI]
+  split
+  · rfl
+  · rename_i h
+    simp only [List.any_eq_true, Bool.not_eq_true', not_exists, not_and, Bool.not_eq_false] at h
+    have : rs.any (fun r => disD (r.u a) (C.u a)) = false := by
+      rw [List.any_eq_false]
+      intro r hr
+      obtain ⟨h1, -, -, h4⟩ := sameAU_eq (h r hr)
+      simp [disD, h1, h4]
+    simp [this]
+
+theorem mergeI_ex (rs : List Eng) (C : Eng) n d (a : Addr) :
+    ((mergeI rs C n d).u a).ex = ((C.u a).ex && !rs.any (fun r => disX (r.u a) (C.u a))) := by
+  simp only [mergeI]
+  split
+  · rfl
+  · rename_i h
+    simp only [List.any_eq_true, Bool.not_eq_true', not_exists, not_and, Bool.not_eq_false] at h
+    have : rs.any (fun r => disX (r.u a) (C.u a)) = false := by
+      rw [List.any_eq_false]
+      intro r hr
+      obtain ⟨-, h2, -, h4⟩ := sameAU_eq (h r hr)
+      simp [disX, h2, h4]
+    simp [this]
+
+theorem mergeI_wd (rs : List Eng) (C : Eng) n d (a : Addr) :
+    ((mergeI rs C n d).u a).wd = ((C.u a).wd && !rs.any (fun r => disW (r.u a) (C.u a))) := by
+  simp only [mergeI]
+  split
+  · rfl
+  · rename_i h
+    simp only [List.any_eq_true, Bool.not_eq_true', not_exists, not_and, Bool.not_eq_false] at h
+    have : rs.any (fun r => disW (r.u a) (C.u a)) = false := by
+      rw [List.any_eq_false]
+      intro r hr
+      obtain ⟨-, -, h3, h4⟩ := sameAU_eq (h r hr)
+      simp [disW, h3, h4]
+    simp [this]
+
+theorem mergeI_hist (rs : List Eng) (C : Eng) n d (a : Addr) : ((mergeI rs C n d).u a).hist = (C.u a).hist := by
+  simp only [mergeI]; split <;> rfl
+
+/-- A unit every order leaves as the canonical one is the canonical one. -/
+theorem mergeI_same (rs : List Eng) (C : Eng) n d (a : Addr) (h : ∀ r ∈ rs, r.u a = C.u a) :
+    (mergeI rs C n d).u a = C.u a := by
+  have hn : rs.any (fun r => !sameAU (r.u a) (C.u a)) = false := by
+    rw [List.any_eq_false]; intro r hr; rw [h r hr]; simp [sameAU]
+  simp only [mergeI, hn, Bool.false_eq_true, ite_false]
+
+theorem mergeI_det_iff (rs : List Eng) (C : Eng) n d (a : Addr) :
+    ((mergeI rs C n d).u a).det = true ↔
+      (C.u a).det = true ∧ ∀ r ∈ rs, (r.u a).det = true ∧ (r.u a).v = (C.u a).v := by
+  rw [mergeI_det]
+  simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false]
+  constructor
+  · intro ⟨h1, h2⟩
+    refine ⟨h1, fun r hr => ?_⟩
+    have := h2 r hr
+    simp only [disD, h1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true,
+      beq_iff_eq] at this
+    exact this
+  · intro ⟨h1, h2⟩
+    refine ⟨h1, fun r hr => ?_⟩
+    obtain ⟨h3, h4⟩ := h2 r hr
+    simp [disD, h1, h3, h4]
+
+theorem mergeI_ex_iff (rs : List Eng) (C : Eng) n d (a : Addr) :
+    ((mergeI rs C n d).u a).ex = true ↔
+      (C.u a).ex = true ∧ ∀ r ∈ rs, (r.u a).ex = true ∧ XEq (r.u a).v (C.u a).v := by
+  rw [mergeI_ex]
+  simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false]
+  constructor
+  · intro ⟨h1, h2⟩
+    refine ⟨h1, fun r hr => ?_⟩
+    have := h2 r hr
+    simp only [disX, h1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true,
+      beq_iff_eq, and_assoc] at this
+    exact ⟨this.1, this.2.1, this.2.2⟩
+  · intro ⟨h1, h2⟩
+    refine ⟨h1, fun r hr => ?_⟩
+    obtain ⟨h3, h4, h5⟩ := h2 r hr
+    simp [disX, h1, h3, h4, h5]
+
+/-- The consensus keeps soundness (as `mergeU_sound`). -/
+theorem mergeI_sound (rs : List Eng) (C : Eng) n d (c1 : St) (r : Eng) (hr : r ∈ rs) (hR : R r c1)
+    (hX : RX r c1) (hW : RW r c1) (hI : Inv C) (hIW : InvW C) :
+    R (mergeI rs C n d) c1 ∧ RX (mergeI rs C n d) c1 ∧ Inv (mergeI rs C n d) ∧
+      RW (mergeI rs C n d) c1 ∧ InvW (mergeI rs C n d) := by
+  refine ⟨fun a ha => ?_, fun a ha => ?_, fun a ha => ?_, fun a ha => ?_, fun a ha => ?_, fun a ha => ?_⟩
+  · rw [mergeI_det] at ha
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at ha
+    have hd := ha.2 r hr
+    simp only [disD, ha.1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq, and_assoc] at hd
+    rw [mergeI_v, ← hd.2]; exact hR a hd.1
+  · rw [mergeI_ex] at ha
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at ha
+    have hd := ha.2 r hr
+    simp only [disX, ha.1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq, and_assoc] at hd
+    rw [mergeI_v]
+    have h := hX a hd.1
+    exact ⟨h.1.trans hd.2.1, h.2.trans hd.2.2⟩
+  · rw [mergeI_sticky] at ha
+    rw [mergeI_det, mergeI_ex, (hI a ha).1, (hI a ha).2]; simp
+  · rw [mergeI_wd] at ha
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at ha
+    have hd := ha.2 r hr
+    simp only [disW, ha.1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq, and_assoc] at hd
+    rw [mergeI_v]
+    have h := hW a hd.1
+    exact ⟨h.1.trans hd.2.1, h.2.1.trans hd.2.2.1, h.2.2.trans hd.2.2.2⟩
+  · rw [mergeI_sticky] at ha
+    rw [mergeI_wd, hIW.1 a ha]; simp
+  · rw [mergeI_fcov] at ha
+    rw [mergeI_det, mergeI_ex, (hIW.2 a ha).1, (hIW.2 a ha).2]; simp
+
+theorem estepI_short (U : List Addr) d (E : Eng) (g : List Event) (hl : g.length ≤ 1) :
+    estepI U d E g = estepG U d E g := by
+  unfold estepI; rw [if_pos hl]
+
+theorem estepI_held (U : List Addr) d (E : Eng) (g : List Event) (hl : ¬ g.length ≤ 1) (hu : gUnc g = true) :
+    estepI U d E g = estepG U d E (icanon g) := by
+  unfold estepI; rw [if_neg hl, if_pos hu]
+
+theorem estepI_big (U : List Addr) d (E : Eng) (g : List Event) (hl : ¬ g.length ≤ 1) (hu : gUnc g = false)
+    (hb : iBig U g = true) : estepI U d E g = markU E (targets g) [.refused (gId (icanon g)) .order] d := by
+  unfold estepI; rw [if_neg hl, if_neg (by simp [hu]), if_pos hb]
+
+theorem estepI_merge (U : List Addr) d (E : Eng) (g : List Event) (hl : ¬ g.length ≤ 1) (hu : gUnc g = false)
+    (hb : iBig U g = false) :
+    estepI U d E g = mergeI ((perms g).map (estepG U d E)) (estepG U d E (icanon g)) (gId (icanon g)) d := by
+  unfold estepI; rw [if_neg hl, if_neg (by simp [hu]), if_neg (by simp [hb])]
+
+theorem allowed_exists (U : List Addr) (E : Eng) (g : List Event) (c : St) : ∃ c', Allowed U E g c c' := by
+  cases hu : gUnc g with
+  | true =>
+    refine ⟨c, c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
+    cases hf : foG g with
+    | true =>
+      simp only [hu, hf, ite_true]
+      exact ⟨fun _ _ => by trivial, fun _ => WEq_refl _⟩
+    | false =>
+      simp only [hu, hf, ite_true, Bool.false_eq_true, ite_false]
+      exact ⟨fun _ _ => by trivial, fun _ _ => ⟨rfl, rfl⟩⟩
+  | false =>
+    refine ⟨cstepG U c g, c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
+    simp only [hu, Bool.false_eq_true, ite_false]; exact ⟨g, GRes_refl g, rfl⟩
+
+/-- Every step has a concrete step it stands for (`allowed_exists`, the
+operations in the order given). -/
+theorem allowedI_exists (U : List Addr) (E : Eng) (g : List Event) (c : St) : ∃ c', AllowedI U E g c c' := by
+  obtain ⟨c', h⟩ := allowed_exists U E g c
+  exact ⟨c', g, List.Perm.refl g, h⟩
+
+/-- **Soundness of one instruction's step** (A3 Phase 2.3, iorder): whatever
+order of its operations a concrete step applies, the engine's step relates to
+it. -/
+theorem estepI_sound (U : List Addr) d (E : Eng) (g : List Event) (c c' : St) (hR : R E c) (hX : RX E c)
+    (hI : Inv E) (hW : RW E c) (hIW : InvW E) (hA : AllowedI U E g c c') :
+    R (estepI U d E g) c' ∧ RX (estepI U d E g) c' ∧ Inv (estepI U d E g) ∧
+      RW (estepI U d E g) c' ∧ InvW (estepI U d E g) := by
+  obtain ⟨o, ho, hAo⟩ := hA
+  by_cases hl : g.length ≤ 1
+  · rw [estepI_short U d E g hl, ← perm_short ho hl]
+    exact estepG_sound U d E o c c' hR hX hI hW hIW hAo
+  cases hu : gUnc g with
+  | true =>
+    rw [estepI_held U d E g hl hu]
+    have hu' : gUnc o = true := by rw [gUnc_perm ho]; exact hu
+    exact estepG_sound U d E (icanon g) c c' hR hX hI hW hIW
+      (Allowed_perm U E c c' hu' (ho.trans (icanon_perm g).symm) hAo)
+  | false =>
+    have hu' : gUnc o = false := by rw [gUnc_perm ho]; exact hu
+    cases hb : iBig U g with
+    | true =>
+      rw [estepI_big U d E g hl hu hb]
+      obtain ⟨cp, hcp, hcw, hstep⟩ := hAo
+      obtain ⟨hRp, hXp, hWp⟩ := R_perturb E c cp hR hX hI hW hIW hcp hcw
+      rw [hu'] at hstep
+      simp only [Bool.false_eq_true, ite_false] at hstep
+      obtain ⟨g', hg', rfl⟩ := hstep
+      have hfr : ∀ a, covers (targets g) a = false → cstepG U cp g' a = cp a := fun a ha =>
+        cstepG_frame U cp g' a (by rw [targets_res o g' hg', icov_perm ho]; exact ha)
+      obtain ⟨h1, h2⟩ := markU_R E cp _ (targets g) [.refused (gId (icanon g)) .order] d hRp hXp hfr
+      obtain ⟨h3, h4⟩ := markU_W E cp _ (targets g) [.refused (gId (icanon g)) .order] d hWp hIW hfr
+      exact ⟨h1, h2, markU_Inv E _ _ d hI, h3, h4⟩
+    | false =>
+      rw [estepI_merge U d E g hl hu hb]
+      have hr := estepG_sound U d E o c c' hR hX hI hW hIW hAo
+      obtain ⟨c3, hc3⟩ := allowed_exists U E (icanon g) c
+      obtain ⟨-, -, i3, -, i5⟩ := estepG_sound U d E (icanon g) c c3 hR hX hI hW hIW hc3
+      exact mergeI_sound _ _ _ d c' (estepG U d E o) (List.mem_map_of_mem ((perms_mem g o).2 ho))
+        hr.1 hr.2.1 hr.2.2.2.1 i3 i5
+
+/-- **Consensus of an instruction's orders** (A3 Phase 2.3, iorder): an
+instruction of several certain operations, within the bound, determines a
+unit exactly when every order of its operations determines it, all with one
+value. -/
+theorem iorder_consensus (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) (hl : ¬ g.length ≤ 1)
+    (hu : gUnc g = false) (hb : iBig U g = false) :
+    ((estepI U d E g).u a).det = true ↔
+      (∀ o, o.Perm g → ((estepG U d E o).u a).det = true) ∧
+      ∀ o, o.Perm g → ∀ o', o'.Perm g → ((estepG U d E o).u a).v = ((estepG U d E o').u a).v := by
+  rw [estepI_merge U d E g hl hu hb, mergeI_det_iff]
+  constructor
+  · intro ⟨_, h2⟩
+    have hm : ∀ o, o.Perm g → ((estepG U d E o).u a).det = true ∧
+        ((estepG U d E o).u a).v = ((estepG U d E (icanon g)).u a).v :=
+      fun o ho => h2 _ (List.mem_map_of_mem ((perms_mem g o).2 ho))
+    exact ⟨fun o ho => (hm o ho).1, fun o ho o' ho' => (hm o ho).2.trans (hm o' ho').2.symm⟩
+  · intro ⟨h1, h2⟩
+    refine ⟨h1 _ (icanon_perm g), fun r hr => ?_⟩
+    obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hr
+    have ho' := (perms_mem g o).1 ho
+    exact ⟨h1 o ho', h2 o ho' _ (icanon_perm g)⟩
+
+/-- **Soundness of an instruction's consensus**: a value the instruction
+determines is the value of every order of its operations. -/
+theorem iorder_sound (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) (hl : ¬ g.length ≤ 1)
+    (hu : gUnc g = false) (hb : iBig U g = false) (h : ((estepI U d E g).u a).det = true) :
+    ∀ o, o.Perm g → ((estepG U d E o).u a).det = true ∧
+      ((estepG U d E o).u a).v = ((estepI U d E g).u a).v := by
+  intro o ho
+  have hc := (iorder_consensus U d E g a hl hu hb).1 h
+  rw [estepI_merge U d E g hl hu hb, mergeI_v]
+  exact ⟨hc.1 o ho, hc.2 o ho _ (icanon_perm g)⟩
+
+/-- **Uncertainty**: two orders of an instruction's operations that disagree on
+a unit (one leaves it undetermined, or their values differ) leave it
+undetermined. -/
+theorem iorder_uncertain (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) (hl : ¬ g.length ≤ 1)
+    (hu : gUnc g = false) (hb : iBig U g = false) (o o' : List Event) (ho : o.Perm g) (ho' : o'.Perm g)
+    (h : ¬ (((estepG U d E o).u a).det = true ∧ ((estepG U d E o').u a).det = true ∧
+      ((estepG U d E o).u a).v = ((estepG U d E o').u a).v)) :
+    ((estepI U d E g).u a).det = false := by
+  cases hd : ((estepI U d E g).u a).det with
+  | false => rfl
+  | true =>
+    exfalso; apply h
+    obtain ⟨h1, h2⟩ := (iorder_consensus U d E g a hl hu hb).1 hd
+    exact ⟨h1 o ho, h1 o' ho', h2 o ho o' ho'⟩
+
+/-- **The input order is no evidence**: presenting an instruction's operations
+in another order changes neither what it determines nor a determined value
+(the bound read on both presentations). -/
+theorem iorder_input_free (U : List Addr) d (E : Eng) (g g' : List Event) (a : Addr) (hp : g.Perm g')
+    (hl : ¬ g.length ≤ 1) (hu : gUnc g = false) (hb : iBig U g = false) (hb' : iBig U g' = false) :
+    ((estepI U d E g).u a).det = ((estepI U d E g').u a).det ∧
+      (((estepI U d E g).u a).det = true → ((estepI U d E g).u a).v = ((estepI U d E g').u a).v) := by
+  have hl' : ¬ g'.length ≤ 1 := by rw [← hp.length_eq]; exact hl
+  have hu' : gUnc g' = false := by rw [← gUnc_perm hp]; exact hu
+  have hiff : ∀ o : List Event, o.Perm g ↔ o.Perm g' := fun o => ⟨fun h => h.trans hp, fun h => h.trans hp.symm⟩
+  have heq : ((estepI U d E g).u a).det = true ↔ ((estepI U d E g').u a).det = true := by
+    rw [iorder_consensus U d E g a hl hu hb, iorder_consensus U d E g' a hl' hu' hb']
+    constructor
+    · intro ⟨h1, h2⟩
+      exact ⟨fun o ho => h1 o ((hiff o).2 ho), fun o ho o' ho' => h2 o ((hiff o).2 ho) o' ((hiff o').2 ho')⟩
+    · intro ⟨h1, h2⟩
+      exact ⟨fun o ho => h1 o ((hiff o).1 ho), fun o ho o' ho' => h2 o ((hiff o).1 ho) o' ((hiff o').1 ho')⟩
+  refine ⟨Bool.eq_iff_iff.2 heq, fun hd => ?_⟩
+  have s1 := iorder_sound U d E g a hl hu hb hd g (List.Perm.refl g)
+  have s2 := iorder_sound U d E g' a hl' hu' hb' (heq.1 hd) g hp
+  rw [← s1.2, ← s2.2]
+
 theorem steps_sound (U : List Addr) d : ∀ (E : Eng) (gs : List (List Event)) (c c' : St), R E c → RX E c →
     Inv E → RW E c → InvW E → Steps U d E gs c c' →
     R (gs.foldl (stepN U d) E) c' ∧ RX (gs.foldl (stepN U d) E) c' ∧ Inv (gs.foldl (stepN U d) E) ∧
@@ -2129,7 +2542,7 @@ theorem steps_sound (U : List Addr) d : ∀ (E : Eng) (gs : List (List Event)) (
   induction h with
   | nil E c => exact ⟨hR, hX, hI, hW, hIW⟩
   | cons E g gs c c1 c2 hA _ ih =>
-    obtain ⟨h1, h2, h3, h4, h5⟩ := estepG_sound U d E g c c1 hR hX hI hW hIW hA
+    obtain ⟨h1, h2, h3, h4, h5⟩ := estepI_sound U d E g c c1 hR hX hI hW hIW hA
     exact ih ((norm_R U _ _).2 h1) ((norm_RX U _ _).2 h2) ((norm_Inv U _).2 h3) ((norm_RW U _ _).2 h4)
       ((norm_InvW U _).2 h5)
 
@@ -2146,28 +2559,10 @@ theorem markPairs_R (d : Nat) (ps : List (List Event × List Event)) : ∀ (E : 
       hW hIW (fun _ _ => rfl)
     exact ih _ c h1 h2 (markU_Inv E _ _ d hI) h3 h4
 
-/-- Every step has a concrete step it stands for (skip an uncertain group,
-apply a certain one as read): so every run has a concrete run, and the
-soundness invariants hold of every engine state a run reaches. -/
-theorem allowed_exists (U : List Addr) (E : Eng) (g : List Event) (c : St) : ∃ c', Allowed U E g c c' := by
-  cases hu : gUnc g with
-  | true =>
-    refine ⟨c, c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
-    cases hf : foG g with
-    | true =>
-      simp only [hu, hf, ite_true]
-      exact ⟨fun _ _ => by trivial, fun _ => WEq_refl _⟩
-    | false =>
-      simp only [hu, hf, ite_true, Bool.false_eq_true, ite_false]
-      exact ⟨fun _ _ => by trivial, fun _ _ => ⟨rfl, rfl⟩⟩
-  | false =>
-    refine ⟨cstepG U c g, c, fun _ _ _ => rfl, fun _ _ => WEq_refl _, ?_⟩
-    simp only [hu, Bool.false_eq_true, ite_false]; exact ⟨g, GRes_refl g, rfl⟩
-
 theorem steps_exists (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng) (c : St), ∃ c', Steps U d E gs c c'
   | [], E, c => ⟨c, Steps.nil E c⟩
   | g :: gs, E, c => by
-    obtain ⟨c1, h1⟩ := allowed_exists U E g c
+    obtain ⟨c1, h1⟩ := allowedI_exists U E g c
     obtain ⟨c2, h2⟩ := steps_exists U d gs (stepN U d E g) c1
     exact ⟨c2, Steps.cons E g gs c c1 c2 h1 h2⟩
 
@@ -2585,24 +2980,38 @@ theorem markPairs_applied (d : Nat) : ∀ (ps : List (List Event × List Event))
   | [], _ => rfl
   | _ :: ps, E => by simp only [markPairs, List.foldl]; exact markPairs_applied d ps _
 
+theorem estepI_applied (U : List Addr) d (E : Eng) (g : List Event) :
+    ∃ g' : List Event, g'.Perm g ∧ ((estepI U d E g).applied = E.applied ∨
+      (estepI U d E g).applied = E.applied ++ g'.map (·.id)) := by
+  unfold estepI
+  split
+  · exact ⟨g, List.Perm.refl g, estepG_applied U d E g⟩
+  split
+  · exact ⟨icanon g, icanon_perm g, estepG_applied U d E _⟩
+  split
+  · exact ⟨g, List.Perm.refl g, Or.inl rfl⟩
+  · exact ⟨icanon g, icanon_perm g, by rw [mergeI_applied]; exact estepG_applied U d E _⟩
+
 /-- The applied events of steps over groups: the earlier ones and some of
-the groups, whole. -/
+the groups, whole (each in some order of its operations). -/
 theorem fold_applied (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng),
-    ∃ S : List (List Event), (∀ g ∈ S, g ∈ gs) ∧
+    ∃ S : List (List Event), (∀ g ∈ S, ∃ g' ∈ gs, g.Perm g') ∧
       (gs.foldl (stepN U d) E).applied = E.applied ++ S.flatMap (fun g => g.map (·.id))
   | [], E => ⟨[], by simp, by simp⟩
   | g :: gs, E => by
     obtain ⟨S, hS, he⟩ := fold_applied U d gs (stepN U d E g)
     simp only [List.foldl]
-    rcases estepG_applied U d E g with h | h
-    · refine ⟨S, fun x hx => List.mem_cons_of_mem _ (hS x hx), ?_⟩
-      rw [he, stepN, norm_applied, h]
-    · refine ⟨g :: S, ?_, ?_⟩
+    obtain ⟨g', hp, hg⟩ := estepI_applied U d E g
+    rcases hg with h | h
+    · refine ⟨S, fun x hx => ?_, ?_⟩
+      · obtain ⟨y, hy, hxy⟩ := hS x hx; exact ⟨y, List.mem_cons_of_mem _ hy, hxy⟩
+      · rw [he, stepN, norm_applied, h]
+    · refine ⟨g' :: S, ?_, ?_⟩
       · intro x hx
         simp only [List.mem_cons] at hx
         rcases hx with rfl | hx
-        · exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (hS x hx)
+        · exact ⟨g, List.mem_cons_self, hp⟩
+        · obtain ⟨y, hy, hxy⟩ := hS x hx; exact ⟨y, List.mem_cons_of_mem _ hy, hxy⟩
       · rw [he, stepN, norm_applied, h]; simp
 
 theorem blockGo_mem : ∀ (gs : List (List Event)) (acc : List (List (List Event))) (b : List (List Event)),
@@ -2648,12 +3057,13 @@ theorem blocks_mem (gs : List (List Event)) (b : List (List Event)) (hb : b ∈ 
   · cases h
 
 /-- **Atomicity** (design § 5): the applied events of a run are a union of
-whole instructions (groups of the schedule). -/
+whole instructions (groups of the schedule), each in some order of its
+operations (A3 Phase 2.3, iorder). -/
 theorem atomic_union (U : List Addr) (s : St) (amb : List (Addr × (Addr × Nat))) (es : List Event) (t : Nat) :
-    ∃ S : List (List Event), (∀ g ∈ S, g ∈ schedule es t) ∧
+    ∃ S : List (List Event), (∀ g ∈ S, ∃ g' ∈ schedule es t, g.Perm g') ∧
       (runO U s amb es t).applied = S.flatMap (fun g => g.map (·.id)) := by
   suffices h : ∀ (bs : List (List (List Event))) (E : Eng), (∀ b ∈ bs, ∀ g ∈ b, g ∈ schedule es t) →
-      ∃ S : List (List Event), (∀ g ∈ S, g ∈ schedule es t) ∧
+      ∃ S : List (List Event), (∀ g ∈ S, ∃ g' ∈ schedule es t, g.Perm g') ∧
         (bs.foldl (stepBlock U) E).applied = E.applied ++ S.flatMap (fun g => g.map (·.id)) by
     obtain ⟨S, h1, h2⟩ := h (blocks (schedule es t)) (initO s amb) (fun b hb g hg => blocks_mem _ b hb g hg)
     exact ⟨S, h1, by simpa [runO, runFrom, initO] using h2⟩
@@ -2668,7 +3078,8 @@ theorem atomic_union (U : List Addr) (s : St) (amb : List (Addr × (Addr × Nat)
     · intro g hg
       simp only [List.mem_append] at hg
       rcases hg with hg | hg
-      · exact hb b (List.mem_cons_self) g ((canon_perm b).mem_iff.1 (h1 g hg))
+      · obtain ⟨g', hg', hp⟩ := h1 g hg
+        exact ⟨g', hb b (List.mem_cons_self) g' ((canon_perm b).mem_iff.1 hg'), hp⟩
       · exact h2 g hg
     · simp only [List.foldl] at e2 ⊢
       rw [e2]
@@ -3251,9 +3662,152 @@ theorem estepG_weak (U : List Addr) d (E1 E2 : Eng) (g : List Event) (k : Nat) (
       rw [targets_flip] at ha
       exact keepG_flip_certain k g a hu ha
 
+theorem ekey_flip (k : Nat) (e : Event) : ekey (flipE k e) = ekey e := by
+  unfold flipE; split <;> rfl
+
+theorem flipE_id (k : Nat) (e : Event) : (flipE k e).id = e.id := by
+  unfold flipE; split <;> rfl
+
+theorem glueStep_map (k : Nat) (e : Event) (bs : List (List Event)) :
+    glueStep (flipE k e) (bs.map (List.map (flipE k))) = (glueStep e bs).map (List.map (flipE k)) := by
+  match bs with
+  | [] => rfl
+  | [] :: bs => rfl
+  | (f :: fs) :: bs =>
+    simp only [List.map_cons, glueStep, flipE_id]
+    split <;> rfl
+
+theorem glue_map (k : Nat) : ∀ g : List Event, glue (g.map (flipE k)) = (glue g).map (List.map (flipE k))
+  | [] => rfl
+  | e :: es => by
+    show glueStep (flipE k e) (glue (es.map (flipE k))) = (glueStep e (glue es)).map (List.map (flipE k))
+    rw [glue_map k es, glueStep_map]
+
+theorem bkey_map (k : Nat) (b : List Event) : bkey (b.map (flipE k)) = bkey b := by
+  cases b <;> simp [bkey, ekey_flip]
+
+theorem insB_map (k : Nat) (b : List Event) : ∀ l : List (List Event),
+    insB (b.map (flipE k)) (l.map (List.map (flipE k))) = (insB b l).map (List.map (flipE k))
+  | [] => rfl
+  | x :: xs => by
+    simp only [List.map_cons, insB, bkey_map]
+    split
+    · rfl
+    · simp [insB_map k b xs]
+
+theorem sortB_map (k : Nat) : ∀ l : List (List Event),
+    sortB (l.map (List.map (flipE k))) = (sortB l).map (List.map (flipE k))
+  | [] => rfl
+  | b :: bs => by simp only [List.map_cons, sortB, sortB_map k bs, insB_map]
+
+theorem icanon_flip (k : Nat) (g : List Event) : icanon (g.map (flipE k)) = (icanon g).map (flipE k) := by
+  simp only [icanon, glue_map, sortB_map, List.map_flatten]
+
+/-- The two merges of the same orders from two engine states keep the order
+of determination (`Le`). -/
+theorem mergeI_le (L : List (List Event)) (f1 f2 : List Event → Eng) (c : List Event) (hc : c ∈ L)
+    (n d : Nat) (h : ∀ o ∈ L, Le (f1 o) (f2 o)) :
+    Le (mergeI (L.map f1) (f1 c) n d) (mergeI (L.map f2) (f2 c) n d) := by
+  have hcl := h c hc
+  refine ⟨LeT_congr hcl.1 ⟨rfl, rfl⟩ ⟨rfl, rfl⟩, fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
+  · rw [mergeI_det_iff] at ha
+    obtain ⟨h1, h2⟩ := (hcl.2 a).1 ha.1
+    rw [mergeI_v, mergeI_v]
+    refine ⟨(mergeI_det_iff _ _ _ _ a).2 ⟨h1, fun r hr => ?_⟩, h2⟩
+    obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hr
+    have hd := ha.2 (f1 o) (List.mem_map_of_mem ho)
+    obtain ⟨h3, h4⟩ := ((h o ho).2 a).1 hd.1
+    exact ⟨h3, by rw [h4, hd.2, h2]⟩
+  · rw [mergeI_ex_iff] at ha
+    obtain ⟨h1, h2⟩ := (hcl.2 a).2 ha.1
+    rw [mergeI_v, mergeI_v]
+    refine ⟨(mergeI_ex_iff _ _ _ _ a).2 ⟨h1, fun r hr => ?_⟩, h2⟩
+    obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hr
+    have hd := ha.2 (f1 o) (List.mem_map_of_mem ho)
+    obtain ⟨h3, h4⟩ := ((h o ho).2 a).2 hd.1
+    exact ⟨h3, XEq_trans h4 (XEq_trans hd.2 ⟨h2.1.symm, h2.2.symm⟩)⟩
+
+theorem estepI_mono (U : List Addr) d (E1 E2 : Eng) (g : List Event) (h : Le E1 E2) :
+    Le (estepI U d E1 g) (estepI U d E2 g) := by
+  by_cases hl : g.length ≤ 1
+  · rw [estepI_short U d E1 g hl, estepI_short U d E2 g hl]; exact estepG_mono U d E1 E2 g h
+  cases hu : gUnc g with
+  | true =>
+    rw [estepI_held U d E1 g hl hu, estepI_held U d E2 g hl hu]; exact estepG_mono U d E1 E2 _ h
+  | false =>
+    cases hb : iBig U g with
+    | true =>
+      rw [estepI_big U d E1 g hl hu hb, estepI_big U d E2 g hl hu hb]
+      exact markU_mono E1 E2 _ _ _ _ d h (fun _ x => x)
+    | false =>
+      rw [estepI_merge U d E1 g hl hu hb, estepI_merge U d E2 g hl hu hb]
+      exact mergeI_le (perms g) (estepG U d E1) (estepG U d E2) (icanon g) (icanon_mem g) _ d
+        (fun o _ => estepG_mono U d E1 E2 o h)
+
+/-- A certain group held by `flipE` on the left is dominated by any step on
+the right that changes nothing outside the group's targets. -/
+theorem estepG_held_le (U : List Addr) d (E1 E2 Y : Eng) (h' : List Event) (k : Nat) (hl : Le E1 E2)
+    (hu : gUnc h' = false) (hu' : gUnc (h'.map (flipE k)) = true)
+    (hs : Y.sticky = E2.sticky ∧ Y.fsticky = E2.fsticky)
+    (hf : ∀ a, covers (targets h') a = false → Y.u a = E2.u a) :
+    Le (estepG U d E1 (h'.map (flipE k))) Y := by
+  have hne : (h'.map (flipE k)).any (fun e => e.eff.isNone) = false := by
+    rw [flip_eff_any]
+    cases hx : h'.any (fun e => e.eff.isNone) with
+    | false => rfl
+    | true =>
+      exfalso
+      simp only [List.any_eq_true] at hx
+      obtain ⟨e, he, hn⟩ := hx
+      have : gUnc h' = true := List.any_eq_true.2 ⟨e, he, by simp [uncertainE, hn]⟩
+      rw [this] at hu; cases hu
+  simp only [estepG, hu', ite_true, hne, foG_dated _ hne, Bool.false_eq_true, ite_false]
+  refine markK_le_any _ _ _ _ _ _ d hl hs (by rw [targets_flip]; exact hf) (fun a ha => ?_)
+  rw [targets_flip] at ha
+  exact keepG_flip_certain k h' a hu ha
+
+theorem estepI_weak (U : List Addr) d (E1 E2 : Eng) (g : List Event) (k : Nat) (h : Le E1 E2) :
+    Le (estepI U d E1 (g.map (flipE k))) (estepI U d E2 g) := by
+  have hlen : (g.map (flipE k)).length = g.length := List.length_map _
+  by_cases hl : g.length ≤ 1
+  · rw [estepI_short U d E1 _ (by rw [hlen]; exact hl), estepI_short U d E2 g hl]
+    exact estepG_weak U d E1 E2 g k h
+  have hl' : ¬ (g.map (flipE k)).length ≤ 1 := by rw [hlen]; exact hl
+  cases hu : gUnc g with
+  | true =>
+    rw [estepI_held U d E1 _ hl' (flip_unc k g hu), estepI_held U d E2 g hl hu, icanon_flip]
+    exact estepG_weak U d E1 E2 (icanon g) k h
+  | false =>
+    cases hu' : gUnc (g.map (flipE k)) with
+    | false => rw [flip_id k g hu']; exact estepI_mono U d E1 E2 g h
+    | true =>
+      rw [estepI_held U d E1 _ hl' hu', icanon_flip]
+      have hcu : gUnc (icanon g) = false := by rw [gUnc_perm (icanon_perm g)]; exact hu
+      have hcu' : gUnc ((icanon g).map (flipE k)) = true := by
+        rw [← icanon_flip, gUnc_perm (icanon_perm _)]; exact hu'
+      have hfc := estepG_frame U d E2 (icanon g) hcu
+      cases hb : iBig U g with
+      | true =>
+        rw [estepI_big U d E2 g hl hu hb]
+        refine estepG_held_le U d E1 E2 _ (icanon g) k h hcu hcu' ⟨rfl, rfl⟩ (fun a ha => ?_)
+        have hc : covers (targets g) a = false := by rw [← icov_perm (icanon_perm g)]; exact ha
+        simp only [markU, hc, Bool.false_eq_true, ite_false]
+      | false =>
+        rw [estepI_merge U d E2 g hl hu hb]
+        refine estepG_held_le U d E1 E2 _ (icanon g) k h hcu hcu' hfc.1 (fun a ha => ?_)
+        have hsame : ∀ r ∈ (perms g).map (estepG U d E2), r.u a = (estepG U d E2 (icanon g)).u a := by
+          intro r hr
+          obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hr
+          have hou : gUnc o = false := by rw [gUnc_perm ((perms_mem g o).1 ho)]; exact hu
+          have hoa : covers (targets o) a = false := by
+            rw [icov_perm ((perms_mem g o).1 ho), ← icov_perm (icanon_perm g)]; exact ha
+          rw [(estepG_frame U d E2 o hou).2 a hoa, hfc.2 a ha]
+        rw [mergeI_same _ _ _ _ a hsame]
+        exact hfc.2 a ha
+
 theorem stepN_weak (U : List Addr) d (E1 E2 : Eng) (g : List Event) (k : Nat) (h : Le E1 E2) :
     Le (stepN U d E1 (g.map (flipE k))) (stepN U d E2 g) :=
-  Le_norm U _ _ (estepG_weak U d E1 E2 g k h)
+  Le_norm U _ _ (estepI_weak U d E1 E2 g k h)
 
 theorem fold_weak (U : List Addr) d (k : Nat) : ∀ (b : List (List Event)) (E1 E2 : Eng), Le E1 E2 →
     Le ((b.map (List.map (flipE k))).foldl (stepN U d) E1) (b.foldl (stepN U d) E2)
@@ -3653,12 +4207,30 @@ theorem groupGo_map (k : Nat) : ∀ (l : List Event) (acc : List (List Event)),
       have := groupGo_map k es ([e] :: acc)
       simpa [groupGo] using this
     | cons f fs =>
-      simp only [List.map_cons, groupGo, flipE_instr]
+      simp only [List.map_cons, groupGo, sameE, flipE_instr, flipE_date, flipE_phase]
       split
       · have := groupGo_map k es ((f :: fs ++ [e]) :: acc)
         simpa using this
       · have := groupGo_map k es ([e] :: (f :: fs) :: acc)
         simpa using this
+
+theorem sameG_flip (k : Nat) (g h : List Event) :
+    sameG (g.map (flipE k)) (h.map (flipE k)) = sameG g h := by
+  cases g <;> cases h <;> simp [sameG, sameE, flipE_instr, flipE_date, flipE_phase]
+
+theorem gatherGo_map (k : Nat) : ∀ (n : Nat) (l : List (List Event)),
+    gatherGo n (l.map (List.map (flipE k))) = (gatherGo n l).map (List.map (flipE k))
+  | 0, l => rfl
+  | _ + 1, [] => rfl
+  | n + 1, g :: gs => by
+    simp only [List.map_cons, gatherGo, List.map_append]
+    have h1 : (gs.map (List.map (flipE k))).filter (sameG (g.map (flipE k))) =
+        (gs.filter (sameG g)).map (List.map (flipE k)) := by
+      rw [List.filter_map]; congr 1; apply List.filter_congr; intro h _; simp [Function.comp_def, sameG_flip]
+    have h2 : (gs.map (List.map (flipE k))).filter (fun h => !sameG (g.map (flipE k)) h) =
+        (gs.filter (fun h => !sameG g h)).map (List.map (flipE k)) := by
+      rw [List.filter_map]; congr 1; apply List.filter_congr; intro h _; simp [Function.comp_def, sameG_flip]
+    rw [h1, h2, gatherGo_map k n, ← List.map_flatten]
 
 theorem gDate_flip (k : Nat) (g : List Event) : gDate (g.map (flipE k)) = gDate g := by
   cases g <;> simp [gDate, flipE_date]
@@ -3697,7 +4269,7 @@ theorem schedule_flip (k : Nat) (es : List Event) (t : Nat) :
   have := blockGo_map k (groups (sortE (es.filter (fun e => decide (date e ≤ t))))) []
   have hg := groupGo_map k (sortE (es.filter (fun e => decide (date e ≤ t)))) []
   simp only [List.map_nil, groups] at this hg
-  simp only [blocks, schedule, groups, hf, sortE_map, hg]
+  simp only [blocks, schedule, groups, hf, sortE_map, hg, List.length_map, gatherGo_map]
   exact this
 
 theorem run_weak (U : List Addr) (s : St) (amb : List (Addr × (Addr × Nat))) (es : List Event) (t k : Nat) :
@@ -4303,10 +4875,16 @@ theorem content_recovery (U : List Addr) d d' (E : Eng) (g : List Event) (e : Ev
     (hop : e.op = .reenact lbl pay) (hc : e.certain = true) (heff : e.eff.isSome = true) (hpre : e.pre = false)
     (hlab : lastLabel e.target = some lbl) (hown : payOwn pay [] = none) (hfc : fcov E e.target = false) :
     ((stepN U d E g).u e.target).ex = true ∧ ((estepG U d' (stepN U d E g) [e]).u e.target).det = true := by
-  have hst : stepN U d E g = norm U (markK E (targets g) (keepG g) (heldBlk g) d) := by
-    simp only [stepN, estepG_held U d E g e.target hu hk]
+  obtain ⟨g', hp, hst0⟩ : ∃ g', g'.Perm g ∧ estepI U d E g = estepG U d E g' := by
+    by_cases hl : g.length ≤ 1
+    · exact ⟨g, List.Perm.refl g, estepI_short U d E g hl⟩
+    · exact ⟨icanon g, icanon_perm g, estepI_held U d E g hl hu⟩
+  have hu' : gUnc g' = true := by rw [gUnc_perm hp]; exact hu
+  have hk' : keepG g' e.target = true := by rw [keepG_perm hp]; exact hk
+  have hst : stepN U d E g = norm U (markK E (targets g') (keepG g') (heldBlk g') d) := by
+    simp only [stepN, hst0, estepG_held U d E g' e.target hu' hk']
   have hex1 : ((stepN U d E g).u e.target).ex = true := by
-    rw [hst, norm_u, markK_ex]; split <;> simp [hex, hk, hs]
+    rw [hst, norm_u, markK_ex]; split <;> simp [hex, hk', hs]
   refine ⟨hex1, ?_⟩
   have hs1 : covers (stepN U d E g).sticky e.target = false := by rw [hst, norm_sticky, markK_sticky]; exact hs
   have hl1 : live ((stepN U d E g).u e.target).v.life = true := by rw [hst, norm_u, markK_v]; exact hlive
@@ -4461,6 +5039,62 @@ theorem foldl_addB_self : ∀ (bs l : List Blk) (k : Blk), k ∈ bs → k ∈ bs
     · exact foldl_addB_mem bs _ _ (addB_self l _)
     · exact foldl_addB_self bs _ k h
 
+/-- **Typed uncertainty** (A3 Phase 2.3, iorder): a unit some order of the
+instruction's operations reports differently carries the blocker naming the
+instruction (its first operation in the canonical order). -/
+theorem iorder_typed (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) (hl : ¬ g.length ≤ 1)
+    (hu : gUnc g = false) (hb : iBig U g = false) (o : List Event) (ho : o.Perm g)
+    (h : sameAU ((estepG U d E o).u a) ((estepG U d E (icanon g)).u a) = false) :
+    Blk.iorder (gId (icanon g)) ∈ ((estepI U d E g).u a).blk := by
+  rw [estepI_merge U d E g hl hu hb]
+  have hn : ((perms g).map (estepG U d E)).any
+      (fun r => !sameAU (r.u a) ((estepG U d E (icanon g)).u a)) = true :=
+    List.any_eq_true.2 ⟨_, List.mem_map_of_mem ((perms_mem g o).2 ho), by simp [h]⟩
+  simp only [mergeI, hn, ite_true]
+  exact addB_self _ _
+
+/-- **Refusal above the bound** (fail closed): when the orders the engine
+would enumerate number more than `IMAX`, every unit under the instruction's
+targets is undetermined, its existence too, with the refusal `order`. -/
+theorem iorder_refused (U : List Addr) d (E : Eng) (g : List Event) (a : Addr) (hl : ¬ g.length ≤ 1)
+    (hu : gUnc g = false) (hb : iBig U g = true) (hc : covers (targets g) a = true) :
+    ((estepI U d E g).u a).det = false ∧ ((estepI U d E g).u a).ex = false ∧
+      Blk.refused (gId (icanon g)) .order ∈ ((estepI U d E g).u a).blk := by
+  rw [estepI_big U d E g hl hu hb]
+  refine ⟨by rw [markU_det]; simp [hc], by rw [markU_ex]; simp [hc], ?_⟩
+  simp only [markU, hc, ite_true]
+  exact foldl_addB_self _ _ _ (List.mem_singleton.2 rfl)
+
+/-! ### Witness: two text changes of one instruction (TV/2013/252 § 175 (34) a), Mt. § 9 (2))
+
+"X J" → "Z J" and "X" → "Z" on the text "X J X" (`[2, 3, 2]`): the longer old
+words first, both apply; the shorter first, "X" occurs twice and the
+instruction is refused. The orders disagree, so the paragraph is
+undetermined, with the blocker naming the instruction, whichever order the
+input gives. Two commuting changes of one paragraph agree, and are applied. -/
+
+def wU : List Addr := [[], [(4, 1)], [(4, 1), (5, 1)]]
+
+def wS : St := baseSt [([], ⟨.inForce, [], none⟩), ([(4, 1)], ⟨.inForce, [1], none⟩),
+  ([(4, 1), (5, 1)], ⟨.inForce, [2, 3, 2], none⟩)]
+
+def wEv (id : Nat) (o : Op) : Event := ⟨id, 1, o, [(4, 1), (5, 1)], false, some 2, 1, 1, 1, true, false, []⟩
+
+theorem witness_iorder :
+    ((run wU wS [wEv 1 (.replaceText [2, 3] [7, 3] false), wEv 2 (.replaceText [2] [7] false)] 3).u
+      [(4, 1), (5, 1)]).det = false ∧
+    ((run wU wS [wEv 2 (.replaceText [2] [7] false), wEv 1 (.replaceText [2, 3] [7, 3] false)] 3).u
+      [(4, 1), (5, 1)]).det = false ∧
+    ((run wU wS [wEv 1 (.replaceText [2, 3] [7, 3] false), wEv 2 (.replaceText [2] [7] false)] 3).u
+      [(4, 1), (5, 1)]).blk.contains (.iorder 2) = true ∧
+    ((run wU wS [wEv 2 (.replaceText [2] [7] false), wEv 1 (.replaceText [2, 3] [7, 3] false)] 3).u
+      [(4, 1), (5, 1)]).blk.contains (.iorder 2) = true ∧
+    ((run wU wS [wEv 1 (.replaceText [3] [9] false), wEv 2 (.replaceText [2] [7] true)] 3).u
+      [(4, 1), (5, 1)]).det = true ∧
+    ((run wU wS [wEv 1 (.replaceText [3] [9] false), wEv 2 (.replaceText [2] [7] true)] 3).u
+      [(4, 1), (5, 1)]).v.text = [7, 9, 7] := by
+  decide
+
 /-- **Uncertainty propagation** (dependent operations inherit unresolved
 prerequisites): a certain instruction one of whose operations cannot
 decide its precondition (`input`: a text operation or insertion over an
@@ -4542,9 +5176,19 @@ theorem markPairs_HP (d : Nat) : ∀ (ps : List (List Event × List Event)) (E :
   | [], E => HP_refl E
   | p :: ps, E => HP_trans (markU_HP E _ _ d) (markPairs_HP d ps _)
 
+theorem estepI_HP (U : List Addr) d (E : Eng) (g : List Event) : HP E (estepI U d E g) := by
+  unfold estepI
+  split
+  · exact estepG_HP U d E g
+  split
+  · exact estepG_HP U d E _
+  split
+  · exact markU_HP E _ _ d
+  · intro a; rw [mergeI_hist]; exact estepG_HP U d E _ a
+
 theorem fold_HP (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng), HP E (gs.foldl (stepN U d) E)
   | [], E => HP_refl E
-  | g :: gs, E => HP_trans (fun a => by rw [stepN, norm_u]; exact estepG_HP U d E g a) (fold_HP U d gs _)
+  | g :: gs, E => HP_trans (fun a => by rw [stepN, norm_u]; exact estepI_HP U d E g a) (fold_HP U d gs _)
 
 theorem stepBlock_HP (U : List Addr) (E : Eng) (b : List (List Event)) : HP E (stepBlock U E b) := by
   intro a
@@ -4787,11 +5431,38 @@ theorem mergeU_IX (rs : List Eng) (C : Eng) c d (hI : Inv C) (hD : DX C) (hr : �
     simp only [disD, ha.1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq, and_assoc] at hd
     simp [disX, hr r hrr a hd.1, hd.2]
 
+theorem mergeI_IX (rs : List Eng) (C : Eng) n d (hI : Inv C) (hD : DX C) (hr : ∀ r ∈ rs, DX r) :
+    Inv (mergeI rs C n d) ∧ DX (mergeI rs C n d) := by
+  refine ⟨fun a ha => ?_, fun a ha => ?_⟩
+  · rw [mergeI_sticky] at ha
+    rw [mergeI_det, mergeI_ex, (hI a ha).1, (hI a ha).2]; simp
+  · rw [mergeI_det] at ha
+    rw [mergeI_ex]
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false] at ha ⊢
+    refine ⟨hD a ha.1, fun r hrr => ?_⟩
+    have hd := ha.2 r hrr
+    simp only [disD, ha.1, Bool.true_and, Bool.not_eq_true, Bool.not_eq_false', Bool.and_eq_true, beq_iff_eq, and_assoc] at hd
+    simp [disX, hr r hrr a hd.1, hd.2]
+
+theorem estepI_IX (U : List Addr) d (E : Eng) (g : List Event) (hI : Inv E) (hD : DX E) :
+    Inv (estepI U d E g) ∧ DX (estepI U d E g) := by
+  unfold estepI
+  split
+  · exact estepG_IX U d E g hI hD
+  split
+  · exact estepG_IX U d E _ hI hD
+  split
+  · exact ⟨markU_Inv E _ _ d hI, markU_DX E _ _ d hD⟩
+  · obtain ⟨i1, i2⟩ := estepG_IX U d E (icanon g) hI hD
+    exact mergeI_IX _ _ _ d i1 i2 (fun r hr => by
+      obtain ⟨o, -, rfl⟩ := List.mem_map.1 hr
+      exact (estepG_IX U d E o hI hD).2)
+
 theorem fold_IX (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng), Inv E → DX E →
     Inv (gs.foldl (stepN U d) E) ∧ DX (gs.foldl (stepN U d) E)
   | [], _, h1, h2 => ⟨h1, h2⟩
   | g :: gs, E, h1, h2 => by
-    obtain ⟨i1, i2⟩ := estepG_IX U d E g h1 h2
+    obtain ⟨i1, i2⟩ := estepI_IX U d E g h1 h2
     exact fold_IX U d gs _ ((norm_Inv U _).2 i1) (fun a ha => by simp only [stepN, norm_u] at ha ⊢; exact i2 a ha)
 
 theorem blocks_IX (U : List Addr) : ∀ (bs : List (List (List Event))) (E : Eng), Inv E → DX E →
@@ -5221,6 +5892,22 @@ theorem markPairs_v (d : Nat) : ∀ (ps : List (List Event × List Event)) (E : 
       ps).u a).v = (E.u a).v
     rw [markPairs_v d ps _ a, markU_v]
 
+/-- The same for one instruction, in whatever order of its operations. -/
+theorem estepI_attributed (U : List Addr) d (E : Eng) (g : List Event) (a : Addr)
+    (h : ((estepI U d E g).u a).v.life ≠ (E.u a).v.life) :
+    ∃ e ∈ g, unitOp e.op = true ∧ isPre e.target a = true := by
+  unfold estepI at h
+  split at h
+  · exact scope_attributed U d E g a h
+  split at h
+  · obtain ⟨e, he, hx⟩ := scope_attributed U d E _ a h
+    exact ⟨e, (icanon_perm g).mem_iff.1 he, hx⟩
+  split at h
+  · exfalso; apply h; simp [markU_v]
+  · rw [mergeI_v] at h
+    obtain ⟨e, he, hx⟩ := scope_attributed U d E _ a h
+    exact ⟨e, (icanon_perm g).mem_iff.1 he, hx⟩
+
 theorem fold_life (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng) (a : Addr),
     ((gs.foldl (stepN U d) E).u a).v.life ≠ (E.u a).v.life →
     ∃ g ∈ gs, ∃ e ∈ g, unitOp e.op = true ∧ isPre e.target a = true
@@ -5231,7 +5918,7 @@ theorem fold_life (U : List Addr) d : ∀ (gs : List (List Event)) (E : Eng) (a 
     · obtain ⟨g', hg', hx⟩ := fold_life U d gs _ a (by rw [h1]; exact h)
       exact ⟨g', List.mem_cons_of_mem _ hg', hx⟩
     · rw [stepN, norm_u] at h1
-      exact ⟨g, List.mem_cons_self, scope_attributed U d E g a h1⟩
+      exact ⟨g, List.mem_cons_self, estepI_attributed U d E g a h1⟩
 
 theorem groupGo_mem : ∀ (es : List Event) (acc : List (List Event)) (g : List Event),
     g ∈ groupGo es acc → ∀ e ∈ g, e ∈ es ∨ ∃ g' ∈ acc, e ∈ g'
@@ -5269,10 +5956,25 @@ theorem groupGo_mem : ∀ (es : List Event) (acc : List (List Event)) (g : List 
         · simp at he'; exact Or.inl (by rw [he']; exact List.mem_cons_self)
         · exact Or.inr ⟨g', List.mem_cons_of_mem _ hg', he'⟩
 
+theorem gatherGo_mem : ∀ (n : Nat) (l : List (List Event)) (g : List Event), g ∈ gatherGo n l →
+    ∀ e ∈ g, ∃ g' ∈ l, e ∈ g'
+  | 0, l, g, hg, e, he => ⟨g, hg, he⟩
+  | _ + 1, [], g, hg, _, _ => by simp [gatherGo] at hg
+  | n + 1, x :: xs, g, hg, e, he => by
+    simp only [gatherGo, List.mem_cons] at hg
+    rcases hg with rfl | hg
+    · simp only [List.mem_append, List.mem_flatten, List.mem_filter] at he
+      rcases he with he | ⟨g', ⟨hg', _⟩, he⟩
+      · exact ⟨x, List.mem_cons_self, he⟩
+      · exact ⟨g', List.mem_cons_of_mem _ hg', he⟩
+    · obtain ⟨g', hg', he'⟩ := gatherGo_mem n _ g hg e he
+      exact ⟨g', List.mem_cons_of_mem _ (List.mem_filter.1 hg').1, he'⟩
+
 theorem schedule_mem (es : List Event) (t : Nat) (g : List Event) (hg : g ∈ schedule es t) (e : Event)
     (he : e ∈ g) : e ∈ es := by
-  have hg' : g ∈ groupGo (sortE (es.filter (fun e => decide (date e ≤ t)))) [] := hg
-  rcases groupGo_mem _ [] g hg' e he with h | ⟨_, h, _⟩
+  have hg0 : g ∈ groups (sortE (es.filter (fun e => decide (date e ≤ t)))) := hg
+  obtain ⟨g1, hg1, he1⟩ := gatherGo_mem _ _ g hg0 e he
+  rcases groupGo_mem _ [] g1 hg1 e he1 with h | ⟨_, h, _⟩
   · exact (List.mem_filter.1 ((sortE_perm _).mem_iff.1 h)).1
   · cases h
 
@@ -5803,13 +6505,31 @@ theorem groupGo_flatten : ∀ (l : List Event) (acc : List (List Event)),
       · rw [groupGo_flatten es ((f :: fs ++ [e]) :: acc)]; simp
       · rw [groupGo_flatten es ([e] :: (f :: fs) :: acc)]; simp
 
+theorem gatherGo_flat_mem : ∀ (n : Nat) (l : List (List Event)) (e : Event),
+    e ∈ (gatherGo n l).flatten ↔ e ∈ l.flatten
+  | 0, l, e => Iff.rfl
+  | _ + 1, [], e => by simp [gatherGo]
+  | n + 1, g :: gs, e => by
+    simp only [gatherGo, List.flatten_cons, List.mem_append, gatherGo_flat_mem n, List.mem_flatten,
+      List.mem_filter]
+    constructor
+    · rintro ((h | ⟨x, ⟨hx, _⟩, h⟩) | ⟨x, ⟨hx, _⟩, h⟩)
+      · exact Or.inl h
+      · exact Or.inr ⟨x, hx, h⟩
+      · exact Or.inr ⟨x, hx, h⟩
+    · rintro (h | ⟨x, hx, h⟩)
+      · exact Or.inl (Or.inl h)
+      · cases hp : sameG g x
+        · exact Or.inr ⟨x, ⟨hx, by simp [hp]⟩, h⟩
+        · exact Or.inl (Or.inr ⟨x, ⟨hx, hp⟩, h⟩)
+
 /-- **Temporal selection** (the boundary convention): a snapshot at `t`
 applies exactly the events dated on or before `t`. A commencement (or any
 change) dated `d` is reflected from the snapshot of `d` itself onwards and
 in no snapshot before it: inclusive at `d`, exclusive at `d − 1`. -/
 theorem schedule_inclusive (es : List Event) (t : Nat) (e : Event) :
     e ∈ (schedule es t).flatten ↔ e ∈ es ∧ date e ≤ t := by
-  simp only [schedule, groups, groupGo_flatten, List.reverse_nil, List.flatten_nil, List.nil_append,
+  simp only [schedule, groups, gatherGo_flat_mem, groupGo_flatten, List.reverse_nil, List.flatten_nil, List.nil_append,
     (sortE_perm _).mem_iff, List.mem_filter, decide_eq_true_eq]
 
 theorem fo_unc (g : List Event) (h : foG g = true) : gUnc g = true := by

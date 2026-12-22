@@ -348,13 +348,15 @@ typedef enum {
     AP_R_ANCHOR,
     AP_R_UNCERTAIN_INPUT,
     AP_R_CONTEXT,
-    AP_R_SCOPE,     /* the type and its scope or texts disagree (ap_op): never applied */
-    AP_R_BOUNDARY,  /* a payload's unit boundaries are ambiguous (cik_ap_payload_bounds) */
-    AP_R_COMPOUND,  /* an unsupported compound replacement: a container payload with sections
-                       that are not exactly the ones it heads or the instruction names */
-    AP_R_MEMBERSHIP /* a unit-level end of a container whose membership is not established for
-                       some unit (cik_ap_member): never guessed; its possible members become
-                       uncertain (A3 Phase 2.1 integration, design § 13) */
+    AP_R_SCOPE,      /* the type and its scope or texts disagree (ap_op): never applied */
+    AP_R_BOUNDARY,   /* a payload's unit boundaries are ambiguous (cik_ap_payload_bounds) */
+    AP_R_COMPOUND,   /* an unsupported compound replacement: a container payload with sections
+                        that are not exactly the ones it heads or the instruction names */
+    AP_R_MEMBERSHIP, /* a unit-level end of a container whose membership is not established for
+                        some unit (cik_ap_member): never guessed; its possible members become
+                        uncertain (A3 Phase 2.1 integration, design § 13) */
+    AP_R_ORDER       /* A3 Phase 2.3 (iorder): the orders of one instruction's operations are
+                        more than AP_IORDER_MAX, so they are not enumerated (fail closed) */
 } ap_refusal;
 
 typedef enum {
@@ -371,7 +373,9 @@ typedef enum {
     AP_B_REFUSED,
     AP_B_INPUT,
     AP_B_CONFLICT,
-    AP_B_OWNER /* a possible owner of disputed words */
+    AP_B_OWNER, /* a possible owner of disputed words */
+    AP_B_IORDER /* A3 Phase 2.3 (iorder): orders of one instruction's operations disagree on the
+                   unit; ev names the instruction (its first event in the canonical order) */
 } ap_blk_kind;
 
 typedef struct {
