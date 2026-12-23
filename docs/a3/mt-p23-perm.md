@@ -372,6 +372,7 @@ the harness on the consensus replays' event files, leave-one-out, increments, `n
 
 ## 10. Commits and CI
 
-- 0b73015 harness and fixture; 81c230b census, canon mode, stride, fixture carriers; the receipt and the `--fixture-kmax` option are not committed: signing timed out (the GPG agent's passphrase cache expired; § 10).
-  Both commits are signed (G). No engine source changed. The branch was not pushed: the receipt commit
-  needs a signature first, and the branch is pushed once. No CI run yet.
+- 0b73015 harness and fixture; 81c230b census, canon mode, stride, fixture carriers; b36b4eb
+  `--fixture-kmax`; this receipt. All signed. Signing timed out once after 81c230b (the GPG agent's
+  passphrase cache had expired); nothing was committed unsigned. No engine source changed. A commit
+  cannot carry its own CI run; the run id is in the report.
