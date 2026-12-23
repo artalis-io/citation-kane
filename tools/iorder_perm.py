@@ -51,7 +51,7 @@ VARIANTS = ("array", "file", "combined")
 def harness(engine, base, events, date, extra):
     cmd = [str(engine), "--base", str(base), "--events", str(events), "--date", date] + extra
     t0 = time.time()
-    p = subprocess.run(cmd, capture_output=True, text=True)
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
     wall = time.time() - t0
     lines = [json.loads(l) for l in p.stdout.splitlines() if l.strip()]
     return p.returncode, lines, wall, p.stderr
@@ -176,7 +176,7 @@ def run(engine, base, events, date, label, out, jobs, kmax, mode="both", exclude
         if rc != 0 or len(ls) != 2:
             raise RuntimeError("instance %d shard %d/%d: exit %d: %s" % (inst, s, n, rc, err[-500:]))
         (sd / ("i%03d-s%04d.jsonl" % (inst, s))).write_text(
-            "".join(json.dumps(l, ensure_ascii=False) + "\n" for l in ls))
+            "".join(json.dumps(l, ensure_ascii=False) + "\n" for l in ls), encoding="utf-8")
         return inst, ls[1], wall
 
     with cf.ThreadPoolExecutor(max_workers=jobs) as ex:
@@ -203,7 +203,7 @@ def run(engine, base, events, date, label, out, jobs, kmax, mode="both", exclude
                "replay": head, "jobs": jobs, "kmax": kmax, "wall_s": round(time.time() - t0, 1),
                "cpu_s": round(sum(r.get("cpu_s", 0) for r in recs), 1),
                "instructions": len(recs), "failures": failures, "results": recs}
-    (out / (label + ".json")).write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n")
+    (out / (label + ".json")).write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return summary, failures
 
 
@@ -251,7 +251,7 @@ COPY = ["src", "include", "test", "mk", "Makefile", "VERSION", "config", "cli", 
 
 
 def mutants(cc, outfile, real, names, jobs, fixture_kmax=8):
-    checks = json.loads((ROOT / "formal/lifecycle/checks.json").read_text())["lean"]["c_mutants"]
+    checks = json.loads((ROOT / "formal/lifecycle/checks.json").read_text(encoding="utf-8"))["lean"]["c_mutants"]
     ms = [m for m in checks if m["name"].startswith(("iorder-", "simul-"))]
     if names:
         ms = [m for m in ms if m["name"] in names]
@@ -273,16 +273,16 @@ def mutants(cc, outfile, real, names, jobs, fixture_kmax=8):
             shutil.copytree(base, tree)
             if m:
                 f = tree / m["file"]
-                s = f.read_text()
+                s = f.read_text(encoding="utf-8")
                 if s.count(m["from"]) != 1:
                     report.append({"mutant": name, "error": "edit does not apply once"})
                     print(json.dumps(report[-1]), flush=True)
                     continue
-                f.write_text(s.replace(m["from"], m["to"]))
+                f.write_text(s.replace(m["from"], m["to"]), encoding="utf-8")
             # a mutant may leave a function unused: built without -Werror
             b = subprocess.run(["make", "-C", str(tree), "CC=" + cc, "WARN=-std=c11",
                                 "build/iorder-perm"],
-                               capture_output=True, text=True)
+                               capture_output=True, text=True, encoding="utf-8")
             if b.returncode != 0:
                 report.append({"mutant": name, "error": "build failed", "log": b.stderr[-800:]})
                 print(json.dumps(report[-1]), flush=True)
@@ -307,7 +307,7 @@ def mutants(cc, outfile, real, names, jobs, fixture_kmax=8):
                               "runs": {k: v["gates"] for k, v in entry["runs"].items()}}),
                   flush=True)
     if outfile:
-        Path(outfile).write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n")
+        Path(outfile).write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     base_ok = report and report[0]["mutant"] == "(unmutated)" and not report[0].get("caught")
     return 0 if base_ok else 1
 
