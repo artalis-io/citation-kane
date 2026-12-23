@@ -292,6 +292,10 @@ CONSUMERS = [
     {"tool": "mt_p23_grp.py", "argv": ["census", "--mode", "A", "--events", "{E0}", "--out", "{T}/o"]},
     {"tool": "iorder_perm.py", "argv": ["run", "--engine", "{X}", "--events", "{E0}", "--label", "X",
                                         "--out", "{T}/o"]},
+    {"tool": "mt_p23_isol.py", "name": "mt_p23_isol.py inject",
+     "argv": ["inject", "--engine", "{X}", "--events", "{E0}", "--mode", "A", "--out", "{T}/o"]},
+    {"tool": "mt_p23_isol.py", "name": "mt_p23_isol.py inject --alt",
+     "argv": ["inject", "--engine", "{X}", "--events", "{E0}", "--alt", "{E1}", "--mode", "A", "--out", "{T}/o"]},
 ]
 
 # what each refusal class is checked with (variant, the status the validator must exit with)
