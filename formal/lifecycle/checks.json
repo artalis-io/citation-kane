@@ -846,6 +846,13 @@
         "from": "            if (!dom)\n                return false;",
         "to": "            if (0)\n                return false;",
         "theorem": "iordTable"
+      },
+      {
+        "name": "simul-named-by-smallest-id",
+        "file": "src/apply/apply.c",
+        "from": "        *x = *mem[f0];",
+        "to": "        *x = *mem[m0];",
+        "theorem": "iordTable"
       }
     ]
   }

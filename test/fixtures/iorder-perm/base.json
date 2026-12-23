@@ -1,0 +1,286 @@
+{
+"format": "cik-apply-base/1",
+"bytes": 209,
+"units": [
+{
+"address": "",
+"kind": "act",
+"state": "in_force",
+"text": "",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+0,
+0
+],
+"close": [
+0,
+0
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 1",
+"kind": "section",
+"state": "in_force",
+"text": "1. § A X J X B.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+0,
+17
+],
+"close": [
+17,
+17
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 2",
+"kind": "section",
+"state": "in_force",
+"text": "2. § A b c b.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+17,
+32
+],
+"close": [
+32,
+32
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 3",
+"kind": "section",
+"state": "in_force",
+"text": "3. § A b d.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+32,
+45
+],
+"close": [
+45,
+45
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 4",
+"kind": "section",
+"state": "in_force",
+"text": "4. § A b d.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+45,
+58
+],
+"close": [
+58,
+58
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 5",
+"kind": "section",
+"state": "in_force",
+"text": "5. § A b d.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+58,
+71
+],
+"close": [
+71,
+71
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 6",
+"kind": "section",
+"state": "in_force",
+"text": "6. § A r s.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+71,
+84
+],
+"close": [
+84,
+84
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 7",
+"kind": "section",
+"state": "in_force",
+"text": "7. § A a1 a2 a3 a4 a5 a6 a7 a8 end.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+84,
+121
+],
+"close": [
+121,
+121
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 8",
+"kind": "section",
+"state": "in_force",
+"text": "8. § A zz B zz.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+121,
+138
+],
+"close": [
+138,
+138
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 9",
+"kind": "section",
+"state": "in_force",
+"text": "9. § A m n.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+138,
+151
+],
+"close": [
+151,
+151
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 10",
+"kind": "section",
+"state": "in_force",
+"text": "10. § A p q.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+151,
+165
+],
+"close": [
+165,
+165
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 11",
+"kind": "section",
+"state": "in_force",
+"text": "11. § A h.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+165,
+177
+],
+"close": [
+177,
+177
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 12",
+"kind": "section",
+"state": "in_force",
+"text": "12. § A X Y Z.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+177,
+193
+],
+"close": [
+193,
+193
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 13",
+"kind": "section",
+"state": "in_force",
+"text": "13. § A K L K.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+193,
+209
+],
+"close": [
+209,
+209
+]
+},
+"possible_close": false,
+"own": null
+}
+]
+}

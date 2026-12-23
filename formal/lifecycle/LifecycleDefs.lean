@@ -1027,12 +1027,19 @@ def minPos : List Rep → Nat
 
 def rep0 : Rep := ⟨0, 0, [], [], [], false, false⟩
 
+/-- A replacement's content key, then its event (A3 Phase 2.3, prov): the C's
+`iop_cmp` on the fields one target's replacements can differ in (position, old
+words, new words, every-occurrence), the event id last. -/
+def ckey (r : Rep) : List Nat := [r.pos] ++ lK r.old ++ lK r.new ++ [bn r.all, r.id]
+
 /-- The simultaneous substitution of a target: its replacements in canonical
-order over the target's subtree; the first one's event names it; its position
-is the replacements' first. -/
+order over the target's subtree; the first of them by content (`ckey`) names
+it, so the name never depends on event ids alone (ids are input positions);
+its position is the replacements' first. -/
 def simEv (U : List Addr) (g : List Event) (t : Addr) : Event :=
   let rs := sortK rkey ((atT g t).map repOf)
-  ⟨(rs.headD rep0).id, 0, .simText rs (subtree U t), t, rs.any (·.pre), some 0, 0, 0, minPos rs, true, false, []⟩
+  ⟨((sortK ckey rs).headD rep0).id, 0, .simText rs (subtree U t), t, rs.any (·.pre), some 0, 0, 0, minPos rs,
+    true, false, []⟩
 
 /-- The items of an instruction: the operations that are not part of a
 simultaneous substitution, then the substitutions. -/
