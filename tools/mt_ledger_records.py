@@ -130,6 +130,11 @@ with their shared opening and closing words distributed to each point, instead o
   words hold the quotation (a payload in the shared words is shared: joined).
 - C9 for a point carrier is that distributed formula.
 Every other criterion is correction 9's; a point that fails any of them stays with its siblings.
+**The hold (parts and points):** a located, corroborated carrier whose own formula (a point's with
+the shared words distributed) lacks the amended act or a finite predicate is held: every event of it
+is uncertain with the blocker `formula_incomplete`. C9 no longer joins it to its siblings for that
+reason (it joins only for an unlocated carrier): a part that cannot be applied from its own words is
+held, never absorbed into its section.
 
 `--payload-carrier` (A3 Phase 2.3): a payload head that the rules above leave ambiguous is resolved
 only when exactly one occurrence, with its tail, lies inside the carrier provision's located and
@@ -674,7 +679,7 @@ def pair_criteria(A, B, cont, provision=False, parts=False, points=False):
         st = structural_dependency(A, B, cont)
         out["C8_no_structural_dependency"] = {"holds": not st, "evidence": {"structural": st}}
         fa, fb = (formula_of(X, points) for X in (A, B))
-        own = [f is not None and f.get("act") and f.get("predicate") for f in (fa, fb)]
+        own = [f is not None for f in (fa, fb)]  # an incomplete formula holds its part (hold_incomplete)
         out["C9_own_formula"] = {"holds": located(A) and located(B) and all(own),
                                  "evidence": {"formula": {A["carrier"]: fa, B["carrier"]: fb}}}
     return out
@@ -925,8 +930,7 @@ def distributed_points(A, B):
         return False, {"one point": [pa["point"], pb["point"]]}
     bad = {}
     for X, p in ((A, pa), (B, pb)):
-        why = [k for k, ok in (("no act", p["formula"]["act"]), ("no predicate", p["formula"]["predicate"]),
-                               ("no own designation", p["designates"]),
+        why = [k for k, ok in (("no own designation", p["designates"]),
                                ("payload in shared words", p["quotations"] or not X.get("needs_quotation")))
                if not ok]
         if why:
@@ -934,6 +938,39 @@ def distributed_points(A, B):
     if bad:
         return False, bad
     return True, {"points": [pa["point"], pb["point"]], "distributed": {"intro": pa["intro"], "tail": pa["tail"]}}
+
+
+def incomplete_formula(X, points):
+    """The hold (A3 Phase 2.3, isol): a located and corroborated carrier whose own formula (a point's
+    with the shared words distributed) lacks the amended act or a finite predicate cannot be applied
+    from its own words. Returns the evidence, or None (complete, or not evaluated: an unlocated
+    carrier is judged by C6 and C9 as before)."""
+    if not located(X):
+        return None
+    f = formula_of(X, points)
+    if f is None:
+        return None
+    miss = [k for k in ("act", "predicate") if not f.get(k)]
+    return {"carrier": X["carrier"], "missing": miss, "formula": f} if miss else None
+
+
+def hold_incomplete(events, cands, points):
+    """Holds every event of a carrier whose formula is incomplete (fail closed): uncertain, with the
+    typed blocker `formula_incomplete`. It is not joined to its siblings for that (C9 no longer
+    refuses on it): a part that cannot be applied is held, not absorbed. Returns the held carriers."""
+    held = []
+    for X in cands:
+        ev = incomplete_formula(X, points)
+        if ev is None:
+            continue
+        ids = set(X["ledger"])
+        for e in events:
+            if (e.get("provenance") or {}).get("ledger") in ids or e.get("id") in ids:
+                e["certain"] = False
+                if not any(b.get("code") == "formula_incomplete" for b in e.get("blockers") or []):
+                    e.setdefault("blockers", []).append({"code": "formula_incomplete", "evidence": ev})
+        held.append(ev)
+    return held
 
 
 def formula_of(X, points):
@@ -1444,9 +1481,10 @@ def regroup(events, side, cont, cx=None, parts=False, points=False):
     for g, cs in by.items():
         carriers = list(cs)
         cands = [candidate(c, cs[c], cont, cx, parts) for c in carriers]
+        hold = hold_incomplete(events[1:], cands, points) if parts else []
         if len(cands) == 1:
             record.append({"group": g, "decision": "single candidate", "candidates": cands,
-                           "components": [[carriers[0]]], "instructions": [g]})
+                           "components": [[carriers[0]]], "instructions": [g], "held_incomplete": hold})
             for x in cs[carriers[0]]:
                 name[x["ledger"]] = g
             continue
@@ -1464,7 +1502,7 @@ def regroup(events, side, cont, cx=None, parts=False, points=False):
             for i in comp:
                 for x in cs[carriers[i]]:
                     name[x["ledger"]] = nm
-        record.append({"group": g, "decision": "split" if len(comps) > 1 else "kept",
+        record.append({"group": g, "decision": "split" if len(comps) > 1 else "kept", "held_incomplete": hold,
                        "candidates": cands, "components": [[carriers[i] for i in c] for c in comps],
                        "instructions": names, "pairs": len(cands) * (len(cands) - 1) // 2,
                        "pairs_independent": held, "pairs_failing": fails,
@@ -1679,8 +1717,21 @@ def self_test():
     assert only(I1, cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT", "2020-01-01")])) == []
     assert commencement_dependency(cand9("§ 9", [("§ 3", "REPEAL")]), cand9("§ 8", [("§ 2", "REPEAL", "8. § (2)")])) == []
     # negative: shared introductory or closing words (no own formula), unlocated carriers
-    assert only(I1, cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT")], formula="no act")) == ["C9_own_formula"]
-    assert only(I1, cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT")], formula=False)) == ["C9_own_formula"]
+    # an incomplete formula no longer joins: the part is held (hold_incomplete), its siblings stay apart
+    assert only(I1, cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT")], formula="no act")) == []
+    assert incomplete_formula(cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT")], formula="no act"), False)["missing"] == ["act"]
+    assert incomplete_formula(cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT")], formula=False), False)["missing"] == \
+        ["act", "predicate"]
+    assert incomplete_formula(I1, False) is None
+    NF = cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT")])
+    NF["extent"]["formula"] = None   # no formula evaluated: C9 still joins
+    assert only(I1, NF) == ["C9_own_formula"]
+    HX = cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT")], formula="no act")
+    HE = [{"id": HX["ledger"][0], "certain": True, "blockers": [], "provenance": {"ledger": HX["ledger"][0]}},
+          {"id": "other", "certain": True, "blockers": [], "provenance": {"ledger": "other"}}]
+    assert [h["carrier"] for h in hold_incomplete(HE, [HX, I1], False)] == ["§ 9 (5)"]
+    assert HE[1]["certain"] is True and HE[1]["blockers"] == []
+    assert HE[0]["certain"] is False and HE[0]["blockers"][0]["code"] == "formula_incomplete", HE
     U9 = cand9("§ 9 (5)", [("§ 3", "REPLACE_TEXT")])
     U9["extent"] = {"error": "words before the first paragraph"}
     assert {"C9_own_formula", "C6_no_cross_reference"} <= set(only(I1, U9))
@@ -1757,15 +1808,18 @@ def self_test():
         ev, _, extra = build(L, idx, d, {}, "parts", "off", containers(units9), types="typed")
         ins = [e["instruction"] for e in ev[1:]]
         assert ins == ["TV/2020/1#1. § (1)", "TV/2020/1#1. § (2)", "TV/2020/1#2", "TV/2020/1#2",
-                       "TV/2020/1#3", "TV/2020/1#3"], ins
+                       "TV/2020/1#3. § (1)", "TV/2020/1#3. § (2)"], ins
         g = {x["group"]: x for x in extra["grouping"]}
         assert g["TV/2020/1#1"]["decision"] == "split" and \
             g["TV/2020/1#1"]["pairs_independent"] == 1, g["TV/2020/1#1"]       # the title footprint
         assert g["TV/2020/1#2"]["decision"] == "kept" and \
             g["TV/2020/1#2"]["failing_by_criterion"]["C5_complete_instructions"] == 1     # points
-        f3 = g["TV/2020/1#3"]["pairs_failing"]
-        assert g["TV/2020/1#3"]["decision"] == "kept" and list(f3[0]["failing"]) == ["C9_own_formula"], f3
-        assert f3[0]["failing"]["C9_own_formula"]["formula"]["3. § (1)"]["predicate"] is False  # no closing "lép"
+        # 3. § (1) has no closing "lép" of its own (it shares (2)'s): held, not joined to (2)
+        assert g["TV/2020/1#3"]["decision"] == "split", g["TV/2020/1#3"]
+        assert [h["carrier"] for h in g["TV/2020/1#3"]["held_incomplete"]] == ["3. § (1)"]
+        assert g["TV/2020/1#3"]["held_incomplete"][0]["missing"] == ["predicate"]
+        assert [e["certain"] for e in ev[5:7]] == [False, True], ev[5:7]
+        assert ev[5]["blockers"][-1]["code"] == "formula_incomplete" and ev[6]["blockers"] == []
         ev8, _, _ = build(L, idx, d, {}, "provision", "off", containers(units9), types="typed")
         assert ev8[1]["instruction"] == ev8[2]["instruction"], ev8[1:3]  # correction 8 keeps title and member
         # correction 10: the points of 2. § with "Az Mt." and "szöveg lép" distributed are independent
@@ -1780,7 +1834,34 @@ def self_test():
         assert distributed_points(ca, cb)[0], distributed_points(ca, cb)
         unc = dict(cb, extent=dict(cb["extent"], corroborated=False))   # C5's own evidence, not only C6's
         assert distributed_points(ca, unc) == (False, "carrier not located")
-        assert {x["group"]: x["decision"] for x in x10["grouping"]}["TV/2020/1#3"] == "kept"  # C9 unchanged
+        assert ins10[4:] == ins[4:]  # 3. §: (1) held, as under correction 9
+        assert [e["certain"] for e in ev10[3:5]] == [True] * 2, ev10[3:5]  # complete distributed formulas
+    # -- the hold on a view: a paragraph whose introductory words lack the act is held with a typed
+    # blocker; its sibling with its own formula stays a separate, certain instruction
+    with tempfile.TemporaryDirectory() as d:
+        os.makedirs(os.path.join(d, "i"))
+        txt = ("175. § (1) A munka törvénykönyvéről szóló 2012. évi I. törvény (a továbbiakban: Mt.) 1. alcímének "
+               "címe helyébe a következő cím lép:\n„1. Új cím”\n"
+               "(2) 3. §-ában a „régi” szövegrész helyébe az „új” szöveg lép.\n"
+               "(3) Az Mt. 2. §-ában a „r” szövegrész helyébe az „s” szöveg lép.\n")
+        open(os.path.join(d, "i", "v.txt"), "w", encoding="utf-8", newline="").write(txt)
+        open(os.path.join(d, "issue.txt"), "w", encoding="utf-8").write(txt)
+        idx = {"TV/2012/1": {"date": "2012-01-06"}, "TV/2020/1": {"date": "2020-01-01", "file": "i/v.txt"}}
+        L = {"first_order": [dict(ent("175. § (1)", "175", "1. alcím", "REPLACE_TITLE", 1, None, "1. Új cím"),
+                                  issue_text=os.path.join(d, "issue.txt")),
+                             dict(ent("175. § (2)", "175", "§ 3", "REPLACE_TEXT", 3, "régi", "új"),
+                                  issue_text=os.path.join(d, "issue.txt")),
+                             dict(ent("175. § (3)", "175", "§ 2", "REPLACE_TEXT", 4, "r", "s"),
+                                  issue_text=os.path.join(d, "issue.txt"))]}
+        for mode in ("parts", "points"):
+            evh, _, xh = build(L, idx, d, {}, mode, "off", containers(units9), types="typed")
+            assert [e["instruction"] for e in evh[1:]] == ["TV/2020/1#175. § (1)", "TV/2020/1#175. § (2)",
+                                                            "TV/2020/1#175. § (3)"], (mode, evh)
+            assert [e["certain"] for e in evh[2:]] == [False, True], (mode, evh)  # (1): an untyped title, aside
+            assert evh[2]["blockers"][-1]["code"] == "formula_incomplete"
+            assert evh[2]["blockers"][-1]["evidence"]["missing"] == ["act"], evh[2]
+            assert xh["grouping"][0]["decision"] == "split" and \
+                [h["carrier"] for h in xh["grouping"][0]["held_incomplete"]] == ["175. § (2)"], xh["grouping"][0]
     # -- correction 10 on numbered points ("1.", "2."), split as lettered points are
     with tempfile.TemporaryDirectory() as d:
         os.makedirs(os.path.join(d, "i"))
@@ -1796,6 +1877,7 @@ def self_test():
                                   issue_text=os.path.join(d, "issue.txt"))]}
         evn, _, xn = build(L, idx, d, {}, "points", "off", containers(units9), types="typed")
         assert [e["instruction"] for e in evn[1:]] == ["TV/2020/1#129. § 1.", "TV/2020/1#129. § 2."], evn
+        assert all(e["certain"] for e in evn[1:]), evn
         pn = xn["grouping"][0]["candidates"][0]["extent"]["point"]
         assert pn["point"] == "1" and pn["designates"] and pn["tail"] == "szöveg lép.", pn
         evn, _, _ = build(L, idx, d, {}, "parts", "off", containers(units9), types="typed")
@@ -1845,16 +1927,19 @@ def self_test():
         why = {k: [f["failing"]["C5_complete_instructions"]["points"] for f in g[k]["pairs_failing"]
                    if "C5_complete_instructions" in f["failing"]] for k in g}
         assert {k: g[k]["components"] for k in g if g[k]["decision"] != "kept"} == {
+            "TV/2020/1#4": [["4. § a)"], ["4. § b)"]], "TV/2020/1#5": [["5. § a)"], ["5. § b)"]],
             "TV/2020/1#6": [["6. § a)"], ["6. § b) ba)", "6. § b) bb)"]]}, {k: g[k]["components"] for k in g}
+        # no act in the introduction (4. §), no predicate (5. §): every point held, none absorbed
+        hi = {k: [(h["carrier"], h["missing"]) for h in g[k]["held_incomplete"]] for k in g if g[k]["held_incomplete"]}
+        assert hi == {"TV/2020/1#4": [("4. § a)", ["act"]), ("4. § b)", ["act"])],
+                      "TV/2020/1#5": [("5. § a)", ["predicate"]), ("5. § b)", ["predicate"])]}, hi
         assert why["TV/2020/1#1"] == [{"1. § a)": ["no own designation"], "1. § b)": ["no own designation"]}], why
         # the last point's extent runs to the unit's end, so it holds the closing words' quotation;
         # every pair with another point still fails on that point
         assert why["TV/2020/1#2"] == [{"2. § a)": ["payload in shared words"]}], why
         assert why["TV/2020/1#3"] == [{"3. § b)": ["no own designation"]}], why
-        assert why["TV/2020/1#4"] == [{"4. § a)": ["no act"], "4. § b)": ["no act"]}], why
-        assert why["TV/2020/1#5"] == [{"5. § a)": ["no predicate"], "5. § b)": ["no predicate"]}], why
+        assert why["TV/2020/1#4"] == [] and why["TV/2020/1#5"] == [], why
         assert {"one point": ["b)ba", "b)bb"]} in why["TV/2020/1#6"], why
-        assert "C9_own_formula" in g["TV/2020/1#5"]["pairs_failing"][0]["failing"]
         # correction 9 on the same view: every pair joined by C5 alone where C1-C4 and C6-C8 hold
         _, _, x9 = build(L, idx, d, {}, "parts", "off", containers(units9), types="typed")
         assert all(x["decision"] == "kept" for x in x9["grouping"])

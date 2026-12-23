@@ -18,12 +18,12 @@ Faults (each applied to one part, the "faulted part", in a copy of the engine's 
   same part (its orders disagree: `instruction_order`, confined to the contested unit); an
   insertion gets a second insertion of the same unit (refused in every order: `exists`); a
   whole-unit repeal has no replacement to make ambiguous;
-- `intro`: the shared introductory words are removed. Every operation stated under them is held
-  (`certain: false`): the operations of every part of the faulted part's formula unit (the
-  paragraph, or the section without paragraphs, whose opening and closing words its points share;
-  a paragraph's own words when it is the part). No stage of the pipeline holds an operation for
-  missing words (mode C takes the act from the ledger; A and B would find no record); this is the
-  hold the rule expects, injected.
+- `intro`: the shared introductory words are removed. In mode C the driver's own rule decides: the
+  act's designation is removed from the recorded formula of every carrier of the faulted part's
+  formula unit (the paragraph, or the section without paragraphs, whose opening words its points
+  share), and every carrier the driver's hold then finds incomplete is held (`formula_incomplete`,
+  tools/mt_ledger_records.py hold_incomplete); whether the driver would regroup is recorded. In A
+  and B (no driver evidence) every operation of the formula unit is held (`held`).
 
 Groupings compared (`--variant`): `asrun` (the input's instructions), `atomic` (every part of the
 group one instruction: no isolation), and `alt` (the instructions of another events file by event
@@ -98,7 +98,8 @@ def population_c(events, driver):
             if ids:
                 parts.append({"part": c["carrier"], "events": ids, "unit": c["instruction_unit"] or c["carrier"]})
         if len(parts) > 1:
-            out.append({"group": g["group"], "decision": g["decision"], "parts": parts})
+            out.append({"group": g["group"], "decision": g["decision"], "parts": parts,
+                        "candidates": g["candidates"], "points": driver.get("instruction") == "points"})
     return out
 
 
@@ -172,7 +173,7 @@ def repeated_word(text):
     return max(rep, key=len) if rep else None
 
 
-def apply_fault(events, group, part, kind, pretext):
+def apply_fault(events, group, part, kind, pretext, cont=None):
     """(events with the fault, description) or None when the fault does not apply to the part."""
     evs = copy.deepcopy(events)
     byid = {e["id"]: e for e in evs}
@@ -225,6 +226,28 @@ def apply_fault(events, group, part, kind, pretext):
         return evs, {"event": e["id"], "op": e["op"], "variant": variant, "added": d["id"]}
     if kind == "intro":
         held = [p for p in group["parts"] if p["unit"] == part["unit"]]
+        code, ev0, regroup = "held", {"isol": "fault injection: shared introductory words removed",
+                                      "unit": part["unit"]}, None
+        if group.get("candidates"):
+            # mode C: the driver's own rule decides, on its recorded evidence with the act removed from
+            # the formula unit: which carriers it holds (formula_incomplete) and whether it regroups
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import mt_ledger_records as R
+            cc = copy.deepcopy(group["candidates"])
+            for X in cc:
+                if (X["instruction_unit"] or X["carrier"]) == part["unit"]:
+                    ex = X.get("extent") or {}
+                    for f in (ex.get("formula"), (ex.get("point") or {}).get("formula")):
+                        if f:
+                            f["act"] = False
+            pts = group.get("points", False)
+            hold = {X["carrier"]: R.incomplete_formula(X, pts) for X in cc}
+            held = [p for p in group["parts"] if hold.get(p["part"])]
+            code, ev0 = "formula_incomplete", None
+            regroup = {"held_by_driver": [p["part"] for p in held]}
+            if cont is not None:
+                regroup["regrouped"] = (R.group_independent(cc, cont, True, True, pts)[0] !=
+                                        R.group_independent(group["candidates"], cont, True, True, pts)[0])
         n = 0
         for p in held:
             for i in p["events"]:
@@ -232,10 +255,10 @@ def apply_fault(events, group, part, kind, pretext):
                     x = byid[i]
                     x["certain"] = False
                     x["blockers"] = list(x.get("blockers") or []) + [
-                        {"code": "held", "evidence": {"isol": "fault injection: shared introductory words removed",
-                                                      "unit": part["unit"]}}]
+                        {"code": code, "evidence": ev0 or hold[p["part"]]}]
                     n += 1
-        return evs, {"unit": part["unit"], "parts_held": [p["part"] for p in held], "events_held": n}
+        return evs, {"unit": part["unit"], "parts_held": [p["part"] for p in held], "events_held": n,
+                     **({"driver": regroup} if regroup else {})}
     raise ValueError(kind)
 
 
@@ -366,7 +389,7 @@ def inject(engine, base, events, groups, variants, faults, alt=None, jobs=6, tmp
             meta.append(("base", rv, g, None, None, None, byid, ins, byid))
             for fp in g["parts"]:
                 for f in faults:
-                    r = apply_fault(evs, g, fp, f, pretext)
+                    r = apply_fault(evs, g, fp, f, pretext, cont)
                     if r is None:
                         rv["faults"].append({"part": fp["part"], "fault": f, "applicable": False})
                         continue
@@ -458,12 +481,15 @@ def expand_range(fr, to):
     return None
 
 
-def regroup_ab(events, idx, vdir, cont, scope="sections"):
+def regroup_ab(events, idx, vdir, cont, scope="points"):
     """Modes A and B: the records (instructions) of one amending section judged by correction 10's
     criterion (tools/mt_ledger_records.py pair_criteria with parts and points). Records that fail any
-    criterion become one instruction (transitively). scope "points": only the records whose carriers
-    are points of one formula unit are judged (with each other); every other record stays its own
-    instruction, as before. Returns (events with their instructions, the grouping record)."""
+    criterion become one instruction (transitively); a record whose (distributed) formula lacks the act
+    or a predicate is held (`formula_incomplete`, the driver's hold), not joined. scope "points" (the
+    default): only the records whose carriers are points of one formula unit are judged (with each
+    other); every other record stays its own instruction. scope "sections": every record of an
+    amending section, as the driver judges ledger carriers (at section level the ledger's carriers,
+    not a dependency between points, decide what C joins). Returns (events with their instructions, the grouping record)."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import mt_ledger_records as R
     views, layouts, issues, vlines = {}, {}, {}, {}
@@ -527,7 +553,7 @@ def regroup_ab(events, idx, vdir, cont, scope="sections"):
             ex["point"] = pf
         return ex
 
-    record, name = [], {}
+    record, name, held = [], {}, {}
     for gk, recs in groups.items():
         keys = list(recs)
         cands = []
@@ -566,9 +592,14 @@ def regroup_ab(events, idx, vdir, cont, scope="sections"):
                                         json.dumps(cm, ensure_ascii=False, sort_keys=True)})
             c["extent"] = extent(evs[0]["instrument"], r["carrier"], evs[0])
             cands.append(c)
+        for k, X in zip(keys, cands):
+            ev = R.incomplete_formula(X, True)
+            if ev is not None:
+                for e in recs[k]["events"]:
+                    held[e["id"]] = ev
         if len(cands) == 1:
             continue
-        comps, fails, held = R.group_independent(cands, cont, True, True, True)
+        comps, fails, npairs = R.group_independent(cands, cont, True, True, True)
         names = []
         for comp in comps:
             ks = [keys[i] for i in comp]
@@ -578,10 +609,13 @@ def regroup_ab(events, idx, vdir, cont, scope="sections"):
                 name[k] = nm
         record.append({"group": gk, "decision": "split" if len(comps) > 1 else "kept", "candidates": cands,
                        "components": [[cands[i]["carrier"] for i in c] for c in comps], "instructions": names,
-                       "pairs": len(cands) * (len(cands) - 1) // 2, "pairs_independent": held,
+                       "pairs": len(cands) * (len(cands) - 1) // 2, "pairs_independent": npairs,
                        "pairs_failing": fails})
     out = copy.deepcopy(events)
     for e in out:
+        if e["id"] in held:
+            e["certain"] = False
+            e["blockers"] = list(e.get("blockers") or []) + [{"code": "formula_incomplete", "evidence": held[e["id"]]}]
         if e["instruction"] in name:
             e["instruction"] = name[e["instruction"]]
         if e.get("after"):
@@ -744,23 +778,35 @@ def self_test(engine):
         ab = [events[0], rec("1", "§ 2 a)", "a) 3. §-ában", "§ 3", "p", "q"), rec("2", "§ 2 b)", "b) 2. §-ában", "§ 2", "r", "s"),
               rec("3", "§ 2 c) ca)", "ca) a „t”", "§ 4", "t", "u"), rec("4", "§ 2 c) cb)", "cb) a „v”", "§ 4", "v", "w")]
         cont = R.containers([{"kind": "section", "address": a} for a in ("§ 2", "§ 3", "§ 4", "§ 5")])
-        out, rg = regroup_ab(ab, idx, d, cont)
+        out, rg = regroup_ab(ab, idx, d, cont, "sections")
         assert [e["instruction"] for e in out[1:]] == ["v.txt#1", "v.txt#2", "v.txt#3+4", "v.txt#3+4"], out
+        assert all(e["certain"] for e in out[1:])
         assert rg[0]["components"] == [["§ 2 a)"], ["§ 2 b)"], ["§ 2 c) ca)", "§ 2 c) cb)"]], rg[0]["components"]
         f = rg[0]["pairs_failing"][-1]["failing"]
         assert set(f) == {"C1_disjoint_effects", "C5_complete_instructions", "C7_no_order_interaction"}, f
         # a record not corroborated by the view (its line nowhere in it): every pair fails, all joined
         bad = copy.deepcopy(ab)
         bad[2]["provenance"]["issue_span"] = [0, 5]   # the line "1. § A munka ..." lies outside § 2
-        out, rg = regroup_ab(bad, idx, d, cont)
+        out, rg = regroup_ab(bad, idx, d, cont, "sections")
         assert {e["instruction"] for e in out[1:]} == {"v.txt#1+2+3+4"}, out
         # scope "points": a paragraph record of the section is not judged; the points are as before
         par = copy.deepcopy(ab) + [rec("5", "§ 1", "1. § A munka", "§ 5", "x", "y")]
         par[5]["provenance"]["carrier"] = "TV/2020/1 § 2"
-        out, rg = regroup_ab(par, idx, d, cont, "points")
+        out, rg = regroup_ab(par, idx, d, cont)  # the default scope: points
         assert [e["instruction"] for e in out[1:]] == ["v.txt#1", "v.txt#2", "v.txt#3+4", "v.txt#3+4", "v.txt#5"], out
-        out, _ = regroup_ab(par, idx, d, cont)
+        out, _ = regroup_ab(par, idx, d, cont, "sections")
         assert len({e["instruction"] for e in out[1:]}) == 1, out  # sections: the uncorroborated § 2 joins all
+        # the hold in A and B: a point whose shared introduction lacks the act is held, not joined
+        txt2 = txt.replace("2. § Az Mt.", "2. § A törvény")
+        with open(os.path.join(d, "i", "v.txt"), "w", encoding="utf-8", newline="") as f:
+            f.write(txt2)
+        with open(os.path.join(d, "issue.txt"), "w", encoding="utf-8", newline="") as f:
+            f.write(txt2)
+        raw = txt2.encode("utf-8")
+        ab2 = [events[0], rec("1", "§ 2 a)", "a) 3. §-ában", "§ 3", "p", "q"), rec("2", "§ 2 b)", "b) 2. §-ában", "§ 2", "r", "s")]
+        out, _ = regroup_ab(ab2, idx, d, cont)
+        assert [e["instruction"] for e in out[1:]] == ["v.txt#1", "v.txt#2"], out
+        assert [e["certain"] for e in out[1:]] == [False, False] and out[1]["blockers"][-1]["code"] == "formula_incomplete"
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("mt_p23_isol: self-test passed")
@@ -784,8 +830,9 @@ def main():
     ap.add_argument("--tmp")
     ap.add_argument("--index")
     ap.add_argument("--manifest")
-    ap.add_argument("--scope", choices=["sections", "points"], default="sections",
-                    help="regroup: every record of an amending section (default), or only points of one formula unit")
+    ap.add_argument("--scope", choices=["sections", "points"], default="points",
+                    help="regroup: only the points of one formula unit (default), or every record of an amending "
+                         "section")
     a = ap.parse_args()
     if a.self_test:
         self_test(a.engine or "build/amend-apply")
@@ -816,7 +863,10 @@ def main():
                "joined": [{"instructions": [g["instructions"][k] for k, c in enumerate(g["components"])
                                             if len(c) > 1], "group": g["group"]} for g in rec
                           if any(len(c) > 1 for c in g["components"])],
-               "renamed": [list(x) for x in changed], "grouping": rec}
+               "renamed": [list(x) for x in changed],
+               "held_incomplete": sorted(e["id"] for e in out if any(b.get("code") == "formula_incomplete"
+                                                                      for b in e.get("blockers") or [])),
+               "grouping": rec}
         with open(a.manifest, "w", encoding="utf-8") as f:
             json.dump(man, f, ensure_ascii=False, indent=1, sort_keys=True)
         print(json.dumps({k: man[k] for k in ("groups", "split", "kept", "joined")}, ensure_ascii=False, indent=1))
