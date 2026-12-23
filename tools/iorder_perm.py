@@ -241,7 +241,7 @@ def self_test(engine):
 COPY = ["src", "include", "test", "mk", "Makefile", "VERSION", "config", "cli", "data"]
 
 
-def mutants(cc, outfile, real, names, jobs):
+def mutants(cc, outfile, real, names, jobs, fixture_kmax=8):
     checks = json.loads((ROOT / "formal/lifecycle/checks.json").read_text())["lean"]["c_mutants"]
     ms = [m for m in checks if m["name"].startswith(("iorder-", "simul-"))]
     if names:
@@ -280,7 +280,8 @@ def mutants(cc, outfile, real, names, jobs):
                 continue
             eng = tree / "build" / "iorder-perm"
             entry = {"mutant": name, "theorem": m["theorem"] if m else None, "runs": {}}
-            sets = [("fixture", FIXTURE / "base.json", FIXTURE / "events.jsonl", "2020-12-31", 8)]
+            sets = [("fixture", FIXTURE / "base.json", FIXTURE / "events.jsonl", "2020-12-31",
+                     fixture_kmax)]
             for r in real:
                 lab, paths = r.split("=", 1)
                 parts = paths.split(",")
@@ -320,6 +321,8 @@ def main():
     ap.add_argument("--cc", default="cc")
     ap.add_argument("--real", action="append", default=[])
     ap.add_argument("--only", action="append", default=[])
+    ap.add_argument("--fixture-kmax", type=int, default=8,
+                    help="mutants: the fixture's largest instruction evaluated (8 includes the bound)")
     ap.add_argument("--exclude", type=int, action="append", default=[],
                     help="run: instructions (instance numbers) left out (run separately)")
     a = ap.parse_args()
@@ -333,7 +336,7 @@ def main():
                           "failures": failures}))
         return 1 if failures else 0
     if a.cmd == "mutants":
-        return mutants(a.cc, a.out, a.real, a.only, a.jobs)
+        return mutants(a.cc, a.out, a.real, a.only, a.jobs, a.fixture_kmax)
     ap.print_help()
     return 2
 
