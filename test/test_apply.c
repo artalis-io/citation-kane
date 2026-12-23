@@ -1513,6 +1513,44 @@ static bool applied_has(const ap_state *st, uint32_t id) {
     return false;
 }
 
+/* A3 Phase 2.3 (prov): a substitution's provenance is in the canonical order of its replacements
+ * (iop_cmp: here the shorter old words first), whatever their event ids (the input order): its
+ * change records, and the event that names it in a refusal. */
+static uint32_t blk_ev(const ap_node *u, uint8_t kind) {
+    for (uint32_t k = 0; k < u->nblk; k++)
+        if (u->blk[k].kind == kind)
+            return u->blk[k].ev;
+    return UINT32_MAX;
+}
+
+static void test_prov(void) {
+    ap_state st;
+    for (int a = 0; a < 2; a++) { /* § 9 (2): "…jog" sorts before "…joga" */
+        ap_event *x = iop("§ 1 (1)", IORD_OPS[a][1], IORD_OPS[a][2], 7);
+        ap_event *y = iop("§ 1 (1)", IORD_OPS[1 - a][1], IORD_OPS[1 - a][2], 7);
+        uint32_t first = a ? x->id : y->id, second = a ? y->id : x->id;
+        iord_run(&st, 21001231);
+        const ap_node *p = U(&st, "§ 1 (1)");
+        EXPECT(p->nchg >= 2 && p->chg[p->nchg - 2].ev == first && p->chg[p->nchg - 1].ev == second,
+               "a substitution's change records in canonical order (input order %d)", a);
+        cik_ap_state_free(&st);
+        reset();
+    }
+    for (int a = 0; a < 2; a++) { /* a refused substitution is named by "joga akkor" (shorter) */
+        ap_event *x = iop("§ 1 (1)", a ? "joga akkor" : "fűződő joga",
+                          a ? "joga csak akkor" : "fűződő jogai", 7);
+        ap_event *y = iop("§ 1 (1)", a ? "fűződő joga" : "joga akkor",
+                          a ? "fűződő jogai" : "joga csak akkor", 7);
+        uint32_t want = a ? x->id : y->id;
+        iord_run(&st, 21001231);
+        EXPECT(blk_ev(U(&st, "§ 1 (1)"), AP_B_REFUSED) == want,
+               "a refused substitution named by its canonical first replacement (input order %d)",
+               a);
+        cik_ap_state_free(&st);
+        reset();
+    }
+}
+
 static void test_simul(void) {
     ap_state st;
     static const char *const P1 =
@@ -2714,6 +2752,7 @@ int main(void) {
     test_order();
     test_iorder();
     test_simul();
+    test_prov();
     test_payload_bounds();
     test_compound();
     test_payload_lines();

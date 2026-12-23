@@ -2138,6 +2138,28 @@ static int sim_same(const ap_state *st, const ap_event *e, const ap_sites *ss, c
 
 /* The substitution e (AP_OP_SIM) applied to st (the model's tryG on its item): PRE_OK,
  * AP_R_UNCERTAIN_INPUT, a refusal, or -2 (out of memory). Context skips are noted in skipped. */
+static int iop_cmp(const ap_event *x, const ap_event *y);
+
+/* A3 Phase 2.3 (prov): the members of a substitution in the canonical order of the original
+ * events (iop_cmp, then the event id among content-identical ones), into ord[0, e->nsim). The
+ * provenance a substitution writes (its change records, its skipped context checks) follows this
+ * order, never the event ids alone: ids are event-file line indices, and the listing order of an
+ * instruction's operations is no evidence (docs/a3/mt-p23-prov.md). */
+static void sim_canon(const ap_event *e, uint32_t *ord) {
+    for (uint32_t m = 0; m < e->nsim; m++) {
+        uint32_t q = m;
+        while (q > 0) {
+            const ap_event *x = e->sim[ord[q - 1]], *y = e->sim[m];
+            int c = iop_cmp(x, y);
+            if (c < 0 || (c == 0 && x->id < y->id))
+                break;
+            ord[q] = ord[q - 1];
+            q--;
+        }
+        ord[q] = m;
+    }
+}
+
 static int sim_step(ap_state *st, ap_journal *j, const ap_event *e, uint32_t d, uint32_t *skipped,
                     ap_addr *skipped_at, size_t *nskip) {
     const ap_addr *t = &e->t[0].from;
@@ -2161,16 +2183,21 @@ static int sim_step(ap_state *st, ap_journal *j, const ap_event *e, uint32_t d, 
     for (uint32_t m = 0; m < e->nsim; m++)
         if (e->sim[m]->pre && life != AP_AWAITING)
             return AP_R_STATE;
-    for (uint32_t m = 0; m < e->nsim; m++) { /* the context check (C only) */
+    uint32_t *ord = cik_calloc(st->a, e->nsim ? e->nsim : 1, sizeof *ord);
+    if (!ord)
+        return -2;
+    sim_canon(e, ord);
+    for (uint32_t q = 0; q < e->nsim; q++) { /* the context check (C only), canonical order */
+        uint32_t m = ord[q];
         ap_uop o;
         memset(&o, 0, sizeof o);
         o.e = e->sim[m];
         o.target = *t;
         int cx = context_check(st, &o);
-        if (cx == -2)
-            return -2;
-        if (cx == 0)
-            return AP_R_CONTEXT;
+        if (cx == -2 || cx == 0) {
+            cik_free(st->a, ord);
+            return cx == 0 ? AP_R_CONTEXT : -2;
+        }
         if (cx == -1 && *nskip < 256) {
             skipped[*nskip] = e->sim[m]->id;
             skipped_at[(*nskip)++] = *t;
@@ -2293,7 +2320,8 @@ static int sim_step(ap_state *st, ap_journal *j, const ap_event *e, uint32_t d, 
             }
             lo = hi;
         }
-        for (uint32_t m = 0; res == PRE_OK && m < e->nsim; m++) {
+        for (uint32_t q = 0; res == PRE_OK && q < e->nsim; q++) { /* canonical order (prov) */
+            uint32_t m = ord[q];
             bool tc = false, ti = false;
             for (size_t k = 0; k < ss.n; k++)
                 if (first[k] && ss.s[k].m == m && ss.s[k].node == i) {
@@ -2326,6 +2354,7 @@ static int sim_step(ap_state *st, ap_journal *j, const ap_event *e, uint32_t d, 
     cik_free(st->a, cnt);
     cik_free(st->a, ch);
     cik_free(st->a, first);
+    cik_free(st->a, ord);
     return res;
 }
 
@@ -3040,8 +3069,17 @@ static bool step_group(ap_state *st, const ap_event *const *g, size_t ng, uint32
             nm = m0;
             continue;
         }
+        /* named by its first member in the canonical order (iop_cmp, then the event id among
+         * content-identical ones; the model's simEv, `ckey`), never by the smallest id alone (A3
+         * Phase 2.3, prov): ids are event-file line indices */
+        size_t f0 = m0;
+        for (size_t k = m0 + 1; k < nm; k++) {
+            int cf = iop_cmp(mem[k], mem[f0]);
+            if (cf < 0 || (cf == 0 && mem[k]->id < mem[f0]->id))
+                f0 = k;
+        }
         ap_event *x = &syn[ns++];
-        *x = *mem[m0];
+        *x = *mem[f0];
         x->op = AP_OP_SIM;
         x->sim = mem + m0;
         x->nsim = (uint32_t)(nm - m0);

@@ -290,6 +290,8 @@ CONSUMERS = [
                                               "--primary", "B={E1}", "--out", "{T}/o"]},
     {"tool": "mt_scope_mutants.py", "at": ["{T}/ev/a3/phase2/modes/C"], "argv": ["--eval", "{T}/ev"]},
     {"tool": "mt_p23_grp.py", "argv": ["census", "--mode", "A", "--events", "{E0}", "--out", "{T}/o"]},
+    {"tool": "iorder_perm.py", "argv": ["run", "--engine", "{X}", "--events", "{E0}", "--label", "X",
+                                        "--out", "{T}/o"]},
 ]
 
 # what each refusal class is checked with (variant, the status the validator must exit with)

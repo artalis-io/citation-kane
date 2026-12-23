@@ -3,8 +3,11 @@
 native harness build/iorder-perm (test/iorder_perm.c) over every instruction of a run, in
 parallel shards, and merges the shards.
 
-  iorder_perm.py run --engine build/iorder-perm --base BASE.json --events EVENTS.jsonl
+  iorder_perm.py run --engine build/iorder-perm --events RUN/EVENTS [--base BASE.json]
                      --date 2026-12-31 --label C --out DIR [--jobs 8] [--kmax 10]
+                     [--legacy-run REASON]
+      The run's events are opened through the run validator (a3_engine_config.guard,
+      docs/a3/mt-p23-guard.md); the base defaults to the run's base.json.
       Every instruction of at least two operations: every permutation of its operations as input
       (variants array, file and combined for k <= 7; combined above), and every order of its items
       through apply_group (sem). Writes DIR/LABEL.json (per instruction, merged) and the shards'
@@ -17,7 +20,7 @@ parallel shards, and merges the shards.
       The harness on test/fixtures/iorder-perm: every gate passes, and the orders the fixture
       makes disagree are found where they must be.
 
-  iorder_perm.py mutants --cc CC [--out FILE] [--real LABEL=BASE,EVENTS[,KMAX] ...]
+  iorder_perm.py mutants --cc CC [--out FILE] [--real LABEL=RUN-EVENTS[,KMAX] ...]
       Every lifecycle C mutant of formal/lifecycle/checks.json whose name starts with iorder- or
       simul- is applied to a temporary copy of the tree; the harness is built there and run on the
       fixture (and on the real runs given, k <= KMAX, default 7); a mutant is caught when a gate
@@ -38,6 +41,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import a3_engine_config  # noqa: E402  (the run validator, docs/a3/mt-p23-guard.md)
+
 FIXTURE = ROOT / "test" / "fixtures" / "iorder-perm"
 VARIANTS = ("array", "file", "combined")
 
@@ -144,7 +150,7 @@ def gate(rec):
     return bad
 
 
-def run(engine, base, events, date, label, out, jobs, kmax, mode="both", exclude=()):
+def run(engine, base, events, date, label, out, jobs, kmax, mode="both", exclude=(), qual=None):
     out = Path(out)
     rc, lines, _, err = harness(engine, base, events, date, ["--list"])
     if rc != 0 or not lines or not lines[0].get("replay"):
@@ -193,7 +199,7 @@ def run(engine, base, events, date, label, out, jobs, kmax, mode="both", exclude
         if rec["gate"]:
             failures.append("instance %d: %s" % (inst, ",".join(rec["gate"])))
         recs.append(rec)
-    summary = {"label": label, "base": str(base), "events": str(events), "date": date,
+    summary = {**(qual or {}), "label": label, "base": str(base), "events": str(events), "date": date,
                "replay": head, "jobs": jobs, "kmax": kmax, "wall_s": round(time.time() - t0, 1),
                "cpu_s": round(sum(r.get("cpu_s", 0) for r in recs), 1),
                "instructions": len(recs), "failures": failures, "results": recs}
@@ -208,11 +214,11 @@ EXPECT_IORDER = {"I2": ["§ 2"], "I3": ["§ 3"], "I4": ["§ 4", "§ 5"], "I5": [
 
 def self_test(engine):
     with tempfile.TemporaryDirectory() as td:
-        summary, failures = run(engine, FIXTURE / "base.json", FIXTURE / "events.jsonl",
+        summary, failures = run(engine, FIXTURE / "base.json", FIXTURE / "fixture-events.jsonl",
                                 "2020-12-31", "fixture", td, 4, 8)
     errs = list(failures)
     by = {r["instruction"]: r for r in summary.get("results", [])}
-    if sorted(by) != ["I1", "I2", "I3", "I4", "I5", "I6", "I7", "I8", "I9"]:
+    if sorted(by) != ["I1", "I10", "I11", "I2", "I3", "I4", "I5", "I6", "I7", "I8", "I9"]:
         errs.append("instructions %s" % sorted(by))
     for ins, units in EXPECT_IORDER.items():
         got = sorted(n["address"] for n in by[ins]["sem"]["nodes"] if n["iorder"])
@@ -226,8 +232,11 @@ def self_test(engine):
         errs.append("I9: held")
     if by["I7"]["classes"] != 1 or by["I7"]["input"]["array"]["raw"] == 0:
         errs.append("I7: one class of two, the raw blockers name either")
-    if by["I1"]["input"]["file"]["cls"] == 0:
-        errs.append("I1: the substitution's changes follow the ids (raw provenance order)")
+    for ins, r in by.items():  # A3 Phase 2.3 (prov): no input order changes a byte, but for I7
+        for v in VARIANTS:
+            if ins != "I7" and r["input"].get(v, {}).get("raw"):
+                errs.append("%s: %s variant: %d raw differences (%s)"
+                            % (ins, v, r["input"][v]["raw"], r["input"][v].get("first_raw")))
     if errs:
         print("iorder_perm self-test: FAIL\n  " + "\n  ".join(errs))
         return 1
@@ -280,13 +289,10 @@ def mutants(cc, outfile, real, names, jobs, fixture_kmax=8):
                 continue
             eng = tree / "build" / "iorder-perm"
             entry = {"mutant": name, "theorem": m["theorem"] if m else None, "runs": {}}
-            sets = [("fixture", FIXTURE / "base.json", FIXTURE / "events.jsonl", "2020-12-31",
+            sets = [("fixture", FIXTURE / "base.json", FIXTURE / "fixture-events.jsonl", "2020-12-31",
                      fixture_kmax)]
-            for r in real:
-                lab, paths = r.split("=", 1)
-                parts = paths.split(",")
-                sets.append((lab, parts[0], parts[1], "2026-12-31",
-                             int(parts[2]) if len(parts) > 2 else 7))
+            for lab, bp, ep, kmax in real:
+                sets.append((lab, bp, ep, "2026-12-31", kmax))
             for lab, bp, ep, date, kmax in sets:
                 t0 = time.time()
                 with tempfile.TemporaryDirectory() as od:
@@ -325,18 +331,32 @@ def main():
                     help="mutants: the fixture's largest instruction evaluated (8 includes the bound)")
     ap.add_argument("--exclude", type=int, action="append", default=[],
                     help="run: instructions (instance numbers) left out (run separately)")
+    a3_engine_config.add_legacy_argument(ap)
     a = ap.parse_args()
+    G = a3_engine_config.guard("iorder_perm", a)
+    real = []
+    if a.cmd == "run":
+        if not a.events:
+            ap.error("run: --events is required")
+        r = G.open_events(a.events)
+        events, base = r.events_path, a.base or r.file("base.json")
+    for x in a.real:  # mutants: LABEL=RUN-EVENTS[,KMAX]
+        lab, rest = x.split("=", 1)
+        parts = rest.split(",")
+        r = G.open_events(parts[0])
+        real.append((lab, r.file("base.json"), r.events_path, int(parts[1]) if len(parts) > 1 else 7))
+    G.ready()
     if a.self_test:
         return self_test(a.engine or str(ROOT / "build" / "iorder-perm"))
     if a.cmd == "run":
-        summary, failures = run(a.engine, a.base, a.events, a.date, a.label, a.out, a.jobs, a.kmax,
-                                exclude=set(a.exclude))
-        print(json.dumps({"label": a.label, "instructions": summary.get("instructions"),
+        summary, failures = run(a.engine, base, events, a.date, a.label, a.out, a.jobs, a.kmax,
+                                exclude=set(a.exclude), qual=G.labelled({}))
+        print(G.dumps({"label": a.label, "instructions": summary.get("instructions"),
                           "wall_s": summary.get("wall_s"), "cpu_s": summary.get("cpu_s"),
                           "failures": failures}))
         return 1 if failures else 0
     if a.cmd == "mutants":
-        return mutants(a.cc, a.out, a.real, a.only, a.jobs, a.fixture_kmax)
+        return mutants(a.cc, a.out, real, a.only, a.jobs, a.fixture_kmax)
     ap.print_help()
     return 2
 

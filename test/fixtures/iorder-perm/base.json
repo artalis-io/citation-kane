@@ -1,6 +1,6 @@
 {
 "format": "cik-apply-base/1",
-"bytes": 177,
+"bytes": 209,
 "units": [
 {
 "address": "",
@@ -237,6 +237,46 @@
 "close": [
 177,
 177
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 12",
+"kind": "section",
+"state": "in_force",
+"text": "12. § A X Y Z.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+177,
+193
+],
+"close": [
+193,
+193
+]
+},
+"possible_close": false,
+"own": null
+},
+{
+"address": "§ 13",
+"kind": "section",
+"state": "in_force",
+"text": "13. § A K L K.\n",
+"close": "",
+"title": null,
+"spans": {
+"text": [
+193,
+209
+],
+"close": [
+209,
+209
 ]
 },
 "possible_close": false,

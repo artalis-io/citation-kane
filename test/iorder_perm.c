@@ -407,8 +407,14 @@ static void items_build(const ap_event *const *g, size_t ng, items_t *x) {
             nm = m0;
             continue;
         }
+        size_t f0 = m0; /* step_group's name: the first member in canonical order (prov) */
+        for (size_t k = m0 + 1; k < nm; k++) {
+            int cf = iop_cmp(x->mem[k], x->mem[f0]);
+            if (cf < 0 || (cf == 0 && x->mem[k]->id < x->mem[f0]->id))
+                f0 = k;
+        }
         ap_event *s = &x->syn[ns++];
-        *s = *x->mem[m0];
+        *s = *x->mem[f0];
         s->op = AP_OP_SIM;
         s->sim = x->mem + m0;
         s->nsim = (uint32_t)(nm - m0);

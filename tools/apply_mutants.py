@@ -277,6 +277,12 @@ MUTANTS = [  # (name, file, text, replacement)
      "    return AP_CFG_OK;"),
     ("configuration not recorded by prepare", "src/apply/apply.c",
      "    st->cfg = cfg;\n", ""),
+    # A3 Phase 2.3 (prov): a substitution's provenance by event id instead of canonical order
+    ("substitution changes by event id", "src/apply/apply.c",
+     "            uint32_t m = ord[q];\n            bool tc = false, ti = false;",
+     "            uint32_t m = q;\n            bool tc = false, ti = false;"),
+    ("substitution named by its smallest id", "src/apply/apply.c",
+     "        *x = *mem[f0];", "        *x = *mem[m0];"),
 ]
 
 
