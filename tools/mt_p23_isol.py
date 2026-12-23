@@ -458,11 +458,12 @@ def expand_range(fr, to):
     return None
 
 
-def regroup_ab(events, idx, vdir, cont):
+def regroup_ab(events, idx, vdir, cont, scope="sections"):
     """Modes A and B: the records (instructions) of one amending section judged by correction 10's
     criterion (tools/mt_ledger_records.py pair_criteria with parts and points). Records that fail any
-    criterion become one instruction (transitively). Returns (events with their instructions, the
-    grouping record)."""
+    criterion become one instruction (transitively). scope "points": only the records whose carriers
+    are points of one formula unit are judged (with each other); every other record stays its own
+    instruction, as before. Returns (events with their instructions, the grouping record)."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import mt_ledger_records as R
     views, layouts, issues, vlines = {}, {}, {}, {}
@@ -474,7 +475,13 @@ def regroup_ab(events, idx, vdir, cont):
         c = car[len(e["instrument"]) + 1:] if car.startswith(e["instrument"] + " ") else car
         unit = R.carrier_unit(c)
         sec = re.match(r"§ (\S+)", unit).group(1) if unit else c
-        g = groups.setdefault(f'{e["instrument"]}#{sec}', collections.OrderedDict())
+        if scope != "points":
+            g = groups.setdefault(f'{e["instrument"]}#{sec}', collections.OrderedDict())
+        else:
+            m = R.CARRIER.match(R.norm(c))
+            if not m or (m.group(4) is None and not re.match(r"\s*\d{1,2}\.(?!\s*§)", R.norm(c)[m.end():])):
+                continue
+            g = groups.setdefault(f'{e["instrument"]}#{unit}', collections.OrderedDict())
         g.setdefault(e["instruction"], {"carrier": c, "events": []})["events"].append(e)
 
     def extent(inst, carrier, ev0):
@@ -747,6 +754,13 @@ def self_test(engine):
         bad[2]["provenance"]["issue_span"] = [0, 5]   # the line "1. § A munka ..." lies outside § 2
         out, rg = regroup_ab(bad, idx, d, cont)
         assert {e["instruction"] for e in out[1:]} == {"v.txt#1+2+3+4"}, out
+        # scope "points": a paragraph record of the section is not judged; the points are as before
+        par = copy.deepcopy(ab) + [rec("5", "§ 1", "1. § A munka", "§ 5", "x", "y")]
+        par[5]["provenance"]["carrier"] = "TV/2020/1 § 2"
+        out, rg = regroup_ab(par, idx, d, cont, "points")
+        assert [e["instruction"] for e in out[1:]] == ["v.txt#1", "v.txt#2", "v.txt#3+4", "v.txt#3+4", "v.txt#5"], out
+        out, _ = regroup_ab(par, idx, d, cont)
+        assert len({e["instruction"] for e in out[1:]}) == 1, out  # sections: the uncorroborated § 2 joins all
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("mt_p23_isol: self-test passed")
@@ -770,6 +784,8 @@ def main():
     ap.add_argument("--tmp")
     ap.add_argument("--index")
     ap.add_argument("--manifest")
+    ap.add_argument("--scope", choices=["sections", "points"], default="sections",
+                    help="regroup: every record of an amending section (default), or only points of one formula unit")
     a = ap.parse_args()
     if a.self_test:
         self_test(a.engine or "build/amend-apply")
@@ -787,13 +803,13 @@ def main():
         with open(a.base, encoding="utf-8") as f:
             cont = R.containers(json.load(f)["units"])
         events = jl(a.events)
-        out, rec = regroup_ab(events, idx, os.path.dirname(a.index), cont)
+        out, rec = regroup_ab(events, idx, os.path.dirname(a.index), cont, a.scope)
         with open(a.out, "w", encoding="utf-8") as f:
             for e in out:
                 f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
         changed = sorted({(e["instruction"], x["instruction"]) for e, x in zip(events, out)
                           if e["instruction"] != x["instruction"]})
-        man = {"version": "cik-a3-p23-isol-regroup/1", "criterion": "correction 10 (mt_ledger_records.py "
+        man = {"version": "cik-a3-p23-isol-regroup/1", "scope": a.scope, "criterion": "correction 10 (mt_ledger_records.py "
                "pair_criteria, parts and points)", "inputs": {"events": a.events, "index": a.index, "base": a.base},
                "groups": len(rec), "split": sum(g["decision"] == "split" for g in rec),
                "kept": sum(g["decision"] == "kept" for g in rec),
