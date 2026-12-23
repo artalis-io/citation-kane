@@ -39,7 +39,7 @@ def main():
     for f in a.labels:
         addrs = sorted(set(addresses(f)))
         out = subprocess.run([a.bin, "--roundtrip"], input="\n".join(addrs) + "\n", capture_output=True,
-                             text=True, check=True).stdout.splitlines()
+                             text=True, encoding="utf-8", check=True).stdout.splitlines()
         res = collections.Counter(l.split("\t", 1)[0] for l in out)
         rep[f] = {"addresses": len(addrs), **res,
                   "not_ok": [l.split("\t", 1)[1] for l in out if not l.startswith("ok")]}

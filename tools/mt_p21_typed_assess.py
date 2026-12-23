@@ -187,7 +187,7 @@ def run_states(G, cfg, engine, base, events, dates, out, typed):
     cmd = [engine, "--base", base, "--events", events, "--out", out, "--dates", df]
     if typed:
         cmd.append("--typed")
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         sys.exit(f"engine failed: {r.stderr[-2000:]}")
     return G.open_states(out, events, engine=cfg, unsealed=True)

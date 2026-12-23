@@ -88,7 +88,7 @@ MUTANTS = [  # (name, text, replacement), all in RECORDS
 
 
 def run(path):
-    r = subprocess.run([sys.executable, "-I", str(path), "--self-test"], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-I", str(path), "--self-test"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return ("pass" if r.returncode == 0 else "fail"), (r.stdout + r.stderr)[-1500:]
 
 

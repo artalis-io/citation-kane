@@ -110,7 +110,7 @@ def mechanisms(mechs):
 
 
 def engine_config(engine):
-    r = subprocess.run([str(engine), "--engine-config"], capture_output=True, text=True)
+    r = subprocess.run([str(engine), "--engine-config"], capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         raise WitnessRefused(f"{engine}: reports no configuration (--engine-config: exit {r.returncode})")
     c = json.loads(r.stdout)
@@ -671,7 +671,7 @@ def _fixture(tmp, lines):
 def _apply(engine, bp, ep, out):
     shutil.rmtree(out, ignore_errors=True)
     return subprocess.run([str(engine), "--base", bp, "--events", ep, "--out", out, "--date", "2021-12-31"],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 # ---- fixture runs (the self-test and the consumer controls, tools/a3_run_guard_check.py) ----------
@@ -1003,7 +1003,7 @@ def _build(cc, edits, d):
         _edit(tree, f, a, b)
     exe = tree / "amend-apply"
     r = subprocess.run([cc, "-std=c11", "-O1", "-I", str(tree / "include"), '-DCIK_VERSION_STRING="0"',
-                        *[str(tree / s) for s in SOURCES], "-o", str(exe)], capture_output=True, text=True)
+                        *[str(tree / s) for s in SOURCES], "-o", str(exe)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         raise SystemExit("a3_engine_config: build failed: " + r.stderr[:600])
     return exe

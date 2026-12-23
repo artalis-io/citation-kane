@@ -349,7 +349,7 @@ def invoke(root, c, variants, engine, legacy=None, env_probe=True):
             argv += ["--legacy-run", legacy]
         env = dict(os.environ, CIK_RUN_GUARD_PROBE="1" if env_probe else "0")
         r = subprocess.run([sys.executable, "-I", str(Path(root) / "tools" / c["tool"]), *argv],
-                           capture_output=True, text=True, env=env, timeout=300)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=300)
         probe = None
         for line in r.stdout.splitlines():
             if line.startswith('{"probe"'):
@@ -537,7 +537,7 @@ def probe_real(engine, runs, legacy=None):
                 if legacy:
                     argv += ["--legacy-run", legacy]
                 p = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / c["tool"]), *argv], capture_output=True,
-                                   text=True, env=dict(os.environ, CIK_RUN_GUARD_PROBE="1"), timeout=600)
+                                   text=True, encoding="utf-8", errors="replace", env=dict(os.environ, CIK_RUN_GUARD_PROBE="1"), timeout=600)
                 probe = next((json.loads(x) for x in p.stdout.splitlines() if x.startswith('{"probe"')), None)
                 err = next((x for x in p.stderr.splitlines() if "run refused (" in x), "")
                 out.append({"consumer": _name(c), "run": r, "slot": slot, "exit": p.returncode,

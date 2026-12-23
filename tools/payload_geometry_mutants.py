@@ -37,7 +37,7 @@ TESTS = [[GEOM, "--self-test"], ["test_mth_inventory.py"]]
 
 def run_tests(tools):
     for t in TESTS:
-        r = subprocess.run([sys.executable, "-I", os.path.join(tools, t[0]), *t[1:]], capture_output=True, text=True)
+        r = subprocess.run([sys.executable, "-I", os.path.join(tools, t[0]), *t[1:]], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             return False
     return True

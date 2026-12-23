@@ -92,7 +92,7 @@ def conditional(mode_run, index, out):
 def run(G, binary, base, events, out, dates, extra):
     os.makedirs(out, exist_ok=True)
     r = subprocess.run([binary, "--base", base, "--events", events, "--out", out, "--dates", dates, *extra],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         sys.exit(f"engine failed: {r.stderr[-2000:]}")
     with open(os.path.join(out, "engine.log"), "w") as f:

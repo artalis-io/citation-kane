@@ -152,16 +152,16 @@ def build_and_test(tmp, cc):
     for s in LIB:
         o = Path(tmp) / (Path(s).stem + ".o")
         r = subprocess.run([cc, "-std=c11", "-I", str(Path(tmp) / "include"), "-c", str(Path(tmp) / s),
-                            "-o", str(o)], capture_output=True, text=True)
+                            "-o", str(o)], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             return None, r.stderr
         objs.append(str(o))
     exe = Path(tmp) / "test_verify"
     r = subprocess.run([cc, "-std=c11", "-I", str(Path(tmp) / "include"), str(Path(tmp) / "test/test_verify.c"),
-                        *objs, "-o", str(exe)], capture_output=True, text=True)
+                        *objs, "-o", str(exe)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         return None, r.stderr
-    r = subprocess.run([str(exe)], capture_output=True, text=True)
+    r = subprocess.run([str(exe)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return r.returncode, r.stderr
 
 

@@ -171,7 +171,7 @@ def build_driver(root, d, spec, exe):
     extra = [str(Path(root) / f) for f in spec.get("sources", [])]
     return subprocess.run([cc, "-std=c11", "-O1", "-I", str(Path(root) / "include"),
                            "-DCIK_VERSION_STRING=\"formal\"", str(d / spec["driver"]), *extra, "-o", str(exe)],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 def run_mutants(area, spec, a, lean):
@@ -230,7 +230,7 @@ def run_lean(area, spec, a):
         if r.returncode:
             print(f"formal {area}: driver does not build:\n{r.stderr[:2000]}")
             return False
-        table = subprocess.run([str(exe)], capture_output=True, text=True)
+        table = subprocess.run([str(exe)], capture_output=True, text=True, encoding="utf-8")
         want = (d / spec["data"]).read_text(encoding="utf-8")
         if table.returncode or table.stdout != want:
             print(f"formal {area}: {spec['data']} differs from what the C exports "
@@ -289,9 +289,9 @@ def run_lean(area, spec, a):
                     sys.exit(f"formal {area}: driver does not build")
                 cases = Path(tmp2) / "cases.txt"
                 cases.write_text(subprocess.run([str(exe), "random", str(run["cases"])], capture_output=True,
-                                                text=True, check=True).stdout)
+                                                text=True, encoding="utf-8", check=True).stdout)
                 with open(cases) as fin:
-                    r = subprocess.run([lean, "--run", run["main"]], stdin=fin, capture_output=True, text=True,
+                    r = subprocess.run([lean, "--run", run["main"]], stdin=fin, capture_output=True, text=True, encoding="utf-8",
                                        cwd=d, env=env, timeout=a.timeout)
                 good = r.returncode == 0
                 print(f"formal {area}: lean --run {run['main']}: {'pass' if good else 'FAIL'}: "

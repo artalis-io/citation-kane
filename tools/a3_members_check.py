@@ -25,7 +25,7 @@ def main():
     ap.add_argument("--reference", required=True)
     ap.add_argument("--engine", default="build/amend-apply")
     a = ap.parse_args()
-    out = subprocess.run([a.engine, "--members", a.base], capture_output=True, text=True, check=True)
+    out = subprocess.run([a.engine, "--members", a.base], capture_output=True, text=True, encoding="utf-8", check=True)
     got = {}
     for line in out.stdout.splitlines():
         j = json.loads(line)

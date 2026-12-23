@@ -51,7 +51,7 @@ OPS = [(re.compile(r"cím(?:e|ének címe)? helyébe a következő cím lép"), 
 
 
 def units(dump, key, path):
-    out = subprocess.run([dump, key, str(path)], capture_output=True, text=True, check=True)
+    out = subprocess.run([dump, key, str(path)], capture_output=True, text=True, encoding="utf-8", check=True)
     return [json.loads(l) for l in out.stdout.splitlines()]
 
 

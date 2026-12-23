@@ -87,10 +87,10 @@ MUTANTS = [
 def build_and_run(cc, src, tmp):
     exe = tmp / "t"
     r = subprocess.run([cc, "-std=c11", "-O1", "-I", str(ROOT / "src" / "accept"), str(ROOT / "test" / "test_accept.c"),
-                        str(src), "-o", str(exe)], capture_output=True, text=True)
+                        str(src), "-o", str(exe)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         return "build failed: " + r.stderr[:300]
-    r = subprocess.run([str(exe)], capture_output=True, text=True)
+    r = subprocess.run([str(exe)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return r.returncode
 
 

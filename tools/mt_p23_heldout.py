@@ -70,7 +70,7 @@ def units_in(o, out):
 
 def named_addresses(repo, commit):
     files = subprocess.run(["git", "-C", repo, "ls-tree", "-r", "--name-only", commit],
-                           check=True, capture_output=True, text=True).stdout.split("\n")
+                           check=True, capture_output=True, text=True, encoding="utf-8").stdout.split("\n")
     named, used = set(), []
     for f in sorted(x for x in files if NAMED_PATHS.match(x)):
         if f == "docs/a3/mt-p23-heldout-registration.md":

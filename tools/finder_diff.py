@@ -54,7 +54,7 @@ _baseline = None
 def baseline_module(ref):
     """The baseline finder's sentence logic, as a function of (key, text, citations)."""
     src = subprocess.run(["git", "-C", str(ROOT), "show", f"{ref}:tools/find_amendments.py"],
-                         capture_output=True, text=True, check=True).stdout
+                         capture_output=True, text=True, encoding="utf-8", check=True).stdout
     mod = types.ModuleType("baseline")
     if "def amending_sentences(" in src:
         exec(src, mod.__dict__)

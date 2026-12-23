@@ -65,12 +65,12 @@ def run(dst, cc):
     # dropped and BUILD is given on the command line (the sanitizer CFLAGS still apply)
     env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "MAKELEVEL")}
     b = subprocess.run(["make", "-s", "-C", str(dst), "BUILD=build", eng] + ([f"CC={cc}"] if cc else []),
-                       capture_output=True, text=True, env=env)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     if b.returncode:
         return "build", b.stderr[-1500:]
     for cmd in ([sys.executable, "-I", str(dst / PRIMARY), "--self-test", "--engine", str(dst / eng)],
                 [sys.executable, "-I", str(dst / RECORDS), "--self-test"]):
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             return "fail", (r.stdout + r.stderr)[-1500:]
     return "pass", ""

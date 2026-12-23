@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def units(dump, key, path):
-    out = subprocess.run([dump, key, str(path)], capture_output=True, text=True, check=True)
+    out = subprocess.run([dump, key, str(path)], capture_output=True, text=True, encoding="utf-8", check=True)
     return [[u["kind"], u["address"], u["start"], u["end"]] for u in map(json.loads, out.stdout.splitlines())]
 
 

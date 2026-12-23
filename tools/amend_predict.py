@@ -59,7 +59,7 @@ def main():
         if key not in cache:
             r = idx[key]
             res = subprocess.run([a.dump, "--baseline", key, r["date"] or "-", str(d / "mk/instruments" / r["file"])],
-                                 capture_output=True, text=True)
+                                 capture_output=True, text=True, encoding="utf-8")
             lines = [json.loads(x) for x in res.stdout.splitlines()] if res.returncode == 0 else []
             cache[key] = [x for x in lines if "gap" not in x and "event" not in x]
             gaps[key] = [x["gap"] for x in lines if "gap" in x]

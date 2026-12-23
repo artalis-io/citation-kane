@@ -290,10 +290,10 @@ def build_and_run(cc, tree):
     exe = tree / "t"
     srcs = [str(tree / s) for s in LIB] + [str(tree / "test" / "test_apply.c")]
     r = subprocess.run([cc, "-std=c11", "-O1", "-I", str(tree / "include"), '-DCIK_VERSION_STRING="0"',
-                        *srcs, "-o", str(exe)], capture_output=True, text=True)
+                        *srcs, "-o", str(exe)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         return "build failed: " + r.stderr[:400]
-    return subprocess.run([str(exe)], capture_output=True, text=True).returncode
+    return subprocess.run([str(exe)], capture_output=True, text=True, encoding="utf-8", errors="replace").returncode
 
 
 def main():

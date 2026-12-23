@@ -159,7 +159,7 @@ def run_ingest(out, v, issues):
 def run_splitter(out, v, issues):
     r = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "mk_instruments.py"), "--data", str(out / v),
                         "--scanner", str(ROOT / "build" / "cik-scan")] + list(issues),
-                       capture_output=True, text=True, check=False)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     if r.returncode != 0:
         sys.exit(f"cr_differential: mk_instruments failed: {r.stderr[:400]}")
     idx = [json.loads(l) for l in open(out / v / "mk" / "instruments" / "index.jsonl", encoding="utf-8")]

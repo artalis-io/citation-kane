@@ -190,7 +190,7 @@ def self_test():
             out = os.path.join(tmp, f"o-{len(os.listdir(tmp))}.json")
             argv = [sys.executable, "-I", _State.me] + (["--legacy-run", legacy] if legacy else []) + \
                 [sp, d, out] + ([sub] if sub else [])
-            r = subprocess.run(argv, capture_output=True, text=True)
+            r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
             return r, out
         bad = []
         r, out = go("valid")
@@ -216,11 +216,11 @@ def self_test():
         sub = os.path.join(tmp, "sub.py")
         open(sub, "w").write("import subprocess, sys\nsubprocess.run([sys.executable, '-I', %r, %r, %r], check=True)\n"
                              % (sp, bad_run, os.path.join(tmp, "s.json")))
-        r = subprocess.run([sys.executable, "-I", _State.me, sub], capture_output=True, text=True)
+        r = subprocess.run([sys.executable, "-I", _State.me, sub], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode != V.EXIT_STALE:
             bad.append(f"a Python subprocess reading a stale run: exit {r.returncode}")
         r = subprocess.run([sys.executable, "-I", _State.me, sp, d, os.path.join(tmp, "w.json"), "write-run"],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode != V.EXIT_WITNESS or os.path.exists(os.path.join(d, "x.json")):
             bad.append(f"a write into a run: exit {r.returncode}")
         if bad:

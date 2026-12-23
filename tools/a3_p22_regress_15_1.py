@@ -77,7 +77,7 @@ def rerun(G, engine, cfg, base, events, dates):
             f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
     os.makedirs(L.states)
     r = subprocess.run([engine, "--base", base, "--events", ev, "--out", L.states,
-                        "--dates", dates], capture_output=True, text=True)
+                        "--dates", dates], capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         sys.exit(f"a3_p22_regress_15_1: engine failed: {r.stderr[-1000:]}")
     out = G.open_states(L.states, ev, engine=cfg, unsealed=True)

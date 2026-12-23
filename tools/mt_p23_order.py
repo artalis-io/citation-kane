@@ -177,7 +177,7 @@ def run_engine(engine, base, events, dates, tmp, payloads=False):
     cmd = [engine, "--base", base, "--events", ev, "--out", out, "--dates", df]
     if payloads:
         cmd += ["--payloads", os.path.join(tmp, "payloads.jsonl")]
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         sys.exit(f"mt_p23_order: engine failed: {r.stderr[-2000:]}")
     return _G.open_states(out, ev, engine=a3_engine_config.engine_config(engine), unsealed=True)

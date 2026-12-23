@@ -53,7 +53,7 @@ def main():
     d = ROOT / "formal" / "ingest"
     with tempfile.TemporaryDirectory() as tmp:
         r = subprocess.run([a.lean, "-s", "65536", "-o", str(Path(tmp) / "IngestDefs.olean"), "IngestDefs.lean"],
-                           cwd=d, capture_output=True, text=True)
+                           cwd=d, capture_output=True, text=True, encoding="utf-8")
         if r.returncode:
             sys.exit(f"partition_formal: IngestDefs.lean does not build:\n{r.stdout}{r.stderr}")
         rows = Path(tmp) / "rows.txt"
@@ -73,7 +73,7 @@ def main():
                 regions += len(x["regions"])
         with open(rows) as fin:
             r = subprocess.run([a.lean, "--run", "IngestRun.lean"], stdin=fin, cwd=d, capture_output=True,
-                               text=True, env=dict(os.environ, LEAN_PATH=tmp))
+                               text=True, encoding="utf-8", env=dict(os.environ, LEAN_PATH=tmp))
     verdict = r.stdout.strip().splitlines()
     rep = {"version": "cik-partition-formal/1", "partitions": str(parts), "issues": issues, "regions": regions,
            "lean": verdict, "ok": r.returncode == 0}

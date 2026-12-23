@@ -528,7 +528,7 @@ def engine_test(engine):
             dp = os.path.join(d, "dates.txt")
             open(dp, "w").write("2021-01-01\n")
             r = subprocess.run([engine, "--base", bp, "--events", ep, "--out", L.states,
-                                "--dates", dp] + flags, capture_output=True, text=True)
+                                "--dates", dp] + flags, capture_output=True, text=True, encoding="utf-8")
             if r.returncode:
                 raise AssertionError(f"engine failed: {r.stderr[-2000:]}")
             G = a3_engine_config.guard("mt_ledger_primary self-test", a3_engine_config.fixture_args())

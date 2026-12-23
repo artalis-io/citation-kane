@@ -105,7 +105,7 @@ def main():
             continue
         p = d / r["file"]
         t = p.read_bytes()
-        out = subprocess.run([a.dump, r["key"], str(p)], capture_output=True, text=True)
+        out = subprocess.run([a.dump, r["key"], str(p)], capture_output=True, text=True, encoding="utf-8")
         if out.returncode:
             tot["errors"] += 1
             continue
