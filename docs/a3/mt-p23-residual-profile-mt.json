@@ -1,0 +1,13 @@
+{
+ "schema": "cik-a3-residual-profile/1",
+ "statute": "TV/2012/1",
+ "name": "Mt. (Act I of 2012 on the Labour Code)",
+ "date": "2026-12-31",
+ "base_text_sha256": ["3548e55b7533f9e346c135420ebb45a71a7c3251eb81c1a5d0880dfa0883e6c3"],
+ "population": {"rule": "w5-ledger-v2", "note": "W5's registered rule (mt_p23_dep.population): changed by ledger v2's dated operations"},
+ "index": "eval/a2c6/devq/views/mk/instruments/index.jsonl",
+ "modes": {
+  "A": {"fixed": "eval/a3/p23/dep/population-A.json", "denominator": 510},
+  "C": {"fixed": "eval/a3/p23/dep/population-C.json", "denominator": 513}
+ }
+}

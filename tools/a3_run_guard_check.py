@@ -294,6 +294,9 @@ CONSUMERS = [
                                         "--out", "{T}/o"]},
     {"tool": "mt_p23_isol.py", "name": "mt_p23_isol.py inject",
      "argv": ["inject", "--engine", "{X}", "--events", "{E0}", "--mode", "A", "--out", "{T}/o"]},
+    {"tool": "mt_p23_residual.py", "name": "mt_p23_residual.py build",
+     "argv": ["build", "--data", "{X}", "--profile", "{X}", "--a", "{R0}", "--c", "{R1}", "--registry", "{X}",
+              "--out", "{T}/o"]},
     {"tool": "mt_p23_isol.py", "name": "mt_p23_isol.py inject --alt",
      "argv": ["inject", "--engine", "{X}", "--events", "{E0}", "--alt", "{E1}", "--mode", "A", "--out", "{T}/o"]},
 ]

@@ -261,6 +261,7 @@ check: all gold-check abbrev-check
 	$(PYTHON) -I tools/mt_p23_dep.py --self-test
 	$(PYTHON) -I tools/mt_p23_ws_census.py --self-test
 	$(PYTHON) -I tools/mt_p23_cgran.py --self-test
+	$(PYTHON) -I tools/mt_p23_residual.py --self-test
 	$(PYTHON) -I tools/mt_p23_grp.py --self-test
 	$(PYTHON) -I tools/a3_payload_lines.py --self-test
 	$(PYTHON) -I tools/mt_p22_commencement_check.py --self-test
