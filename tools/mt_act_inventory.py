@@ -264,6 +264,8 @@ DESIG = [
     (re.compile(r"^" + S + r"\. § " + PT + r" pontja$"), "secpt"),
     (re.compile(r"^" + S + r"\. alcíme$"), "subtitle"),
 ]
+SENT_NUM = {"első": 1, "második": 2, "harmadik": 3, "negyedik": 4, "ötödik": 5, "hatodik": 6}
+SENT_ORD = "|".join(SENT_NUM)
 # locative designations (where words are replaced or repealed)
 LOC = [
     (re.compile(r"^" + S + r"\. §-(?:ában|ében)$"), "sec"),
@@ -271,6 +273,9 @@ LOC = [
     (re.compile(r"^" + S + r"\. § " + PARQ + r" bekezdés " + PT + r" pontjában$"), "pt"),
     (re.compile(r"^" + S + r"\. § " + PARQ + r" bekezdés " + PT + r" pont " + PT + r" alpontjában$"), "sub"),
     (re.compile(r"^" + S + r"\. § " + PT + r" pontjában$"), "secpt"),
+    # single-root (§ 9 (3)): sentences of a paragraph, "… (3) bekezdés(ének) első és második mondatában"
+    (re.compile(r"^" + S + r"\. § " + PARQ + r" bekezdés(?:ének)? (" + SENT_ORD + r")(?:(?:,| és) (" + SENT_ORD +
+                r"))?(?:(?:,| és) (" + SENT_ORD + r"))? mondatában$"), "par_sent"),
 ]
 # the new units of an insertion ("a következő … -val/-vel egészül ki")
 NEW = [
@@ -320,6 +325,11 @@ def read_desig(d, loc=False):
         return [f"§ {g[0]} ({g[1]}) {g[2]}) {g[3]})"], kind
     if kind == "secpt":
         return [f"§ {g[0]} {g[1]})"], kind
+    if kind == "par_sent":
+        ns = [SENT_NUM[x] for x in g[2:] if x]
+        if len(set(ns)) != len(ns) or ns != sorted(ns):
+            return None, None
+        return [f"§ {g[0]} ({g[1]})"], ("par_sent", tuple(ns))
     if kind == "subtitle":
         return [f"alcim:{g[0]}"], kind
     return None, None
@@ -499,7 +509,7 @@ def parse_repeal(sk, quotes, abbrevs):
     w = re.match(r"^(?P<d>.+?) (?:az?) ⟦(?P<a>\d+)⟧ szövegrész(?:e)?$", rest)
     if w:
         tg, kind = read_desig(w.group("d"), loc=True)
-        if tg is None:
+        if tg is None or isinstance(kind, tuple):
             return None, "designation"
         return [{"op": "REPEAL_TEXT", "targets": tg, "pre": False, "old": ws(quotes[int(w.group("a"))][2]),
                  "payload": None, "context": None, "formula": "R-words"}], None
@@ -598,8 +608,12 @@ def _parse_ops(sk, quotes, ctx, abbrevs):
         tg, kind = read_desig(m.group("d"), loc=True)
         if tg is None:
             return None, "designation"
-        return [{"op": "REPLACE_TEXT", "targets": tg, "pre": False, "old": ws(qt(m, "a")), "payload": ws(qt(m, "b")),
-                 "context": None, "formula": "F7"}], None
+        op = {"op": "REPLACE_TEXT", "targets": tg, "pre": False, "old": ws(qt(m, "a")), "payload": ws(qt(m, "b")),
+              "context": None, "formula": "F7"}
+        if isinstance(kind, tuple) and kind[0] == "par_sent":
+            # the words of each named sentence: one operation per sentence, as the record splits them
+            return [dict(op, sentence=n, formula="F7-sentence") for n in kind[1]], None
+        return [op], None
     return None, "formula"
 
 
@@ -902,7 +916,13 @@ def covers(des, sec, par, item, subtitle=None, chapter=None):
     if k == "unread":
         if des.get("secs") is None:
             return None
-        return None if sec in des["secs"] else False
+        if sec in des["secs"]:
+            return None
+        for r in des.get("subs") or []:
+            a, b, x = sec_num(r["lo"]), sec_num(r["hi"]), sec_num(subtitle)
+            if not (a and b and x) or a <= x <= b:
+                return None  # in a named subtitle, or its subtitle unknown
+        return False
     if k == "annex":
         return False
     if k == "sub":
@@ -1016,14 +1036,26 @@ def commencement(view, prom, abbrevs):
         x = EXC.match(seg)
         if x:
             kind, date = read_when(x.group("when"), prom)
-            excs.append({"designations": read_list(x.group("list")), "kind": kind, "date": date, "text": seg[:300],
-                         "span": [s, e]})
+            des = read_list(x.group("list"))
+            named = clause_units(seg) if any(d["kind"] == "unread" and d.get("secs") is None for d in des) else None
+            if named:
+                # single-root (§ 94 (4)): a part of the list unread for every unit: the clause's own units
+                # bound it; unread (no time) for each of them
+                des = [{"kind": "unread", "text": seg[:200], "secs": named[0], "subs": named[1]}]
+            excs.append({"designations": des, "kind": kind, "date": date, "text": seg[:300], "span": [s, e]})
             continue
         secs = re.findall(r"(\d+(?:/[A-Z])?)\.\s*§", seg)
         if secs and not re.search(r"alcím|[Ff]ejezet|mellékle|[Ee] törvény(?! \d)", seg.split(" lép")[0]):
             # a clause whose time is not read: unread for the sections it names only
             excs.append({"designations": [{"kind": "unread", "text": seg[:200], "secs": secs}], "kind": "unread",
                          "date": None, "text": seg[:300], "span": [s, e]})
+            continue
+        named = clause_units(seg)
+        if named:
+            # single-root (§ 94 (4)): a clause whose time is not read, but whose units are: unread for
+            # the sections it names and the sections of the subtitles it names, no other
+            excs.append({"designations": [{"kind": "unread", "text": seg[:200], "secs": named[0], "subs": named[1]}],
+                         "kind": "unread", "date": None, "text": seg[:300], "span": [s, e]})
             continue
         unread.append({"text": seg[:300], "span": [s, e], "why": "clause"})
     # every exception paragraph the general clause names must be a read clause of this instrument
@@ -1038,6 +1070,36 @@ def commencement(view, prom, abbrevs):
                                                          "several_general" if len(gens) > 1 else "unread_clause")
     return {"general": gens[0] if len(gens) == 1 else None, "generals": gens, "exceptions": excs,
             "unread": unread, "status": status}
+
+
+def clause_units(seg):
+    """single-root (§ 94 (4)): the own units an otherwise unread commencement clause names, read
+    over its whole text up to "lép hatályba": every "N. §" (ranges expanded) and every "N. alcím"
+    (ranges kept). (secs, subs) or None when the clause may name a unit by another means: a chapter
+    or part, the act as a whole, a range that cannot be expanded, or nothing at all."""
+    head = seg.split(" lép hatályba")[0]
+    head = re.sub(r"^(?:\d+(?:/[A-Z])?\.\s*§\s+)?(?:\(\d+[a-z]?\)\s+)?", "", head)
+    if not re.match(r"^(?:Az?|E törvény) (?:\d|[IVXLC]+\.)", head):
+        return None
+    if re.search(r"[Ff]ejezet|\b[Rr]ész(?:e|ében)?\b|\b[Ee] törvény(?! kihirdet)|[Ee]z a törvény", head):
+        return None
+    secs = []
+    for m in re.finditer(r"(\d+(?:/[A-Z])?)\.?\s*(?:§\s*)?–\s*(\d+(?:/[A-Z])?)\.\s*§|(\d+(?:/[A-Z])?)\.\s*§", head):
+        if m.group(3):
+            secs.append(m.group(3))
+            continue
+        a, b = sec_num(m.group(1)), sec_num(m.group(2))
+        if not (a and b) or a[1] or b[1] or b[0] < a[0] or b[0] - a[0] > 300:
+            return None
+        secs += [str(x) for x in range(a[0], b[0] + 1)]
+    subs = []
+    for m in re.finditer(r"(\d+(?:/[A-Z])?)\.?(?:\s*–\s*(\d+(?:/[A-Z])?))?\.\s*alcím", head):
+        subs.append({"lo": m.group(1), "hi": m.group(2) or m.group(1)})
+    if re.search(r"alcím", head) and not subs:
+        return None
+    if not secs and not subs:
+        return None
+    return secs, subs
 
 
 def time_for(regime, sec, par, item, subtitle, chapter):
@@ -1215,6 +1277,7 @@ def inventory_view(view, key, date, decision):
 MT_NAME = r"munka törvénykönyvéről szóló 2012\. évi I\. törvény"
 ORD_SENT = {"első": 1, "második": 2, "harmadik": 3, "negyedik": 4, "ötödik": 5, "hatodik": 6}
 DEC_WORDS = re.compile(r"(?P<sec>\d+(?:/[A-Z])?)\. § \((?P<par>\d+[a-z]?)\) bekezdés(?:e|ének)?"
+                       r"(?: (?P<ord>" + "|".join(ORD_SENT) + r") mondatának (?:(?:utolsó|első) )?fordulata)?"
                        r" ?\(? ?„(?P<w>[^„”]*)”\)?(?: szövegrésze)?")
 
 
@@ -1230,7 +1293,7 @@ def decision_ops(text):
     for m in re.finditer(MT_NAME + r" ", t):
         w = DEC_WORDS.match(t, m.end())
         if w:
-            found.append((f"§ {w.group('sec')} ({w.group('par')})", None, ws(w.group("w"))))
+            found.append((f"§ {w.group('sec')} ({w.group('par')})", ORD_SENT.get(w.group("ord")), ws(w.group("w"))))
     if not found:
         return None, "designation"
     if len(set(found)) != 1:
@@ -1635,9 +1698,16 @@ def match_instruction(evs, ops):
     """one-to-one matching of an instruction's events to the operations read (type and target
     set); (pairs {event id: op index}, unmatched events, unmatched ops)"""
     pairs, used = {}, set()
+
+    def same_sentence(e, o):
+        # an operation read for one sentence matches only the event of that sentence
+        if "sentence" not in o:
+            return True
+        sc = e.get("scope") or {}
+        return sc.get("kind") == "sentence" and sc.get("n") == o["sentence"]
     for e in evs:
         es = addr_set(ev_targets(e))
-        cand = [k for k, o in enumerate(ops) if k not in used and o["op"] == e["op"] and
+        cand = [k for k, o in enumerate(ops) if k not in used and o["op"] == e["op"] and same_sentence(e, o) and
                 ((es is not None and addr_set(o["targets"]) == es) or
                  json.dumps(o["targets"], sort_keys=True) == json.dumps(ev_targets(e), sort_keys=True))]
         if len(cand) == 1:
@@ -1779,7 +1849,7 @@ def decision_result(evs, ii, abtv, mode):
     return res, r
 
 
-def annotate(events, inv, mode, evd=None, use_inventory=True, abtv=None, repairs=None):
+def annotate(events, inv, mode, evd=None, use_inventory=True, abtv=None, repairs=None, verifier=None):
     by_inst = {i["instrument"]: i for i in (inv or {}).get("inventory", [])}
     out = [json.loads(json.dumps(e)) for e in events]
     log, unmatched_ops = [], []
@@ -1910,6 +1980,26 @@ def annotate(events, inv, mode, evd=None, use_inventory=True, abtv=None, repairs
         boundary and the inventory's own reading equals the event's words (the instruction full)"""
         return {"pre_payload_repair"} if repairs is not None and repair_check(e, repairs) is None else set()
 
+    def undated(e):
+        """single-root time (§ 188): the verifier's `contradicted` time is no contrary date when its own
+        reading of the clause the inventory dates the provision by has no date (time kind event or
+        unread). The clause is matched by its opening words, uniquely; the verifier's clauses come
+        from --verifier-clauses. A verifier clause with a date never yields."""
+        if not verifier:
+            return False
+        res, r, ii = where.get(e["id"], (None, None, None))
+        if not (r and ii and r.get("time_clause")):
+            return False
+        reg = ii.get("commencement") or {}
+        cands = ([reg["general"]] if reg.get("general") else []) + list(reg.get("exceptions") or [])
+        src = [c for c in cands if c.get("span") == r["time_clause"]]
+        if len(src) != 1:
+            return False
+        key = re.sub(r"^(?:\d+(?:/[A-Z])?\.\s*§\s+)?(?:\(\d+[a-z]?\)\s+)?", "", ws(src[0]["text"]))[:40]
+        vc = ((verifier.get("instruments") or {}).get(e.get("instrument")) or {}).get("clauses") or []
+        hit = [c for c in vc if ws(c["text"]).startswith(key)]
+        return len(key) >= 20 and len(hit) == 1 and hit[0]["kind"] in ("event", "unread") and not hit[0].get("date")
+
     def compound(e):
         """C71: the record's operation reading disagrees with the independent one (pre_semantics) only
         as a compound subtitle insertion's: the inventory reads it as one (F2-compound, its membership
@@ -1935,7 +2025,7 @@ def annotate(events, inv, mode, evd=None, use_inventory=True, abtv=None, repairs
             return "refusal"
         need = {T_REFUSAL[x] for x in ref}
         v = ev.get("verify") or {}
-        if any(v.get(k) != "unread" for k in need):
+        if any(v.get(k) != "unread" and not (k == "time" and v.get(k) == "contradicted" and undated(e)) for k in need):
             return "verdict"  # a refusal for a contradicted component is not supplied by a reading
         if any(x != "confirmed" and not (k == "time" and x == "unread") for k, x in v.items() if k not in need) or \
                 any(v.get(k) != "confirmed" for k in ("instrument", "carrier", "operation")):
@@ -2086,7 +2176,9 @@ def cmd_annotate(a):
     if a.repairs:
         repairs = {"dir": guard(a.repairs), "index": {x["file"]: x for x in ST.load_index(a.index) if x.get("file")}}
     events = [json.loads(x) for x in open(a.events, encoding="utf-8") if x.strip()]
-    out, log, um = annotate(events, inv, a.mode, evd, use_inventory=not a.no_inventory, abtv=abtv, repairs=repairs)
+    verifier = json.load(open(guard(a.verifier_clauses), encoding="utf-8")) if a.verifier_clauses else None
+    out, log, um = annotate(events, inv, a.mode, evd, use_inventory=not a.no_inventory, abtv=abtv, repairs=repairs,
+                            verifier=verifier)
     with open(a.events_out, "w", encoding="utf-8") as f:
         for e in out:
             f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
@@ -2096,6 +2188,7 @@ def cmd_annotate(a):
     man = {"version": "cik-a3-p23-act-annotate/1", "mode": a.mode,
            "inputs": {k: {"path": os.path.realpath(p), "sha256": sha(p)} for k, p in
                       (("events", a.events), ("inventory", a.inventory), ("evidence", a.evidence), ("abtv", a.abtv),
+                       ("verifier_clauses", a.verifier_clauses),
                        ("driver_manifest", a.driver_manifest)) if p},
            "tool_sha256": sha(__file__), "use_inventory": not a.no_inventory,
            "admissible": a.mode == "C" or not a.allow_without_structural,
@@ -2132,6 +2225,7 @@ def main():
     p.add_argument("--abtv", help="Abtv. § 45 evidence (the `abtv` command): dates Constitutional Court decisions")
     p.add_argument("--repairs", help="the extraction repair maps (mk/text-repair): resolves a payload repair hold "
                    "at nested quotation marks")
+    p.add_argument("--verifier-clauses", help="the verifier's own clause readings (tools/mt_verifier_clauses.py)")
     p.add_argument("--no-inventory", action="store_true", help="the evidence only")
     p.add_argument("--allow-without-structural", action="store_true",
                    help="A/B without structural repeals or the guard: measurement only, not admissible")

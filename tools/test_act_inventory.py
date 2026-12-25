@@ -98,8 +98,9 @@ def test_grammar():
     check(r and r["ops"][0]["op"] == "REPEAL_TEXT" and r["ops"][0]["old"] == "vagy", "a repeal of words")
     check(r and r["time"]["date"] == "2025-07-01", "a section-level exception covers its points")
     r = by.get("§ 4")
-    check(r and r["class"] == "unclassified" and "designation" in r["uncertainty"]["code"],
-          "a sentence-level designation is not read: unclassified")
+    check(r and r["class"] == "amendment" and r["ops"] == [dict(r["ops"][0], op="REPLACE_TEXT", targets=["§ 99 (3)"],
+                                                                  sentence=1, old="x", payload="y")],
+          "single-root: a sentence-level designation: one operation per sentence")
     r = by.get("§ 5")
     check(r and r["class"] == "transitional", "applicability language without a formula: transitional")
     r = by.get("§ 6")
@@ -556,6 +557,87 @@ def test_mech_pr():
         check(not out[0]["certain"], "PR: other words than the inventory's: held")
 
 
+SR_ACT = f"""2024. évi XCIII. törvény
+1. Az első cím
+1. § {MT} 9. § (3) bekezdés első és második mondatában a „régi” szövegrész helyébe az „új” szöveg lép.
+2. A második cím
+2. § {MT} 94. § (4) bekezdése helyébe a következő rendelkezés lép:
+„(4) Négy.”
+3. Záró rendelkezések
+3. § (1) Ez a törvény – a (2)–(3) bekezdésben meghatározott kivétellel – a kihirdetését követő napon lép hatályba.
+(2) A 4. § és az 1. melléklet a Budapest 26085/1114 helyrajzi számú ingatlanra vonatkozó eljárás jogerős lezárását követő napon lép hatályba.
+(3) Az 1. alcím 2025. március 1-jén lép hatályba.
+"""
+
+
+def test_mech_single_root():
+    v = ai.ST._TextView(SR_ACT)
+    v.decision, v.date = False, PROM
+    rows, ab, regime, subs = ai.inventory_view(v, "TV/2024/93", PROM, False)
+    by = {r["key"]: r for r in rows}
+    r = by.get("§ 1")
+    check(r and [(o["sentence"], o["old"], o["payload"]) for o in r["ops"]] == [(1, "régi", "új"), (2, "régi", "új")],
+          "single-root: two sentences named: two operations")
+    check(r and r["time"]["date"] == "2025-03-01", "single-root: a subtitle exception")
+    r = by.get("§ 2")
+    check(regime["status"] == "read" and r and r["time"] == {"kind": "relative", "date": "2024-12-21", "how": "general"},
+          "single-root: a clause whose time is unread names only its units: the general time for the others")
+    v2 = ai.ST._TextView(SR_ACT.replace("(2) A 4. § és az 1. melléklet", "(2) A 4. § és a II. Fejezet"))
+    v2.decision, v2.date = False, PROM
+    rows2, _, reg2, _ = ai.inventory_view(v2, "TV/2024/93", PROM, False)
+    check(reg2["status"] != "read", "single-root: an unread clause naming a chapter: the regime stays unread")
+    v3 = ai.ST._TextView(SR_ACT.replace("(2) A 4. § és az 1. melléklet", "(2) A 4. § és a 2. alcím"))
+    v3.decision, v3.date = False, PROM
+    rows3, _, _, _ = ai.inventory_view(v3, "TV/2024/93", PROM, False)
+    check({r["key"]: r for r in rows3}["§ 2"]["time"]["date"] is None, "single-root: a section in a named subtitle: unread")
+    check(ai.clause_units("(5) A 10–12. § és a 3–4. alcím a feltétel bekövetkezésekor lép hatályba.") ==
+          (["10", "11", "12"], [{"lo": "3", "hi": "4"}]), "single-root: the units an unread clause names")
+    check(ai.clause_units("(5) A 10–12. § és e törvény egyéb rendelkezése a feltételkor lép hatályba.") is None,
+          "single-root: the act as a whole: unread")
+    inv = {"inventory": [{"instrument": "TV/2024/93", "file": "x", "promulgated": PROM, "decision": False,
+                          "commencement": regime, "renumbering": False, "provisions": rows}]}
+
+    def sev(n, ref="verify_address", verify=None):
+        e = ev(f"s{n}", "i9", "§ 1", "REPLACE_TEXT", ["§ 9 (3)"], "új", old="régi", eff="2025-03-01", code="held:refused",
+               reasons=("no_witness", "pre_group"), refusal=[ref],
+               verify=verify or {"address": "unread", "carrier": "confirmed", "instrument": "confirmed",
+                                 "operation": "confirmed", "time": "confirmed"})
+        e["instrument"] = "TV/2024/93"
+        e["provenance"].update(carrier="TV/2024/93 § 1", file="x")
+        e["scope"] = {"kind": "sentence", "n": n}
+        return e
+    out, _, _ = ai.annotate([sev(1), sev(2)], inv, "A")
+    check(all(e["certain"] for e in out), "single-root: both sentences' events, the address read: certain")
+    w = sev(1)
+    w["scope"] = {"kind": "whole", "n": None}
+    out, _, um = ai.annotate([w, sev(2)], inv, "A")
+    check(not any(e["certain"] for e in out), "single-root: an event of the whole paragraph matches no sentence's operation")
+    # the verifier's undated clause
+    vt = {"address": "confirmed", "carrier": "confirmed", "instrument": "confirmed", "operation": "confirmed",
+          "time": "contradicted"}
+    ver = {"instruments": {"TV/2024/93": {"clauses": [
+        {"kind": "date", "date": "2024-12-21", "text": "Ez a törvény – a (2)–(3) bekezdésben meghatározott kivétellel"},
+        {"kind": "event", "date": None, "text": "Az 1. alcím 2025. március 1-jén lép hatályba."}]}}}
+    out, _, _ = ai.annotate([sev(1, "verify_time", vt), sev(2, "verify_time", vt)], inv, "A", verifier=ver)
+    check(all(e["certain"] for e in out), "single-root: the verifier read no date for the clause: its contradiction yields")
+    out, _, _ = ai.annotate([sev(1, "verify_time", vt), sev(2, "verify_time", vt)], inv, "A")
+    check(not any(e["certain"] for e in out), "single-root: without the verifier's clauses a contradiction stands")
+    ver2 = json.loads(json.dumps(ver))
+    ver2["instruments"]["TV/2024/93"]["clauses"][1].update(kind="date", date="2025-04-01")
+    out, _, _ = ai.annotate([sev(1, "verify_time", vt), sev(2, "verify_time", vt)], inv, "A", verifier=ver2)
+    check(not any(e["certain"] for e in out), "single-root: the verifier read another date: the contradiction stands")
+    ver3 = json.loads(json.dumps(ver))
+    ver3["instruments"]["TV/2024/93"]["clauses"].append(dict(ver["instruments"]["TV/2024/93"]["clauses"][1]))
+    out, _, _ = ai.annotate([sev(1, "verify_time", vt), sev(2, "verify_time", vt)], inv, "A", verifier=ver3)
+    check(not any(e["certain"] for e in out), "single-root: two verifier clauses match: not decided")
+    # a decision's sentence designation
+    d = ai.decision_ops("1. Az Alkotmánybíróság megállapítja, hogy a munka törvénykönyvéről szóló 2012. évi I. törvény "
+                        "146. § (2) bekezdés második mondatának utolsó fordulata („ , vagy egyébként alkalmatlan”) "
+                        "alaptörvény-ellenes, és azt megsemmisíti.")
+    check(d[0] and d[0][0]["targets"] == ["§ 146 (2)"] and d[0][0]["sentence"] == 2 and
+          d[0][0]["old"] == ", vagy egyébként alkalmatlan", "single-root: a decision's sentence designation")
+
+
 DET = """A miniszterelnök 30/2022. (VI. 7.) ME határozata
 a veszélyhelyzettel összefüggő egyes szabályozási kérdésekről szóló 2021. évi CXXX. törvény
 egyes rendelkezései, valamint a veszélyhelyzet megszűnésével összefüggő szabályozási kérdésekről szóló
@@ -650,6 +732,7 @@ def main():
     test_mech_c71()
     test_mech_ab()
     test_mech_pr()
+    test_mech_single_root()
     test_evidence()
     test_admissibility()
     if fails:
