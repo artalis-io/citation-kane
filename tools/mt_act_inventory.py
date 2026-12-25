@@ -1157,11 +1157,22 @@ def inventory_view(view, key, date, decision):
                 continue
             cls, evid, interp = ST.decision_class(view, s, min(e, stop))
             c = {"textually_effective": "repeal", "unresolved": "unclassified"}.get(cls, "reference")
-            rows.append({"key": lab, "span": view.bspan(s, e), "chars": [s, e], "class": c, "decision_class": cls,
-                         "text": ws(view.text[s:e])[:400],
-                         "missing": ["time"] if c == "repeal" else None,
-                         "note": "the decision's time is not stated in its own words (not established here)"
-                         if c == "repeal" else None})
+            row = {"key": lab, "span": view.bspan(s, e), "chars": [s, e], "class": c, "decision_class": cls,
+                   "text": ws(view.text[s:e])[:400],
+                   "missing": ["time"] if c == "repeal" else None,
+                   "note": "the decision's time is not stated in its own words (not established here)"
+                   if c == "repeal" else None}
+            if c == "repeal":
+                ops, why = decision_ops(view.text[s:min(e, stop)])
+                row["ops"] = ops
+                if why:
+                    row["ops_unread"] = why
+            rows.append(row)
+        if pts:
+            dt = decision_time(view, pts, stop, date)
+            for r in rows:
+                if r["class"] == "repeal":
+                    r["decision_time"] = dt
         return rows, abbrevs, None, {}
     units = provision_units(view)
     prov_span = {}
@@ -1197,6 +1208,153 @@ def inventory_view(view, key, date, decision):
             r["uncertainty"] = {"code": "duplicate_key", "typed": ["E"]}
             r.pop("ops", None)
     return rows, abbrevs, regime, subs
+
+
+# ---- Constitutional Court decisions (mechanism AB, docs/a3/mt-p23-mech.md § 4) ------------------
+
+MT_NAME = r"munka törvénykönyvéről szóló 2012\. évi I\. törvény"
+ORD_SENT = {"első": 1, "második": 2, "harmadik": 3, "negyedik": 4, "ötödik": 5, "hatodik": 6}
+DEC_WORDS = re.compile(r"(?P<sec>\d+(?:/[A-Z])?)\. § \((?P<par>\d+[a-z]?)\) bekezdés(?:e|ének)?"
+                       r" ?\(? ?„(?P<w>[^„”]*)”\)?(?: szövegrésze)?")
+
+
+def decision_ops(text):
+    """the annulment an operative point states on the Mt.: "… az Mt. N. § (k) bekezdés(ének) „W”
+    szövegrésze … megsemmisíti", or "… N. § (k) bekezdés <ordinal> mondatának utolsó fordulata („W”)
+    … megsemmisíti". Every designation of the Mt.'s words in the point must read the same; returns
+    ([op], None) or (None, why)"""
+    t = ws(text)
+    if "megsemmisít" not in t:
+        return None, "no_annulment"
+    found = []
+    for m in re.finditer(MT_NAME + r" ", t):
+        w = DEC_WORDS.match(t, m.end())
+        if w:
+            found.append((f"§ {w.group('sec')} ({w.group('par')})", None, ws(w.group("w"))))
+    if not found:
+        return None, "designation"
+    if len(set(found)) != 1:
+        return None, "designations_differ"
+    tg, sent, words = found[0]
+    op = {"op": "ANNUL_TEXT", "targets": [tg], "pre": False, "old": words, "payload": None, "context": None,
+          "formula": "AB-words"}
+    if sent:
+        op["sentence"] = sent
+    return [op], None
+
+
+AB_DATE = re.compile(r"(\d{4})\.\s+(" + "|".join(MONTHS) + r")\s+(\d{1,2})\.?\s*(?:napjával|napján|"
+                     r"-(?:ával|ével|jével|jával|án|én|jén|ján))")
+
+
+def decision_time(view, pts, stop, published):
+    """The typed time outcome of a decision's operative part (every point, up to its reasoning):
+    - `prevention`: the annulled provision does not enter into force ("nem lép hatályba"): refused;
+    - `retrospective`: annulment back in time ("visszamenőleg", "visszaható", "ex tunc"): refused
+      unless a date fixes it, and then it is `explicit`;
+    - `explicit`: the decision fixes its own date (pro futuro or back in time): that date, when every
+      date it states agrees (else `ambiguous`, refused); the default is never applied to it;
+    - `departure`: the decision invokes the Court's power to depart (Abtv. § 45 (4)) without a date:
+      refused;
+    - `stated_default`: the decision states the default in its own words ("… közzétételét követő
+      napon hatályát veszti"): the day after its publication;
+    - `default`: none of these: Abtv. § 45 (1) as in force on the publication date decides it (the
+      `abtv` evidence), the day after publication.
+    Points restricting applicability ("nem alkalmazható") change no text and are listed (`applicability`)."""
+    op = ws(view.text[pts[0][0]:stop]) if pts else ""
+    out = {"published": published, "applicability": [], "statements": []}
+    for s, e, lab in pts:
+        seg = ws(view.text[s:min(e, stop)])
+        if "nem alkalmazható" in seg and "megsemmisít" not in seg:
+            out["applicability"].append(lab)
+    dates = sorted({iso(*m.groups()) for m in AB_DATE.finditer(op)})
+    if "nem lép hatályba" in op:
+        out.update(outcome="prevention", date=None)
+    elif dates:
+        out.update(outcome="explicit" if len(dates) == 1 else "ambiguous", date=dates[0] if len(dates) == 1 else None,
+                   statements=dates)
+    elif re.search(r"visszamenőleg|visszaható|ex tunc", op):
+        out.update(outcome="retrospective", date=None)
+    elif re.search(r"45\. § \(4\)|eltérően (?:határoz|állapít)", op):
+        out.update(outcome="departure", date=None)
+    elif re.search(r"közzétételét követő napon hatályát veszti", op):
+        out.update(outcome="stated_default", date=add_days(published, 1))
+    else:
+        out.update(outcome="default", date=None)
+    return out
+
+
+ABTV = "TV/2011/151"
+ABTV_NAME = r"(?:Alkotmánybíróságról szóló 2011\. évi CLI\. törvény|Abtv\.)"
+ABTV_AMEND = re.compile(ABTV_NAME + r" 45\. §(?:-a| \((?P<par>\d+[a-z]?)\) bekezdés(?:e|ében))?"
+                        r" (?P<how>helyébe|a következő|szövegrész|hatályát veszti)")
+
+
+def cmd_abtv(a):
+    """Abtv. § 45 (1) as promulgated (read from its view) and every amendment of § 45 in the corpus
+    (an act whose words amend it: "… 45. § (k) bekezdése helyébe …", "… 45. §-a a következő …
+    bekezdéssel egészül ki"), each with its promulgation date and its new words"""
+    vdir = os.path.dirname(guard(a.index))
+    idx = ST.load_index(a.index)
+    row = next((x for x in idx if x["key"] == ABTV), None)
+    if not row:
+        sys.exit("mt_act_inventory abtv: the Abtv. is not in the corpus")
+    p = os.path.join(vdir, row["file"])
+    t = ws(open(p, encoding="utf-8").read())
+    m = re.search(r"45\. § \(1\) (?P<w>.+?)(?= \(2\) )", t)
+    base = m.group("w") if m else None
+    default = bool(base and re.search(r"megsemmisítésről szóló határozatának a hivatalos lapban való közzétételét "
+                                      r"követő napon hatályát veszti", base))
+    amendments = []
+    for x in idx:
+        if not x.get("file") or not x["key"].startswith("TV/") or x["key"] == ABTV:
+            continue
+        q = os.path.join(vdir, x["file"])
+        if not os.path.exists(q):
+            continue
+        raw = open(q, encoding="utf-8").read()
+        if "CLI. törvény" not in raw and "Abtv." not in raw:
+            continue
+        tt = ws(raw)
+        for mm in ABTV_AMEND.finditer(tt):
+            tail = tt[mm.end():mm.end() + 1200]
+            q1 = re.search(r"„(.*?)”", tail)
+            par, how = mm.group("par"), mm.group("how")
+            ins = re.match(r" \((\d+[a-z]?)\) bekezdéssel egészül ki", tail) if how == "a következő" else None
+            if how == "a következő" and par is None:
+                # "45. §-a a következő (1a) bekezdéssel egészül ki": the inserted paragraph; anything
+                # else stays unread (paragraph None: the whole section)
+                par, how = (ins.group(1), "insert") if ins else (None, "unread")
+            amendments.append({"instrument": x["key"], "file": x["file"], "promulgated": x["date"],
+                               "paragraph": par, "how": how,
+                               "text": tt[mm.start():mm.end() + 160], "new": q1.group(1) if q1 else None})
+    out = {"version": "cik-a3-p23-abtv/1", "instrument": ABTV, "file": row["file"], "view_sha256": sha(p),
+           "promulgated": row["date"], "paragraph_1": base, "default_rule": default,
+           "amendments": sorted(amendments, key=lambda y: (y["promulgated"], y["instrument"])),
+           "inputs": {"index": {"path": os.path.realpath(a.index), "sha256": sha(a.index)}, "tool_sha256": sha(__file__)}}
+    json.dump(out, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(json.dumps({"default_rule": default, "amendments": [(y["promulgated"], y["instrument"], y["paragraph"], y["how"])
+                                                              for y in out["amendments"]]}, ensure_ascii=False))
+
+
+def abtv_version(abtv, published):
+    """(None, version) when Abtv. § 45 (1) as promulgated is the text in force for a decision published
+    on `published`: no amendment of paragraph (1) or of the whole section promulgated by then, and
+    every other paragraph inserted or replaced by then leaves (1) untouched (its words do not name
+    the (1) bekezdés). Else (why, None)."""
+    if not abtv or not abtv.get("default_rule"):
+        return "abtv_unread", None
+    if published < "2012-01-01":
+        return "abtv_not_in_force", None
+    seen = []
+    for x in abtv.get("amendments") or []:
+        if x["promulgated"] > published:
+            continue
+        if x["paragraph"] in (None, "1") or x.get("new") is None or "(1) bekezdés" in (x.get("new") or ""):
+            return "abtv_version_unread", None
+        seen.append(f"{x['instrument']} ({x['paragraph']})")
+    return None, {"instrument": ABTV, "paragraph": "45. § (1)", "as": "promulgated", "file": abtv.get("file"),
+                  "view_sha256": abtv.get("view_sha256"), "other_paragraphs_amended": seen}
 
 
 def cmd_inventory(a):
@@ -1512,7 +1670,59 @@ def structural_refusal(manifest):
     return None
 
 
-def annotate(events, inv, mode, evd=None, use_inventory=True):
+def decision_result(evs, ii, abtv, mode):
+    """mechanism AB: an instruction of a Constitutional Court decision against the inventory's reading
+    of its operative point (decision_ops) and the decision's time (decision_time, with Abtv. § 45 (1)
+    for the default). Returns (res, row) as for an act's provision, or (None, why)."""
+    inst = ii["instrument"]
+    rep = [r for r in ii["provisions"] if r["class"] == "repeal"]
+    carriers = {carrier_of(e, inst, mode) for e in evs}
+    if len(carriers) != 1:
+        return None, "carrier not unique"
+    c = carriers.pop()
+    if c is None:
+        r = rep[0] if len(rep) == 1 else None
+    else:
+        m = re.fullmatch(r"(\d{1,2})\.", c)
+        r = next((x for x in rep if m and x["key"] == f"decision:{m.group(1)}"), None)
+    if r is None or not r.get("ops"):
+        return None, "no annulment read for the carrier"
+    dt = r.get("decision_time") or {}
+    t, why = None, None
+    if dt.get("outcome") == "default":
+        why, ver = abtv_version(abtv, dt.get("published") or "")
+        if ver:
+            t = {"kind": "decision", "date": add_days(dt["published"], 1), "how": "abtv_45_1", "outcome": "default",
+                 "abtv": ver}
+    elif dt.get("outcome") in ("stated_default", "explicit") and dt.get("date"):
+        t = {"kind": "decision", "date": dt["date"], "how": dt["outcome"], "outcome": dt["outcome"]}
+    else:
+        why = "decision_time:" + str(dt.get("outcome"))
+    op = r["ops"][0]
+    res = {"key": r["key"], "class": "repeal", "events": {}, "complete": len(evs) == 1, "decision_time": dt,
+           "time_refused": why}
+    for e in evs:
+        comp, contra = {}, []
+        comp["op"] = {"formula": op["formula"], "type": op["op"]} if e["op"] == op["op"] else None
+        es, os_ = addr_set(ev_targets(e)), addr_set(op["targets"])
+        comp["target"] = {"addresses": sorted(os_)} if es == os_ else None
+        sc = e.get("scope") or {}
+        sent_ok = (sc.get("kind") == "sentence" and sc.get("n") == op["sentence"]) if op.get("sentence") else \
+            sc.get("kind") in (None, "whole")
+        if not sent_ok:
+            comp["target"] = None
+        comp["payload"] = {"text": None, "old": op["old"]} if ws(e.get("old")) == op["old"] and not ws(e.get("new")) else None
+        comp["time"] = t if t and e.get("effective") == t["date"] else None
+        for k in ("op", "target", "payload"):
+            if comp[k] is None:
+                contra.append(k)
+        if t and e.get("effective") and e["effective"] != t["date"]:
+            contra.append("time")
+        res["events"][e["id"]] = {"comp": comp, "contra": contra}
+    return res, r
+
+
+def annotate(events, inv, mode, evd=None, use_inventory=True, abtv=None):
     by_inst = {i["instrument"]: i for i in (inv or {}).get("inventory", [])}
     out = [json.loads(json.dumps(e)) for e in events]
     log, unmatched_ops = [], []
@@ -1553,6 +1763,14 @@ def annotate(events, inv, mode, evd=None, use_inventory=True):
     results = {}
     for (inst, ins), evs in groups.items():
         ii = by_inst.get(inst)
+        if ii and ii["decision"] and abtv is not None and mode in ("A", "B"):
+            res, r = decision_result(evs, ii, abtv, mode)
+            if res is None:
+                for e in evs:
+                    log.append({"event": e["id"], "instrument": inst, "outcome": "decision: " + r})
+                continue
+            results[(inst, ins)] = (res, evs, r)
+            continue
         if not ii or ii["decision"]:
             for e in evs:
                 log.append({"event": e["id"], "instrument": inst, "outcome": "not inventoried" if not ii else
@@ -1622,7 +1840,8 @@ def annotate(events, inv, mode, evd=None, use_inventory=True):
         ok = RESOLVABLE | ({"pre_instruction"} if allow_instruction else set()) | compound(e)
         v = ev.get("verify") or {}
         others = [k for k, x in v.items() if x != "confirmed" and not (k == "time" and x == "unread")]
-        return allr <= ok and not ev.get("refusal") and not others and bool(e.get("effective"))
+        return allr <= ok and not ev.get("refusal") and not others and bool(e.get("effective")) and \
+            time_witness(e) is None
 
     where = {}
     for (inst, ins), (res, evs, r) in results.items():
@@ -1656,7 +1875,7 @@ def annotate(events, inv, mode, evd=None, use_inventory=True):
         v = ev.get("verify") or {}
         if any(v.get(k) != "unread" for k in need):
             return "verdict"  # a refusal for a contradicted component is not supplied by a reading
-        if any(x != "confirmed" for k, x in v.items() if k not in need) or \
+        if any(x != "confirmed" and not (k == "time" and x == "unread") for k, x in v.items() if k not in need) or \
                 any(v.get(k) != "confirmed" for k in ("instrument", "carrier", "operation")):
             return "verdict"
         allr = set(ev.get("all") or [])
@@ -1667,6 +1886,13 @@ def annotate(events, inv, mode, evd=None, use_inventory=True):
             return "witness"
         if (e.get("provenance") or {}).get("file") != ii.get("file"):
             return "witness_view"
+        return time_witness(e)
+
+    def time_witness(e):
+        """the time component's source is disjoint from the event's own claim (both paths)"""
+        res, r, ii = where.get(e["id"], (None, None, None))
+        if not res:
+            return "witness"
         comp = res["events"][e["id"]]["comp"] or {}
         t = comp.get("time") or {}
         if t.get("kind") == "evidence":
@@ -1674,6 +1900,13 @@ def annotate(events, inv, mode, evd=None, use_inventory=True):
             if not te.get("determination") or te.get("determination") == e.get("instrument") or \
                     te.get("file") == (e.get("provenance") or {}).get("file"):
                 return "time_circular"
+        elif t.get("kind") == "decision":
+            # AB: the decision's own words, or Abtv. § 45 (1) (another instrument's view)
+            if t.get("how") == "abtv_45_1":
+                if not t.get("abtv") or t["abtv"].get("file") == (e.get("provenance") or {}).get("file"):
+                    return "time_circular"
+            elif t.get("how") not in ("stated_default", "explicit"):
+                return "time"
         elif t.get("kind") in ("absolute", "relative") and t.get("how") in ("exception", "general"):
             cl, ch = r.get("time_clause"), r.get("chars")
             if not cl or not ch or not (cl[1] <= ch[0] or ch[1] <= cl[0]):
@@ -1782,8 +2015,9 @@ def cmd_annotate(a):
             sys.exit("mt_act_inventory: " + refusal)
     inv = json.load(open(a.inventory, encoding="utf-8")) if a.inventory else None
     evd = json.load(open(a.evidence, encoding="utf-8")) if a.evidence else None
+    abtv = json.load(open(guard(a.abtv), encoding="utf-8")) if a.abtv else None
     events = [json.loads(x) for x in open(a.events, encoding="utf-8") if x.strip()]
-    out, log, um = annotate(events, inv, a.mode, evd, use_inventory=not a.no_inventory)
+    out, log, um = annotate(events, inv, a.mode, evd, use_inventory=not a.no_inventory, abtv=abtv)
     with open(a.events_out, "w", encoding="utf-8") as f:
         for e in out:
             f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
@@ -1792,7 +2026,7 @@ def cmd_annotate(a):
         oc[x["outcome"]] = oc.get(x["outcome"], 0) + 1
     man = {"version": "cik-a3-p23-act-annotate/1", "mode": a.mode,
            "inputs": {k: {"path": os.path.realpath(p), "sha256": sha(p)} for k, p in
-                      (("events", a.events), ("inventory", a.inventory), ("evidence", a.evidence),
+                      (("events", a.events), ("inventory", a.inventory), ("evidence", a.evidence), ("abtv", a.abtv),
                        ("driver_manifest", a.driver_manifest)) if p},
            "tool_sha256": sha(__file__), "use_inventory": not a.no_inventory,
            "admissible": a.mode == "C" or not a.allow_without_structural,
@@ -1813,6 +2047,9 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--determination", default="H/2022/ME/30")
     p.add_argument("--corroboration", default="R/2022/KORM/181")
+    p = sp.add_parser("abtv")
+    p.add_argument("--index", required=True)
+    p.add_argument("--out", required=True)
     p = sp.add_parser("annotate")
     p.add_argument("--index", required=True)
     p.add_argument("--inventory")
@@ -1822,11 +2059,12 @@ def main():
     p.add_argument("--events-out", required=True)
     p.add_argument("--manifest", required=True)
     p.add_argument("--driver-manifest")
+    p.add_argument("--abtv", help="Abtv. § 45 evidence (the `abtv` command): dates Constitutional Court decisions")
     p.add_argument("--no-inventory", action="store_true", help="the evidence only")
     p.add_argument("--allow-without-structural", action="store_true",
                    help="A/B without structural repeals or the guard: measurement only, not admissible")
     a = ap.parse_args()
-    {"inventory": cmd_inventory, "evidence": cmd_evidence, "annotate": cmd_annotate}[a.cmd](a)
+    {"inventory": cmd_inventory, "evidence": cmd_evidence, "abtv": cmd_abtv, "annotate": cmd_annotate}[a.cmd](a)
 
 
 if __name__ == "__main__":

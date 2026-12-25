@@ -361,6 +361,100 @@ def test_mech_c71():
     check(not out[0]["certain"], "C71: another formula's operation disagreement is not resolved")
 
 
+DEC = """Az Alkotmánybíróság 9/2024. (XII. 20.) AB határozata
+a munka törvénykönyvéről szóló 2012. évi I. törvény 65. § (5) bekezdése „a felmondás közlését megelőzően”
+szövegrésze alaptörvény-ellenességének megállapításáról és megsemmisítéséről
+h a t á r o z a t o t:
+1. Az Alkotmánybíróság megállapítja, hogy a munka törvénykönyvéről szóló 2012. évi I. törvény 65. § (5) bekezdése
+„a felmondás közlését megelőzően” szövegrésze alaptörvény-ellenes, ezért azt megsemmisíti.
+2. Az Alkotmánybíróság megállapítja, hogy a munka törvénykönyvéről szóló 2012. évi I. törvény 65. § (5) bekezdésének
+„a felmondás közlését megelőzően” szövegrésze a folyamatban lévő ügyekben nem alkalmazható.
+3. Az Alkotmánybíróság ezt a határozatát a Magyar Közlönyben közzéteszi.
+I n d o k o l á s
+[1] A 2011. évi CLI. törvény 45. § (4) bekezdése szerint az Alkotmánybíróság eltérően is meghatározhatja.
+"""
+ABTV_EV = {"default_rule": True, "file": "abtv.txt", "view_sha256": "s", "amendments": [
+    {"instrument": "TV/2013/131", "promulgated": "2013-07-12", "paragraph": "1a", "how": "insert",
+     "new": "(1a) Az Alkotmánybíróság az Alaptörvény módosítását visszamenőleges hatállyal semmisíti meg."},
+    {"instrument": "TV/2025/111", "promulgated": "2025-12-19", "paragraph": "1", "how": "helyébe", "new": "(1) Más."}]}
+
+
+def dec_rows(text, date="2024-12-20"):
+    v = ai.ST._TextView(text)
+    v.decision, v.date = True, date
+    rows, ab, regime, subs = ai.inventory_view(v, "H/2024/AB/9", date, True)
+    return rows
+
+
+def test_mech_ab():
+    """AB: Constitutional Court decisions, the annulled words and the time (Abtv. § 45 (1))"""
+    rows = dec_rows(DEC)
+    rep = [r for r in rows if r["class"] == "repeal"]
+    check(len(rep) == 1 and rep[0]["key"] == "decision:1" and rep[0]["ops"][0]["targets"] == ["§ 65 (5)"] and
+          rep[0]["ops"][0]["old"] == "a felmondás közlését megelőzően", "AB: the annulled words of point 1")
+    dt = rep[0]["decision_time"]
+    check(dt["outcome"] == "default" and dt["applicability"] == ["decision:2"],
+          "AB: no time of its own (the reasoning's § 45 (4) is not the operative part); point 2 restricts applicability only")
+    one = lambda txt: [r for r in dec_rows(txt) if r["class"] == "repeal"][0]["decision_time"]
+    pf = DEC.replace("ezért azt megsemmisíti.", "ezért azt 2025. június 30. napjával megsemmisíti.")
+    check(one(pf)["outcome"] == "explicit" and one(pf)["date"] == "2025-06-30", "AB: pro futuro: the decision's own date")
+    two = pf.replace("3. Az Alkotmánybíróság ezt", "3. A rendelkezés 2025. július 1-jén hatályát veszti.\n4. Az Alkotmánybíróság ezt")
+    check(one(two)["outcome"] == "ambiguous" and one(two)["date"] is None, "AB: two dates: refused")
+    check(one(DEC.replace("ezért azt megsemmisíti.", "ezért azt visszamenőleges hatállyal megsemmisíti."))["outcome"]
+          == "retrospective", "AB: retrospective without a date: refused")
+    check(one(DEC.replace("ezért azt megsemmisíti.", "ezért azt megsemmisíti, így az nem lép hatályba."))["outcome"]
+          == "prevention", "AB: prevention of commencement: refused")
+    check(one(DEC.replace("3. Az Alkotmánybíróság ezt", "3. Az Abtv. 45. § (4) bekezdése alapján rendelkezik.\n4. Az ezt"))
+          ["outcome"] == "departure", "AB: a departure invoked without a date: refused")
+    st = one(DEC.replace("3. Az Alkotmánybíróság ezt", "3. A megsemmisített rendelkezés a határozat hivatalos lapban való "
+                         "közzétételét követő napon hatályát veszti.\n4. Az Alkotmánybíróság ezt"))
+    check(st["outcome"] == "stated_default" and st["date"] == "2024-12-21", "AB: the default in the decision's own words")
+    # the Abtv. version
+    check(ai.abtv_version(ABTV_EV, "2024-12-20")[0] is None, "AB: (1) as promulgated; (1a) does not name (1)")
+    check(ai.abtv_version(ABTV_EV, "2026-01-05")[0] == "abtv_version_unread", "AB: (1) replaced by then: version unread")
+    bad = json.loads(json.dumps(ABTV_EV))
+    bad["amendments"][0]["new"] = "(1a) Az (1) bekezdéstől eltérően a határozat napján."
+    check(ai.abtv_version(bad, "2024-12-20")[0] == "abtv_version_unread", "AB: a paragraph naming (1): version unread")
+    check(ai.abtv_version(dict(ABTV_EV, default_rule=False), "2024-12-20")[0] == "abtv_unread", "AB: (1) not read")
+    check(ai.abtv_version(ABTV_EV, "2011-12-01")[0] == "abtv_not_in_force", "AB: before the Abtv.")
+    # annotation
+
+    def dev(text, eff="2024-12-21", old="a felmondás közlését megelőzően", reasons=("pre_inv_unresolved",)):
+        inv = {"inventory": [{"instrument": "H/2024/AB/9", "file": "d.txt", "promulgated": "2024-12-20", "decision": True,
+                              "commencement": None, "renumbering": False, "provisions": dec_rows(text)}]}
+        e = ev("ab", "d#0", "1.", "ANNUL_TEXT", ["§ 65 (5)"], None, eff=eff, old=old, reasons=reasons,
+               verify={"address": "confirmed", "carrier": "confirmed", "instrument": "confirmed", "operation": "confirmed",
+                       "time": "unread"})
+        e["instrument"] = "H/2024/AB/9"
+        e["provenance"].update(carrier="H/2024/AB/9 1.", file="d.txt")
+        e["scope"] = {"kind": "whole", "n": None}
+        return inv, e
+    inv, e = dev(DEC)
+    out, log, _ = ai.annotate([e], inv, "A", abtv=ABTV_EV)
+    check(out[0]["certain"] and out[0]["inventory"]["evidence"]["time"]["how"] == "abtv_45_1",
+          "AB: the default dates the decision: certain")
+    out, _, _ = ai.annotate([e], inv, "A")
+    check(not out[0]["certain"], "AB: without the Abtv. evidence nothing is dated")
+    out, _, _ = ai.annotate([e], inv, "A", abtv=dict(ABTV_EV, file="d.txt"))
+    check(not out[0]["certain"], "AB: the rule read from the decision's own view is circular")
+    inv, e = dev(pf)
+    out, _, _ = ai.annotate([e], inv, "A", abtv=ABTV_EV)
+    check(not out[0]["certain"] and out[0]["blockers"][-1]["evidence"]["contradicted"] == ["time"],
+          "AB: pro futuro: the default date is contradicted, never applied")
+    inv, e = dev(pf, eff="2025-06-30")
+    out, _, _ = ai.annotate([e], inv, "A", abtv=ABTV_EV)
+    check(out[0]["certain"], "AB: pro futuro with the decision's own date: certain")
+    inv, e = dev(DEC.replace("ezért azt megsemmisíti.", "ezért azt visszamenőleges hatállyal megsemmisíti."))
+    out, _, _ = ai.annotate([e], inv, "A", abtv=ABTV_EV)
+    check(not out[0]["certain"], "AB: retrospective: held")
+    inv, e = dev(DEC, old="a felmondás közlését")
+    out, _, _ = ai.annotate([e], inv, "A", abtv=ABTV_EV)
+    check(not out[0]["certain"], "AB: other words: held (contradiction)")
+    inv, e = dev(DEC, reasons=("pre_inv_unresolved", "pre_payload_join"))
+    out, _, _ = ai.annotate([e], inv, "A", abtv=ABTV_EV)
+    check(not out[0]["certain"], "AB: another reason: held")
+
+
 DET = """A miniszterelnök 30/2022. (VI. 7.) ME határozata
 a veszélyhelyzettel összefüggő egyes szabályozási kérdésekről szóló 2021. évi CXXX. törvény
 egyes rendelkezései, valamint a veszélyhelyzet megszűnésével összefüggő szabályozási kérdésekről szóló
@@ -453,6 +547,7 @@ def main():
     test_annotate()
     test_mech_t()
     test_mech_c71()
+    test_mech_ab()
     test_evidence()
     test_admissibility()
     if fails:
