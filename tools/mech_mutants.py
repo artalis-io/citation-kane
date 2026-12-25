@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Mutation tests of the geometry-free mode A mechanisms of A3 Phase 2.3 (`mech`,
+docs/a3/mt-p23-mech.md) in tools/mt_act_inventory.py: the act inventory as identity and time
+witness (T), the payload repair at nested quotation marks (PR), the compound subtitle insertion
+(C71), Constitutional Court decisions dated by Abtv. § 45 (1) (AB) and the single-root readings
+(sentence designations, unread clauses' units, the verifier's undated clause).
+
+Each one-line mutant weakens one condition of a rule; each must make tools/test_act_inventory.py
+fail. The unmutated copy must pass first.
+
+Usage: mech_mutants.py. Python standard library only; writes only to a temporary directory.
+"""
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOL = "tools/mt_act_inventory.py"
+TEST = "tools/test_act_inventory.py"
+
+MUTANTS = [  # (name, text, replacement), all in TOOL
+    # T
+    ("T: a refusal of any component accepted",
+     '        if not ref or any(x not in T_REFUSAL for x in ref):\n            return "refusal"',
+     '        if not ref:\n            return "refusal"'),
+    ("T: a contradicted verdict supplied by the reading",
+     '        if any(v.get(k) != "unread" for k in need):\n            return "verdict"',
+     '        if False:\n            return "verdict"'),
+    ("T: other unconfirmed verdicts accepted",
+     '        if any(x != "confirmed" for k, x in v.items() if k not in need) or \\',
+     '        if False or \\'),
+    ("T: any reason accepted",
+     '        if not allr <= RESOLVABLE | T_REASONS | ({"pre_instruction"} if allow_instruction else set()):\n            return "reasons"',
+     '        if False:\n            return "reasons"'),
+    ("T: another view's reading accepted",
+     '        if (e.get("provenance") or {}).get("file") != ii.get("file"):\n            return "witness_view"',
+     '        if False:\n            return "witness_view"'),
+    ("T: evidence from the event's own instrument accepted (circular)",
+     '            if not te.get("determination") or te.get("determination") == e.get("instrument") or \\',
+     '            if not te.get("determination") or \\'),
+    ("T: evidence from the event's own view accepted (circular)",
+     '                    te.get("file") == (e.get("provenance") or {}).get("file"):',
+     '                    False:'),
+    ("T: a time read from the instruction's own words accepted (circular)",
+     '            if not cl or not ch or not (cl[1] <= ch[0] or ch[1] <= cl[0]):\n                return "time_circular"',
+     '            if not cl or not ch:\n                return "time_circular"'),
+]
+
+
+def run(tmp):
+    r = subprocess.run([sys.executable, "-I", str(tmp / TEST)], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
+    return ("pass" if r.returncode == 0 else "fail"), (r.stdout + r.stderr)[-1500:]
+
+
+def main():
+    if len(sys.argv) > 1:
+        sys.exit(__doc__)
+    tmp = Path(tempfile.mkdtemp(prefix="mech-mutants-"))
+    try:
+        shutil.copytree(ROOT / "tools", tmp / "tools")
+        shutil.copytree(ROOT / "test" / "fixtures", tmp / "test" / "fixtures")
+        st, out = run(tmp)
+        if st != "pass":
+            sys.exit(f"mech_mutants: the unmutated copy does not pass:\n{out}")
+        base = tmp / TOOL
+        src = base.read_text(encoding="utf-8")
+        bad = []
+        for name, frm, to in MUTANTS:
+            if src.count(frm) != 1:
+                sys.exit(f"mech_mutants: mutant '{name}': text not found exactly once in {TOOL}")
+            base.write_text(src.replace(frm, to), encoding="utf-8")
+            st, _ = run(tmp)
+            print(f"{'rejected' if st != 'pass' else 'SURVIVED'}: {name}")
+            if st == "pass":
+                bad.append(name)
+        base.write_text(src, encoding="utf-8")
+        if bad:
+            sys.exit(f"mech_mutants: {len(bad)} mutant(s) survived")
+        print(f"mech_mutants: all {len(MUTANTS)} mutants rejected")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

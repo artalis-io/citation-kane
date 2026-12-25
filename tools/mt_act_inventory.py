@@ -100,6 +100,14 @@ FORBIDDEN = ("/eval/a3/mt-ledger", "/mt-ledger/", "/phase2/readers", "/phase2/sc
 MONTHS = {"január": 1, "február": 2, "március": 3, "április": 4, "május": 5, "június": 6,
           "július": 7, "augusztus": 8, "szeptember": 9, "október": 10, "november": 11, "december": 12}
 RESOLVABLE = {"pre_inv_missing", "pre_inv_surplus", "pre_inv_unresolved", "pre_target_commencement"}
+# mechanism T (docs/a3/mt-p23-mech.md § 2): a record the verifier refused only because it could not
+# read a component (its time, or its address), every other verdict confirmed, held below identity
+# for that reason alone. The refusal names the component the act inventory must supply.
+T_REFUSAL = {"verify_time": "time", "time_unresolved": "time", "verify_address": "address"}
+# the reasons that follow from such a refusal and nothing else: no identity witness is issued for an
+# unsupported record (Q_NO_WITNESS), its group is incomplete while it is refused (Q_PRE_GROUP), and a
+# conditional time is no calendar time (Q_PRE_TIME)
+T_REASONS = {"no_witness", "pre_group", "pre_time"}
 TYPED = {"op": "E", "target": "E", "payload": "C", "time": "T"}
 
 
@@ -985,6 +993,19 @@ def time_for(regime, sec, par, item, subtitle, chapter):
     return src["kind"], src["date"], ("exception" if hits else "general")
 
 
+def time_clause(regime, sec, par, item, subtitle, chapter):
+    """the span of the clause time_for reads the provision's time from (None when it reads none)"""
+    kind, date, how = time_for(regime, sec, par, item, subtitle, chapter)
+    if how not in ("exception", "general"):
+        return None
+    if how == "general":
+        return regime["general"].get("span")
+    for x in regime["exceptions"]:
+        if any(covers(d, sec, par, item, subtitle, chapter) for d in x["designations"]):
+            return x.get("span")
+    return None
+
+
 # ---- the inventory ---------------------------------------------------------------------------
 
 MT_PAT = re.compile(r"2012\.\s*évi\s+I\.\s*törvény|munka\s+törvénykönyv")
@@ -1104,6 +1125,7 @@ def inventory_view(view, key, date, decision):
         kind, d, why = time_for(regime, sec, par, il, *(heads.get(sec) or (None, None)))
         r["subtitle"] = subs.get(sec)
         r["time"] = {"kind": kind, "date": d, "how": why}
+        r["time_clause"] = time_clause(regime, sec, par, il, *(heads.get(sec) or (None, None)))
         rows.append(r)
     for r in rows:
         if seen.get(r["key"], 0) > 1:
@@ -1527,6 +1549,8 @@ def annotate(events, inv, mode, evd=None, use_inventory=True):
         if e["certain"]:
             return True
         bl = e.get("blockers") or []
+        if len(bl) == 1 and bl[0]["code"] == "held:refused":
+            return witnessed(e, allow_instruction) is None
         if len(bl) != 1 or bl[0]["code"] != "held:identity_verified":
             return False
         ev = bl[0].get("evidence") or {}
@@ -1535,6 +1559,56 @@ def annotate(events, inv, mode, evd=None, use_inventory=True):
         v = ev.get("verify") or {}
         others = [k for k, x in v.items() if x != "confirmed" and not (k == "time" and x == "unread")]
         return allr <= ok and not ev.get("refusal") and not others and bool(e.get("effective"))
+
+    where = {}
+    for (inst, ins), (res, evs, r) in results.items():
+        for e in evs:
+            where[e["id"]] = (res, r, by_inst.get(inst))
+
+    def witnessed(e, allow_instruction):
+        """mechanism T: None when the act inventory is an independent witness of every component the
+        verifier could not read, else why not. The record's refusal must name only unread components
+        (`T_REFUSAL`), every other verdict confirmed; its other reasons only those the refusal causes
+        (`T_REASONS`) or the record pipeline's own inventory (`RESOLVABLE`). The witness must be
+        disjoint from the event's own claim: the inventory reads the same view (file), the
+        instruction is complete and all four components equal the event's, and the time comes from
+        a commencement clause outside the instruction itself, or from typed evidence of another
+        instrument (never from the event's own date)."""
+        ev = (e["blockers"][0].get("evidence") or {})
+        ref = ev.get("refusal") or []
+        if not ref or any(x not in T_REFUSAL for x in ref):
+            return "refusal"
+        need = {T_REFUSAL[x] for x in ref}
+        v = ev.get("verify") or {}
+        if any(v.get(k) != "unread" for k in need):
+            return "verdict"  # a refusal for a contradicted component is not supplied by a reading
+        if any(x != "confirmed" for k, x in v.items() if k not in need) or \
+                any(v.get(k) != "confirmed" for k in ("instrument", "carrier", "operation")):
+            return "verdict"
+        allr = set(ev.get("all") or [])
+        if not allr <= RESOLVABLE | T_REASONS | ({"pre_instruction"} if allow_instruction else set()):
+            return "reasons"
+        res, r, ii = where.get(e["id"], (None, None, None))
+        if not (res and res.get("full") and r and ii):
+            return "witness"
+        if (e.get("provenance") or {}).get("file") != ii.get("file"):
+            return "witness_view"
+        comp = res["events"][e["id"]]["comp"] or {}
+        t = comp.get("time") or {}
+        if t.get("kind") == "evidence":
+            te = (e.get("provenance") or {}).get("time_evidence") or {}
+            if not te.get("determination") or te.get("determination") == e.get("instrument") or \
+                    te.get("file") == (e.get("provenance") or {}).get("file"):
+                return "time_circular"
+        elif t.get("kind") in ("absolute", "relative") and t.get("how") in ("exception", "general"):
+            cl, ch = r.get("time_clause"), r.get("chars")
+            if not cl or not ch or not (cl[1] <= ch[0] or ch[1] <= cl[0]):
+                return "time_circular"  # the instruction would date itself
+        else:
+            return "time"
+        if not e.get("effective"):
+            return "time"
+        return None
 
     if mode in ("A", "B"):
         # fixpoint: pre_instruction falls only when the whole instruction ends certain
@@ -1585,6 +1659,12 @@ def annotate(events, inv, mode, evd=None, use_inventory=True):
                     "provision": res["key"], "instrument": inst,
                     "resolved": sorted(set((bl.get("evidence") or {}).get("all") or [])),
                     "components": ["op", "target", "payload", "time"], "instruction_complete": True}
+                if bl["code"] == "held:refused":
+                    # mechanism T: the inventory witnesses the components the verifier left unread
+                    e["provenance"]["inventory_resolution"]["witness"] = {
+                        "mechanism": "T", "refusal": sorted((bl.get("evidence") or {}).get("refusal") or []),
+                        "supplied": sorted({T_REFUSAL[x] for x in (bl.get("evidence") or {}).get("refusal") or []}),
+                        "time": (x["comp"] or {}).get("time"), "clause": r.get("time_clause") if r else None}
                 ent["outcome"] = "certain"
             else:
                 ent["outcome"] = "as given" if e["certain"] else "held (as given)"

@@ -244,6 +244,62 @@ def test_annotate():
     check(not out[0]["certain"], "C: other words are a contradiction")
 
 
+def test_mech_t():
+    """mechanism T: the inventory as the witness of the components the verifier left unread"""
+    inv = inventory()
+    unread_t = {"address": "confirmed", "carrier": "confirmed", "instrument": "confirmed", "operation": "confirmed",
+                "time": "unread"}
+
+    def refused(eid="t", ref=("verify_time",), reasons=("no_witness", "pre_group"), verify=None, eff="2024-12-21",
+                file="x"):
+        e = ev(eid, "i2", "§ 1 (2)", "REPLACE_TITLE", ["alcim:5"], "5. A személyiségi jogok védelme", eff=eff,
+               code="held:refused", reasons=reasons, refusal=list(ref), verify=verify or dict(unread_t))
+        e["provenance"]["file"] = file
+        return e
+
+    out, _, _ = ai.annotate([refused()], inv, "A")
+    check(out[0]["certain"] and out[0]["provenance"]["inventory_resolution"]["witness"]["supplied"] == ["time"],
+          "T: a time the verifier left unread, witnessed by the inventory's clause: certain")
+    out, _, _ = ai.annotate([refused(reasons=("no_witness", "pre_group", "pre_time"), ref=("time_unresolved",))], inv, "A")
+    check(out[0]["certain"], "T: an unresolved (conditional) record time, the inventory's calendar time: certain")
+    out, _, _ = ai.annotate([refused(verify=dict(unread_t, time="contradicted"))], inv, "A")
+    check(not out[0]["certain"], "T: a contradicted time is never supplied")
+    out, _, _ = ai.annotate([refused(verify=dict(unread_t, address="unread"))], inv, "A")
+    check(not out[0]["certain"], "T: another unread verdict the refusal does not name")
+    out, _, _ = ai.annotate([refused(ref=("verify_time", "verify_carrier"))], inv, "A")
+    check(not out[0]["certain"], "T: a refusal of another component")
+    out, _, _ = ai.annotate([refused(reasons=("no_witness", "pre_group", "pre_payload_join"))], inv, "A")
+    check(not out[0]["certain"], "T: another integrity reason")
+    out, _, _ = ai.annotate([refused(reasons=("no_witness", "witness_text"))], inv, "A")
+    check(not out[0]["certain"], "T: an identity reason the refusal does not cause")
+    out, _, _ = ai.annotate([refused(file="other.txt")], inv, "A")
+    check(not out[0]["certain"], "T: the inventory read another view")
+    out, _, _ = ai.annotate([refused(eff="2025-01-01")], inv, "A")
+    check(not out[0]["certain"] and out[0]["blockers"][-1]["code"] == "inventory", "T: another date: contradiction, held")
+    # circular witness: the instruction's own words are the clause the time is read from
+    inv2 = json.loads(json.dumps(inv))
+    for r in inv2["inventory"][0]["provisions"]:
+        if r["key"] == "§ 1 (2)":
+            r["time_clause"] = list(r["chars"])
+    out, _, _ = ai.annotate([refused()], inv2, "A")
+    check(not out[0]["certain"], "T: a time read from the instruction itself is no independent witness (circular)")
+    # circular evidence: the event's date set by evidence naming its own instrument
+    inv3 = json.loads(json.dumps(inv))
+    for r in inv3["inventory"][0]["provisions"]:
+        if r["key"] == "§ 1 (2)":
+            r["time"] = {"kind": None, "date": None, "how": "regime_unread_clause"}
+    e = refused(ref=("time_unresolved",), reasons=("no_witness", "pre_group", "pre_time"))
+    e["provenance"]["time_evidence"] = {"determination": "TV/2024/90", "file": "det.txt"}
+    out, _, _ = ai.annotate([e], inv3, "A")
+    check(not out[0]["certain"], "T: evidence from the event's own instrument is circular")
+    e["provenance"]["time_evidence"] = {"determination": "H/2022/ME/30", "file": "x"}
+    out, _, _ = ai.annotate([e], inv3, "A")
+    check(not out[0]["certain"], "T: evidence read from the event's own view is circular")
+    e["provenance"]["time_evidence"] = {"determination": "H/2022/ME/30", "file": "det.txt"}
+    out, _, _ = ai.annotate([e], inv3, "A")
+    check(out[0]["certain"], "T: typed evidence of another instrument is a witness of the time")
+
+
 DET = """A miniszterelnök 30/2022. (VI. 7.) ME határozata
 a veszélyhelyzettel összefüggő egyes szabályozási kérdésekről szóló 2021. évi CXXX. törvény
 egyes rendelkezései, valamint a veszélyhelyzet megszűnésével összefüggő szabályozási kérdésekről szóló
@@ -334,6 +390,7 @@ def main():
     test_grammar()
     test_parts()
     test_annotate()
+    test_mech_t()
     test_evidence()
     test_admissibility()
     if fails:
