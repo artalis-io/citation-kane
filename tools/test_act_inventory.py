@@ -300,6 +300,67 @@ def test_mech_t():
     check(out[0]["certain"], "T: typed evidence of another instrument is a witness of the time")
 
 
+C71 = f"""2024. évi XCI. törvény
+1. § {MT} a 44. §-t követően a következő 24/A. alcímmel egészül ki:
+„24/A. Különös feltételek
+44/A. § (1) A munkáltató nem létesíthet munkaviszonyt.
+(2) Az (1) bekezdés
+205. § (3) bekezdés a) pontja szerinti esetben nem alkalmazható.
+44/B. § Ez a második szakasz.”
+2. § Ez a törvény a kihirdetését követő napon lép hatályba.
+"""
+
+
+def c71_ops(text):
+    v = ai.ST._TextView(text)
+    v.decision, v.date = False, PROM
+    rows, ab, regime, subs = ai.inventory_view(v, "TV/2024/91", PROM, False)
+    return {r["key"]: r for r in rows}.get("§ 1")
+
+
+def test_mech_c71():
+    """C71: a compound subtitle insertion, its membership read from the payload's lines"""
+    r = c71_ops(C71)
+    check(r and r["class"] == "amendment" and r["ops"][0]["op"] == "INSERT" and r["ops"][0]["formula"] == "F2-compound"
+          and r["ops"][0]["targets"] == ["alcim:24/A", "§ 44/A", "§ 44/B"],
+          "C71: the subtitle and its sections; a citation at a line start is no member")
+    check(r and r["ops"][0]["payload"].startswith("24/A. Különös feltételek 44/A. § (1)"), "C71: the whole quotation")
+    for what, text in (("another label in the heading", C71.replace("„24/A. Különös", "„24/B. Különös")),
+                       ("a section opening inside a line", C71.replace("nem alkalmazható.\n44/B. §", "nem alkalmazható. 44/B. §")),
+                       ("a section out of order", C71.replace("44/B. § Ez", "44. § Ez")),
+                       ("a nested quotation", C71.replace("második szakasz.", "„második” szakasz.")),
+                       ("a line like another heading", C71.replace("44/B. § Ez a második szakasz.",
+                                                                    "25. Másik alcím\n44/B. § Ez a második szakasz.")),
+                       ("no section after the heading", C71.replace("44/A. § (1) A munkáltató", "A munkáltató"))):
+        r = c71_ops(text)
+        check(r and r["class"] == "unclassified" and r["uncertainty"]["code"].startswith("formula_unread:compound"),
+              "C71 refuses: " + what)
+    # annotation: pre_semantics falls only with the compound reading
+    v = ai.ST._TextView(C71)
+    v.decision, v.date = False, PROM
+    rows, ab, regime, subs = ai.inventory_view(v, "TV/2024/91", PROM, False)
+    inv = {"inventory": [{"instrument": "TV/2024/91", "file": "x", "promulgated": PROM, "decision": False,
+                          "commencement": regime, "renumbering": False, "provisions": rows}]}
+    pay = rows[0]["ops"][0]["payload"]
+
+    def c(reasons, targets=("alcim:24/A", "§ 44/A", "§ 44/B")):
+        e = ev("k", "i7", "§ 1", "INSERT", list(targets), pay, eff="2024-12-21", reasons=reasons)
+        e["instrument"] = "TV/2024/91"
+        e["provenance"]["carrier"] = "TV/2024/91 § 1"
+        return e
+    out, _, _ = ai.annotate([c(("pre_semantics", "pre_inv_missing"))], inv, "A")
+    check(out[0]["certain"], "C71: the compound reading resolves the operation disagreement")
+    out, _, _ = ai.annotate([c(("pre_semantics", "pre_payload_repair"))], inv, "A")
+    check(not out[0]["certain"], "C71: a payload repair still holds it")
+    out, _, _ = ai.annotate([c(("pre_semantics",), targets=("alcim:24/A", "§ 44/A"))], inv, "A")
+    check(not out[0]["certain"], "C71: a membership the event reads otherwise: contradiction, held")
+    inv0 = inventory()
+    e = ev("m", "i2", "§ 1 (2)", "REPLACE_TITLE", ["alcim:5"], "5. A személyiségi jogok védelme", eff="2024-12-21",
+           reasons=("pre_semantics",))
+    out, _, _ = ai.annotate([e], inv0, "A")
+    check(not out[0]["certain"], "C71: another formula's operation disagreement is not resolved")
+
+
 DET = """A miniszterelnök 30/2022. (VI. 7.) ME határozata
 a veszélyhelyzettel összefüggő egyes szabályozási kérdésekről szóló 2021. évi CXXX. törvény
 egyes rendelkezései, valamint a veszélyhelyzet megszűnésével összefüggő szabályozási kérdésekről szóló
@@ -391,6 +452,7 @@ def main():
     test_parts()
     test_annotate()
     test_mech_t()
+    test_mech_c71()
     test_evidence()
     test_admissibility()
     if fails:

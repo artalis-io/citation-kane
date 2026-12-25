@@ -561,6 +561,16 @@ def _parse_ops(sk, quotes, ctx, abbrevs):
         d = m.group("d") or ""
         pos = re.match(r"^(?:(?:a|az) \d+(?:/[A-Z])?\. §-t követően|(?:a|az) \d+(?:/[A-Z])?\. alcím címét megelőzően|"
                        r"a [A-ZÁÉÍÓÖŐÚÜŰ][a-záéíóöőúüű]+ Rész címét megelőzően|)$", d)
+        cm = re.match(r"^(\d+(?:/[A-Z])?)\. alcímmel$", ws(m.group("n")))
+        if pos and cm:
+            # C71: a compound insertion, a new subtitle with its sections in one quotation
+            ts, why = compound_subtitle(cm.group(1), qt(m))
+            if ts is None:
+                return None, why
+            if cx(m, "oc") or cx(m, "cc"):
+                return None, "compound_context"
+            return [{"op": "INSERT", "targets": ts, "pre": False, "old": None, "payload": ws(qt(m)),
+                     "context": {"opening": None, "closing": None}, "formula": "F2-compound"}], None
         if pos and re.match(r"^\d+(?:/[A-Z])?\. (?:alcím címmel|§-(?:sal|szal|vel|el|al|mal|nal|tal|zal|ral|lal|gyel|dal|kal))$", ws(m.group("n"))):
             nt = read_new(m.group("n"), None)
             return _payload_ops([{"op": "INSERT", "targets": nt}], qt(m), cx(m, "oc"), cx(m, "cc"), "F2-position")
@@ -591,6 +601,60 @@ def _parse_ops(sk, quotes, ctx, abbrevs):
         return [{"op": "REPLACE_TEXT", "targets": tg, "pre": False, "old": ws(qt(m, "a")), "payload": ws(qt(m, "b")),
                  "context": None, "formula": "F7"}], None
     return None, "formula"
+
+
+HEADING_RX = re.compile(r"^(\d+(?:/[A-Z])?)\.[ \t]+[A-ZÁÉÍÓÖŐÚÜŰ]")
+# a section's opening: its label, then "(1)" or the text, which opens with a capital; a citation at a
+# line start continues in lower case ("205. § (3) bekezdés a) pont")
+SECTION_RX = re.compile(r"^(\d+(?:/[A-Z])?)\.[ \t]*§[ \t]+(?:\(1\)[ \t]+)?[A-ZÁÉÍÓÖŐÚÜŰ]")
+SECTION_ANY = re.compile(r"(?<![\d/])(\d+(?:/[A-Z])?)\.[ \t]*§[ \t\n]+(?:\(1\)[ \t\n]+)?[A-ZÁÉÍÓÖŐÚÜŰ]")
+
+
+def compound_subtitle(label, payload):
+    """C71: the units of an inserted subtitle quoted with its sections ("… a következő 24/A. alcímmel
+    egészül ki: „24/A. Cím\n44/A. § …”"). The membership is read from the payload's own lines: the
+    first line is the subtitle's heading with the label the formula names; every other line that
+    opens a unit at section level is a section of it, in strictly increasing order, all in one
+    sequence after the heading. Returns ([alcim:N, § a, § b, ...], None) or (None, why): another
+    heading inside, no section, a section out of order or repeated, a nested quotation (the units
+    of a quoted text are not the subtitle's) or a section label not at a line start leave the
+    membership unread."""
+    if "„" in payload or "”" in payload:
+        return None, "compound_membership:quotation"
+    lines = payload.split("\n")
+    h = HEADING_RX.match(lines[0].strip())
+    if not h or h.group(1) != label or SECTION_RX.match(lines[0].strip()):
+        return None, "compound_membership:heading"
+    secs = []
+    for ln in lines[1:]:
+        t = ln.strip()
+        sm = SECTION_RX.match(t)
+        if sm:
+            secs.append(sm.group(1))
+            continue
+        if HEADING_RX.match(t):
+            # another heading, or a numbered point that cannot be told from one: membership unread
+            return None, "compound_membership:heading"
+    # a section sign after a section label inside running text ("a 44/A. § (2) bekezdés") is a
+    # reference, but a line that *starts* "N. §" and is not a section of the subtitle cannot be told
+    # apart: every one is a member, and their order must be strict
+    # a section opening that does not start a line cannot be told from a citation: unread
+    starts = {0}
+    for k, ch in enumerate(payload):
+        if ch == "\n":
+            starts.add(k + 1)
+    for mm in SECTION_ANY.finditer(payload):
+        b = mm.start()
+        while b > 0 and payload[b - 1] in " \t":
+            b -= 1
+        if b not in starts:
+            return None, "compound_membership:inline_section"
+    if not secs or not lines[1].strip() or not SECTION_RX.match(lines[1].strip()):
+        return None, "compound_membership:sections"
+    keys = [sec_num(x) for x in secs]
+    if None in keys or any(b <= a for a, b in zip(keys, keys[1:])):
+        return None, "compound_membership:order"
+    return [f"alcim:{label}"] + [f"§ {x}" for x in secs], None
 
 
 def _payload_ops(ops, payload, opening, closing, formula):
@@ -1555,7 +1619,7 @@ def annotate(events, inv, mode, evd=None, use_inventory=True):
             return False
         ev = bl[0].get("evidence") or {}
         allr = set(ev.get("all") or [])
-        ok = RESOLVABLE | ({"pre_instruction"} if allow_instruction else set())
+        ok = RESOLVABLE | ({"pre_instruction"} if allow_instruction else set()) | compound(e)
         v = ev.get("verify") or {}
         others = [k for k, x in v.items() if x != "confirmed" and not (k == "time" and x == "unread")]
         return allr <= ok and not ev.get("refusal") and not others and bool(e.get("effective"))
@@ -1564,6 +1628,16 @@ def annotate(events, inv, mode, evd=None, use_inventory=True):
     for (inst, ins), (res, evs, r) in results.items():
         for e in evs:
             where[e["id"]] = (res, r, by_inst.get(inst))
+
+    def compound(e):
+        """C71: the record's operation reading disagrees with the independent one (pre_semantics) only
+        as a compound subtitle insertion's: the inventory reads it as one (F2-compound, its membership
+        read from the payload) and it matches the event; the engine applies it with the membership
+        semantics (memb). Any other disagreement is not resolved."""
+        res = (where.get(e["id"]) or (None,))[0]
+        x = (res or {}).get("events", {}).get(e["id"]) or {}
+        op = (x.get("comp") or {}).get("op") or {}
+        return {"pre_semantics"} if op.get("formula") == "F2-compound" and e.get("op") == "INSERT" else set()
 
     def witnessed(e, allow_instruction):
         """mechanism T: None when the act inventory is an independent witness of every component the
@@ -1586,7 +1660,7 @@ def annotate(events, inv, mode, evd=None, use_inventory=True):
                 any(v.get(k) != "confirmed" for k in ("instrument", "carrier", "operation")):
             return "verdict"
         allr = set(ev.get("all") or [])
-        if not allr <= RESOLVABLE | T_REASONS | ({"pre_instruction"} if allow_instruction else set()):
+        if not allr <= RESOLVABLE | T_REASONS | ({"pre_instruction"} if allow_instruction else set()) | compound(e):
             return "reasons"
         res, r, ii = where.get(e["id"], (None, None, None))
         if not (res and res.get("full") and r and ii):
@@ -1668,6 +1742,9 @@ def annotate(events, inv, mode, evd=None, use_inventory=True):
                 ent["outcome"] = "certain"
             else:
                 ent["outcome"] = "as given" if e["certain"] else "held (as given)"
+                bl = e.get("blockers") or []
+                if mode in ("A", "B") and not e["certain"] and len(bl) == 1 and bl[0]["code"] == "held:refused":
+                    ent["witness_refused"] = witnessed(e, True)  # mechanism T: why the inventory witnesses nothing
                 if not e["certain"] and res.get("full") is False and x["comp"]:
                     ent["why_not"] = "instruction incomplete or a component missing"
             log.append(ent)
