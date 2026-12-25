@@ -1670,6 +1670,63 @@ def structural_refusal(manifest):
     return None
 
 
+# ---- payload repair at nested quotation marks (mechanism PR, docs/a3/mt-p23-mech.md § 5) ---------
+
+def repair_check(e, rep):
+    """None when every space the extraction repair (mk_text.py --respace) inserted in the record's
+    carrier lies at a nested quotation boundary, else why not. `rep`: {"dir": the repair maps,
+    "index": {view file: index row}}. The record's span (provenance.issue_span, bytes of the
+    repaired issue text) is read in the repaired text; the map's digest must be that text's. A
+    space is at a nested boundary when it separates a letter or digit from an inner quotation
+    mark on the mark's outer side (before an inner „, after an inner ”) inside the outer quotation
+    (depth at least 1 after the inner pair). The quotation marks of the carrier must be balanced,
+    nested at most two deep, and no inner closing mark may be followed by the formula's own words
+    ("szöveg", "szövegrész", "rendelkezés lép"): then the inner mark could be the outer boundary."""
+    if not rep:
+        return "repair_evidence"
+    pv = e.get("provenance") or {}
+    row = (rep.get("index") or {}).get(pv.get("file"))
+    span = pv.get("issue_span")
+    if not row or not span or not row.get("issue_text") or not row.get("issue"):
+        return "repair_unlocated"
+    mp = os.path.join(rep["dir"], row["issue"] + ".json")
+    if not os.path.exists(mp):
+        return "repair_map_missing"
+    rep.setdefault("used", {})[row["issue"]] = sha(mp)
+    raw = open(guard(row["issue_text"]), "rb").read()
+    m = json.load(open(guard(mp), encoding="utf-8"))
+    if hashlib.sha256(raw).hexdigest() != m.get("repaired_sha256"):
+        return "repair_map_mismatch"
+    t = raw.decode("utf-8")
+    a, b = len(raw[:span[0]].decode("utf-8", "ignore")), len(raw[:span[1]].decode("utf-8", "ignore"))
+    seg = t[a:b]
+    depth, d_at, mx = 0, [], 0
+    for k, ch in enumerate(seg):
+        d_at.append(depth)
+        if ch == "„":
+            depth += 1
+            mx = max(mx, depth)
+        elif ch == "”":
+            depth -= 1
+            if depth < 0:
+                return "quotation_unbalanced"
+            if depth >= 1 and re.match(r"\s*(?:szöveg|rendelkezés(?:ek)? lép)", seg[k + 1:k + 30]):
+                return "quotation_ambiguous"
+    if depth != 0:
+        return "quotation_unbalanced"
+    if mx > 2:
+        return "quotation_too_deep"
+    ins = [p + k - a for k, p in enumerate(m.get("inserted_spaces_at") or []) if a <= p + k < b]
+    for q in ins:
+        if seg[q] != " " or q == 0 or q + 1 >= len(seg):
+            return "repair_unlocated"
+        before = seg[q + 1] == "„" and seg[q - 1].isalnum() and d_at[q] >= 1
+        after = seg[q - 1] == "”" and seg[q + 1].isalnum() and d_at[q] >= 1
+        if not (before or after):
+            return "repair_not_quotation_boundary"
+    return None
+
+
 def decision_result(evs, ii, abtv, mode):
     """mechanism AB: an instruction of a Constitutional Court decision against the inventory's reading
     of its operative point (decision_ops) and the decision's time (decision_time, with Abtv. § 45 (1)
@@ -1722,7 +1779,7 @@ def decision_result(evs, ii, abtv, mode):
     return res, r
 
 
-def annotate(events, inv, mode, evd=None, use_inventory=True, abtv=None):
+def annotate(events, inv, mode, evd=None, use_inventory=True, abtv=None, repairs=None):
     by_inst = {i["instrument"]: i for i in (inv or {}).get("inventory", [])}
     out = [json.loads(json.dumps(e)) for e in events]
     log, unmatched_ops = [], []
@@ -1837,7 +1894,7 @@ def annotate(events, inv, mode, evd=None, use_inventory=True, abtv=None):
             return False
         ev = bl[0].get("evidence") or {}
         allr = set(ev.get("all") or [])
-        ok = RESOLVABLE | ({"pre_instruction"} if allow_instruction else set()) | compound(e)
+        ok = RESOLVABLE | ({"pre_instruction"} if allow_instruction else set()) | compound(e) | repaired(e)
         v = ev.get("verify") or {}
         others = [k for k, x in v.items() if x != "confirmed" and not (k == "time" and x == "unread")]
         return allr <= ok and not ev.get("refusal") and not others and bool(e.get("effective")) and \
@@ -1847,6 +1904,11 @@ def annotate(events, inv, mode, evd=None, use_inventory=True, abtv=None):
     for (inst, ins), (res, evs, r) in results.items():
         for e in evs:
             where[e["id"]] = (res, r, by_inst.get(inst))
+
+    def repaired(e):
+        """PR: the payload repair hold falls when every inserted space is at a nested quotation
+        boundary and the inventory's own reading equals the event's words (the instruction full)"""
+        return {"pre_payload_repair"} if repairs is not None and repair_check(e, repairs) is None else set()
 
     def compound(e):
         """C71: the record's operation reading disagrees with the independent one (pre_semantics) only
@@ -1879,7 +1941,8 @@ def annotate(events, inv, mode, evd=None, use_inventory=True, abtv=None):
                 any(v.get(k) != "confirmed" for k in ("instrument", "carrier", "operation")):
             return "verdict"
         allr = set(ev.get("all") or [])
-        if not allr <= RESOLVABLE | T_REASONS | ({"pre_instruction"} if allow_instruction else set()) | compound(e):
+        if not allr <= RESOLVABLE | T_REASONS | ({"pre_instruction"} if allow_instruction else set()) | compound(e) | \
+                repaired(e):
             return "reasons"
         res, r, ii = where.get(e["id"], (None, None, None))
         if not (res and res.get("full") and r and ii):
@@ -1978,6 +2041,9 @@ def annotate(events, inv, mode, evd=None, use_inventory=True, abtv=None):
                 bl = e.get("blockers") or []
                 if mode in ("A", "B") and not e["certain"] and len(bl) == 1 and bl[0]["code"] == "held:refused":
                     ent["witness_refused"] = witnessed(e, True)  # mechanism T: why the inventory witnesses nothing
+                if mode in ("A", "B") and not e["certain"] and len(bl) == 1 and repairs is not None and \
+                        "pre_payload_repair" in ((bl[0].get("evidence") or {}).get("all") or []):
+                    ent["repair_refused"] = repair_check(e, repairs)  # mechanism PR: why the repair stays a hold
                 if not e["certain"] and res.get("full") is False and x["comp"]:
                     ent["why_not"] = "instruction incomplete or a component missing"
             log.append(ent)
@@ -2016,8 +2082,11 @@ def cmd_annotate(a):
     inv = json.load(open(a.inventory, encoding="utf-8")) if a.inventory else None
     evd = json.load(open(a.evidence, encoding="utf-8")) if a.evidence else None
     abtv = json.load(open(guard(a.abtv), encoding="utf-8")) if a.abtv else None
+    repairs = None
+    if a.repairs:
+        repairs = {"dir": guard(a.repairs), "index": {x["file"]: x for x in ST.load_index(a.index) if x.get("file")}}
     events = [json.loads(x) for x in open(a.events, encoding="utf-8") if x.strip()]
-    out, log, um = annotate(events, inv, a.mode, evd, use_inventory=not a.no_inventory, abtv=abtv)
+    out, log, um = annotate(events, inv, a.mode, evd, use_inventory=not a.no_inventory, abtv=abtv, repairs=repairs)
     with open(a.events_out, "w", encoding="utf-8") as f:
         for e in out:
             f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
@@ -2030,6 +2099,7 @@ def cmd_annotate(a):
                        ("driver_manifest", a.driver_manifest)) if p},
            "tool_sha256": sha(__file__), "use_inventory": not a.no_inventory,
            "admissible": a.mode == "C" or not a.allow_without_structural,
+           "repairs": {"path": os.path.realpath(a.repairs), "maps_used": repairs.get("used", {})} if repairs else None,
            "outcomes": oc, "events": log, "unmatched_operations": um,
            "output": {"path": os.path.realpath(a.events_out), "sha256": sha(a.events_out), "events": len(out)}}
     json.dump(man, open(a.manifest, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -2060,6 +2130,8 @@ def main():
     p.add_argument("--manifest", required=True)
     p.add_argument("--driver-manifest")
     p.add_argument("--abtv", help="Abtv. § 45 evidence (the `abtv` command): dates Constitutional Court decisions")
+    p.add_argument("--repairs", help="the extraction repair maps (mk/text-repair): resolves a payload repair hold "
+                   "at nested quotation marks")
     p.add_argument("--no-inventory", action="store_true", help="the evidence only")
     p.add_argument("--allow-without-structural", action="store_true",
                    help="A/B without structural repeals or the guard: measurement only, not admissible")

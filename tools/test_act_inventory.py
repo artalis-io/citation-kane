@@ -455,6 +455,107 @@ def test_mech_ab():
     check(not out[0]["certain"], "AB: another reason: held")
 
 
+PR_ACT = f"""2024. évi XCII. törvény
+1. § {MT} 11. §-a helyébe a következő rendelkezés lép:
+„11. § A legalább „Bizalmas!” minősítésű adat védelme.”
+2. § Ez a törvény a kihirdetését követő napon lép hatályba.
+"""
+
+
+def pr_case(d, text, inserted, carrier_text=None):
+    """a repaired issue (the text), its source (the text less the inserted spaces) and map, and the
+    record of § 1 with its issue span"""
+    import hashlib
+    src, ins = [], []
+    k = 0
+    for i, ch in enumerate(text):
+        if i in inserted:
+            ins.append(i - k)
+            k += 1
+            continue
+        src.append(ch)
+    issue = os.path.join(d, "9999-001.txt")
+    with open(issue, "w", encoding="utf-8") as f:
+        f.write(text)
+    rep = os.path.join(d, "repair")
+    os.makedirs(rep, exist_ok=True)
+    with open(os.path.join(rep, "9999-001.json"), "w", encoding="utf-8") as f:
+        json.dump({"source_sha256": hashlib.sha256("".join(src).encode()).hexdigest(),
+                   "repaired_sha256": hashlib.sha256(text.encode()).hexdigest(), "inserted_spaces_at": ins}, f)
+    ct = carrier_text or text[text.index("1. §"):text.index("2. §")]
+    a = len(text[:text.index(ct)].encode())
+    return {"dir": rep, "index": {"v.txt": {"file": "v.txt", "issue": "9999-001", "issue_text": issue}}}, \
+        [a, a + len(ct.encode())]
+
+
+def test_mech_pr():
+    """PR: a repair-inserted space at a nested quotation boundary"""
+    q0, q1 = PR_ACT.index(" „Bizalmas"), PR_ACT.index("” minősítésű") + 1
+    with tempfile.TemporaryDirectory() as d:
+        rep, span = pr_case(d, PR_ACT, {q0, q1})
+        e = {"provenance": {"file": "v.txt", "issue_span": span}}
+        check(ai.repair_check(e, rep) is None, "PR: spaces on the outer sides of an inner quotation")
+        check(ai.repair_check(e, None) == "repair_evidence", "PR: no repair evidence: held")
+        w = PR_ACT.index("minősítésű") + 4
+        t2 = PR_ACT[:w] + " " + PR_ACT[w:]
+        rep2, span2 = pr_case(d, t2, {w})
+        check(ai.repair_check({"provenance": {"file": "v.txt", "issue_span": span2}}, rep2) ==
+              "repair_not_quotation_boundary", "PR: a space inside a word: held")
+        lab = PR_ACT.index(" A legalább")
+        rep3, span3 = pr_case(d, PR_ACT, {lab})
+        check(ai.repair_check({"provenance": {"file": "v.txt", "issue_span": span3}}, rep3) ==
+              "repair_not_quotation_boundary", "PR: a space after a label: held")
+        t4 = PR_ACT.replace("lép:\n„11. §", "lép: „11. §")
+        rep4, span4 = pr_case(d, t4, {t4.index(" „11. §")})
+        check(ai.repair_check({"provenance": {"file": "v.txt", "issue_span": span4}}, rep4) ==
+              "repair_not_quotation_boundary", "PR: a space before the outer quotation (the payload's boundary): held")
+        t5 = PR_ACT.replace("lép:\n„11. §", "lépés „11. §")
+        rep5, span5 = pr_case(d, t5, {t5.index(" „11. §")})
+        check(ai.repair_check({"provenance": {"file": "v.txt", "issue_span": span5}}, rep5) ==
+              "repair_not_quotation_boundary", "PR: a space before the outer opening mark after a letter: held")
+        t6 = PR_ACT.replace("védelme.”\n", "védelme.” x\n")
+        rep6, span6 = pr_case(d, t6, {t6.index(" x\n")})
+        check(ai.repair_check({"provenance": {"file": "v.txt", "issue_span": span6}}, rep6) ==
+              "repair_not_quotation_boundary", "PR: a space after the outer closing mark: held")
+        amb = PR_ACT.replace("„Bizalmas!” minősítésű", "„Bizalmas!” szöveg minősítésű")
+        rep5, span5 = pr_case(d, amb, {amb.index(" „Bizalmas")})
+        check(ai.repair_check({"provenance": {"file": "v.txt", "issue_span": span5}}, rep5) == "quotation_ambiguous",
+              "PR: an inner closing mark before the formula's words: the boundary is ambiguous")
+        unb = PR_ACT.replace("„Bizalmas!” minősítésű", "„Bizalmas! minősítésű")
+        rep6, span6 = pr_case(d, unb, {unb.index(" „Bizalmas")})
+        check(ai.repair_check({"provenance": {"file": "v.txt", "issue_span": span6}}, rep6) == "quotation_unbalanced",
+              "PR: unbalanced quotation marks: held")
+        deep = PR_ACT.replace("„Bizalmas!”", "„Bi „za „l” ma” s!”")
+        rep7, span7 = pr_case(d, deep, {deep.index(" „Bi")})
+        check(ai.repair_check({"provenance": {"file": "v.txt", "issue_span": span7}}, rep7) == "quotation_too_deep",
+              "PR: nesting deeper than two: held")
+        rep8, span8 = pr_case(d, PR_ACT, {q0, q1})
+        with open(os.path.join(rep8["dir"], "9999-001.json"), encoding="utf-8") as f:
+            mm = json.load(f)
+        mm["repaired_sha256"] = "0" * 64
+        with open(os.path.join(rep8["dir"], "9999-001.json"), "w", encoding="utf-8") as f:
+            json.dump(mm, f)
+        check(ai.repair_check({"provenance": {"file": "v.txt", "issue_span": span8}}, rep8) == "repair_map_mismatch",
+              "PR: a map of another text: held")
+        # annotation: the inventory's reading equals the event's words, the hold falls
+        rep, span = pr_case(d, PR_ACT, {q0, q1})
+        v = ai.ST._TextView(PR_ACT)
+        v.decision, v.date = False, PROM
+        rows, ab, regime, subs = ai.inventory_view(v, "TV/2024/92", PROM, False)
+        inv = {"inventory": [{"instrument": "TV/2024/92", "file": "v.txt", "promulgated": PROM, "decision": False,
+                              "commencement": regime, "renumbering": False, "provisions": rows}]}
+        e = ev("p", "i8", "§ 1", "REENACT", ["§ 11"], "11. § A legalább „Bizalmas!” minősítésű adat védelme.",
+               eff="2024-12-21", reasons=("pre_payload_repair",))
+        e["instrument"] = "TV/2024/92"
+        e["provenance"].update(carrier="TV/2024/92 § 1", file="v.txt", issue_span=span)
+        out, _, _ = ai.annotate([e], inv, "A", repairs=rep)
+        check(out[0]["certain"], "PR: repair at nested marks, words read by the inventory: certain")
+        out, _, _ = ai.annotate([e], inv, "A")
+        check(not out[0]["certain"], "PR: without the repair maps: held")
+        out, _, _ = ai.annotate([dict(e, new="11. § A legalább „Bizalmas!”minősítésű adat védelme.")], inv, "A", repairs=rep)
+        check(not out[0]["certain"], "PR: other words than the inventory's: held")
+
+
 DET = """A miniszterelnök 30/2022. (VI. 7.) ME határozata
 a veszélyhelyzettel összefüggő egyes szabályozási kérdésekről szóló 2021. évi CXXX. törvény
 egyes rendelkezései, valamint a veszélyhelyzet megszűnésével összefüggő szabályozási kérdésekről szóló
@@ -548,6 +649,7 @@ def main():
     test_mech_t()
     test_mech_c71()
     test_mech_ab()
+    test_mech_pr()
     test_evidence()
     test_admissibility()
     if fails:
