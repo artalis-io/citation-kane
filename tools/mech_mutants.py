@@ -102,6 +102,9 @@ MUTANTS = [  # (name, text, replacement), all in TOOL
     ("AB: the time witness check skipped for identity-verified records",
      '        return allr <= ok and not ev.get("refusal") and not others and bool(e.get("effective")) and \\\n            time_witness(e) is None',
      '        return allr <= ok and not ev.get("refusal") and not others and bool(e.get("effective"))'),
+    ("AB: an applicability point naming the annulled provision not listed",
+     '        if "nem alkalmazható" in seg and not re.search(r"\\bmegsemmisíti\\b", seg):',
+     '        if "nem alkalmazható" in seg and "megsemmisít" not in seg:'),
     # PR
     ("PR: any inserted space accepted",
      '        if not (before or after):\n            return "repair_not_quotation_boundary"',

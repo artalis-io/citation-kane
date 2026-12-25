@@ -1287,8 +1287,8 @@ def decision_ops(text):
     … megsemmisíti". Every designation of the Mt.'s words in the point must read the same; returns
     ([op], None) or (None, why)"""
     t = ws(text)
-    if "megsemmisít" not in t:
-        return None, "no_annulment"
+    if not re.search(r"\bmegsemmisíti\b", t):
+        return None, "no_annulment"  # the verb; "a megsemmisített rendelkezés" annuls nothing
     found = []
     for m in re.finditer(MT_NAME + r" ", t):
         w = DEC_WORDS.match(t, m.end())
@@ -1328,7 +1328,7 @@ def decision_time(view, pts, stop, published):
     out = {"published": published, "applicability": [], "statements": []}
     for s, e, lab in pts:
         seg = ws(view.text[s:min(e, stop)])
-        if "nem alkalmazható" in seg and "megsemmisít" not in seg:
+        if "nem alkalmazható" in seg and not re.search(r"\bmegsemmisíti\b", seg):
             out["applicability"].append(lab)
     dates = sorted({iso(*m.groups()) for m in AB_DATE.finditer(op)})
     if "nem lép hatályba" in op:

@@ -368,8 +368,7 @@ szövegrésze alaptörvény-ellenességének megállapításáról és megsemmis
 h a t á r o z a t o t:
 1. Az Alkotmánybíróság megállapítja, hogy a munka törvénykönyvéről szóló 2012. évi I. törvény 65. § (5) bekezdése
 „a felmondás közlését megelőzően” szövegrésze alaptörvény-ellenes, ezért azt megsemmisíti.
-2. Az Alkotmánybíróság megállapítja, hogy a munka törvénykönyvéről szóló 2012. évi I. törvény 65. § (5) bekezdésének
-„a felmondás közlését megelőzően” szövegrésze a folyamatban lévő ügyekben nem alkalmazható.
+2. A megsemmisített rendelkezés a folyamatban lévő ügyekben nem alkalmazható.
 3. Az Alkotmánybíróság ezt a határozatát a Magyar Közlönyben közzéteszi.
 I n d o k o l á s
 [1] A 2011. évi CLI. törvény 45. § (4) bekezdése szerint az Alkotmánybíróság eltérően is meghatározhatja.
