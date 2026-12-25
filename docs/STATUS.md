@@ -4,7 +4,7 @@ This is the single place to learn where Citation Kane stands. It lives on `main`
 session finds it, whichever branch it starts on. Branch heads move independently of this file, so
 every head below carries the time it was observed. Read the branch itself for its current head.
 
-**Observed:** 2026-12-22 17:15 CET.
+**Observed:** 2026-12-25 03:09 CET.
 
 ## Released
 
@@ -26,7 +26,7 @@ experiment, not a product. It builds on the amending-provision work (A2c), which
 | | |
 | --- | --- |
 | Canonical integration branch | **`feat/a3-p23-int`** (Phase 2.3) |
-| Head when observed | `ec3b896`, 2026-12-22 (receipt `docs/a3/mt-p23-integration2.md`: the § 128, configuration and within-instruction order fixes); CI run 51052292234 queued when observed. Previous head `619193d` green (run 50830831124, 55 jobs) |
+| Head when observed | `d3f3d02`, 2026-12-24 (receipt `docs/a3/mt-p23-integration4.md`: canonical provenance order, exhaustive ordering harness, point-scope grouping, Windows UTF-8 fix); CI run 51475007287 green, 63/63 jobs. Previous heads: `f2f707a` (int3: configuration validation, § 175 grouping, simultaneous substitution; receipt `mt-p23-integration3.md`), `ec3b896` green (run 51052292234, 59 jobs) |
 | Lineage | `main` ← `feat/a2c` (branched at `9b45c4a`, before the A2c.6 addendum `4321cb0`) ← `feat/a3-mt` ← `feat/a3-p21-integration` ← `feat/a3-p22-integration` ← `feat/a3-p23` ← `feat/a3-p23-int` |
 | Not in the lineage | `fix/a2c6-phase0` (Phase 0 code; its Mt. differential in mode B was identical to the frozen run, `5dc99cb`); Phase 0b reached Phase 2.2 by cherry-pick, not by merging `fix/a3-phase0b` |
 | Receipts | `docs/a3/` on the integration branch; A2c receipts in `docs/validation/` and `docs/design/` |
@@ -41,22 +41,33 @@ held-out registration (`eaf14a5`) and W5 dependency analysis (`dc1235f`).
 determination ≥ 95% (485/510 changed provisions); unflagged incorrect ≤ 1%, upper 95% bound ≤ 2%
 (`docs/a3/mt-phase2-preregistration.md` § 7). A determination is not a correctness claim.
 
-| Changed provisions at 2026-12-31, fixed denominator | Phase 2.2 | `619193d` | `ec3b896` |
-| --- | ---: | ---: | ---: |
-| Automatic (mode A) | 308/510 = 60.4% | 405/510 = 79.4% | 405/510 = 79.4% |
-| Ledger-assisted (mode C, ledger v3.2 with primary-evidence check) | 311/513 = 60.6% | 433/513 = 84.4% (v3.1) | 416/513 = 81.1% |
+| Changed provisions at 2026-12-31, fixed denominator | Phase 2.2 | `ec3b896` | `f2f707a` | `d3f3d02` |
+| --- | ---: | ---: | ---: | ---: |
+| Automatic (mode A) | 308/510 = 60.4% | 405/510 = 79.4% | 405/510 = 79.4% | 405/510 = 79.4% |
+| Ledger-assisted (mode C, ledger v3.2 with primary-evidence check) | 311/513 = 60.6% | 416/513 = 81.1% | 433/513 = 84.4% | 439/513 = 85.6% |
 
-At `ec3b896` modes A and C agree on all 16,135 commonly determined unit-dates (`619193d` had 24
-§ 128 disagreements, kept as recorded unsafe-recovery evidence). C's drop is caution, not error: its
-§ 175 instruction is atomic, so § 9 (2)'s order uncertainty spreads to 17 provisions (being fixed).
+Increments by actual replay: `ec3b896` 405/416 → + configuration validation 405/416 → + § 175
+grouping 405/429 → + simultaneous substitution 405/433 → + provenance order 405/433 → + ordering
+harness 405/433 → + point-scope grouping 405/439. No increment changed a determined value or raised
+an unsafe flag. On the common 520-provision denominator at `d3f3d02`: both 404, A only 11, C only 41,
+neither 64; A and C disagree on no unit-date at any of the 48 historical dates. The corpus cutoff
+(2026-12-12) and the 2026-12-31 snapshot give identical results.
 
-Mode A has 105 undetermined provisions: 64 ownership (P4), 36 other Acts' identity, commencement and
-inventory, 5 others. 485/510 needs 80 more; full ownership recovery alone would give 469/510 = 92.0%.
+**Defensible ceiling without geometry** (receipt `docs/a3/mt-p23-ceiling.md` on `fix/a3-p23-ceil`,
+cumulative replay on `d3f3d02`): A 451/510 = 88.4%, C 474/513 = 92.4%; with two calibration strata
+that could qualify (hypothetical; the draw has not run) A 455 = 89.2%, C 478 = 93.2%. Not built yet:
+ownership (12 per mode), five mode A mechanisms (34), ledger v3.3 point attribution and two-target
+records (23 in C). The residual below 95% is evidence-limited, not engineering: in A, 36 provisions
+rest on layout readings in three issues the calibration cannot qualify (2012-080, 2013-103,
+2015-041), 10 on owner disputes, 3 on base typography, 2 on unassessed readings, 1 on owner-dependent
+wording, 2 on legal interpretation (§ 159 (4) b), § 165 (4)) and 1 on a source limitation (§ 51 (4):
+issue 2023-187 has no provenance receipt). 485/510 would need at least 11 of the 36 layout
+provisions. The lead's decision on accepting the ceiling is pending.
 
 Ledger v3.2 is canonical for mode C, always with the primary-evidence check (`--primary`); v3.1 is
 kept unchanged.
 
-## Phase 2.3 workstreams (observed 2026-12-22 17:15 CET)
+## Phase 2.3 workstreams (observed 2026-12-25 03:09 CET)
 
 | Workstream | Branch | State |
 | --- | --- | --- |
@@ -66,25 +77,34 @@ kept unchanged.
 | Line evidence requires date context | `fix/a3-p23-cfg` | integrated (`ec3b896`) |
 | § 9 (2) within-instruction order: consensus over admissible orders | `fix/a3-p23-iorder` | integrated (`ec3b896`) |
 | § 99 adjudication | `fix/a3-p23-s99` | receipt done (`2185e46`); § 99 (3), (3a)–(3c) are held only by ownership |
-| Independent instruction grouping (general rule; § 175 case) | `fix/a3-p23-grp` | in progress (approved) |
-| Simultaneous substitution within an instruction, formal model first | `fix/a3-p23-simul` | in progress (approved) |
-| Shared configuration validation for every reader; explicit legacy mode | `fix/a3-p23-guard` | in progress (mandatory) |
-| Refreshed dependency analysis: route to 485/510 outside ownership | `fix/a3-p23-dep2` | in progress |
-| Layout calibration | `fix/a3-p23-cal` | pre-registration amended to the lead's defaults; the draw waits for the reading budget |
-| Ownership (P4, 2.3d) | `fix/a3-p23-own` | paused, not merged; unpushed signed commits preserved at `wip/a3-p23-own-33f44a5`. Resumes after green integration CI |
+| Shared configuration validation for every reader; explicit legacy mode | `fix/a3-p23-guard` | integrated (`f2f707a`) |
+| Independent instruction grouping (general rule; § 175 case) | `fix/a3-p23-grp` | integrated (`f2f707a`) |
+| Simultaneous substitution within an instruction, formal model first | `fix/a3-p23-simul` | integrated (`f2f707a`); a documented semantic assumption until independently reviewed |
+| Exhaustive ordering harness (all orders, k ≤ 10); mode C replacement inventory | `fix/a3-p23-perm` | integrated (`d3f3d02`) |
+| Canonical provenance order | `fix/a3-p23-prov` | integrated (`d3f3d02`) |
+| Fault isolation; one point criterion for A, B and C; incomplete-formula hold | `fix/a3-p23-isol` | integrated (`d3f3d02`) |
+| Refreshed dependency analysis | `fix/a3-p23-dep2` | done; superseded by the ceiling analysis |
+| Defensible ceiling and residual classification | `fix/a3-p23-ceil` | receipt done (`c339c9f`); decisions pending |
+| Layout calibration | `fix/a3-p23-cal` | pre-registration amended to the lead's defaults; the draw is not run (recommended: do not draw) |
+| Ownership (P4, 2.3d) | `fix/a3-p23-own` | approved; resumes on `d3f3d02` from `wip/a3-p23-own-33f44a5` |
+
+Open gaps: nested provision targets (separate workstream); ledger v3.3 point attribution (deferred);
+mode C scoped and layout replacements outside the formal model; § 175 grouping independence not
+proved in Lean; A/B fault matrix not rerun at point scope.
 
 ## Decisions and holds
 
-- The two correctness defects (§ 128, § 9 (2)) are resolved on the integration branch; qualified
-  once its CI is green.
+- The two correctness defects (§ 128, § 9 (2)) are resolved on the integration branch, with green
+  CI on `ec3b896` and on `d3f3d02`.
 - Geometry-derived ownership decisions need a calibration receipt and then a separate
   qualification receipt before the cumulative engine uses them.
 - **Sealed:** the registered held-out evaluation (`eval/a3/p23/heldout/`). Never open it during
   development.
 - **Not authorised:** merging A2c or A3 into `main`, the qualification freeze, a fresh reserve,
   publication. Each needs the project lead's approval.
-- Formal CI time limits raised provisionally (lifecycle 5,400 s, 33 mutant shards); full obligation
-  coverage under them is to be confirmed.
+- Formal CI time limits raised provisionally (lifecycle 5,400 s per mutant, 150 minutes per job, 41
+  mutant shards at `d3f3d02`). One shard on `ec3b896` hit the 150-minute limit and passed on re-run
+  in 108 minutes; slow mutants take up to 75 minutes each, so the shard budget is tight.
 
 ## Phase 2.3 completion criteria (before the held-out evaluation is opened)
 
