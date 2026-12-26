@@ -475,7 +475,7 @@ def pr_case(d, text, inserted, carrier_text=None):
             continue
         src.append(ch)
     issue = os.path.join(d, "9999-001.txt")
-    with open(issue, "w", encoding="utf-8") as f:
+    with open(issue, "w", encoding="utf-8", newline="\n") as f:  # the repair digest is of these bytes
         f.write(text)
     rep = os.path.join(d, "repair")
     os.makedirs(rep, exist_ok=True)
